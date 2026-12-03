@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.daily-word",
                 "name": "Daily Word",
-                "version": "1.1.0",
+                "version": "1.2.0",
                 "description": "A five-letter word game with a shared room view and a share button.",
                 "author": "Zam",
                 "capabilities": [
@@ -25,8 +25,9 @@
                 --ink: #1c2433;
                 --muted: #5a6376;
                 --tile-bg: #ffffff;
-                --tile-line: #c9d0dc;
-                --c: #0f8f7e;
+                --tile-line: #8a94a6;
+                --empty: #b9c2d0;
+                --c: #0b7567;
                 --c-ink: #ffffff;
                 --p: #f0a919;
                 --p-ink: #1c2433;
@@ -54,6 +55,7 @@
                 --muted: #9aa6ba;
                 --tile-bg: #1c2435;
                 --tile-line: #3a4762;
+                --empty: #3a4762;
                 --c: #2fc7b2;
                 --c-ink: #05231f;
                 --p: #f7c04a;
@@ -68,7 +70,7 @@
             :root[data-theme="light"].cb {
                 --c: #1d4ed8;
                 --c-ink: #ffffff;
-                --p: #d9480f;
+                --p: #b93a06;
                 --p-ink: #ffffff;
             }
             :root[data-theme="dark"].cb {
@@ -127,7 +129,7 @@
             }
             @media (max-height: 560px) {
                 :root {
-                    --chrome: 330px;
+                    --chrome: 360px;
                 }
                 .sub {
                     display: none;
@@ -170,7 +172,38 @@
                 color: var(--c-ink);
                 border-color: var(--c);
             }
+            .controls {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 8px 14px;
+            }
+            .seg {
+                display: inline-flex;
+                gap: 2px;
+                padding: 2px;
+                border: 1px solid var(--tile-line);
+                border-radius: 999px;
+                background: var(--tile-bg);
+            }
+            .seg button {
+                border: 0;
+                border-radius: 999px;
+                background: transparent;
+                color: var(--ink);
+                font: inherit;
+                font-size: 12px;
+                font-weight: 600;
+                line-height: 1.3;
+                padding: 4px 9px;
+                cursor: pointer;
+            }
+            .seg button[aria-checked="true"] {
+                background: var(--c);
+                color: var(--c-ink);
+            }
             .tabs button:focus-visible,
+            .seg button:focus-visible,
             .key:focus-visible,
             .btn:focus-visible,
             .toggle input:focus-visible {
@@ -436,7 +469,7 @@
                 width: 11px;
                 height: 11px;
                 border-radius: 3px;
-                background: var(--key-bg);
+                background: var(--empty);
                 display: inline-block;
             }
             .sq[data-state="c"] {
@@ -467,10 +500,46 @@
                         Same word for everyone today (UTC)
                     </p>
                 </div>
-                <label class="toggle"
-                    ><input type="checkbox" id="cb-toggle" /> Colour-blind help
-                    (shapes)</label
-                >
+                <div class="controls">
+                    <div
+                        class="seg"
+                        id="theme-seg"
+                        role="radiogroup"
+                        aria-label="Theme"
+                    >
+                        <button
+                            type="button"
+                            role="radio"
+                            data-choice="auto"
+                            aria-checked="true"
+                            tabindex="0"
+                        >
+                            Auto
+                        </button>
+                        <button
+                            type="button"
+                            role="radio"
+                            data-choice="light"
+                            aria-checked="false"
+                            tabindex="-1"
+                        >
+                            Light
+                        </button>
+                        <button
+                            type="button"
+                            role="radio"
+                            data-choice="dark"
+                            aria-checked="false"
+                            tabindex="-1"
+                        >
+                            Dark
+                        </button>
+                    </div>
+                    <label class="toggle"
+                        ><input type="checkbox" id="cb-toggle" /> Colour-blind
+                        help</label
+                    >
+                </div>
             </header>
             <nav class="tabs" role="tablist" aria-label="Views">
                 <button
@@ -1379,12 +1448,52 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
             });
 
             // Colour-blind toggle and theme ------------------------------------------
-            function applyTheme(name) {
+            // Theme: "auto" follows the host (theme_change), "light" and "dark" override it.
+            const THEME_KEY = "dailyword:theme";
+            const THEME_CHOICES = ["auto", "light", "dark"];
+            const themeSeg = $("theme-seg");
+            let hostTheme = ZamWidget.theme === "dark" ? "dark" : "light";
+            let themeChoice = (() => {
+                const v = storeGet(THEME_KEY);
+                return v === "light" || v === "dark" ? v : "auto";
+            })();
+            function applyTheme() {
                 document.documentElement.setAttribute(
                     "data-theme",
-                    name === "dark" ? "dark" : "light",
+                    themeChoice === "auto" ? hostTheme : themeChoice,
                 );
+                themeSeg.querySelectorAll("button[data-choice]").forEach((b) => {
+                    const on = b.getAttribute("data-choice") === themeChoice;
+                    b.setAttribute("aria-checked", String(on));
+                    b.tabIndex = on ? 0 : -1;
+                });
             }
+            function setThemeChoice(choice, moveFocus) {
+                themeChoice = choice;
+                storeSet(THEME_KEY, choice);
+                applyTheme();
+                if (moveFocus)
+                    themeSeg
+                        .querySelector('button[data-choice="' + choice + '"]')
+                        .focus();
+            }
+            themeSeg.addEventListener("click", (e) => {
+                const b = e.target.closest("button[data-choice]");
+                if (b) setThemeChoice(b.getAttribute("data-choice"), false);
+            });
+            themeSeg.addEventListener("keydown", (e) => {
+                const i = THEME_CHOICES.indexOf(themeChoice);
+                let next = -1;
+                if (e.key === "ArrowRight" || e.key === "ArrowDown")
+                    next = (i + 1) % THEME_CHOICES.length;
+                else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
+                    next = (i + THEME_CHOICES.length - 1) % THEME_CHOICES.length;
+                else if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = THEME_CHOICES.length - 1;
+                if (next < 0) return;
+                e.preventDefault();
+                setThemeChoice(THEME_CHOICES[next], true);
+            });
             function applyCb(on) {
                 document.documentElement.classList.toggle("cb", on);
                 cbToggle.checked = on;
@@ -1416,9 +1525,12 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                 );
 
             // Start -------------------------------------------------------------------
-            applyTheme(ZamWidget.theme);
+            applyTheme();
             applyCb(storeGet("dailyword.colourblind") === "1");
-            ZamWidget.onTheme(applyTheme);
+            ZamWidget.onTheme((name) => {
+                hostTheme = name === "dark" ? "dark" : "light";
+                applyTheme();
+            });
             loadProgress();
             renderAll();
 
