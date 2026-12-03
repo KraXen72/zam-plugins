@@ -8,14 +8,28 @@ to use for what (settings tabs, member list, custom events, overlays, DOM).
 
 ## Layout
 
-    index.json            the plugins on offer (schema 1)
+    index.json            the catalogue (schema 1): plugins, widgets
     plugins/<id>/         each published plugin: manifest.json (every file with
                           its size and SHA-256), the entry bundle, its files
+    widgets/<id>/         each bundle widget: one self-contained widget.html
     src/<name>/           source of the plugins built here (src/dpdfnet:
                           com.zam.dpdfnet)
     zam-api/              Zam's plugin API (TypeScript declarations, and the
                           Java interfaces Android native hosts implement),
                           copied from Zam by scripts/sync-zam-api.mjs
+
+There are three categories. Plugins are the `plugins` array of index.json.
+Themes are plugins with `"category": "theme"`, which Zam lists under Themes.
+Widgets are the `widgets` array, one HTML file each, which you add to a room
+as a widget. Settings → Plugins has Plugins, Themes and Widgets tabs. See
+[WIDGETS.md](WIDGETS.md) for the widget format.
+
+## Working on a widget
+
+    npm run build:widgets   checks widgets/*/widget.html and rewrites the
+                            widgets array in index.json (sha256 and size)
+
+Add `widgets/<id>/widget.html`, run the build, then commit both.
 
 ## Working on a plugin
 

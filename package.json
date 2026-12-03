@@ -7,6 +7,7 @@
     "scripts": {
         "build:dpdfnet": "node src/dpdfnet/build.mjs",
         "build:whisper": "node src/whisper/build.mjs",
+        "build:widgets": "node scripts/build-widgets.mjs",
         "check": "tsc -p src/dpdfnet/tsconfig.json && tsc -p src/whisper/tsconfig.json",
         "test": "vitest run",
         "format": "prettier --write src scripts",

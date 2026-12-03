@@ -1,0 +1,1444 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Daily Word</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.daily-word",
+                "name": "Daily Word",
+                "version": "1.1.0",
+                "description": "A five-letter word game with a shared room view and a share button.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.example.dailyword",
+                    "org.matrix.msc2762.receive.event:moe.crafty.example.dailyword",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text"
+                ]
+            }
+        </script>
+        <style>
+            :root {
+                --bg: #f6f4ee;
+                --ink: #1c2433;
+                --muted: #5a6376;
+                --tile-bg: #ffffff;
+                --tile-line: #c9d0dc;
+                --c: #0f8f7e;
+                --c-ink: #ffffff;
+                --p: #f0a919;
+                --p-ink: #1c2433;
+                --a: #5a6376;
+                --a-ink: #ffffff;
+                --key-bg: #e4e8ef;
+                --key-ink: #1c2433;
+                --focus: #1a5fd0;
+                --bad: #b42318;
+                /* Tile and key sizes fit the iframe height: header, message, actions and keyboard must not scroll. */
+                --chrome: 390px;
+                --t: max(
+                    18px,
+                    min(
+                        60px,
+                        calc((100vh - var(--chrome)) / 6),
+                        calc((100vw - 56px) / 5)
+                    )
+                );
+                --k: clamp(30px, calc((100vh - 580px) / 3), 44px);
+            }
+            :root[data-theme="dark"] {
+                --bg: #121825;
+                --ink: #eef2f8;
+                --muted: #9aa6ba;
+                --tile-bg: #1c2435;
+                --tile-line: #3a4762;
+                --c: #2fc7b2;
+                --c-ink: #05231f;
+                --p: #f7c04a;
+                --p-ink: #2a1e02;
+                --a: #4a5468;
+                --a-ink: #ffffff;
+                --key-bg: #2a3346;
+                --key-ink: #eef2f8;
+                --focus: #7db2ff;
+                --bad: #ff8a80;
+            }
+            :root[data-theme="light"].cb {
+                --c: #1d4ed8;
+                --c-ink: #ffffff;
+                --p: #d9480f;
+                --p-ink: #ffffff;
+            }
+            :root[data-theme="dark"].cb {
+                --c: #7aa7ff;
+                --c-ink: #061229;
+                --p: #ff9f5a;
+                --p-ink: #2a1200;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: var(--bg);
+                color: var(--ink);
+            }
+            body {
+                font-family:
+                    "Segoe UI",
+                    system-ui,
+                    -apple-system,
+                    "Helvetica Neue",
+                    Arial,
+                    sans-serif;
+                font-size: 15px;
+                overflow-x: hidden;
+            }
+            .app {
+                padding: 10px 14px 4px;
+                max-width: 980px;
+                margin: 0 auto;
+            }
+            .top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            h1 {
+                font-size: 20px;
+                margin: 0;
+                letter-spacing: 0.2px;
+                line-height: 1.2;
+            }
+            h2 {
+                font-size: 15px;
+                margin: 0 0 8px;
+            }
+            .sub {
+                margin: 2px 0 0;
+                color: var(--muted);
+                font-size: 12px;
+            }
+            @media (max-height: 560px) {
+                :root {
+                    --chrome: 330px;
+                }
+                .sub {
+                    display: none;
+                }
+            }
+            .toggle {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 13px;
+                color: var(--muted);
+                cursor: pointer;
+                user-select: none;
+            }
+            .toggle input {
+                width: 16px;
+                height: 16px;
+                margin: 0;
+                accent-color: var(--c);
+            }
+            .tabs {
+                display: flex;
+                gap: 6px;
+                margin-top: 8px;
+            }
+            .tabs button {
+                flex: 1;
+                border: 1px solid var(--tile-line);
+                background: var(--tile-bg);
+                color: var(--ink);
+                border-radius: 999px;
+                padding: 6px 10px;
+                font: inherit;
+                font-size: 13px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            .tabs button[aria-selected="true"] {
+                background: var(--c);
+                color: var(--c-ink);
+                border-color: var(--c);
+            }
+            .tabs button:focus-visible,
+            .key:focus-visible,
+            .btn:focus-visible,
+            .toggle input:focus-visible {
+                outline: 3px solid var(--focus);
+                outline-offset: 2px;
+            }
+            .layout {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 14px;
+                margin-top: 10px;
+            }
+            .layout[data-view="play"] .room {
+                display: none;
+            }
+            .layout[data-view="room"] .play {
+                display: none;
+            }
+            .play {
+                display: grid;
+                gap: 6px;
+                align-content: start;
+            }
+            .board {
+                display: grid;
+                gap: 6px;
+                justify-content: center;
+            }
+            .row {
+                display: grid;
+                grid-template-columns: repeat(5, var(--t));
+                gap: 6px;
+                justify-content: center;
+            }
+            .row.shake {
+                animation: shake 0.45s;
+            }
+            @keyframes shake {
+                0%,
+                100% {
+                    transform: translateX(0);
+                }
+                20%,
+                60% {
+                    transform: translateX(-6px);
+                }
+                40%,
+                80% {
+                    transform: translateX(6px);
+                }
+            }
+            .tile {
+                width: var(--t);
+                height: var(--t);
+                border-radius: 10px;
+                border: 2px solid var(--tile-line);
+                background: var(--tile-bg);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: calc(var(--t) * 0.42);
+                font-weight: 700;
+                text-transform: uppercase;
+                position: relative;
+                color: var(--ink);
+            }
+            .tile[data-state="t"] {
+                border-color: var(--muted);
+            }
+            .tile[data-state="c"] {
+                background: var(--c);
+                border-color: var(--c);
+                color: var(--c-ink);
+            }
+            .tile[data-state="p"] {
+                background: var(--p);
+                border-color: var(--p);
+                color: var(--p-ink);
+            }
+            .tile[data-state="a"] {
+                background: var(--a);
+                border-color: var(--a);
+                color: var(--a-ink);
+            }
+            .cb .tile[data-state="c"]::after,
+            .cb .tile[data-state="p"]::after,
+            .cb .tile[data-state="a"]::after {
+                position: absolute;
+                bottom: 2px;
+                left: 0;
+                right: 0;
+                text-align: center;
+                font-size: 9px;
+                line-height: 1;
+                font-weight: 400;
+            }
+            .cb .tile[data-state="c"]::after {
+                content: "\25CF";
+            }
+            .cb .tile[data-state="p"]::after {
+                content: "\25B2";
+            }
+            .cb .tile[data-state="a"]::after {
+                content: "\2715";
+            }
+            .tile.flip {
+                animation: flip 0.5s ease both;
+                animation-delay: calc(var(--i, 0) * 0.12s);
+            }
+            @keyframes flip {
+                0% {
+                    transform: rotateX(0);
+                }
+                50% {
+                    transform: rotateX(90deg);
+                }
+                100% {
+                    transform: rotateX(0);
+                }
+            }
+            .msg {
+                min-height: 1.3em;
+                margin: 2px 0 0;
+                text-align: center;
+                font-size: 14px;
+            }
+            .msg.err {
+                color: var(--bad);
+                font-weight: 600;
+            }
+            .actions {
+                min-height: 34px;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+            }
+            .btn {
+                border: 0;
+                border-radius: 999px;
+                padding: 7px 16px;
+                font: inherit;
+                font-weight: 600;
+                background: var(--c);
+                color: var(--c-ink);
+                cursor: pointer;
+            }
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .kbd {
+                display: grid;
+                gap: 5px;
+                width: min(100%, 440px);
+                margin: 0 auto;
+            }
+            .krow {
+                display: flex;
+                gap: 5px;
+                justify-content: center;
+            }
+            .key {
+                flex: 1 1 0;
+                min-width: 0;
+                height: var(--k);
+                border: 0;
+                border-radius: 8px;
+                background: var(--key-bg);
+                color: var(--key-ink);
+                font: inherit;
+                font-weight: 700;
+                font-size: 13px;
+                cursor: pointer;
+                padding: 0;
+            }
+            .key.wide {
+                flex: 1.7 1 0;
+                font-size: 11px;
+            }
+            .key[data-state="c"] {
+                background: var(--c);
+                color: var(--c-ink);
+            }
+            .key[data-state="p"] {
+                background: var(--p);
+                color: var(--p-ink);
+            }
+            .key[data-state="a"] {
+                background: var(--a);
+                color: var(--a-ink);
+            }
+            .note {
+                font-size: 12px;
+                color: var(--muted);
+                text-align: center;
+                margin: 2px 0 0;
+            }
+            .room {
+                display: grid;
+                gap: 8px;
+                align-content: start;
+            }
+            @media (min-width: 700px) {
+                .tabs {
+                    display: none;
+                }
+                .layout {
+                    grid-template-columns: minmax(0, 1fr) 260px;
+                    gap: 22px;
+                    margin-top: 14px;
+                }
+                .layout[data-view="play"] .room,
+                .layout[data-view="room"] .play {
+                    display: grid;
+                }
+                .room {
+                    border-left: 1px solid var(--tile-line);
+                    padding-left: 18px;
+                }
+            }
+            .players {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: grid;
+                gap: 8px;
+            }
+            .player {
+                background: var(--tile-bg);
+                border: 1px solid var(--tile-line);
+                border-radius: 12px;
+                padding: 9px 10px;
+                display: flex;
+                gap: 10px;
+                align-items: center;
+            }
+            .pmeta {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            .pname {
+                font-weight: 700;
+                font-size: 14px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .pstat {
+                font-size: 12px;
+                color: var(--muted);
+            }
+            .pgrid {
+                display: grid;
+                grid-template-rows: repeat(6, 1fr);
+                gap: 3px;
+                flex: 0 0 auto;
+            }
+            .prow {
+                display: flex;
+                gap: 3px;
+            }
+            .sq {
+                width: 11px;
+                height: 11px;
+                border-radius: 3px;
+                background: var(--key-bg);
+                display: inline-block;
+            }
+            .sq[data-state="c"] {
+                background: var(--c);
+            }
+            .sq[data-state="p"] {
+                background: var(--p);
+            }
+            .sq[data-state="a"] {
+                background: var(--a);
+            }
+            .empty {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+            }
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app">
+            <header class="top">
+                <div>
+                    <h1>Daily Word</h1>
+                    <p class="sub" id="sub">
+                        Same word for everyone today (UTC)
+                    </p>
+                </div>
+                <label class="toggle"
+                    ><input type="checkbox" id="cb-toggle" /> Colour-blind help
+                    (shapes)</label
+                >
+            </header>
+            <nav class="tabs" role="tablist" aria-label="Views">
+                <button
+                    type="button"
+                    role="tab"
+                    data-view="play"
+                    aria-selected="true"
+                    aria-controls="play-panel"
+                >
+                    Play
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    data-view="room"
+                    aria-selected="false"
+                    aria-controls="room-panel"
+                >
+                    In this room
+                </button>
+            </nav>
+            <div class="layout" id="layout" data-view="play">
+                <section class="play" id="play-panel" aria-label="Game">
+                    <div class="board" id="board"></div>
+                    <p class="msg" id="msg" aria-live="polite"></p>
+                    <div class="actions" id="actions"></div>
+                    <div
+                        class="kbd"
+                        id="kbd"
+                        aria-label="On-screen keyboard"
+                    ></div>
+                    <p class="note" id="note" hidden></p>
+                </section>
+                <aside class="room" id="room-panel" aria-labelledby="room-h">
+                    <h2 id="room-h">In this room today</h2>
+                    <ul class="players" id="players"></ul>
+                    <p class="empty" id="room-empty">
+                        Nobody in this room has played yet.
+                    </p>
+                </aside>
+            </div>
+        </div>
+
+        <script>
+            /* ============================================================================
+             * ZAM WIDGET API CLIENT - identical in every example. Copy this block as is.
+             * Talks the Matrix Widget API over postMessage to the parent (Zam).
+             * ========================================================================== */
+            const ZamWidget = (() => {
+                const params = new URLSearchParams(location.search);
+                const widgetId = params.get("widgetId") || "";
+                let parentOrigin = null;
+                try {
+                    parentOrigin = new URL(params.get("parentUrl") || "")
+                        .origin;
+                } catch (_) {
+                    parentOrigin = null;
+                }
+                if (parentOrigin === "null") parentOrigin = null;
+
+                let manifest = {};
+                try {
+                    manifest =
+                        JSON.parse(
+                            document.getElementById("zam-widget").textContent,
+                        ) || {};
+                } catch (_) {
+                    manifest = {};
+                }
+
+                const pending = new Map();
+                const eventListeners = new Set();
+                const themeListeners = new Set();
+                let approved = [];
+                let seq = 0;
+                let isReady = false;
+                let readyResolve;
+                const ready = new Promise((resolve) => {
+                    readyResolve = resolve;
+                });
+
+                function post(msg) {
+                    if (!parentOrigin || window.parent === window) return;
+                    window.parent.postMessage(msg, parentOrigin);
+                }
+                function newId(prefix) {
+                    seq += 1;
+                    return (
+                        prefix +
+                        "-" +
+                        Date.now().toString(36) +
+                        "-" +
+                        seq +
+                        "-" +
+                        Math.random().toString(36).slice(2, 8)
+                    );
+                }
+                function request(action, data) {
+                    return new Promise((resolve, reject) => {
+                        const requestId = newId("req");
+                        const timer = setTimeout(() => {
+                            if (pending.delete(requestId))
+                                reject(
+                                    new Error("Zam did not answer " + action),
+                                );
+                        }, 15000);
+                        pending.set(requestId, {
+                            resolve(v) {
+                                clearTimeout(timer);
+                                resolve(v);
+                            },
+                            reject(e) {
+                                clearTimeout(timer);
+                                reject(e);
+                            },
+                        });
+                        post({
+                            api: "fromWidget",
+                            widgetId,
+                            requestId,
+                            action,
+                            data: data || {},
+                        });
+                    });
+                }
+                function reply(msg, response) {
+                    post(Object.assign({}, msg, { response: response || {} }));
+                }
+                function handleToWidget(msg) {
+                    const data = msg.data || {};
+                    switch (msg.action) {
+                        case "capabilities":
+                            reply(msg, {
+                                capabilities: Array.isArray(
+                                    manifest.capabilities,
+                                )
+                                    ? manifest.capabilities
+                                    : [],
+                            });
+                            break;
+                        case "notify_capabilities":
+                            approved = Array.isArray(data.approved)
+                                ? data.approved
+                                : [];
+                            reply(msg, {});
+                            if (!isReady) {
+                                isReady = true;
+                                readyResolve();
+                            }
+                            break;
+                        case "theme_change":
+                            reply(msg, {});
+                            themeListeners.forEach((fn) => {
+                                try {
+                                    fn(data.name === "dark" ? "dark" : "light");
+                                } catch (_) {}
+                            });
+                            break;
+                        case "send_event":
+                            reply(msg, {});
+                            eventListeners.forEach((fn) => {
+                                try {
+                                    fn(data);
+                                } catch (_) {}
+                            });
+                            break;
+                        default:
+                            reply(msg, {});
+                    }
+                }
+                window.addEventListener("message", (ev) => {
+                    if (ev.source !== window.parent) return;
+                    const msg = ev.data;
+                    if (
+                        !msg ||
+                        typeof msg !== "object" ||
+                        msg.widgetId !== widgetId
+                    )
+                        return;
+                    if (msg.api === "fromWidget" && "response" in msg) {
+                        const p = pending.get(msg.requestId);
+                        if (!p) return;
+                        pending.delete(msg.requestId);
+                        const r = msg.response;
+                        if (r && r.error)
+                            p.reject(
+                                new Error(
+                                    (r.error && r.error.message) || "Zam error",
+                                ),
+                            );
+                        else p.resolve(r || {});
+                    } else if (msg.api === "toWidget") {
+                        handleToWidget(msg);
+                    }
+                });
+                request("content_loaded", {}).catch(() => {});
+
+                return {
+                    widgetId,
+                    manifest,
+                    ready,
+                    roomId: params.get("roomId") || "",
+                    userId: params.get("userId") || "",
+                    theme: params.get("theme") === "dark" ? "dark" : "light",
+                    lang: params.get("lang") || "en",
+                    hasCapability(cap) {
+                        return approved.indexOf(cap) !== -1;
+                    },
+                    async sendEvent(type, content) {
+                        await ready;
+                        return request("send_event", { type, content });
+                    },
+                    async readEvents(type, limit, msgtype) {
+                        await ready;
+                        const data = { type, limit: limit || 50 };
+                        if (msgtype) data.msgtype = msgtype;
+                        const r = await request(
+                            "org.matrix.msc2876.read_events",
+                            data,
+                        );
+                        return Array.isArray(r.events) ? r.events : [];
+                    },
+                    onEvent(fn) {
+                        eventListeners.add(fn);
+                        return () => eventListeners.delete(fn);
+                    },
+                    onTheme(fn) {
+                        themeListeners.add(fn);
+                        return () => themeListeners.delete(fn);
+                    },
+                };
+            })();
+            /* ============================ END ZAM WIDGET API CLIENT ==================== */
+
+            /* ---------------------------------------------------------------------------
+             * Daily Word game
+             * ------------------------------------------------------------------------- */
+            const EVENT_TYPE = "moe.crafty.example.dailyword";
+            const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
+            const CAP_RECV = "org.matrix.msc2762.receive.event:" + EVENT_TYPE;
+            const CAP_MSG =
+                "org.matrix.msc2762.send.event:m.room.message#m.text";
+            const EPOCH = Date.UTC(2026, 0, 1);
+            const DAY_MS = 86400000;
+            const MAX_ROWS = 6;
+            const WORD_LEN = 5;
+
+            // Answer list. Written from scratch for this widget. Lowercase, one word per whitespace.
+            const ANSWER_TEXT = `
+about above abuse actor acute admit adopt adult after again agent agree
+ahead alarm album alert alike alive allow alone along alter amaze angel
+anger angle angry apart apple apply arena argue arise armor array aside
+asset avoid awake award aware awful bacon badge badly baker basic beach
+beard beast began begin being bench berry bible bingo birth black blade
+blame blank blast blaze bleak blend bless blind block blood bloom board
+boast bonus boost booth bound brain brand brave bread break breed brick
+bride brief bring broad broke brown brush build bunch burst buyer cabin
+cable candy cargo carry catch cause chain chair chalk champ chaos charm
+chart chase cheap cheat check cheek cheer chess chest chief child chill
+china choir chose chunk civic claim clash class clean clear clerk click
+cliff climb clock close cloth cloud coach coast coral count court cover
+crack craft crane crash crazy cream creek crisp cross crowd crown crude
+cruel crush curve cycle daily dairy dance dealt debut decay decor delay
+depth devil diary dirty dodge doubt dozen draft drain drama drawn dream
+dress drift drink drive eager eagle early earth eight elbow elder elect
+elite empty enemy enjoy enter entry equal error essay event every exact
+exile exist extra fable faint fairy faith false fancy fatal fault feast
+fence ferry fever fiber field fifty fight final first flame flash fleet
+flesh flint float flock flood floor flour fluid focus force forge forth
+forum found frame frank fresh front frost fruit funny gauge ghost giant
+glass globe gloom glory glove grace grade grain grand grant grape graph
+grasp grass grave great greed green greet grief grill grind groan gross
+group grove growl guard guess guest guide guilt habit happy harsh haste
+haven heart heavy hedge hello hobby honey honor horse hotel house human
+humor hurry ideal image imply inbox index inner input issue ivory jelly
+jewel joint joker judge juice jumbo knife knock known label labor large
+laser later laugh layer learn lease least leave legal lemon level lever
+light limit linen liver lobby local logic loose lover lower lucky lunar
+lunch lyric magic major maker mango manor maple march marry match maybe
+mayor medal media melon mercy merit metal meter midst might minor mixed
+model money month moral motor mount mouse mouth movie music naive nerve
+never newly night noble noise north notch novel nurse ocean offer often
+olive onion opera orbit order organ other otter ought outer owner oxide
+paint panel panic paper party pasta pause peace pearl pedal penny phase
+phone photo piano piece pilot pinch pitch pixel pizza place plain plane
+plant plate plaza plead pluck plumb point polar pound power press price
+pride prime print prior prize probe proof proud prove pulse punch pupil
+puppy purse queen quest quick quiet quota quote radar radio raise rally
+ranch range rapid ratio reach react ready realm rebel refer relax reply
+rider ridge rifle right rigid rinse risky rival river robin robot rocky
+roman rough round route royal rugby ruler rural sadly saint salad salon
+sauce scale scare scene scope score scout scrap sense serve seven shade
+shake shall shame shape share sharp sheep sheer shelf shell shift shine
+shiny shirt shock shoot shore short shout sight sigma silly since sixth
+sixty sized skill slate sleep slice slide slope small smart smile smoke
+snake solar solid solve sorry sound south space spare spark speak spear
+speed spell spend spent spice spine spoon sport spray squad stack staff
+stage stake stand stare start state steam steel steep stern stick stock
+stone stool store storm story stove straw stray strip stuck study stuff
+style sugar suite sunny super swamp swear sweet swift swing sword table
+taste teach tenor tepid thank theme thick thing think third thorn those
+three throw thumb tiger tight timer tired title toast today token tooth
+topic torch total touch tough tower trace track trade trail train trait
+treat trend trial tribe trick tried troop truck truly trump trunk trust
+truth tulip twice twist ultra uncle under union unity until upper upset
+urban usage usual valid value valve vapor vault verse video vigor viral
+visit vital vivid vocal voice waste watch water weary wheel where which
+while white whole whose wider witch woman world worry worse worst worth
+would wound wrath wrist write wrong yacht yield young youth zebra zesty
+`;
+
+            // Valid guesses: the five-letter words of ENABLE (Enhanced North American Benchmark Lexicon), public domain.
+            // One string, 5 letters per word, no separators, sorted. Split into a Set below.
+            const ENABLE_TEXT =
+                "aahedaaliiaarghabacaabaciabackabaftabakaabampabaseabashabateabbasabbesabbeyabbotabeamabeleabetsabhorabideablerablesabmhoabodeabohmaboilabomaaboonabortaboutaboveabrisabuseabutsabuzzabyesabysmabyssacariacerbacetaachedachesachooacidsacidyacingaciniackeeacmesacmicacnedacnesacockacoldacornacredacresacridactedactinactoracuteacylsadageadaptaddaxaddedadderaddleadeemadeptadieuadiosaditsadmanadmenadmitadmixadobeadoboadoptadoreadornadownadozeadultaduncadustadytaadzesaeciaaedesaegisaeonsaerieafarsaffixafireafootaforeafoulafritafteragainagamaagapeagarsagateagaveagazeageneagentagersaggeraggieaggroaghasagileagingagiosagismagistagleeagletagleyaglowagmasagoneagonsagonyagoraagreeagriaaguesaheadaholdahullaidedaideraidesailedaimedaimeraioliairedairerairnsairthairtsaisleaitchaiverajivaajugaakeesakelaakenealackalamoalandalanealangalansalantalarmalaryalatealbasalbumalcidalderaldolalecsalefsalephalertalfasalgaealgalalgasalgidalginalgoralgumaliasalibialienalifsalignalikealinealistalivealiyaalkydalkylallayallee" +
+                "alleyallodallotallowalloyallylalmahalmasalmehalmesalmudalmugaloesaloftalohaaloinalonealongaloofaloudalphaaltaralteralthoaltosalulaalumsalwayamahsamainamassamazeamberambitambleambosambryamebaameeramendamensamentamiasamiceamiciamideamidoamidsamiesamigaamigoamineaminoaminsamirsamissamityammosamniaamnicamoksamoleamongamortamourampleamplyampulamuckamuseamylsanconanearaneleanentangasangelangerangleangryangstanileanilsanimaanimeanimianionaniseankhsankleankusanlasannalannasannexannoyannulanoasanodeanoleanomyansaeantaeantasantedantesanticantisantraantreantsyanvilaortaapaceapartapeakapeekapersaperyaphidaphisapianapingapishapneaapodsaportappalappelappleapplyapresapronapsesapsisapteraptlyaquaeaquasaraksarborarcedarcusardebardorareaearealareasarecaareicarenaareteargalargilargleargolargonargotargueargusarhatariasarielarilsarisearlesarmedarmerarmetarmoraroidaromaarosearpenarrasarrayarrisarrowarsesarsisarsonartalartelartsyarumsarvalarvosarylsasanaascotascusasdicashedashenashesasideaskedaskeraskewaskoi" +
+                "askosaspenasperaspicaspisassaiassayassesassetasterastirasylaatapsataxyatiltatlasatmanatmasatollatomsatomyatoneatonyatopyatriaatripattaratticaudadaudioauditaugeraughtauguraulicauntsauntyauraeauralauraraurasaureiauresauricaurisaurumautosauxinavailavantavastavensaversavertavgasavianavionavisoavoidavowsawaitawakeawardawareawashawfulawingawnedawokeawolsaxelsaxialaxileaxilsaxingaxiomaxionaxiteaxledaxlesaxmanaxmenaxoneaxonsayahsayinsazansazideazidoazineazlonazoicazoleazonsazoteazothazurebaaedbaalsbabasbabelbabesbabkababoobabulbabusbaccabacksbaconbaddybadgebadlybaffsbaffybagelbaggybahtsbailsbairnbaithbaitsbaizabaizebakedbakerbakesbalasbaldsbaldybaledbalerbalesbalksbalkyballsballybalmsbalmybalsabanalbancobandsbandybanedbanesbangsbanjobanksbannsbantybarbebarbsbardebardsbaredbarerbaresbarfsbargebaricbarksbarkybarmsbarmybarnsbarnybaronbarrebaryebasalbasedbaserbasesbasicbasilbasinbasisbasksbassibassobassybastebastsbatchbatedbatesbathebathsbatikbatonbattsbattubattybaudsbaulkbawdsbawdybawlsbawtybayed" +
+                "bayoubazarbazoobeachbeadsbeadybeaksbeakybeamsbeamybeanobeansbeardbearsbeastbeatsbeausbeautbeauxbebopbecapbecksbedelbedewbedimbeechbeefsbeefybeepsbeersbeerybeetsbefitbefogbeganbegatbegetbeginbegotbegumbegunbeigebeigybeingbelaybelchbelgabeliebellebellsbellybelowbeltsbemasbemixbenchbendsbendybenesbennebennibennybentsberetbergsbermebermsberryberthberylbesetbesombesotbestsbetasbetelbethsbetonbettabevelbevorbewigbezelbezilbhangbhootbhutsbialibialybibbsbiblebicesbiddybidedbiderbidesbidetbieldbiersbiffsbiffybifidbightbiglybigotbijoubikedbikerbikesbikiebilbobilesbilgebilgybilksbillsbillybimahbimasbimbobinalbindibindsbinesbingebingobinitbintsbiomebiontbiotabipedbipodbirchbirdsbirksbirlebirlsbirrsbirsebirthbisesbisksbisonbitchbiterbitesbitsybittsbittybizesblabsblackbladeblahsblainblameblamsblandblankblareblaseblastblateblatsblawnblawsblazebleakblearbleatblebsbleedbleepblendblentblessblestbletsblimpblimyblindbliniblinkblipsblissbliteblitzbloatblobsblockblocsblokeblondbloodbloombloopblotsblownblows" +
+                "blowyblubsbluedbluerbluesbluetblueybluffblumebluntblurbblursblurtblushblypeboardboarsboartboastboatsbobbybocceboccibochebocksbodedbodesboffoboffsboganbogeyboggybogieboglebogusboheaboilsboingboitebolarbolasboldsbolesbollsbolosboltsbolusbombebombsbondsbonedbonerbonesboneybongobongsbonksbonnebonnybonusbonzeboobsboobybooedboogybooksboomsboomyboonsboorsboostboothbootsbootyboozeboozyboralborasboraxboredborerboresboricborneboronbortsbortybortzbosksboskybosombosonbossybosunbotasbotchbotelbothybottsboughbouleboundbourgbournbousebousyboutsbovidbowedbowelbowerbowlsbowseboxedboxerboxesboyarboylaboyosbozosbracebrachbractbradsbraesbragsbraidbrailbrainbrakebrakybrandbrankbransbrantbrashbrassbratsbravabravebravibravobrawlbrawnbrawsbraxybraysbrazabrazebreadbreakbreambredebreedbreesbrensbrentbrevebrewsbriarbribebrickbridebriefbrierbriesbrigsbrillbrimsbrinebringbrinkbrinsbrinybriosbriskbritsbrittbroadbrockbroilbrokebromebromobroncbroodbrookbroombroosbrosebrosybrothbrownbrowsbrughbruinbruitbrumebruntbrush" +
+                "bruskbrutebubalbubbybuckobucksbuddybudgebuffibuffobuffsbuffybuggybuglebuhlsbuhrsbuildbuiltbulbsbulgebulgybulksbulkybullabullsbullybumfsbumphbumpsbumpybunchbuncobundsbundtbungsbunkobunksbunnsbunnybuntsbunyabuoysburanburasburbsburdsburetburghburgsburinburkeburlsburlyburnsburntburpsburroburrsburrybursaburseburstbusbybusedbusesbushybusksbustsbustybutchbuteobutlebuttebuttsbuttybututbutylbuxombuyerbwanabylawbyresbyrlsbyssibytesbywaycabalcabbycabercabincablecabobcacaocacascachecacticaddycadescadetcadgecadgycadiscadrecaecacafescaffscagedcagercagescageycahowcaidscainscairdcairncajoncakedcakescakeycalfscalifcalixcalkscallacallscalmscalvecalyxcamascamelcameocamescampicampocampscampycanalcandycanedcanercanescanidcannacannycanoecanoncansocanstcantocantscantycapedcapercapescaphscaponcaposcaputcaratcarbocarbscardscaredcarercarescaretcarexcargocarkscarlecarlscarnscarnycarobcarolcaromcarpicarpscarrscarrycarsecartecartscarvecasascasedcasescaskscaskycastecastscasuscatchcatercatescattycauldcaulkcaulscause" +
+                "cavedcavercavescaviecavilcawedceasecebidcecalcecumcedarcededcedercedescedisceibaceilscelebcellacellicellocellscelomceltscensecentocentsceorlcepescerciceredceresceriacericceroscestacesticeteschadschafechaffchainchairchalkchampchamschangchantchaoschapechapschaptchardcharecharkcharmcharrcharschartcharychasechasmchatschawschayscheapcheatcheckcheekcheepcheerchefschelachemochertchesschestchethchevychewschewychiaochiaschickchicochicschidechiefchielchildchilechilichillchimbchimechimpchinachinechinkchinochinschipschirkchirmchirochirpchirrchitschivechivychockchoirchokechokycholochompchookchopschordchorechosechottchowschubschuckchufachuffchugschumpchumschunkchurlchurnchurrchutechylechymecibolcidercigarciliacimexcinchcinescionscircacirescirriciscocissycistscitedcitercitescivetcivicciviecivilcivvyclachclackcladecladsclagsclaimclampclamsclangclankclansclapsclaptclaroclaryclashclaspclassclastclaveclaviclawsclayscleanclearcleatcleekclefscleftclepecleptclerkclewsclickcliffcliftclimbclimeclineclingclink" +
+                "clipscliptcloakclockclodsclogsclombclompcloneclonkclonsclootclopscloseclothclotscloudclourcloutcloveclowncloysclozeclubscluckcluedcluesclumpclungclunkcoachcoactcoalacoalscoalycoaptcoastcoaticoatscobbscobbycobiacoblecobracocascoccicockscockycocoacocoscodascodeccodedcodencodercodescodexcodoncoedscoffscogoncohogcohoscoifscoigncoilscoinscoirscokedcokescolascoldscoledcolescoliccolincollycologcoloncolorcoltscolzacomaecomalcomascombecombocombscomercomescometcomfycomiccomixcommacommycompocompscomptcomteconchcondoconedconesconeycongacongecongoconicconinconksconkyconnscontecontoconuscoochcooedcooeecooercooeycoofscookscookycoolscoolycoombcoonscoopscooptcootscopalcopedcopencopercopescopracopsecoralcorbycordscoredcorercorescorgicoriacorkscorkycormscornscornucornycorpscorsecoseccosescosetcoseycosiecostacostscotancotedcotescottacouchcoudecoughcouldcountcoupecoupscourtcouthcovedcovencovercovescovetcoveycovincowedcowercowlscowrycoxaecoxalcoxedcoxescoyedcoyercoylycoypucozencozescozeycoziecraalcrabscrack" +
+                "craftcragscrakecrampcramscranecrankcrapecrapscrashcrasscratecravecrawlcrawscrazecrazycreakcreamcredocreedcreekcreelcreepcremecrepecreptcrepycresscrestcrewscribscrickcriedcriercriescrimecrimpcripecrispcroakcrocicrockcrocscroftcronecronycrookcrooncropscrorecrosscroupcrowdcrowncrowscrozecruckcrudecrudscruelcruetcrumbcrumpcruorcruracrusecrushcrustcrwthcryptcubbycubebcubedcubercubescubiccubitcuddycuffscuifscuingcuishcukesculchculetculexcullscullyculmsculpaculticultscumincuntscupelcupidcuppacuppycurbscurchcurdscurdycuredcurercurescuretcurfscuriacuriecuriocurlscurlycurnscurrscurrycursecurstcurvecurvycuseccushycuskscuspscussocutchcutercutescuteycutiecutincutiscuttycutupcyanocyanscycadcycascyclecyclocydercylixcymaecymarcymascymescymolcyniccystscytonczarsdacesdachadadasdaddydadosdaffsdaffydaggadagosdahlsdailydairydaisydalesdallydamandamardamesdamnsdampsdancedandydangsdaniodarbsdareddarerdaresdaricdarksdarkydarnsdartsdashidashydateddaterdatesdatosdattodatumdaubedaubsdaubydauntdautsdavendavitdawed" +
+                "dawendawksdawnsdawtsdazeddazesdeadsdeairdealsdealtdeansdearsdearydeashdeathdeavedebardebitdebtsdebugdebutdebyedecafdecaldecaydecksdecordecosdecoydecrydedaldeedsdeedydeemsdeepsdeersdeetsdefatdeferdefisdefogdegasdegumdeicedeifydeigndeilsdeismdeistdeitydekeddekesdekkodelaydeleddelesdelfsdelftdelisdellsdellydeltadelvedemesdemitdemobdemondemosdemurdenesdenimdensedentsdeoxydepotdepthderatderayderbydermadermsderrydesexdesksdeterdetoxdeucedevasdeveldevildevondewandewardewaxdeweddexesdexiedhaksdhalsdhobidholedhotidhowsdhutidialsdiarydiazodiceddicerdicesdiceydicksdickydicotdictadictydidiedidosdidstdienedietsdightdigitdikeddikerdikesdikeydildodillsdillydimerdimesdimlydinardineddinerdinesdingedingodingsdingydinksdinkydintsdiodediolsdippydipsodirerdirgedirksdirlsdirtsdirtydiscidiscodiscsdishydisksdismeditasditchditesditsydittodittyditzydivandivasdiveddiverdivesdivotdivvydiwandixitdizendizzydjinndjinsdoatsdobbydobiedobladobradocksdodgedodgydodosdoersdoestdoethdoffsdogesdogeydoggodoggydogiedogmadoily" +
+                "doingdoitsdojosdolcedolcidoleddolesdollsdollydolmadolordoltsdomaldomeddomesdomicdonasdoneedongadongsdonnadonnedonordonsydonutdoolydoomsdoomydoorsdoozydopasdopeddoperdopesdopeydorksdorkydormsdormydorpsdorrsdorsadortydoseddoserdosesdotaldoteddoterdotesdottydoubtdoucedoughdoumadoumsdouradousedovendovesdowdydoweddoweldowerdowiedownsdownydowrydowsedoxiedoyendoylydozeddozendozerdozesdrabsdraffdraftdragsdraildraindrakedramadramsdrankdrapedratsdravedrawldrawndrawsdraysdreaddreamdreardreckdreeddreesdregsdreksdressdrestdribsdrieddrierdriesdriftdrilldrilydrinkdripsdriptdrivedroitdrolldronedrooldroopdropsdroptdrossdroukdrovedrowndrubsdrugsdruiddrumsdrunkdrupedrusedryaddryerdrylyduadsdualsducalducatducesduchyducksduckyductsduddydudeddudesduelsduetsduffsduitsdukeddukesduliadullsdullydulsedumasdumbsdumkadumkydummydumpsdumpydunamduncedunchdunesdungsdungydunksduntsduomiduomodupedduperdupesdupleduraldurasduredduresdurnsdurocdurosdurradurrsdurstdurumdusksduskydustsdustydutchduvetdwarfdweebdwelldweltdwine" +
+                "dyadsdyersdyingdykeddykesdykeydyneldyneseagereagleeagreearedearlsearlyearnseartheasedeaseleaseseastseateneatereavedeavesebbedebbetebonsebonyechedechesechoseclatecrusedemaedgededgeredgesedictedifyedileeditseduceeducteerieegadsegersegesteggareggedeggeregreteidereidoseighteikonejectekingelainelandelanselateelbowelderelectelegyelemielfinelideelinteliteeloinelopeeludeeluteelverelvesembarembayembedemberembowemceeemeeremendemeryemeusemirsemitsemmeremmetemoteemptyemydeemydsenactenateendedenderendowendueenemaenemyenjoyennuienokienolsenormenowsenrolenskyensueenterentiaentryenureenvoienvoyenzymeosinepactepeesephahephasephodephorepicsepochepodeepoxyequalequidequiperaseerectergotericaerneserodeeroseerrederrorerseseructerugoeruptervilescarescoteskareskeressayessesesterestopetapeetherethicethosethyletnasetudeetuisetweeetymaeurosevadeevenseventeverteveryevictevilseviteevokeewersexactexaltexamsexcelexecsexertexileexineexistexitsexonsexpatexpelexposextolextraexudeexultexurbeyerseyingeyraseyreseyrieeyrir" +
+                "fablefacedfacerfacesfacetfaciafactsfaddyfadedfaderfadesfadgefadosfaenafaeryfaggyfaginfagotfailsfaintfairsfairyfaithfakedfakerfakesfakeyfakirfallsfalsefamedfamesfancyfanesfangafangsfannyfanonfanosfanumfaqirfaradfarcefarcifarcyfardsfaredfarerfaresfarlefarlsfarmsfarosfartsfastsfatalfatedfatesfatlyfatsofattyfatwafaughfauldfaultfaunafaunsfauvefavasfavesfavorfavusfawnsfawnyfaxedfaxesfayedfazedfazesfearsfeasefeastfeatsfeazefecalfecesfecksfeedsfeelsfeezefeignfeintfeistfelidfellafellsfellyfelonfeltsfemesfemmefemurfencefendsfennyfeodsfeoffferalferesferiaferlyfermifernsfernyferryfessefetalfetasfetchfetedfetesfetidfetorfetusfeuarfeudsfeuedfeverfewerfeyerfeylyfezesfiarsfiatsfiberfibreficesfichefichuficinficusfidgefidosfiefsfieldfiendfieryfifedfiferfifesfifthfiftyfightfilarfilchfiledfilerfilesfiletfillefillofillsfillyfilmsfilmyfilosfilthfilumfinalfinchfindsfinedfinerfinesfinisfinksfinnyfinosfiordfiquefiredfirerfiresfirmsfirnsfirryfirstfirthfiscsfishyfistsfitchfitlyfiverfivesfixedfixerfixesfixitfizzy" +
+                "fjeldfjordflabsflackflagsflailflairflakeflakyflameflamsflamyflankflansflapsflareflashflaskflatsflawsflawyflaxyflaysfleamfleasfleckfleerfleesfleetfleshflewsfleysflickflicsfliedflierfliesflingflintflipsflirtfliteflitsfloatflockflocsfloesflogsflongfloodfloorflopsfloraflossflotaflourfloutflownflowsflubsfluedfluesflufffluidflukeflukyflumeflumpflungflunkfluorflushfluteflutyfluytflybyflyerflytefoalsfoamsfoamyfocalfocusfoehnfogeyfoggyfogiefohnsfoilsfoinsfoistfoldsfoliafoliofolksfolkyfollyfondsfondufontsfoodsfoolsfootsfootyforamforayforbsforbyforcefordofordsforesforgeforgoforksforkyformeformsforteforthfortsfortyforumfossafossefoulsfoundfountfoursfoveafowlsfoxedfoxesfoyerfragsfrailframefrancfrankfrapsfrassfratsfraudfraysfreakfreedfreerfreesfremdfrenafrerefreshfretsfriarfriedfrierfriesfrigsfrillfrisefriskfrithfritsfrittfritzfrizzfrockfroesfrogsfrondfronsfrontfrorefroshfrostfrothfrownfrowsfrozefrugsfruitfrumpfryerfubsyfucksfucusfudgefuelsfugalfuggyfugiofuglefuguefugusfujisfullsfullyfumedfumerfumes" +
+                "fumetfundifundsfungifungofunksfunkyfunnyfuranfurlsfurorfurryfurzefurzyfusedfuseefuselfusesfusilfussyfustyfutonfuzedfuzeefuzesfuzilfuzzyfycesfykesfyttegabbygablegaddigadidgadisgaffegaffsgagedgagergagesgailygainsgaitsgalahgalasgalaxgaleagalesgallsgallygalopgamasgamaygambagambegambsgamedgamergamesgameygamicgamingammagammygampsgamutganefganevgangsganjaganofgaolsgapedgapergapesgappygarbsgarnigarthgasesgaspsgassygastsgatedgatesgatorgaudsgaudygaugegaultgaumsgauntgaursgaussgauzegauzygavelgavotgawksgawkygawpsgawsygayalgayergaylygazargazedgazergazesgearsgeckogecksgeeksgeekygeesegeestgeldsgeleegelidgeltsgemmagemmygemotgenesgenetgenicgeniegeniigenipgenoagenomgenregenrogentsgenuagenusgeodegeoidgerahgermsgermygessogestegestsgetasgetupgeumsghastghatsghautghazigheesghostghoulghyllgiantgibedgibergibesgiddygiftsgigasgighegigotgiguegildsgillsgillygiltsgimelgimmegimpsgimpyginksginnygipongipsygirdsgirlsgirlygirnsgirongirosgirshgirthgirtsgismogistsgivengivergivesgizmoglacegladegladsgladyglairglandglansglare" +
+                "glaryglassglazeglazygleamgleanglebaglebegledegledsgleedgleekgleesgleetglensgleysglialgliasglidegliffglimeglimsglintglitzgloamgloatglobeglobsgloggglomsgloomglopsgloryglossglostgloutgloveglowsglozegluedgluergluesglueyglugsglumegluonglutsglyphgnarlgnarrgnarsgnashgnatsgnawngnawsgnomegoadsgoalsgoatsgobangobosgodetgodlygoersgofergogosgoinggoldsgolemgolfsgollygombogonadgonefgonergongsgoniagonifgonofgonzogoodsgoodygooeygoofsgoofygooksgookygoonsgoonygoopsgoopygoosegoosygoralgoredgoresgorgegorpsgorsegorsygougegourdgoutsgoutygowangowdsgowksgownsgoxesgoyimgraalgrabsgracegradegradsgraftgrailgraingramagrampgramsgranagrandgransgrantgrapegraphgrapygraspgrassgrategravegravygraysgrazegreatgrebegreedgreekgreengreesgreetgregogreysgridegridsgriefgriffgriftgrigsgrillgrimegrimygrindgrinsgriotgripegripsgriptgripygristgrithgritsgroangroatgrogsgroingroomgropegrossgroszgrotsgroupgroutgrovegrowlgrowngrowsgrubsgruelgruesgruffgrumegrumpgruntguacoguanoguansguardguarsguavagucksgudesguessguestguffsguideguidsguildguile" +
+                "guiltguiroguisegulaggulargulchgulesgulfsgulfygullsgullygulpsgulpygumbogummagummygunksgunkygunnyguppygurgegurrygurshgurusgushygussygustogustsgustygutsyguttaguttyguyedguyotgybedgybesgypsygyralgyredgyresgyrongyrosgyrusgyvedgyveshaafshaarshabithabushacekhackshadalhadedhadeshadjihadsthaemshaetshafishafizhaftshahashaikahaikshaikuhailshairshairyhajeshajishajjihakeshakimhaledhalerhaleshalidhallohallshalmahalmshaloshaltshalvahalvehamalhameshammyhamzahancehandshandyhangshankshankyhansahansehantshaolehapaxhaplyhappyhardshardyharedharemharesharksharlsharmsharpsharpyharryharshhartshaspshastehastyhatchhatedhaterhateshaughhaulmhaulshaunthautehavenhaverhaveshavochawedhawkshawsehayedhayerhazanhazedhazelhazerhazesheadsheadyhealsheapsheardhearsheartheathheatsheaveheavyhebesheckshederhedgehedgyheedsheelsheezeheftsheftyheighheilsheirsheistheliohelixhellohellshelmsheloshelothelpshelvehemalhemeshemicheminhempshempyhencehennahenryhentsherbsherbyherdsheresherlshermahermshernsheronherosherryhertzhestshethsheuch" +
+                "heughhewedhewerhexadhexedhexerhexeshexylhickshidedhiderhideshighshighthikedhikerhikeshilarhillohillshillyhiltshilumhilushindshingehinnyhintshippohippyhiredhirerhireshissyhistshitchhivedhiveshoagyhoardhoarshoaryhobbyhoboshockshocushodadhoershoganhoggshoickhoisehoisthokedhokeshokeyhokkuhokumholdsholedholesholeyholkshollahollohollyholmsholtshomedhomerhomeshomeyhomoshonanhondahonedhonerhoneshoneyhongshonkshonkyhonorhoochhoodshoodyhooeyhoofshookahookshookyhoolyhoopshootshootyhopedhoperhopeshoppyhorahhoralhorashordehornshornyhorsehorsthorsyhosedhoselhosenhoseshostahostshotchhotelhotlyhoundhourihourshousehovelhoverhowdyhoweshowffhowfshowkshowlshoyashoylehubbyhuckshuffshuffyhugerhulashulkshulkyhullohullshumanhumichumidhumorhumphhumpshumpyhumushunchhunkshunkyhuntshurdshurlshurlyhurryhursthurtshuskshuskyhussyhutchhuzzahydrahydrohyenahyinghylashymenhymnshyoidhypedhyperhypeshyphahyposhyraxhysoniambiiambsichoriciericilyicingickericonsicticictusidealideasidiomidiotidledidleridlesidolsidyllidylsigloo" +
+                "iglusihramikatsikonsileacilealileumileusiliaciliadilialiliumillerimageimagoimamsimaumimbedimbueimideimidoimidsimineiminoimmiximpedimpelimpisimplyinaneinaptinarminbyeincogincurincusindexindieindolindowindriindueineptinertinferinfixinfosinfraingleingotinioninkedinkerinkleinlayinletinnedinnerinputinsetinterintisintroinureinurninvariodiciodidiodinioniciotasiradeirateiridsiringirkedirokoironeironsironyisbasisledislesisletisseiissueistleitchyitemsitheriviediviesivoryixiasixoraixtleizarsjabotjacaljacksjackyjadedjadesjagerjaggsjaggyjagrajailsjakesjalapjalopjambejambsjammyjanesjantyjapanjapedjaperjapesjarlsjatosjauksjauntjaupsjavasjawanjawedjazzyjeansjebeljeepsjeersjefesjehadjehusjellsjellyjemmyjennyjeridjerksjerkyjerryjessejestsjetesjetonjettyjewedjeweljibbsjibedjiberjibesjiffsjiffyjihadjillsjiltsjimmyjimpyjingojinksjinnijinnsjismsjivedjiverjivesjiveyjnanajockojocksjoeysjohnsjoinsjointjoistjokedjokerjokesjokeyjolesjollyjoltsjoltyjonesjoramjorumjotasjottyjoualjouksjoulejoustjowarjowedjowlsjowly" +
+                "joyedjubasjubesjudasjudgejudosjugaljugumjuicejuicyjujusjukedjukesjulepjumbojumpsjumpyjuncojunksjunkyjuntajuntojupesjuponjuraljuratjureljurorjustsjutesjuttykababkabarkabobkadiskafirkaguskaiakkaifskailskainskakaskakiskalamkaleskalifkalpakameskamikkanaskaneskanjikaonskapaskaphskapokkappakaputkaratkarmakarnskarookarstkartskashakataskaurikaurykavaskayakkayoskazookbarskebabkebarkebobkeckskedgekeefskeekskeelskeenskeepskeetskeevekefirkeirskelepkelimkellykelpskelpykempskemptkenafkenchkendokenoskepiskerbskerfskernekernskerryketchketolkevelkevilkexeskeyedkhadikhafskhakikhanskhaphkhatskhedakhethkhetskhoumkiangkibbekibbikibeikibeskiblakickskickykiddokiddykiefskierskikeskilimkillskilnskiloskiltskiltykinaskindskineskingskininkinkskinkykinoskioskkirkskirnskissykistskitedkiterkiteskithekithskittykivaskiwisklongkloofklugeklutzknackknapsknarsknaurknavekneadkneedkneelkneesknellkneltknifeknishknitsknobsknockknollknopsknospknotsknoutknownknowsknurlknurskoalakoanskoelskohlskoinekolaskoloskonkskookskookykopek" +
+                "kophskopjekoppakoraikoratkorunkotoskotowkraalkraftkraitkrautkreepkrillkronakronekroonkrubikudoskuduskudzukugelkukrikulakkumyskurtakuruskussokvasskyackkyakskyarskyatskylixkyriekyteskythelaarilabellabialaborlabralacedlacerlaceslaceylacksladedladenladerladesladlelaevolaganlagerlaharlaichlaicslaighlairdlairslaithlaitylakedlakerlakeslakhslallslamaslambslambylamedlamerlameslamialampslanailancelandslaneslankylapellapinlapislapselarchlardslardylareelareslargelargolarislarkslarkylarumlarvalasedlaserlaseslassolastslatchlatedlatenlaterlatexlathelathilathslathylatkelattelauanlaudslaughlauralavaslavedlaverlaveslawedlawnslawnylaxerlaxlylayedlayerlayuplazarlazedlazesleachleadsleadyleafsleafyleaksleakyleansleantleapsleaptlearnlearslearyleaseleashleastleaveleavylebenledgeledgyleechleeksleersleeryleetsleftsleftylegallegerlegesleggylegitlehrslehualemanlemmalemonlemurlendsleneslenislenoslenselentoleoneleperleptaletchletheletupleudsleveelevelleverlevinlewislexeslexislezzylianalianeliangliardliarslibelliber" +
+                "libralibrilichilichtlicitlickslidarlidosliegelienslierslieuslieveliferliftsliganligerlightlikedlikenlikerlikeslilacliltslimanlimaslimbalimbilimbolimbslimbylimedlimenlimeslimeylimitlimnslimoslimpalimpslinaclindylinedlinenlinerlineslineylingalingolingslingylininlinkslinkylinnslinoslintslintylinumlionslipidlipinlippyliraslirotlislelispslistslitailitasliterlithelitholitrelivedlivenliverliveslividlivrellamallanoloachloadsloafsloamsloamyloansloathlobarlobbylobedlobesloboslocallochslockslocoslocumlocuslodenlodeslodgeloessloftsloftyloganlogesloggylogialogiclogoilogosloinslollslollylonerlongelongsloobylooedlooeyloofaloofslooielooksloomsloonsloonyloopsloopylooselootslopedloperlopesloppyloralloranlordsloreslorislorryloselloserloseslossylotahlotasloticlotoslottelottolotusloughlouielouisloupeloupslourslourylouselousyloutslovatlovedloverloveslowedlowerloweslowlylowseloxedloxesloyalluauslubesluceslucidlucksluckylucreludesludicluffaluffslugedlugerlugeslullsluluslumenlumpslumpylunarlunaslunchluneslunet" +
+                "lungelungilungslunksluntslupinlupuslurchluredlurerluresluridlurkslustslustylususlutealutedlutesluxeslweislyardlyartlyaselycealyceelyinglymphlynchlyreslyriclysedlyseslysinlysislyssalyticlyttamaarsmabesmacawmacedmacermacesmachemachomachsmacksmaclemaconmacromadammadlymadremafiamaficmagesmagicmagmamagotmagusmahoemaidsmailemaillmailsmaimsmainsmairsmaistmaizemajormakarmakermakesmakosmalarmalesmalicmallsmalmsmalmymaltsmaltymamasmambamambomameymamiemammamammymanasmanedmanesmangemangomangymaniamanicmanlymannamanormanosmansemantamanusmaplemaquimarchmarcsmaresmargemariamarksmarlsmarlymarrymarsemarshmartsmarvymasermashymasksmasonmassamassemassymastsmatchmatedmatermatesmateymathsmatinmattemattsmatzamatzomaudsmaulsmaundmautsmauvemavenmaviemavinmavismawedmaxesmaximmaxismayanmayasmaybemayedmayormayosmaystmazedmazermazesmbirameadsmealsmealymeansmeantmeanymeatsmeatymeccamedalmediamedicmediimeedsmeetsmeinymeldsmeleemelicmellsmelonmeltsmemosmenadmendsmensamensementamenusmeousmeowsmercymerdemerermeresmerge" +
+                "meritmerksmerlemerlsmerrymesasmeshymesicmesnemesonmessymetalmetedmetermetesmethsmetismetremetromewedmewlsmezesmezzomiaoumiaowmiasmmiaulmicasmichemicksmicramicromiddymidgemidismidstmiensmiffsmiffymiggsmightmikedmikesmikramilchmilermilesmiliamilksmilkymillemillsmilosmilpamiltsmiltymimedmimeomimermimesmimicminaeminasmincemincymindsminedminerminesmingyminimminisminkeminksminnyminormintsmintyminusmiredmiresmirexmirksmirkymirthmirzamisdomisermisesmisosmissymistsmistymitermitesmitismitremittsmixedmixermixesmixupmizenmoansmoatsmochamocksmodalmodelmodemmodesmodusmoggymogulmohelmohurmoilsmoiramoiremoistmojosmokesmolalmolarmolasmoldsmoldymolesmollsmollymoltomoltsmomesmommamommymomusmonadmonasmondemondomoneymongomoniemonksmonosmontemonthmoochmoodsmoodymooedmoolamoolsmoonsmoonymoorsmoorymoosemootsmopedmopermopesmopeymoraemoralmorasmoraymorelmoresmornsmoronmorphmorromorsemortsmoseymosksmossomossymostemostsmotelmotesmotetmoteymothsmothymotifmotormottemottomottsmouchmouesmouldmoultmoundmountmournmouse" +
+                "mousymouthmovedmovermovesmoviemowedmowermoxasmoxiemozosmucidmucinmucksmuckymucormucromucusmuddymudramuffsmuftimuggsmuggymuhlymujikmulchmulctmuledmulesmuleymullamullsmummsmummymumpsmumusmunchmungomunismuonsmuralmurasmuredmuresmurexmuridmurksmurkymurramurremurrsmurrymuscamusedmusermusesmushymusicmusksmuskymussymusthmustsmustymutchmutedmutermutesmutonmuttsmuzzymynahmynasmyoidmyomamyopemyopymyrrhmysidmythsmythynaansnabesnabisnabobnachonacrenadasnadirnaevinaggynaiadnaifsnailsnairanaivenakednalednamednamernamesnanasnancenancynannynapesnappenappynarconarcsnardsnaresnaricnarisnarksnarkynasalnastynatalnatchnatesnattynavalnavarnavelnavesnavvynawabnazisneapsnearsneathneatsnecksneedsneedyneemsneepsnegusneifsneighneistnellynemasneonsnerdsnerdynerolnertsnertznervenervynestsnetopnettsnettyneuksneumeneumsnevernevesnevusnewelnewernewienewlynewsynewtsnexusngweenicadnicernichenicksnicolnidalnidednidesnidusniecenieveniftynighsnightnihilnillsnimbininesninjaninnyninonninthnipasnippyniseinisusniternitesnitid" +
+                "nitonnitrenitronittynivalnixednixesnixienizamnobbynoblenoblynocksnodalnoddynodesnodusnoelsnoggsnohownoilsnoilynoirsnoisenoisynolosnomadnomasnomennomesnomoinomosnonasnoncenonesnonetnonylnooksnookynoonsnoosenopalnorianorisnormsnorthnosednosesnoseynotalnotchnotednoternotesnotumnounsnovaenovasnovelnowaynowtsnubbynubianuchanudernudesnudgenudienudzhnukednukesnullsnumbsnumennurdsnurlsnursenutsynuttynyalanylonnymphoakenoakumoaredoasesoasisoastsoatenoateroathsoavesobeahobeliobeseobeysobiasobitsobjetoboesoboleoboliobolsoccuroceanocherochreochryockerocreaoctadoctaloctanoctetoctyloculiodderoddlyodeonodeumodistodiumodorsodourodyleodylsofaysoffaloffedofferoftenofterogamsogeesoghamogiveogledogleroglesogresohiasohingohmicoidiaoiledoileroinksokapiokaysokehsokrasoldenolderoldieoleicoleinoleosoleumoliosoliveollasologyomasaomberombreomegaomensomersomitsoneryoniononiumonsetonticoohedoomphoorieootidoozedoozesopahsopalsopensoperaopineopingopiumopsinoptedopticorachoralsorangorateorbedorbitorcasorcinorderordos" +
+                "oreadorganorgicoribiorielorlesorlopormerornisorpinorrisorthoorzososierosmicosmolossiaostiaotherottarotterottosoughtounceoupheouphsourieouseloustsoutbyoutdooutedouteroutgooutreouzelouzosovalsovaryovateovensoversovertovineovoidovoliovoloovuleowingowletownedownerowsenoxbowoxeyeoxideoxidsoximeoximsoxlipoxteroyersozonepacaspacedpacerpacespachapackspactspaddypadispadlepadrepadripaeanpaeonpaganpagedpagerpagespagodpaikspailspainspaintpairspaisapaisepaleapaledpalerpalespaletpallspallypalmspalmypalpipalpspalsypampapandapandypanedpanelpanespangapangspanicpannepansypantopantspantypapalpapaspapawpaperpappipappyparasparchpardipardspardyparedpareoparerparespareupargepargoparisparkaparksparleparolparrsparryparsepartspartyparveparvopaseopasespashapassepastapastepastspastypatchpatedpatenpaterpatespathspatinpatiopatlypatsypattypausepavanpavedpaverpavespavidpavinpavispawedpawerpawkypawlspawnspaxespayedpayeepayerpayorpeacepeachpeagepeagspeakspeakypealspeanspearlpearspeartpeasepeatspeatypeavypecanpechspecks" +
+                "peckypedalpedespedropeekspeelspeenspeepspeerspeerypeevepeinspeisepekanpekespekinpekoepelespelfspelonpeltspenalpencependspenespengopenispennapennepennipennypeonspeonypeplapepospeppyperchperduperdypereaperilperisperksperkypermsperrypersepeskypesospestopestspestypetalpeterpetitpettipettopettypeweepewitphagephasephialphloxphonephonophonsphonyphotophotsphphtphutsphylaphylepianopianspibalpicalpicaspickspickypicotpiculpiecepierspietapietypiggypigmypiingpikaspikedpikerpikespikispilafpilarpilaupilawpileapiledpileipilespilispillspilotpiluspimaspimpspinaspinchpinedpinespineypingopingspinkopinkspinkypinnapinnypinonpinotpintapintopintspinuppionspiouspipalpipedpiperpipespipetpipitpiquepirnspirogpiscopisospistepitaspitchpithspithypitonpivotpixelpixespixiepizzaplaceplackplageplaidplainplaitplaneplankplansplantplashplasmplateplatsplatyplayaplaysplazapleadpleaspleatplebeplebsplenaplewsplicapliedplierpliesplinkplodsplonkplopsplotsplotzplowsployspluckplugsplumbplumeplumpplumsplumyplunkplushplyerpoachpocks" +
+                "pockypodgypodiapoemspoesypoetspogeypoilupoindpointpoisepokedpokerpokespokeypolarpoledpolerpolespoliopolispolkapollspolospolyppolyspomespommypompsponcepondsponespongspoochpoodspoofspoofypoohspoolspoonspoopspooripoovepopespoppapoppypopsyporchporedporesporgyporksporkypornopornspornyportsposedposerposespositpossepostspotsypottopottypouchpouffpoufspoultpoundpourspoutspoutypowerpoxedpoxespoyoupraamprahupramsprangprankpraosprasepratepratsprausprawnprayspreedpreenpreesprepspresapresepressprestprexypreyspriceprickpricypridepriedprierpriesprigsprillprimaprimeprimiprimoprimpprimsprinkprintprionpriorpriseprismprissprivyprizeproasprobeprodsproemprofsprogsprolepromopromsproneprongproofpropsproseprosoprossprostprosyproudproveprowlprowsproxyprudepruneprutapryerpsalmpseudpshawpsoaepsoaipsoaspsychpubespubicpubispucespuckapuckspudgypudicpuffspuffypuggypujahpujaspukedpukespukkapuledpulerpulespulikpulispullspulpspulpypulsepumaspumpspunaspunchpungspunkapunkspunkypunnypuntopuntspuntypupaepupalpupaspupilpuppy" +
+                "purdapureepurerpurgepurinpurispurlspurrspursepursypusespushypussyputonputtiputtoputtsputtypygmypyinspylonpyoidpyranpyrespyricpyxespyxiepyxisqaidsqanatqophsquackquadsquaffquagsquailquaisquakequakyqualequalmquantquarequarkquartquashquasiquassquatequaysqueanqueenqueerquellquernqueryquestqueuequeysquickquidsquietquiffquillquiltquinsquintquipsquipuquirequirkquirtquitequitsquodsquoinquoitquotaquotequothqurshrabatrabbirabicrabidracedracerracesracksraconradarradiiradioradixradonraffsraftsragasragedrageeragesraggyragisraiasraidsrailsrainsrainyraiserajahrajasrajesrakedrakeerakerrakesrakisralesrallyralphrameerametramierammyrampsramusranceranchrandsrandyraneerangerangyranidranisranksrantsrapedraperrapesrapherapidraredrarerraresrasedraserrasesraspsraspyratalratanratchratedratelraterratesratheratioratosrattyravedravelravenraverravesravinrawerrawinrawlyraxedraxesrayahrayasrayedrayonrazedrazeerazerrazesrazorreachreactreaddreadsreadyrealmrealsreamsreapsrearmrearsreatareaverebarrebberebecrebelrebidrebop" +
+                "rebusrebutrebuyrecapreccerecksreconrectarectirectorecurrecutredanreddsrededredesrediaredidredipredlyredonredosredoxredryredubreduxredyereedsreedyreefsreefyreeksreekyreelsreestreeverefedrefelreferrefitrefixreflyrefryregalregesregmaregnarehabrehemreifsreifyreignreinkreinsreiverekeyrelaxrelayreletrelicrelitremanremapremetremexremitremixrenalrendsrenewrenigreninrenterentsreoilrepayrepegrepelrepinreplyreposrepotreppsreproreranrerigrerunresawresayreseeresetresewresidresinresodresowrestsretagretaxretchretemretiaretieretroretryreuserevelrevetrevuerewanrewaxrewedrewetrewinrewonrexesrheasrheumrhinorhombrhumbrhymerhytarialsriantriataribbyribesricedricerricesricinricksriderridesridgeridgyrielsriferriffsrifleriftsrightrigidrigorriledrilesrileyrillerillsrimedrimerrimesrindsringsrinksrinseriojariotsripedripenriperripesrisenriserrisesrishirisksriskyrisusritesritzyrivalrivedrivenriverrivesrivetriyalroachroadsroamsroansroarsroastrobedrobesrobinroblerobotrocksrockyrodeorogerrogueroilsroilyrolesrolfsrolls" +
+                "romanromeorompsrondoroodsroofsrooksrookyroomsroomyrooseroostrootsrootyropedroperropesropeyroquerosedrosesrosetrosinrotasrotchrotesrotisrotlsrotorrotosrotterouenrouesrougeroughroundroupsroupyrouseroustrouterouthroutsrovedrovenroverrovesrowanrowdyrowedrowelrowenrowerrowthroyalruanarubesrublerubusrucherucksruddsruddyruderruersrufferuffsrugaerugalrugbyruingruinsruledrulerrulesrumbarumenrummyrumorrumpsrunesrungsrunicrunnyruntsruntyrupeeruralrusesrushyrusksrustsrustyruthsrutinruttyrykedrykesryndsryotssabedsabersabessabinsabirsablesabotsabrasabresackssacrasadessadhesadhusadissadlysafersafessagassagersagessaggysagossagumsahibsaicesaidssaigasailssainssaintsaithsajousakersakessakissaladsalalsalepsalessalicsallysalmisalolsalonsalpasalpssalsasaltssaltysalvesalvosambasambosameksampssandssandysanedsanersanessangasanghsantosapidsaporsappysaransardssareesargesarinsarissarkssarkysarodsarossasinsassysataysatedsatemsatessatinsatissatyrsaucesauchsaucysaughsaulssaultsaunasaurysautesavedsaversavessavinsavor" +
+                "savoysavvysawedsawersaxessayersayidsaystscabsscadsscagsscaldscalescallscalpscalyscampscamsscansscantscapescarescarfscarpscarsscartscaryscatsscattscaupscaurscenascendscenescentschavschmoschulschwascionscoffscoldsconescoopscootscopescopsscorescornscotsscourscoutscowlscowsscragscramscrapscreescrewscrimscripscrodscrubscrumscubascudiscudoscudsscuffsculkscullsculpscumsscupsscurfscutascutescutssealsseamsseamysearsseatssebumseccosectssedansedersedgesedgysedumseedsseedyseeksseelsseelyseemsseepsseepyseerssegnisegnosegossegueseifsseineseiseseismseizeselahselfssellesellsselvasemensemessemissendssengisennasenorsensasensesentesentisepalsepiasepicsepoyseptaseptsseracseraiseralseredsererseresserfssergeserifserinserowserryserumserveservosetaesetalsetonsettssetupsevenseversewansewarsewedsewersexedsexessextosextsshackshadeshadsshadyshaftshagsshahsshakeshakoshakyshaleshallshaltshalyshameshamsshankshapeshardsharesharksharnsharpshaulshaveshawlshawmshawnshawsshayssheafshealshearsheasshedssheensheepsheersheet" +
+                "sheikshelfshellshendshentsheolsherdshewnshewsshiedshielshiershiesshiftshillshilyshimsshineshinsshinyshipsshireshirkshirrshirtshistshitsshivashiveshivsshlepshoalshoatshockshoedshoershoesshogsshojishoneshookshoolshoonshoosshootshopsshoreshorlshornshortshoteshotsshottshoutshoveshownshowsshowyshoyushredshrewshrisshrubshrugshtikshuckshulnshulsshunsshuntshushshuteshutsshyershylysialssibbssibylsicessickosickssidedsidessidlesiegesieursievesiftssighssightsigilsigmasignssikersikessildssilexsilkssilkysillssillysilossiltssiltysilvasimarsimassimpssincesinessinewsingesingssinhssinkssinussipedsipessiredsireesirensiressirrasirupsisalsisessissysitarsitedsitessitupsitussiversixessixmosixtesixthsixtysizarsizedsizersizesskagsskaldskateskatsskeanskeedskeenskeesskeetskegsskeinskelmskelpskeneskepsskewsskidsskiedskierskiesskieyskiffskillskimoskimpskimsskinkskinsskintskipsskirlskirrskirtskiteskitsskiveskoalskoshskuasskulkskullskunkskyedskyeyslabsslackslagsslainslakeslamsslangslankslantslapsslashslateslatsslaty" +
+                "slaveslawsslayssledssleeksleepsleetsleptslewssliceslickslideslierslilyslimeslimsslimyslingslinkslipeslipssliptslitsslobssloesslogssloidslojdsloopslopeslopssloshslothslotsslowssloydslubssluedsluessluffslugsslumpslumsslungslunkslurbslurpslursslushslutsslyerslylyslypesmacksmallsmaltsmarmsmartsmashsmazesmearsmeeksmellsmeltsmerksmewssmilesmirksmitesmithsmocksmogssmokesmokysmoltsmotesmutssnacksnafusnagssnailsnakesnakysnapssnaresnarksnarlsnashsnathsnawssneaksneapsnecksnedssneersnellsnibssnicksnidesniffsnipesnipssnitssnobssnogssnoodsnooksnoolsnoopsnootsnoresnortsnotssnoutsnowssnowysnubssnucksnuffsnugssnyessoakssoapssoapysoarssoavesobersockosockssoclesodassoddysodicsodomsofarsofassoftasoftssoftysoggysoilssojassokessokolsolansolarsoldisoldosoledsoleisolessolidsolonsolossolumsolussolvesomassonarsondesonessongssonicsonlysonnysonsysooeysookssoothsootssootysophssophysoporsoppysorassorbssordssorelsorersoressorgosornssorrysortssorussothssotolsoughsoukssoulssoundsoupssoupysourssousesouthsowarsowedsower" +
+                "soyassoyuzsozinspacespacyspadespadospaedspaesspahispailspaitspakespalespallspangspankspanssparesparksparsspasmspatespatsspawnspaysspeakspeanspearspeckspecsspeedspeelspeerspeilspeirspellspeltspendspentspermspewsspicaspicespickspicsspicyspiedspielspierspiesspiffspikespiksspikyspilespillspiltspinespinsspinyspirespirtspiryspitespitsspitzspivssplatsplaysplitspodespoilspokespoofspookspoolspoonspoorsporesportspotsspoutspragspratsprayspreesprigspritspruesprugspudsspuedspuesspumespumyspunkspurnspursspurtsputasquabsquadsquatsquawsquegsquibsquidstabsstackstadestaffstagestagsstagystaidstaigstainstairstakestalestalkstallstampstandstanestangstankstaphstarestarkstarsstartstashstatestatsstavestayssteadsteakstealsteamsteedsteeksteelsteepsteersteinstelastelestemsstenostepssteresternstetsstewsstichstickstiedstiesstiffstilestillstiltstimestimystingstinkstintstipestirkstirpstirsstoaestoaistoasstoatstobsstockstogystoicstokestolestomastompstonestonystoodstookstoolstoopstopestopsstoptstorestorkstormstorystoss" +
+                "stoupstourstoutstovestowpstowsstrapstrawstraystrepstrewstriastripstropstrowstroystrumstrutstubsstuckstudsstudystuffstullstumpstumsstungstunkstunsstuntstupastupesturtstyedstyesstylestylistymysuavesubahsubassubersuckssucresuddssudorsudsysuedesuerssuetssuetysugarsughssuingsuintsuitesuitssulcisulfasulfosulkssulkysullysulussumacsummasumossumpssunnasunnssunnysunupsupersupessuprasurahsuralsurassurdssurersurfssurfysurgesurgysurlysurrasushisutrasuttaswabsswageswagsswailswainswaleswamiswampswamyswangswankswansswapsswardswareswarfswarmswartswashswathswatsswaysswearsweatswedesweepsweersweetswellsweptswiftswigsswillswimsswineswingswinkswipeswirlswishswissswithswiveswobsswoonswoopswopsswordsworeswornswotsswounswungsyceesycessykessylissylphsylvasynchsyncssynodsynthsyphssyrensyrupsysoptabbytabertabestabidtablatabletabootabortabuntabustacestacettachetachstacittackstackytacostactstaelstaffytafiatahrstaigatailstainstainttajestakentakertakestakintalartalastalcstalertalestalkstalkytallytalontaluktalustamal" +
+                "tamedtamertamestamistammytampstangotangstangytankatankstansytantotapastapedtapertapestapirtapistardotardytaredtarestargetarnstaroctaroktarostarottarpstarretarrytarsitartstartytaskstassetastetastytatartatertatestattytaunttaupetautstawedtawertawietawnytawsetaxedtaxertaxestaxistaxontaxustazzatazzeteachteakstealsteamstearstearyteaseteatstechytectateddyteelsteemsteensteenyteethteffsteguateiidteindtelaetelestelexteliatelictellstellyteloitelostempitempotempstempttenchtendstenetteniatenontenortensetenthtentstentytepaltepastepeetepidtepoyteraitercetergatermsterneternsterraterryterseteslatestateststestytethstetrateuchteughtewedtexastextsthackthanethanktharmthawsthebethecatheftthegntheintheirthemethenstherethermthesethetathewsthewythickthiefthighthillthinethingthinkthinsthiolthirdthirltholethongthornthorothorpthosethousthrawthreethrewthripthrobthroethrowthrumthudsthugsthujathumbthumpthunkthurlthuyathymethymithymytiaratibiaticaltickstidaltidedtidestierstiffstigertighttigontikestikistilaktildetiled" +
+                "tilertilestillstilthtiltstimedtimertimestimidtincttineatinedtinestingetingstinnytintstipistippytipsytiredtirestirlstirostitantitertithetitistitletitretittytizzytoadstoadytoasttodaytoddytoffstoffytoftstofustogaetogastoguetoiletoilstoitstokaytokedtokentokertokestolantolastoledtolestollstolustolyltomantombstomestommytonaltonditondotonedtonertonestoneytongatongstonictonnetonustoolstoonstoothtootstopaztopedtopeetopertopestophetophitophstopictopistopoitopostoquetorahtorastorchtorcstorestorictoriitorostorottorsetorsitorsktorsotortetortstorustotaltotedtotemtotertotestouchtoughtourstousetoutstowedtoweltowertowietownstownytoxictoxintoyedtoyertoyontoyostracetracktracttradetragitraiktrailtraintraittramptramstranktranqtranstrapstrapttrashtrasstravetrawltraystreadtreattreedtreentreestrekstrendtresstretstrewstreystriactriadtrialtribetricetricktriedtriertriestrigotrigstriketrilltrimstrinetrioltriostripetripstritetroaktrocktrodetroistroketrolltromptronatronetrooptrooztropetrothtrotstrouttrovetrowstroys" +
+                "trucetrucktruedtruertruestrugstrulltrulytrumptrunktrusstrusttruthtrymatrysttsadetsaditsarstskedtsubatubaetubaltubastubbytubedtubertubestuckstufastuffstuftstuftytulestuliptulletumidtummytumortumpstunastunedtunertunestungstunictunnytupiktuqueturboturdsturfsturfyturksturnsturpstushytuskstuteetutortuttituttytutustuxestuyertwaestwaintwangtwatstweaktweedtweentweettwerptwicetwiertwigstwilltwinetwinstwinytwirltwirptwisttwitstwixttwyertyeestyerstyingtykestynedtynestypaltypedtypestypeytypictypostyppstyredtyrestyrostythetzarsudderuhlanukaseulamaulansulcerulemaulnadulnaeulnarulnasulpanultraulvasumbelumberumbosumbraumiacumiakumiaqumpedunaisunaptunarmunaryunausunbanunbarunbidunboxuncapunciauncleuncosuncoyuncusuncutundeeunderundidundueunfedunfitunfixungotunhatunhipunifyunionuniteunitsunityunlayunledunletunlitunmanunmetunmewunmixunpegunpenunpinunrigunripunsayunsetunsewunsexuntieuntilunwedunwitunwonunzipupbowupbyeupdosupdryupenduplituppedupperupseturaeiurareurariuraseurateurbanurbiaurealureasuredoureic" +
+                "urgedurgerurgesurialurineursaeusageusersusherusingusneausqueusualusurpusuryuteriutileutteruvealuveasuvulavacuavagalvaguevagusvailsvairsvakilvalesvaletvalidvalorvalsevaluevalvevampsvandavanedvanesvangsvapidvaporvarasvariavarixvarnavarusvarvevasalvasesvastsvastyvaticvatusvaultvauntvealsvealyveenaveepsveersveeryveganvegieveilsveinsveinyvelarveldsveldtvelumvenaevenalvendsvengeveninvenomventsvenueverbsvergeverseversoverstvertsvertuvervevestavestsvetchvexedvexervexesvexilvialsviandvibesvicarvicedvicesvichyvideoviersviewsviewyvigasvigilvigorvilervillavillivillsvimenvinalvinasvincavinedvinesvinicvinosvinylviolaviolsviperviralvireoviresvirgaviridvirlsvirtuvirusvisasvisedvisesvisitvisorvistavitaevitalvittavivasvividvixenvizirvizorvocalvocesvodkavodunvogievoguevoicevoidsvoilavoilevolarvoledvolesvoltavoltevoltivoltsvolvavomervomitvotedvotervotesvouchvowedvowelvowervroomvrouwvrowsvuggsvuggyvughsvulgovulvavyingwackewackowackswackywaddywadedwaderwadeswadiswaferwaffswaftswagedwagerwageswagonwahoowaifs" +
+                "wailswainswairswaistwaitswaivewakedwakenwakerwakeswaledwalerwaleswalkswallawallswallywaltzwameswamuswandswanedwaneswaneywanlywantswardswaredwareswarkswarmswarnswarpswartswartywashywaspswaspywastewastswatapwatchwaterwattswaughwaukswaulswavedwaverwaveswaveywawlswaxedwaxenwaxerwaxeswealdwealsweanswearswearyweavewebbyweberwechtwedelwedgewedgyweedsweedyweeksweensweenyweepsweepyweestweetsweftsweighweirdweirswekaswelchweldswellswellywelshweltswenchwendswennywestswetlywhackwhalewhamowhamswhangwhapswharfwhatswhaupwhealwheatwheelwheenwheepwhelkwhelmwhelpwhenswherewhetswhewswheyswhichwhidswhiffwhigswhilewhimswhinewhinswhinywhipswhiptwhirlwhirrwhirswhishwhiskwhistwhitewhitswhitywhizzwholewhompwhoofwhoopwhopswhorewhorlwhortwhosewhosowhumpwickswiddywidenwiderwideswidowwidthwieldwifedwifeswiftywiganwiggywightwilcowildswiledwileswillswillywiltswimpswimpywincewinchwindswindywinedwineswineywingswingywinkswinoswinzewipedwiperwipeswiredwirerwireswirrawisedwiserwiseswishawispswispywistswitanwitchwitedwites" +
+                "withewithywittywivedwiverwiveswizenwizeswoadswoaldwodgewofulwokenwoldswolfswomanwombswombywomenwonkswonkywontswoodswoodywooedwooerwoofswoolswoolywoopswooshwoozywordswordyworksworldwormswormyworryworseworstworthwortswouldwoundwovenwowedwrackwrangwrapswraptwrathwreakwreckwrenswrestwrickwriedwrierwrieswringwristwritewritswrongwrotewrothwrungwryerwrylywurstwussywyledwyleswyndswynnswytedwytesxebecxeniaxenicxenonxericxeroxxerusxylanxylemxylolxylylxystixystsyachtyacksyaffsyageryagisyahooyairdyamenyamunyangsyanksyapokyaponyardsyareryarnsyaudsyauldyaupsyawedyawlsyawnsyawpsyeansyearnyearsyeastyecchyechsyechyyeggsyelksyellsyelpsyentayenteyerbayerksyesesyetisyettsyeuksyeukyyieldyikesyillsyinceyipesyirdsyirrsyirthylemsyobboyocksyodelyodhsyodleyogasyogeeyoghsyogicyoginyogisyokedyokelyokesyolksyolkyyomimyonicyonisyoresyoungyournyoursyouseyouthyowedyowesyowieyowlsyuansyucasyuccayucchyucksyuckyyugasyulanyulesyummyyuponyurtayurtszairezamiazanzazappyzarfszaxeszayinzazenzealszebeczebrazebuszeinszerkszeros" +
+                "zestszestyzetaszibetzilchzillszincszincyzinebzingszingyzinkyzippyziramzitiszizitzlotezlotyzoeaezoealzoeaszombizonalzonedzonerzoneszonkszooidzookszoomszoonszootyzorilzoriszowiezymes";
+
+            function parseWordList(text) {
+                const seen = new Set();
+                const out = [];
+                for (const raw of text.split(/\s+/)) {
+                    const w = raw.toLowerCase();
+                    if (/^[a-z]{5}$/.test(w) && !seen.has(w)) {
+                        seen.add(w);
+                        out.push(w);
+                    }
+                }
+                return out;
+            }
+            const ANSWERS = parseWordList(ANSWER_TEXT);
+            const ENABLE_WORDS = [];
+            for (let i = 0; i + WORD_LEN <= ENABLE_TEXT.length; i += WORD_LEN) {
+                ENABLE_WORDS.push(ENABLE_TEXT.slice(i, i + WORD_LEN));
+            }
+            const VALID = new Set(ENABLE_WORDS.concat(ANSWERS));
+
+            function utcDayIndex(now) {
+                const d = new Date(now);
+                const midnight = Date.UTC(
+                    d.getUTCFullYear(),
+                    d.getUTCMonth(),
+                    d.getUTCDate(),
+                );
+                return Math.round((midnight - EPOCH) / DAY_MS);
+            }
+            function answerFor(dayIndex) {
+                const n = ANSWERS.length;
+                return ANSWERS[(((dayIndex * 7919) % n) + n) % n];
+            }
+            function scoreGuess(guess, answer) {
+                const res = ["a", "a", "a", "a", "a"];
+                const counts = {};
+                for (let i = 0; i < WORD_LEN; i++) {
+                    if (guess[i] === answer[i]) res[i] = "c";
+                    else counts[answer[i]] = (counts[answer[i]] || 0) + 1;
+                }
+                for (let i = 0; i < WORD_LEN; i++) {
+                    if (res[i] === "c") continue;
+                    const ch = guess[i];
+                    if (counts[ch] > 0) {
+                        res[i] = "p";
+                        counts[ch] -= 1;
+                    }
+                }
+                return res.join("");
+            }
+
+            // Storage is best effort: the Zam sandbox may throw on localStorage access.
+            function storeGet(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (_) {
+                    return null;
+                }
+            }
+            function storeSet(key, value) {
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (_) {}
+            }
+
+            const dayIndex = utcDayIndex(Date.now());
+            const puzzleNo = dayIndex + 1;
+            const answer = answerFor(dayIndex);
+            const progressKey = "dailyword.progress." + dayIndex;
+
+            const state = {
+                guesses: [],
+                current: "",
+                status: "playing",
+                flipRow: -1,
+            };
+
+            function loadProgress() {
+                try {
+                    const raw = storeGet(progressKey);
+                    if (!raw) return;
+                    const data = JSON.parse(raw);
+                    const words = Array.isArray(data.words) ? data.words : [];
+                    for (const w of words.slice(0, MAX_ROWS)) {
+                        if (typeof w !== "string" || !VALID.has(w)) continue;
+                        state.guesses.push({
+                            word: w,
+                            pattern: scoreGuess(w, answer),
+                        });
+                    }
+                    refreshStatus();
+                } catch (_) {
+                    /* ignore corrupt progress */
+                }
+            }
+            function saveProgress() {
+                storeSet(
+                    progressKey,
+                    JSON.stringify({ words: state.guesses.map((g) => g.word) }),
+                );
+            }
+            function refreshStatus() {
+                const last = state.guesses[state.guesses.length - 1];
+                if (last && last.word === answer) state.status = "won";
+                else if (state.guesses.length >= MAX_ROWS)
+                    state.status = "lost";
+                else state.status = "playing";
+            }
+
+            // ---- DOM helpers --------------------------------------------------------
+            const $ = (id) => document.getElementById(id);
+            function el(tag, attrs, text) {
+                const node = document.createElement(tag);
+                if (attrs)
+                    for (const k of Object.keys(attrs)) {
+                        if (k === "className") node.className = attrs[k];
+                        else node.setAttribute(k, attrs[k]);
+                    }
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+            const boardEl = $("board");
+            const msgEl = $("msg");
+            const actionsEl = $("actions");
+            const kbdEl = $("kbd");
+            const noteEl = $("note");
+            const playersEl = $("players");
+            const emptyEl = $("room-empty");
+            const cbToggle = $("cb-toggle");
+
+            const STATE_LABEL = {
+                c: "correct",
+                p: "in word",
+                a: "not in word",
+                t: "typed",
+            };
+            const KEY_ROWS = [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+                ["Enter", "z", "x", "c", "v", "b", "n", "m", "Backspace"],
+            ];
+
+            function showMsg(text, isError) {
+                msgEl.textContent = text || "";
+                msgEl.className = "msg" + (isError ? " err" : "");
+            }
+            function showNote(text) {
+                noteEl.textContent = text || "";
+                noteEl.hidden = !text;
+            }
+
+            function renderBoard() {
+                boardEl.textContent = "";
+                for (let r = 0; r < MAX_ROWS; r++) {
+                    const row = el("div", { className: "row", role: "row" });
+                    const isGuess = r < state.guesses.length;
+                    const isCurrent =
+                        r === state.guesses.length &&
+                        state.status === "playing";
+                    for (let c = 0; c < WORD_LEN; c++) {
+                        let letter = "";
+                        let st = "";
+                        if (isGuess) {
+                            letter = state.guesses[r].word[c];
+                            st = state.guesses[r].pattern[c];
+                        } else if (isCurrent && c < state.current.length) {
+                            letter = state.current[c];
+                            st = "t";
+                        }
+                        const label = letter
+                            ? letter + ", " + STATE_LABEL[st]
+                            : "empty";
+                        const tile = el("div", {
+                            className: "tile",
+                            role: "gridcell",
+                            "aria-label": label,
+                        });
+                        if (st) tile.setAttribute("data-state", st);
+                        if (r === state.flipRow && isGuess) {
+                            tile.className += " flip";
+                            tile.style.setProperty("--i", String(c));
+                        }
+                        tile.textContent = letter;
+                        row.appendChild(tile);
+                    }
+                    if (r === state.flipRow) row.setAttribute("data-flip", "1");
+                    boardEl.appendChild(row);
+                }
+            }
+
+            function keyStates() {
+                const rank = { a: 1, p: 2, c: 3 };
+                const map = {};
+                for (const g of state.guesses) {
+                    for (let i = 0; i < WORD_LEN; i++) {
+                        const ch = g.word[i];
+                        const s = g.pattern[i];
+                        if (!map[ch] || rank[s] > rank[map[ch]]) map[ch] = s;
+                    }
+                }
+                return map;
+            }
+
+            function renderKeyboard() {
+                kbdEl.textContent = "";
+                const states = keyStates();
+                for (const row of KEY_ROWS) {
+                    const rowEl = el("div", { className: "krow" });
+                    for (const k of row) {
+                        const isWide = k === "Enter" || k === "Backspace";
+                        const label =
+                            k === "Backspace"
+                                ? "Delete"
+                                : k === "Enter"
+                                  ? "Enter"
+                                  : k.toUpperCase();
+                        const aria =
+                            k === "Backspace"
+                                ? "Delete letter"
+                                : k === "Enter"
+                                  ? "Submit guess"
+                                  : "Letter " + k.toUpperCase();
+                        const btn = el(
+                            "button",
+                            {
+                                type: "button",
+                                className: "key" + (isWide ? " wide" : ""),
+                                "data-key": k,
+                                "aria-label": aria,
+                            },
+                            label,
+                        );
+                        if (states[k])
+                            btn.setAttribute("data-state", states[k]);
+                        rowEl.appendChild(btn);
+                    }
+                    kbdEl.appendChild(rowEl);
+                }
+            }
+
+            function renderActions() {
+                actionsEl.textContent = "";
+                if (state.status === "playing") return;
+                const shareBtn = el(
+                    "button",
+                    { type: "button", className: "btn", id: "share" },
+                    "Share result",
+                );
+                shareBtn.disabled =
+                    !ZamWidget.hasCapability(CAP_MSG) && !shareSent;
+                actionsEl.appendChild(shareBtn);
+            }
+
+            function renderHeader() {
+                const dateStr = new Date().toISOString().slice(0, 10);
+                $("sub").textContent =
+                    "Daily Word #" + puzzleNo + " - " + dateStr + " (UTC)";
+            }
+
+            // Room view ---------------------------------------------------------------
+            const roomPlayers = new Map(); // sender -> { rows, done, won, ts }
+
+            function localpart(userId) {
+                return (
+                    String(userId || "")
+                        .replace(/^@/, "")
+                        .split(":")[0] || "unknown"
+                );
+            }
+            function cleanRows(rows) {
+                if (!Array.isArray(rows)) return [];
+                return rows
+                    .filter(
+                        (r) => typeof r === "string" && /^[cpa]{5}$/.test(r),
+                    )
+                    .slice(0, MAX_ROWS);
+            }
+            function ingestEvent(ev) {
+                if (
+                    !ev ||
+                    ev.type !== EVENT_TYPE ||
+                    typeof ev.sender !== "string"
+                )
+                    return;
+                const c = ev.content || {};
+                if (c.day !== dayIndex) return;
+                const ts = Number(ev.origin_server_ts) || 0;
+                const prev = roomPlayers.get(ev.sender);
+                if (prev && prev.ts > ts) return;
+                roomPlayers.set(ev.sender, {
+                    rows: cleanRows(c.rows),
+                    done: !!c.done,
+                    won: !!c.won,
+                    ts: ts,
+                });
+            }
+            function ownEntry() {
+                return {
+                    rows: state.guesses.map((g) => g.pattern),
+                    done: state.status !== "playing",
+                    won: state.status === "won",
+                    ts: Infinity,
+                };
+            }
+
+            function renderRoom() {
+                const entries = [];
+                roomPlayers.forEach((v, sender) => {
+                    if (sender === ZamWidget.userId) return;
+                    entries.push({ sender, data: v });
+                });
+                if (state.guesses.length > 0 && ZamWidget.userId) {
+                    entries.push({
+                        sender: ZamWidget.userId,
+                        data: ownEntry(),
+                        you: true,
+                    });
+                }
+                entries.sort((a, b) => {
+                    if (a.you !== b.you) return a.you ? -1 : 1;
+                    if (a.data.won !== b.data.won) return a.data.won ? -1 : 1;
+                    return localpart(a.sender).localeCompare(
+                        localpart(b.sender),
+                    );
+                });
+                playersEl.textContent = "";
+                emptyEl.hidden = entries.length > 0;
+                for (const entry of entries) {
+                    const d = entry.data;
+                    const n = d.rows.length;
+                    let status;
+                    if (d.done && d.won)
+                        status = "Solved in " + n + "/" + MAX_ROWS;
+                    else if (d.done) status = "Failed";
+                    else status = "Playing " + n + "/" + MAX_ROWS;
+                    const name =
+                        localpart(entry.sender) + (entry.you ? " (you)" : "");
+                    const li = el("li", { className: "player" });
+                    const meta = el("div", { className: "pmeta" });
+                    meta.appendChild(
+                        el(
+                            "div",
+                            { className: "pname", title: entry.sender },
+                            name,
+                        ),
+                    );
+                    meta.appendChild(el("div", { className: "pstat" }, status));
+                    li.appendChild(meta);
+                    const grid = el("div", {
+                        className: "pgrid",
+                        role: "img",
+                        "aria-label": name + ": " + status,
+                    });
+                    for (let r = 0; r < MAX_ROWS; r++) {
+                        const prow = el("div", { className: "prow" });
+                        const pattern = d.rows[r] || "";
+                        for (let c = 0; c < WORD_LEN; c++) {
+                            const sq = el("span", { className: "sq" });
+                            if (pattern[c])
+                                sq.setAttribute("data-state", pattern[c]);
+                            prow.appendChild(sq);
+                        }
+                        grid.appendChild(prow);
+                    }
+                    li.appendChild(grid);
+                    playersEl.appendChild(li);
+                }
+            }
+
+            // Actions -----------------------------------------------------------------
+            function renderAll() {
+                renderHeader();
+                renderBoard();
+                renderKeyboard();
+                renderActions();
+                renderRoom();
+            }
+
+            let shareSent = false;
+
+            function roomCanSend() {
+                return ZamWidget.hasCapability(CAP_SEND);
+            }
+
+            async function publishProgress() {
+                const content = {
+                    day: dayIndex,
+                    rows: state.guesses.map((g) => g.pattern),
+                    done: state.status !== "playing",
+                    won: state.status === "won",
+                };
+                if (!roomCanSend()) return;
+                try {
+                    await ZamWidget.sendEvent(EVENT_TYPE, content);
+                } catch (e) {
+                    showNote(
+                        "Could not share your progress with the room. Your game still works.",
+                    );
+                }
+            }
+
+            function submitGuess() {
+                if (state.status !== "playing") return;
+                const word = state.current;
+                if (word.length < WORD_LEN) {
+                    showMsg("Not enough letters.", true);
+                    shakeRow();
+                    return;
+                }
+                if (!VALID.has(word)) {
+                    showMsg("Not in the word list.", true);
+                    shakeRow();
+                    return;
+                }
+                state.guesses.push({
+                    word: word,
+                    pattern: scoreGuess(word, answer),
+                });
+                state.current = "";
+                state.flipRow = state.guesses.length - 1;
+                refreshStatus();
+                saveProgress();
+                if (state.status === "won")
+                    showMsg(
+                        "Solved in " +
+                            state.guesses.length +
+                            "! Share it with the room.",
+                    );
+                else if (state.status === "lost")
+                    showMsg(
+                        "Out of guesses. The word was " +
+                            answer.toUpperCase() +
+                            ".",
+                    );
+                else showMsg("");
+                renderAll();
+                publishProgress();
+            }
+
+            function shakeRow() {
+                const row = boardEl.children[state.guesses.length];
+                if (!row) return;
+                row.classList.remove("shake");
+                void row.offsetWidth;
+                row.classList.add("shake");
+            }
+
+            function addLetter(ch) {
+                if (
+                    state.status !== "playing" ||
+                    state.current.length >= WORD_LEN
+                )
+                    return;
+                state.flipRow = -1;
+                state.current += ch;
+                msgEl.textContent = "";
+                renderBoard();
+                renderKeyboard();
+            }
+            function removeLetter() {
+                if (state.status !== "playing" || state.current.length === 0)
+                    return;
+                state.current = state.current.slice(0, -1);
+                renderBoard();
+            }
+
+            function shareText() {
+                const n = state.guesses.length;
+                const won = state.status === "won";
+                const head =
+                    "Daily Word #" +
+                    puzzleNo +
+                    " " +
+                    (won ? n : "X") +
+                    "/" +
+                    MAX_ROWS;
+                const rows = state.guesses.map((g) =>
+                    g.pattern
+                        .split("")
+                        .map((c) =>
+                            c === "c"
+                                ? "\u{1F7E6}"
+                                : c === "p"
+                                  ? "\u{1F7E7}"
+                                  : "⬛",
+                        )
+                        .join(""),
+                );
+                return [head].concat(rows).join("\n");
+            }
+
+            async function shareResult() {
+                const btn = document.getElementById("share");
+                if (!roomCanSend() && !ZamWidget.hasCapability(CAP_MSG)) {
+                    showNote(
+                        "Sharing to the room is turned off for this widget.",
+                    );
+                    return;
+                }
+                try {
+                    await ZamWidget.sendEvent("m.room.message", {
+                        msgtype: "m.text",
+                        body: shareText(),
+                    });
+                    shareSent = true;
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.textContent = "Shared";
+                    }
+                    showNote("Result shared to the room.");
+                } catch (e) {
+                    showNote("Could not share the result. Try again.");
+                }
+            }
+
+            // Input -------------------------------------------------------------------
+            window.addEventListener("keydown", (e) => {
+                if (e.ctrlKey || e.metaKey || e.altKey) return;
+                if (e.target && e.target.tagName === "INPUT") return;
+                if (
+                    (e.key === "Enter" || e.key === " ") &&
+                    e.target &&
+                    e.target.tagName === "BUTTON"
+                )
+                    return;
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitGuess();
+                    return;
+                }
+                if (e.key === "Backspace") {
+                    e.preventDefault();
+                    removeLetter();
+                    return;
+                }
+                if (/^[a-zA-Z]$/.test(e.key)) addLetter(e.key.toLowerCase());
+            });
+            kbdEl.addEventListener("click", (e) => {
+                const btn = e.target.closest("button[data-key]");
+                if (!btn) return;
+                const k = btn.getAttribute("data-key");
+                if (k === "Enter") submitGuess();
+                else if (k === "Backspace") removeLetter();
+                else addLetter(k);
+            });
+            actionsEl.addEventListener("click", (e) => {
+                if (e.target && e.target.id === "share") shareResult();
+            });
+
+            // Colour-blind toggle and theme ------------------------------------------
+            function applyTheme(name) {
+                document.documentElement.setAttribute(
+                    "data-theme",
+                    name === "dark" ? "dark" : "light",
+                );
+            }
+            function applyCb(on) {
+                document.documentElement.classList.toggle("cb", on);
+                cbToggle.checked = on;
+            }
+            cbToggle.addEventListener("change", () => {
+                applyCb(cbToggle.checked);
+                storeSet("dailyword.colourblind", cbToggle.checked ? "1" : "0");
+            });
+
+            function setView(view) {
+                document
+                    .getElementById("layout")
+                    .setAttribute("data-view", view);
+                document
+                    .querySelectorAll(".tabs button")
+                    .forEach((b) =>
+                        b.setAttribute(
+                            "aria-selected",
+                            String(b.getAttribute("data-view") === view),
+                        ),
+                    );
+            }
+            document
+                .querySelectorAll(".tabs button")
+                .forEach((b) =>
+                    b.addEventListener("click", () =>
+                        setView(b.getAttribute("data-view")),
+                    ),
+                );
+
+            // Start -------------------------------------------------------------------
+            applyTheme(ZamWidget.theme);
+            applyCb(storeGet("dailyword.colourblind") === "1");
+            ZamWidget.onTheme(applyTheme);
+            loadProgress();
+            renderAll();
+
+            ZamWidget.onEvent((ev) => {
+                ingestEvent(ev);
+                renderRoom();
+            });
+
+            ZamWidget.ready.then(async () => {
+                if (!roomCanSend()) {
+                    showNote("Room sharing is off, so you are playing solo.");
+                }
+                try {
+                    const events = await ZamWidget.readEvents(EVENT_TYPE, 200);
+                    events.forEach(ingestEvent);
+                } catch (e) {
+                    showNote("Could not read today's room activity.");
+                }
+                renderRoom();
+            });
+        </script>
+    </body>
+</html>
