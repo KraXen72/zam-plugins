@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.daily-word",
                 "name": "Daily Word",
-                "version": "1.4.0",
+                "version": "1.4.1",
                 "description": "A five-letter word game with a shared room view and a share button.",
                 "author": "Zam",
                 "capabilities": [
@@ -1416,10 +1416,11 @@ roger rival untie refit aorta adult judge rower artsy rural shave
                 const shareBtn = el(
                     "button",
                     { type: "button", className: "btn", id: "share" },
-                    "Share result",
+                    shareSent ? "Shared" : "Share result",
                 );
+                // Capabilities arrive after the first render, so this runs again once Zam is ready.
                 shareBtn.disabled =
-                    !ZamWidget.hasCapability(CAP_MSG) && !shareSent;
+                    shareSent || !ZamWidget.hasCapability(CAP_MSG);
                 actionsEl.appendChild(shareBtn);
             }
 
@@ -1668,7 +1669,7 @@ roger rival untie refit aorta adult judge rower artsy rural shave
 
             async function shareResult() {
                 const btn = document.getElementById("share");
-                if (!roomCanSend() && !ZamWidget.hasCapability(CAP_MSG)) {
+                if (!ZamWidget.hasCapability(CAP_MSG)) {
                     showNote(
                         "Sharing to the room is turned off for this widget.",
                     );
@@ -1822,6 +1823,7 @@ roger rival untie refit aorta adult judge rower artsy rural shave
             });
 
             ZamWidget.ready.then(async () => {
+                renderActions();
                 if (!roomCanSend()) {
                     showNote("Room sharing is off, so you are playing solo.");
                 }
