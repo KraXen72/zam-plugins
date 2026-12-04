@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.daily-word",
                 "name": "Daily Word",
-                "version": "1.2.0",
+                "version": "1.3.0",
                 "description": "A five-letter word game with a shared room view and a share button.",
                 "author": "Zam",
                 "capabilities": [
@@ -999,6 +999,77 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     JSON.stringify({ words: state.guesses.map((g) => g.word) }),
                 );
             }
+            // The room event carries the guessed words so the game can be restored on
+            // another device. They are XORed with "<sender>:<day>" so a glance at the
+            // event source does not spoil the answer. Not real protection: anyone who
+            // wants to can undo it.
+            function xorBytes(bytes, keyText) {
+                const key = new TextEncoder().encode(keyText);
+                const out = new Uint8Array(bytes.length);
+                for (let i = 0; i < bytes.length; i++)
+                    out[i] = bytes[i] ^ key[i % key.length];
+                return out;
+            }
+            function sealWords(words, userId) {
+                const bytes = xorBytes(
+                    new TextEncoder().encode(words.join("")),
+                    userId + ":" + dayIndex,
+                );
+                let bin = "";
+                for (let i = 0; i < bytes.length; i++)
+                    bin += String.fromCharCode(bytes[i]);
+                return btoa(bin);
+            }
+            function unsealWords(sealed, userId) {
+                try {
+                    const bin = atob(sealed);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++)
+                        bytes[i] = bin.charCodeAt(i);
+                    const text = new TextDecoder().decode(
+                        xorBytes(bytes, userId + ":" + dayIndex),
+                    );
+                    if (text.length % WORD_LEN !== 0) return null;
+                    const words = [];
+                    for (let i = 0; i < text.length; i += WORD_LEN)
+                        words.push(text.slice(i, i + WORD_LEN));
+                    return words;
+                } catch (_) {
+                    return null;
+                }
+            }
+            // Adopts the words from one of our own room events when that game is further
+            // along than this device's copy (played on another device, or storage lost).
+            function restoreFromEvent(ev) {
+                const me = ZamWidget.userId;
+                if (!me || !ev || ev.sender !== me || ev.type !== EVENT_TYPE)
+                    return false;
+                const c = ev.content || {};
+                if (c.day !== dayIndex || typeof c.s !== "string") return false;
+                const words = unsealWords(c.s, me);
+                if (!words || words.length > MAX_ROWS) return false;
+                if (words.length <= state.guesses.length) return false;
+                const rows = cleanRows(c.rows);
+                const guesses = [];
+                for (let i = 0; i < words.length; i++) {
+                    const w = words[i];
+                    if (!VALID.has(w)) return false;
+                    const pattern = scoreGuess(w, answer);
+                    // The words must match the colours this event shows the room.
+                    if (rows[i] !== undefined && rows[i] !== pattern)
+                        return false;
+                    guesses.push({ word: w, pattern });
+                }
+                // Keep local guesses that the event already includes; never drop progress.
+                for (let i = 0; i < state.guesses.length; i++)
+                    if (state.guesses[i].word !== guesses[i].word) return false;
+                state.guesses = guesses;
+                state.current = "";
+                state.flipRow = -1;
+                refreshStatus();
+                saveProgress();
+                return true;
+            }
             function refreshStatus() {
                 const last = state.guesses[state.guesses.length - 1];
                 if (last && last.word === answer) state.status = "won";
@@ -1289,6 +1360,11 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     done: state.status !== "playing",
                     won: state.status === "won",
                 };
+                if (ZamWidget.userId)
+                    content.s = sealWords(
+                        state.guesses.map((g) => g.word),
+                        ZamWidget.userId,
+                    );
                 if (!roomCanSend()) return;
                 try {
                     await ZamWidget.sendEvent(EVENT_TYPE, content);
@@ -1462,11 +1538,14 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     "data-theme",
                     themeChoice === "auto" ? hostTheme : themeChoice,
                 );
-                themeSeg.querySelectorAll("button[data-choice]").forEach((b) => {
-                    const on = b.getAttribute("data-choice") === themeChoice;
-                    b.setAttribute("aria-checked", String(on));
-                    b.tabIndex = on ? 0 : -1;
-                });
+                themeSeg
+                    .querySelectorAll("button[data-choice]")
+                    .forEach((b) => {
+                        const on =
+                            b.getAttribute("data-choice") === themeChoice;
+                        b.setAttribute("aria-checked", String(on));
+                        b.tabIndex = on ? 0 : -1;
+                    });
             }
             function setThemeChoice(choice, moveFocus) {
                 themeChoice = choice;
@@ -1487,7 +1566,8 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                 if (e.key === "ArrowRight" || e.key === "ArrowDown")
                     next = (i + 1) % THEME_CHOICES.length;
                 else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
-                    next = (i + THEME_CHOICES.length - 1) % THEME_CHOICES.length;
+                    next =
+                        (i + THEME_CHOICES.length - 1) % THEME_CHOICES.length;
                 else if (e.key === "Home") next = 0;
                 else if (e.key === "End") next = THEME_CHOICES.length - 1;
                 if (next < 0) return;
@@ -1536,7 +1616,8 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
 
             ZamWidget.onEvent((ev) => {
                 ingestEvent(ev);
-                renderRoom();
+                if (restoreFromEvent(ev)) renderAll();
+                else renderRoom();
             });
 
             ZamWidget.ready.then(async () => {
@@ -1546,6 +1627,22 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                 try {
                     const events = await ZamWidget.readEvents(EVENT_TYPE, 200);
                     events.forEach(ingestEvent);
+                    // Oldest first, so the furthest own game is the one kept.
+                    let restored = false;
+                    events
+                        .slice()
+                        .sort(
+                            (a, b) =>
+                                (Number(a.origin_server_ts) || 0) -
+                                (Number(b.origin_server_ts) || 0),
+                        )
+                        .forEach((ev) => {
+                            if (restoreFromEvent(ev)) restored = true;
+                        });
+                    if (restored) {
+                        renderAll();
+                        return;
+                    }
                 } catch (e) {
                     showNote("Could not read today's room activity.");
                 }

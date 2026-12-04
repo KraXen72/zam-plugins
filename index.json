@@ -47,12 +47,12 @@
         {
             "id": "com.zam.daily-word",
             "name": "Daily Word",
-            "version": "1.2.0",
+            "version": "1.3.0",
             "description": "A five-letter word game with a shared room view and a share button.",
             "author": "Zam",
             "path": "widgets/com.zam.daily-word/widget.html",
-            "sha256": "94ccd1da16b258b07e62f4c4b06947e5d4419f94de723ed76970e218e7ff6a33",
-            "size": 102609
+            "sha256": "3713e52272a9e9ea7359c1c28a1b93aba14e27defe59a59c881d0417d65c9098",
+            "size": 107214
         },
         {
             "id": "com.zam.dice-roller",
