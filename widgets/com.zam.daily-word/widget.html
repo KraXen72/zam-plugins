@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.daily-word",
                 "name": "Daily Word",
-                "version": "1.3.0",
+                "version": "1.3.1",
                 "description": "A five-letter word game with a shared room view and a share button.",
                 "author": "Zam",
                 "capabilities": [
@@ -690,6 +690,22 @@
                                 readyResolve();
                             }
                             break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
+                            break;
                         case "theme_change":
                             reply(msg, {});
                             themeListeners.forEach((fn) => {
@@ -973,6 +989,9 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                 current: "",
                 status: "playing",
                 flipRow: -1,
+                // When this device's game last changed (ms). 0 when unknown, e.g.
+                // progress saved by 1.3.0 or older.
+                savedAt: 0,
             };
 
             function loadProgress() {
@@ -980,6 +999,7 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     const raw = storeGet(progressKey);
                     if (!raw) return;
                     const data = JSON.parse(raw);
+                    state.savedAt = Number(data.ts) || 0;
                     const words = Array.isArray(data.words) ? data.words : [];
                     for (const w of words.slice(0, MAX_ROWS)) {
                         if (typeof w !== "string" || !VALID.has(w)) continue;
@@ -993,10 +1013,14 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     /* ignore corrupt progress */
                 }
             }
-            function saveProgress() {
+            function saveProgress(ts) {
+                state.savedAt = ts || Date.now();
                 storeSet(
                     progressKey,
-                    JSON.stringify({ words: state.guesses.map((g) => g.word) }),
+                    JSON.stringify({
+                        words: state.guesses.map((g) => g.word),
+                        ts: state.savedAt,
+                    }),
                 );
             }
             // The room event carries the guessed words so the game can be restored on
@@ -1038,8 +1062,12 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                     return null;
                 }
             }
-            // Adopts the words from one of our own room events when that game is further
-            // along than this device's copy (played on another device, or storage lost).
+            // Adopts the game in one of our own room events (played on another device, or
+            // this device's storage was lost):
+            // - the same game further along: adopted;
+            // - the same game, not further along (an echo of what we sent): ignored;
+            // - a different game (the day was played on two devices): the newer wins,
+            //   comparing the event's time with when this device's game last changed.
             function restoreFromEvent(ev) {
                 const me = ZamWidget.userId;
                 if (!me || !ev || ev.sender !== me || ev.type !== EVENT_TYPE)
@@ -1047,8 +1075,19 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                 const c = ev.content || {};
                 if (c.day !== dayIndex || typeof c.s !== "string") return false;
                 const words = unsealWords(c.s, me);
-                if (!words || words.length > MAX_ROWS) return false;
-                if (words.length <= state.guesses.length) return false;
+                if (!words || words.length === 0 || words.length > MAX_ROWS)
+                    return false;
+                const local = state.guesses.map((g) => g.word);
+                const shared = Math.min(local.length, words.length);
+                let sameGame = true;
+                for (let i = 0; i < shared; i++)
+                    if (local[i] !== words[i]) sameGame = false;
+                const ts = Number(ev.origin_server_ts) || 0;
+                if (sameGame) {
+                    if (words.length <= local.length) return false;
+                } else if (ts <= state.savedAt) {
+                    return false;
+                }
                 const rows = cleanRows(c.rows);
                 const guesses = [];
                 for (let i = 0; i < words.length; i++) {
@@ -1060,14 +1099,11 @@ would wound wrath wrist write wrong yacht yield young youth zebra zesty
                         return false;
                     guesses.push({ word: w, pattern });
                 }
-                // Keep local guesses that the event already includes; never drop progress.
-                for (let i = 0; i < state.guesses.length; i++)
-                    if (state.guesses[i].word !== guesses[i].word) return false;
                 state.guesses = guesses;
                 state.current = "";
                 state.flipRow = -1;
                 refreshStatus();
-                saveProgress();
+                saveProgress(ts);
                 return true;
             }
             function refreshStatus() {

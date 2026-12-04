@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.dice-roller",
                 "name": "Dice Roller",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "description": "Roll dice and post the results to the room.",
                 "author": "Zam",
                 "capabilities": [
@@ -483,6 +483,22 @@
                                 isReady = true;
                                 readyResolve();
                             }
+                            break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
                             break;
                         case "theme_change":
                             reply(msg, {});
