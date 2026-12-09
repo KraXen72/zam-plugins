@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.2.0",
+                "version": "1.2.1",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -3213,10 +3213,11 @@
                 const btn = $("export");
                 btn.disabled = true;
                 try {
-                    const blob = new Blob([shotSvg(g)], { type: "image/svg+xml" });
+                    const name = "8-ball-shot-" + g.last.n + ".svg";
+                    // Zam uploads only a File, not a bare Blob.
+                    const blob = new File([shotSvg(g)], name, { type: "image/svg+xml" });
                     const up = await hostRequest(CAP_UPLOAD, { file: blob });
                     if (!up || typeof up.content_uri !== "string") throw new Error("upload");
-                    const name = "8-ball-shot-" + g.last.n + ".svg";
                     await ZamWidget.sendEvent("m.room.message", {
                         msgtype: "m.file",
                         body: name,
@@ -3302,7 +3303,13 @@
                 x.font = "bold 18px system-ui, sans-serif";
                 x.fillStyle = "#ffd54a";
                 x.fillText("Tap to play", 42, 186);
-                return new Promise((resolve) => c.toBlob((b) => resolve({ blob: b, w: W, h: H }), "image/png"));
+                // Zam uploads only a File, not a bare Blob.
+                return new Promise((resolve) =>
+                    c.toBlob(
+                        (b) => resolve({ blob: new File([b], "8-ball.png", { type: "image/png" }), w: W, h: H }),
+                        "image/png",
+                    ),
+                );
             }
 
             // The invite card is an m.room.message this widget cannot read back, so
