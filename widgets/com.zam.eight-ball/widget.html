@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.1.0",
+                "version": "1.1.1",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -910,6 +910,7 @@
                 let spinY = 0;
                 let densReset = !breakShot;
                 const touching = new Set();
+                let subDt = 0;
 
                 if (cue) {
                     cue.vx = shot.vx;
@@ -956,6 +957,25 @@
                     nx /= d;
                     ny /= d;
                     if (fresh) beginBallContact(a, b);
+                    // The balls have moved up to a substep into each other by now, which
+                    // tilts the centre line. On first contact, wind them back along their
+                    // relative velocity to where they touched and use that normal, so cuts
+                    // go where the aim guide shows (and a thin graze cannot slip through).
+                    if (fresh) {
+                        const ux = b.vx - a.vx,
+                            uy = b.vy - a.vy;
+                        const uu = ux * ux + uy * uy;
+                        const px0 = b.x - a.x,
+                            py0 = b.y - a.y;
+                        const pu = px0 * ux + py0 * uy;
+                        if (uu > 1e-9) {
+                            const tau = (pu + Math.sqrt(pu * pu - uu * (d2 - minD * minD))) / uu;
+                            if (tau > 0 && tau <= subDt * 1.5) {
+                                nx = (px0 - ux * tau) / minD;
+                                ny = (py0 - uy * tau) / minD;
+                            }
+                        }
+                    }
                     const cueContact = a.n === 0 || b.n === 0;
                     const mu = cueContact ? 0 : 0.5;
                     // contact point offsets
@@ -1072,6 +1092,7 @@
                     if (sub < 1) sub = 1;
                     if (sub > 60) sub = 60;
                     const dt = h / sub;
+                    subDt = dt;
                     for (let k = 0; k < sub; k++) {
                         for (const b of bodies) {
                             if (b.gone) continue;
