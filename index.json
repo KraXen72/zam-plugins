@@ -47,32 +47,47 @@
         {
             "id": "com.zam.daily-word",
             "name": "Daily Word",
-            "version": "1.4.1",
+            "version": "1.4.2",
             "description": "A five-letter word game with a shared room view and a share button.",
             "author": "Zam",
             "path": "widgets/com.zam.daily-word/widget.html",
-            "sha256": "e67076bb07ce31920169987fab2ac7eb410325033b8729464f41d5c0b4db258a",
-            "size": 150560
+            "sha256": "a7979eb29d7c1f0d4e8bfa6daae18a988ba908d1aadf77dbd492193aa39c8487",
+            "size": 150560,
+            "icon": {
+                "path": "widgets/com.zam.daily-word/icon.png",
+                "sha256": "76cfef3ec62951f783bcbf7b1500c9ec24f4022e1ffd70101e50c9dbeaa9dfd3",
+                "size": 3967
+            }
         },
         {
             "id": "com.zam.dice-roller",
             "name": "Dice Roller",
-            "version": "1.0.1",
+            "version": "1.0.2",
             "description": "Roll dice and post the results to the room.",
             "author": "Zam",
             "path": "widgets/com.zam.dice-roller/widget.html",
-            "sha256": "d84b1a4d95f80d3d6add7cd8e807313c6002c58ca93e9b1521970c115d5fb920",
-            "size": 34052
+            "sha256": "a1e0d742ae48fb88fd898605e64494587e5c49c537d37dfa551eb3c6fda9d7ee",
+            "size": 34052,
+            "icon": {
+                "path": "widgets/com.zam.dice-roller/icon.png",
+                "sha256": "d8e488318fcf92bf6ae8d89d8fd7fb1121441ba3aea817004e718c892ed0e98d",
+                "size": 6386
+            }
         },
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.1.1",
+            "version": "1.1.2",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "0a5fc40dcf9356c64f8025ed301cc3be833cf27a7991f8f8ea479e7fe48d9db3",
-            "size": 134041
+            "sha256": "22c5dccd523015d15cc40e510445b4c83903c82dc8d63fc9e33dfa318d9711b6",
+            "size": 134041,
+            "icon": {
+                "path": "widgets/com.zam.eight-ball/icon.png",
+                "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
+                "size": 7782
+            }
         }
     ]
 }

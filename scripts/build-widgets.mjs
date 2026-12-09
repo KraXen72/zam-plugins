@@ -6,7 +6,12 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describeWidget, sortWidgets, WidgetError } from "./widgetIndex.mjs";
+import {
+    describeIcon,
+    describeWidget,
+    sortWidgets,
+    WidgetError,
+} from "./widgetIndex.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const widgetsDir = join(root, "widgets");
@@ -20,8 +25,23 @@ for (const folder of readdirSync(widgetsDir).sort()) {
     if (!statSync(dir).isDirectory()) continue;
     const file = join(dir, "widget.html");
     try {
-        const bytes = readFileSync(file);
-        entries.push(describeWidget(folder, bytes));
+        const entry = describeWidget(folder, readFileSync(file));
+        // icon.png is optional. Only PNG, at most 256 KB, see WIDGETS.md.
+        let iconBytes = null;
+        try {
+            iconBytes = readFileSync(join(dir, "icon.png"));
+        } catch (err) {
+            if (err.code !== "ENOENT") throw err;
+        }
+        if (iconBytes) {
+            try {
+                entry.icon = describeIcon(folder, iconBytes);
+            } catch (err) {
+                if (!(err instanceof WidgetError)) throw err;
+                errors.push(`widgets/${folder}/icon.png: ${err.message}`);
+            }
+        }
+        entries.push(entry);
     } catch (err) {
         if (err instanceof WidgetError) {
             errors.push(`widgets/${folder}/widget.html: ${err.message}`);
@@ -45,5 +65,6 @@ writeFileSync(indexPath, JSON.stringify(index, null, 4) + "\n");
 
 console.log(`index.json: ${entries.length} widget(s)`);
 for (const w of entries) {
-    console.log(`  ${w.id} ${w.version} ${w.size} bytes ${w.sha256}`);
+    const icon = w.icon ? ` icon ${w.icon.size} bytes ${w.icon.sha256}` : "";
+    console.log(`  ${w.id} ${w.version} ${w.size} bytes ${w.sha256}${icon}`);
 }

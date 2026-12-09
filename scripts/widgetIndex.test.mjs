@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    describeIcon,
     describeWidget,
     findExternalReferences,
+    MAX_ICON_BYTES,
     MAX_WIDGET_BYTES,
     parseManifest,
     sha256Hex,
@@ -219,6 +221,45 @@ describe("describeWidget", () => {
         const lone = Buffer.from(page(good) + "\r");
         expect(() => describeWidget("com.zam.dice-roller", lone)).toThrow(
             /LF line endings/,
+        );
+    });
+});
+
+describe("describeIcon", () => {
+    const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from("rest of the png"),
+    ]);
+
+    it("returns path, sha256 and size of the exact PNG bytes", () => {
+        expect(describeIcon("com.zam.dice-roller", png)).toEqual({
+            path: "widgets/com.zam.dice-roller/icon.png",
+            sha256: sha256Hex(png),
+            size: png.length,
+        });
+    });
+
+    it("accepts a file exactly at the 256 KB limit", () => {
+        const max = Buffer.alloc(MAX_ICON_BYTES, 0);
+        png.copy(max, 0);
+        expect(describeIcon("x", max).size).toBe(MAX_ICON_BYTES);
+    });
+
+    it("rejects a file over 256 KB", () => {
+        const big = Buffer.alloc(MAX_ICON_BYTES + 1, 0);
+        png.copy(big, 0);
+        expect(() => describeIcon("x", big)).toThrow(/256 KB/);
+    });
+
+    it("rejects a file that is not a PNG", () => {
+        const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46]);
+        expect(() => describeIcon("x", jpeg)).toThrow(/not a PNG/);
+    });
+
+    it("rejects an empty file and a truncated signature", () => {
+        expect(() => describeIcon("x", Buffer.alloc(0))).toThrow(WidgetError);
+        expect(() => describeIcon("x", png.subarray(0, 4))).toThrow(
+            /not a PNG/,
         );
     });
 });

@@ -143,6 +143,30 @@ export function describeWidget(folderName, bytes) {
     };
 }
 
+export const MAX_ICON_BYTES = 256 * 1024;
+const PNG_SIGNATURE = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
+
+// Validates an optional widgets/<folder>/icon.png and returns its index.json
+// "icon" entry. Only PNG is accepted, at most 256 KB.
+export function describeIcon(folderName, bytes) {
+    if (bytes.length > MAX_ICON_BYTES) {
+        throw new WidgetError(
+            `icon.png is ${bytes.length} bytes, over the ${MAX_ICON_BYTES} byte (256 KB) limit`,
+        );
+    }
+    const head = Buffer.from(bytes.subarray(0, PNG_SIGNATURE.length));
+    if (!head.equals(PNG_SIGNATURE)) {
+        throw new WidgetError("icon.png is not a PNG file (bad signature)");
+    }
+    return {
+        path: `widgets/${folderName}/icon.png`,
+        sha256: sha256Hex(bytes),
+        size: bytes.length,
+    };
+}
+
 // Sorts entries by id, the order index.json uses.
 export function sortWidgets(entries) {
     return [...entries].sort((a, b) =>
