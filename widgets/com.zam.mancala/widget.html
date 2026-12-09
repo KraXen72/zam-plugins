@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mancala",
                 "name": "Mancala",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -17,6 +17,7 @@
                     "org.matrix.msc2762.receive.event:moe.crafty.mancala",
                     "org.matrix.msc2762.send.event:m.room.message#m.image",
                     "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc2762.send.event:m.room.message#m.file",
                     "org.matrix.msc4039.upload_file",
                     "org.matrix.msc2762.send.event:m.room.redaction",
                     "org.matrix.msc2762.receive.event:m.room.redaction",
@@ -371,6 +372,15 @@
                 <button class="btn back" id="resign" type="button">
                     Resign
                 </button>
+                <button
+                    class="btn back"
+                    id="export-game"
+                    type="button"
+                    title="Post every move of the game to the chat as one animated SVG"
+                    hidden
+                >
+                    Export game
+                </button>
                 <button class="btn back" id="delete" type="button" hidden>
                     Delete
                 </button>
@@ -618,6 +628,7 @@
             const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
             const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
             const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const CAP_FILE = "org.matrix.msc2762.send.event:m.room.message#m.file";
             const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
             const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
             const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
@@ -885,6 +896,8 @@
                 g.snap = { pits: res.pits, turn: res.turn, winner: res.winner, cancelled: false, msg: "" };
                 g.n = n;
                 g.last = { n, res, sender, before, anim };
+                // every move seen, for the whole-game export
+                (g.moves || (g.moves = [])).push(g.last);
                 return res;
             }
 
@@ -1212,6 +1225,8 @@
                 $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !s.cancelled);
                 $("after").hidden = $("join").hidden && $("rematch").hidden;
                 $("resign").hidden = finished || mySlot === -1;
+                $("export-game").hidden =
+                    !(g.moves && g.moves.length) || !ZamWidget.hasCapability(CAP_UPLOAD) || !ZamWidget.hasCapability(CAP_FILE);
                 $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
                 $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
                 $("resign").textContent = view.resignArmed ? "Confirm" : g.players[1] ? "Resign" : "Cancel";
@@ -1833,7 +1848,7 @@
                 const from = { pits: g.snap.pits.slice(), turn: g.snap.turn };
                 const n = g.n + 1;
                 const content = { v: 1, kind: "move", game: g.gid, n, pit, players: g.players.slice(), from };
-                const saved = { snap: g.snap, n: g.n, last: g.last, layout: g.layout, ts: g.ts };
+                const saved = { snap: g.snap, n: g.n, last: g.last, layout: g.layout, ts: g.ts, moves: (g.moves || []).slice() };
                 const res = applyMove(g, n, from, pit, me);
                 const other = g.players[1 - mySlot];
                 if (res.winner !== -1) addMention(content, other, "Mancala: " + resultText(g));
@@ -2061,6 +2076,344 @@
                 }
                 showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
             });
+
+            // ---- Game export --------------------------------------------------------------------
+            // Every move of the game as one looping animated SVG, posted to the chat as
+            // a file: the widget's sandbox cannot download. The stones hop as they do on
+            // screen (sampled, then thinned to the keyframes needed to stay within half
+            // a pixel) and SMIL moves them; the counts change as the stones land. The
+            // first player's row is along the bottom.
+            const SVG_LEAD = 0.6; // seconds of the starting board before the first move
+            const SVG_PAUSE = 0.5; // seconds between one move ending and the next
+            const SVG_HOLD = 2.5; // seconds the end position stays before looping
+
+            function num(v) {
+                return String(Math.round(v * 10) / 10);
+            }
+            /** Douglas-Peucker over [time, x, y] points, judged by position at each time. */
+            function thinPath(pts, eps) {
+                const keep = new Uint8Array(pts.length);
+                keep[0] = keep[pts.length - 1] = 1;
+                const stack = [[0, pts.length - 1]];
+                while (stack.length) {
+                    const [a, b] = stack.pop();
+                    let worst = -1,
+                        at = -1;
+                    for (let i = a + 1; i < b; i++) {
+                        const t = (pts[i][0] - pts[a][0]) / (pts[b][0] - pts[a][0] || 1);
+                        const ex = pts[a][1] + (pts[b][1] - pts[a][1]) * t - pts[i][1];
+                        const ey = pts[a][2] + (pts[b][2] - pts[a][2]) * t - pts[i][2];
+                        const d = ex * ex + ey * ey;
+                        if (d > worst) {
+                            worst = d;
+                            at = i;
+                        }
+                    }
+                    if (at !== -1 && worst > eps * eps) {
+                        keep[at] = 1;
+                        stack.push([a, at], [at, b]);
+                    }
+                }
+                return pts.filter((_, i) => keep[i]);
+            }
+            function rrPath(x, y, w, h, r) {
+                return (
+                    "M" + (x + r) + " " + y + "H" + (x + w - r) + "A" + r + " " + r + " 0 0 1 " + (x + w) + " " + (y + r) +
+                    "V" + (y + h - r) + "A" + r + " " + r + " 0 0 1 " + (x + w - r) + " " + (y + h) +
+                    "H" + (x + r) + "A" + r + " " + r + " 0 0 1 " + x + " " + (y + h - r) +
+                    "V" + (y + r) + "A" + r + " " + r + " 0 0 1 " + (x + r) + " " + y + "z"
+                );
+            }
+            /** Pit or store `i` as a path, `dy` lower than it is. */
+            function hollowPath(i, dy, grow) {
+                const [cx, cy] = pitCentre(i);
+                if (i === 6 || i === 13) {
+                    const hw = STORE_HALF[0] + grow,
+                        hh = STORE_HALF[1] + grow;
+                    return rrPath(cx - hw, cy + dy - hh, hw * 2, hh * 2, hw);
+                }
+                const r = PIT_R + grow;
+                return "M" + (cx - r) + " " + (cy + dy) + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + -2 * r + " 0z";
+            }
+            /** The board, as paintBoard draws it. */
+            function svgBoard() {
+                const outline = rrPath(4, 4, BW - 8, BH - 8, 60);
+                let s = '<path transform="translate(0 6)" fill="#000" fill-opacity=".3" d="' + outline + '"/>';
+                s += '<path fill="url(#wd)" d="' + outline + '"/>';
+                // grain, from the same seed as on screen
+                s += '<g clip-path="url(#bc)" fill="none">';
+                let seed = 7;
+                const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+                for (let k = 0; k < 46; k++) {
+                    const y0 = rnd() * BH;
+                    const amp = 2 + rnd() * 7;
+                    const freq = 0.004 + rnd() * 0.01;
+                    const ph = rnd() * 6.28;
+                    let d = "";
+                    for (let x = -10; x <= BW + 10; x += 20) {
+                        const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 3.1 + ph) * amp * 0.3;
+                        d += (x === -10 ? "M" : "L") + x + " " + num(y);
+                    }
+                    const dark = rnd() < 0.5;
+                    s += '<path d="' + d + '" stroke="' + (dark ? "#46220a" : "#ffd6a0") + '" stroke-opacity="' + (dark ? ".16" : ".1") +
+                        '" stroke-width="' + num(0.8 + rnd() * 2.2) + '"/>';
+                }
+                s += '<ellipse cx="452" cy="150" rx="22" ry="8" transform="rotate(2.9 452 150)" stroke="#46220a" stroke-opacity=".18" stroke-width="2"/></g>';
+                s += '<path fill="none" stroke="#ffe4be" stroke-opacity=".28" stroke-width="2" d="' + rrPath(10, 10, BW - 20, BH - 20, 54) + '"/>';
+                s += '<path fill="none" stroke="#3c1c08" stroke-opacity=".55" stroke-width="2" d="' + outline + '"/>';
+                const l = COLS[0] - 30,
+                    r = COLS[5] + 30;
+                s += '<path stroke="#3c1c08" stroke-opacity=".25" stroke-width="2" d="M' + l + " " + BH / 2 + "H" + r + '"/>';
+                s += '<path stroke="#ffe4be" stroke-opacity=".15" stroke-width="2" d="M' + l + " " + (BH / 2 + 2) + "H" + r + '"/>';
+                for (let i = 0; i < 14; i++) {
+                    s += '<path fill="url(#hg)" d="' + hollowPath(i, 0, 0) + '"/>';
+                    // inner shadow at the top lip, light catching the lower lip
+                    s += '<path clip-path="url(#h' + i + ')" fill="none" stroke="#140800" stroke-opacity=".45" stroke-width="10" d="' + hollowPath(i, 4, 3 * (i !== 6 && i !== 13)) + '"/>';
+                    s += '<path fill="none" stroke="url(#lp)" stroke-width="2" d="' + hollowPath(i, 0, 0) + '"/>';
+                }
+                return s;
+            }
+            /** A stone of colour `ci`, centred on 0 0, as paintStone draws it. */
+            function svgStone(ci) {
+                const col = STONE_COLORS[ci];
+                const r = STONE_R;
+                return (
+                    '<radialGradient id="sg' + ci + '" fx=".325" fy=".3"><stop offset=".05" stop-color="#fff"/><stop offset=".22" stop-color="' + col +
+                    '"/><stop offset=".85" stop-color="' + shade(col, -0.35) + '"/><stop offset="1" stop-color="' + shade(col, -0.55) + '"/></radialGradient>' +
+                    '<radialGradient id="sl' + ci + '" cx=".625" cy=".725" r=".3"><stop offset="0" stop-color="' + shade(col, 0.35) +
+                    '" stop-opacity=".67"/><stop offset="1" stop-color="' + shade(col, 0.35) + '" stop-opacity="0"/></radialGradient>' +
+                    '<g id="s' + ci + '"><ellipse cx="' + num(r * 0.15) + '" cy="' + num(r * 0.35) + '" rx="' + num(r * 0.95) + '" ry="' + num(r * 0.8) +
+                    '" fill="#0f0600" fill-opacity=".35"/><circle r="' + r + '" fill="url(#sg' + ci + ')"/><circle r="' + r + '" fill="url(#sl' + ci + ')"/>' +
+                    '<ellipse cx="' + num(-r * 0.35) + '" cy="' + num(-r * 0.42) + '" rx="' + num(r * 0.32) + '" ry="' + num(r * 0.2) +
+                    '" transform="rotate(-34.4 ' + num(-r * 0.35) + " " + num(-r * 0.42) + ')" fill="#fff" fill-opacity=".75"/></g>'
+                );
+            }
+            /** Where pit `i`'s count is written, as draw() puts it for the first player. */
+            function countPos(i) {
+                const [cx, cy] = pitCentre(i);
+                if (i === 6 || i === 13) return [cx, BH / 2 + STORE_HALF[1] + 13];
+                return [cx, i < 6 ? cy + PIT_R + 21 : cy - PIT_R - 21];
+            }
+            /** The result in words, the same for everyone who sees it. */
+            function exportResult(g) {
+                const s = g.snap;
+                if (s.cancelled) return "";
+                if (s.msg) return s.msg;
+                const a = s.pits[6],
+                    b = s.pits[13];
+                if (s.winner === 2) return "A draw, " + a + " each.";
+                if (s.winner === 0 || s.winner === 1)
+                    return names(g)[s.winner] + " wins " + Math.max(a, b) + " to " + Math.min(a, b) + ".";
+                return "";
+            }
+
+            function gameSvg(g) {
+                const moves = g.moves.slice().sort((a, b) => a.n - b.n);
+                const segs = [];
+                let t = SVG_LEAD;
+                for (const m of moves) {
+                    const end = t + m.anim.end / 1000;
+                    segs.push({ m, t, end });
+                    t = end + SVG_PAUSE;
+                }
+                const last = segs[segs.length - 1];
+                const dur = last.end + SVG_HOLD;
+
+                // [[sec, value]] in time order -> keyTimes from 0 to 1 that never go backwards
+                function track(pts) {
+                    const keys = [],
+                        vals = [];
+                    let prev = 0;
+                    const push = (sec, v) => {
+                        prev = Math.max(prev, Math.round((Math.min(Math.max(sec, 0), dur) / dur) * 1e4) / 1e4);
+                        keys.push(String(prev));
+                        vals.push(v);
+                    };
+                    if (pts[0][0] > 0) push(0, pts[0][1]);
+                    for (const p of pts) push(p[0], p[1]);
+                    if (prev < 1) push(dur, vals[vals.length - 1]);
+                    return { keys, vals };
+                }
+                const anim = (attr, type, tr, discrete) =>
+                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
+                    '" dur="' + num(dur) + 's" repeatCount="indefinite"' + (discrete ? ' calcMode="discrete"' : "") +
+                    ' keyTimes="' + tr.keys.join(";") + '" values="' + tr.vals.join(";") + '"/>';
+                /** Shown over the [from, to) spans, hidden otherwise. */
+                const shownOver = (spans) => {
+                    const pts = [];
+                    if (spans[0][0] > 0) pts.push([0, "0"]);
+                    for (const [a, b] of spans) {
+                        pts.push([a, "1"]);
+                        if (b < dur) pts.push([b, "0"]);
+                    }
+                    return pts.length > 1 ? anim("opacity", null, track(pts), true) : "";
+                };
+
+                const pos = new Map(); // stone -> [[sec, x, y]]
+                const counts = []; // pit -> [[sec, count]]
+                for (let i = 0; i < 14; i++) counts.push([]);
+                const setCount = (i, sec, v) => {
+                    const C = counts[i];
+                    if (C.length && C[C.length - 1][1] === v) return;
+                    if (C.length && C[C.length - 1][0] === sec) C[C.length - 1][1] = v;
+                    else C.push([sec, v]);
+                };
+                segs.forEach((s, si) => {
+                    const prevEnd = si ? segs[si - 1].end : 0;
+                    // where the stones stand for this move (after a gap the board is laid out afresh)
+                    const now = [];
+                    s.m.before.forEach((ids, i) => {
+                        now.push(ids.length);
+                        setCount(i, si ? s.t : 0, ids.length);
+                        ids.forEach((id, k) => {
+                            const p = stonePos(i, k, id);
+                            if (!pos.has(id)) pos.set(id, []);
+                            const P = pos.get(id);
+                            if (P.length) {
+                                const q = P[P.length - 1];
+                                if (Math.hypot(q[1] - p[0], q[2] - p[1]) < 0.5) return;
+                                P.push([prevEnd, q[1], q[2]]);
+                            }
+                            P.push([s.t, p[0], p[1]]);
+                        });
+                    });
+                    // the hops, as stonePositions() draws them
+                    const landings = [];
+                    for (const f of s.m.anim.flights) {
+                        const from = stonePos(f.fp, f.fs, f.id);
+                        const to = stonePos(f.tp, f.ts, f.id);
+                        const pts = [];
+                        for (let ms = 0; ; ms += 1000 / 60) {
+                            const u = Math.min(1, ms / f.dur);
+                            const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+                            const h = Math.sin(Math.PI * u) * f.lift;
+                            pts.push([f.t0 + u * f.dur, from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e - (u < 1 ? h * 14 : 0)]);
+                            if (u >= 1) break;
+                        }
+                        const P = pos.get(f.id);
+                        for (const p of thinPath(pts, 0.5)) P.push([s.t + p[0] / 1000, p[1], p[2]]);
+                        landings.push([f.t0 + f.dur, f.fp, f.tp]);
+                    }
+                    landings.sort((a, b) => a[0] - b[0]);
+                    for (const [ms, fp, tp] of landings) {
+                        now[fp]--;
+                        now[tp]++;
+                        setCount(fp, s.t + ms / 1000, now[fp]);
+                        setCount(tp, s.t + ms / 1000, now[tp]);
+                    }
+                });
+
+                let defs = "";
+                for (let ci = 0; ci < STONE_COLORS.length; ci++) defs += svgStone(ci);
+                for (let i = 0; i < 14; i++) defs += '<clipPath id="h' + i + '"><path d="' + hollowPath(i, 0, 0) + '"/></clipPath>';
+
+                // the pit each move is played from
+                let rings = "";
+                segs.forEach((s) => {
+                    const [cx, cy] = pitCentre(s.m.res.pit);
+                    rings += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (PIT_R + 3) + '" opacity="0">' +
+                        shownOver([[Math.max(0, s.t - 0.3), s.end]]) + "</circle>";
+                });
+
+                let stones = "";
+                for (const [id, P] of pos) {
+                    const at = num(P[0][1]) + " " + num(P[0][2]);
+                    const moves = P.some((q) => q[1] !== P[0][1] || q[2] !== P[0][2]);
+                    stones += '<use xlink:href="#s' + (id % STONE_COLORS.length) + '" transform="translate(' + at + ')">' +
+                        (moves ? anim("transform", "translate", track(P.map((q) => [q[0], num(q[1]) + " " + num(q[2])]))) : "") + "</use>";
+                }
+
+                // each count a text of its own per value, shown while the pit holds that many
+                let nums = "";
+                counts.forEach((C, i) => {
+                    const [x, y] = countPos(i);
+                    const store = i === 6 || i === 13;
+                    const spans = new Map(); // value -> [[from, to]]
+                    C.forEach(([sec, v], k) => {
+                        if (!spans.has(v)) spans.set(v, []);
+                        spans.get(v).push([sec, k + 1 < C.length ? C[k + 1][0] : dur]);
+                    });
+                    for (const [v, sp] of spans) {
+                        const a = shownOver(sp);
+                        nums += '<g' + (sp[0][0] > 0 ? ' opacity="0"' : "") + ' font-size="' + (store ? 19 : 15) + '">' +
+                            '<text x="' + num(x + 0.8) + '" y="' + num(y + 1.2) + '" fill="#281204" fill-opacity=".55">' + v + "</text>" +
+                            '<text x="' + x + '" y="' + y + '">' + v + "</text>" + a + "</g>";
+                    }
+                });
+
+                // one caption per move, shown while it plays, then the result
+                const nm = names(g);
+                const result = exportResult(g);
+                const capOf = (m) => {
+                    let c = nm[0] + " vs " + nm[1] + " · move " + m.n + ": " + nameOf(m.sender);
+                    if (m.res.capture) c += " captures " + m.res.capture.count;
+                    if (m.res.again && m.res.winner === -1) c += (m.res.capture ? " and" : "") + " goes again";
+                    return c;
+                };
+                const caption = (text, a, hidden) => {
+                    const fit = text.length * 8.4 > 800 ? ' textLength="800" lengthAdjust="spacingAndGlyphs"' : "";
+                    return '<text x="400" y="362"' + fit + (hidden ? ' opacity="0"' : "") + ">" + escapeHtml(text) + a + "</text>";
+                };
+                let captions = "";
+                segs.forEach((s, si) => {
+                    const to = si < segs.length - 1 ? segs[si + 1].t : result ? last.end : dur;
+                    captions += caption(capOf(s.m), shownOver([[si ? s.t : 0, to]]), si > 0);
+                });
+                if (result) captions += caption(result, shownOver([[last.end, dur]]), true);
+
+                const title = nm[0] + " vs " + nm[1] + (result ? " · " + result : " · moves " + segs[0].m.n + "–" + last.m.n);
+                return (
+                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
+                    'viewBox="-16 -44 832 424" width="832" height="424">' +
+                    "<title>Mancala: " + escapeHtml(title) + "</title><defs>" +
+                    '<clipPath id="bc"><path d="' + rrPath(4, 4, BW - 8, BH - 8, 60) + '"/></clipPath>' +
+                    '<linearGradient id="wd" x2="0" y2="1"><stop offset="0" stop-color="#b8743d"/><stop offset=".5" stop-color="#a3622f"/>' +
+                    '<stop offset="1" stop-color="#874d22"/></linearGradient>' +
+                    '<radialGradient id="hg" r=".525" fy=".625"><stop offset=".1" stop-color="#6a3a18"/><stop offset=".75" stop-color="#4e2a10"/>' +
+                    '<stop offset="1" stop-color="#331a08"/></radialGradient>' +
+                    '<linearGradient id="lp" x2="0" y2="1"><stop offset="0" stop-color="#281204" stop-opacity=".6"/>' +
+                    '<stop offset=".6" stop-color="#281204" stop-opacity="0"/><stop offset="1" stop-color="#ffdcaa" stop-opacity=".45"/></linearGradient>' +
+                    defs +
+                    '</defs><rect x="-16" y="-44" width="832" height="424" fill="#1e1712"/>' +
+                    svgBoard() +
+                    '<g fill="none" stroke="#ffe278" stroke-opacity=".9" stroke-width="4">' + rings + "</g>" +
+                    stones +
+                    '<g font-family="system-ui,sans-serif" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="#fff3e0">' + nums + "</g>" +
+                    // whose row is whose
+                    '<g font-family="system-ui,sans-serif" font-size="17" font-weight="600" fill="#f0e2cf" text-anchor="middle" dominant-baseline="central">' +
+                    '<text x="400" y="-22">' + escapeHtml(nm[1]) + " &#9664; store on the left</text>" +
+                    '<text x="400" y="322">' + escapeHtml(nm[0]) + " &#9654; store on the right</text></g>" +
+                    '<g font-family="system-ui,sans-serif" font-size="16" fill="#bba996" text-anchor="middle" dominant-baseline="central">' + captions + "</g></svg>"
+                );
+            }
+
+            async function exportGame() {
+                const g = current();
+                if (!g || !g.moves || !g.moves.length) return;
+                const btn = $("export-game");
+                btn.disabled = true;
+                try {
+                    const nm = names(g);
+                    const name = ("mancala-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_") + ".svg";
+                    // Zam uploads only a File, not a bare Blob.
+                    const file = new File([gameSvg(g)], name, { type: "image/svg+xml" });
+                    const up = await hostRequest(CAP_UPLOAD, { file });
+                    if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                    await ZamWidget.sendEvent("m.room.message", {
+                        msgtype: "m.file",
+                        body: name,
+                        filename: name,
+                        url: up.content_uri,
+                        info: { mimetype: "image/svg+xml", size: file.size },
+                        "m.mentions": {},
+                    });
+                    flashStatus("Game posted to the chat.");
+                } catch (e) {
+                    flashStatus("Could not post the game.");
+                }
+                btn.disabled = false;
+            }
+            $("export-game").addEventListener("click", exportGame);
 
             // ---- Invite card --------------------------------------------------------------------
             // Raw widget API request, for actions the shared client block does not wrap.
