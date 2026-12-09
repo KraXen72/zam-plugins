@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.2.1",
+                "version": "1.3.0",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -20,7 +20,9 @@
                     "org.matrix.msc2762.send.event:m.room.message#m.file",
                     "org.matrix.msc4039.upload_file",
                     "org.matrix.msc2762.send.event:m.room.redaction",
-                    "org.matrix.msc2762.receive.event:m.room.redaction"
+                    "org.matrix.msc2762.receive.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.state_event:m.room.member",
+                    "org.matrix.msc4039.download_file"
                 ]
             }
         </script>
@@ -165,6 +167,32 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+            .avatar {
+                position: relative;
+                flex-shrink: 0;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                overflow: hidden;
+                display: inline-grid;
+                place-items: center;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 1;
+            }
+            .avatar img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .player .avatar {
+                width: 22px;
+                height: 22px;
+                font-size: 11px;
             }
             .tag {
                 font-size: 12px;
@@ -477,7 +505,16 @@
                     title="Post the last shot to the chat as an animated SVG"
                     hidden
                 >
-                    Export
+                    Export shot
+                </button>
+                <button
+                    class="btn back"
+                    id="export-game"
+                    type="button"
+                    title="Post every shot of the game to the chat as one animated SVG"
+                    hidden
+                >
+                    Export game
                 </button>
                 <button class="btn back" id="delete" type="button" hidden>
                     Delete
@@ -765,6 +802,7 @@
             const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
             const CAP_FILE = "org.matrix.msc2762.send.event:m.room.message#m.file";
             const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
+            const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
             const LAUNCH_KEY = "moe.crafty.widget_launch";
             const WIDGET_BUNDLE_ID = "com.zam.eight-ball";
 
@@ -1425,6 +1463,69 @@
                         .split(":")[0] || "someone"
                 );
             }
+            // Room display names, from the m.room.member state. Without that
+            // capability (or for someone with no display name) the username shows.
+            const displayNames = new Map();
+            function nameOf(userId) {
+                return displayNames.get(userId) || localpart(userId);
+            }
+            const avatarMxc = new Map(); // user -> mxc:// of their room avatar
+            /** Takes one m.room.member state event. Returns whether a name or avatar changed. */
+            function takeMember(ev) {
+                if (!ev || ev.type !== "m.room.member" || typeof ev.state_key !== "string") return false;
+                const c = ev.content || {};
+                const u = ev.state_key;
+                const dn = typeof c.displayname === "string" ? c.displayname.trim().slice(0, 64) : "";
+                const av = typeof c.avatar_url === "string" && c.avatar_url.startsWith("mxc://") ? c.avatar_url : "";
+                const before = displayNames.get(u) + "\n" + avatarMxc.get(u);
+                if (dn) displayNames.set(u, dn);
+                else displayNames.delete(u);
+                if (av) avatarMxc.set(u, av);
+                else avatarMxc.delete(u);
+                return before !== displayNames.get(u) + "\n" + avatarMxc.get(u);
+            }
+
+            // Avatars come through Zam (msc4039 download), which can reach the
+            // room's media where the sandboxed widget cannot. Each image is fetched
+            // once and kept as a blob: URL; until then, or without the capability,
+            // a coloured circle with the initial stands in.
+            const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
+            const avatarImg = new Map(); // mxc -> blob: URL, or null while loading or after failing
+            function loadAvatar(mxc) {
+                if (avatarImg.has(mxc) || !ZamWidget.hasCapability(CAP_DOWNLOAD)) return;
+                avatarImg.set(mxc, null);
+                hostRequest("org.matrix.msc4039.download_file", { content_uri: mxc })
+                    .then((r) => {
+                        const f = r && r.file;
+                        if (!f) return;
+                        const blob = f instanceof Blob ? f : new Blob([f]);
+                        if (blob.size > 8 * 1024 * 1024) return; // not worth holding for a 26px circle
+                        avatarImg.set(mxc, URL.createObjectURL(blob));
+                        renderLobby();
+                        if (view.gid) renderGameUi();
+                    })
+                    .catch(() => {
+                        /* the initial stays */
+                    });
+            }
+            function avatarEl(userId) {
+                const name = nameOf(userId);
+                let h = 0;
+                for (const ch of String(userId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+                const a = el("span", { className: "avatar", "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
+                a.style.background = "hsl(" + (h % 360) + " 45% 42%)";
+                const mxc = avatarMxc.get(userId);
+                if (mxc) {
+                    loadAvatar(mxc);
+                    const src = avatarImg.get(mxc);
+                    if (src) {
+                        const img = el("img", { src, alt: "" });
+                        img.addEventListener("error", () => img.remove());
+                        a.appendChild(img);
+                    }
+                }
+                return a;
+            }
             function newGameId() {
                 const a = new Uint8Array(8);
                 if (window.crypto && window.crypto.getRandomValues)
@@ -1519,6 +1620,7 @@
                         ts,
                         created: ts,
                         last: null,
+                        shots: [],
                         rematchOf: typeof c.rematch === "string" ? c.rematch : null,
                     };
                     games.set(c.game, g);
@@ -1539,7 +1641,7 @@
                         winner: g.players[1] ? 1 - slot : -1,
                         cancelled: !g.players[1],
                         msg: g.players[1]
-                            ? localpart(sender) + " resigned."
+                            ? nameOf(sender) + " resigned."
                             : "Game cancelled.",
                     });
                     g.ts = Math.max(g.ts, ts);
@@ -1566,6 +1668,7 @@
                             ts,
                             created: ts,
                             last: null,
+                            shots: [],
                         };
                         if (!g.players[0]) return null;
                         games.set(c.game, g);
@@ -1590,6 +1693,8 @@
                         sender,
                         to: g.snap,
                     };
+                    // every shot seen, for the whole-game export
+                    g.shots.push(g.last);
                     g.liveShot = !!live;
                     // A first shot makes this the rematch both players use.
                     if (g.rematchOf) mergeRematches(g.rematchOf);
@@ -1633,7 +1738,7 @@
                     g.players[slot]
                         ? slot === mySlot
                             ? "You"
-                            : localpart(g.players[slot])
+                            : nameOf(g.players[slot])
                         : "Open seat";
                 if (s.cancelled) return { text: "Cancelled", go: false, done: true };
                 if (s.winner !== -1)
@@ -1642,7 +1747,7 @@
                             s.winner === mySlot
                                 ? "You won"
                                 : mySlot === -1
-                                  ? localpart(g.players[s.winner]) + " won"
+                                  ? nameOf(g.players[s.winner]) + " won"
                                   : "You lost",
                         go: false,
                         done: true,
@@ -1690,14 +1795,17 @@
                     let vs;
                     if (mySlot === -1)
                         vs =
-                            localpart(g.players[0]) +
-                            (g.players[1] ? " vs " + localpart(g.players[1]) : "");
+                            nameOf(g.players[0]) +
+                            (g.players[1] ? " vs " + nameOf(g.players[1]) : "");
                     else {
                         const other = g.players[1 - mySlot];
-                        vs = other ? "vs " + localpart(other) : "Waiting for an opponent";
+                        vs = other ? "vs " + nameOf(other) : "Waiting for an opponent";
                     }
                     const li = el("li");
                     const b = el("button", { type: "button" });
+                    // the opponent, or for someone else's game whoever opened it
+                    const face = mySlot === -1 ? g.players[0] : g.players[1 - mySlot];
+                    if (face) b.appendChild(avatarEl(face));
                     b.appendChild(el("span", { className: "vs" }, vs));
                     b.appendChild(el("span", { className: "tag" + (st.go ? " go" : "") }, st.text));
                     b.addEventListener("click", () => openGame(g.gid, true));
@@ -1797,13 +1905,11 @@
             }
 
             function names(g) {
-                return [0, 1].map((s) =>
-                    g.players[s]
-                        ? g.players[s] === me
-                            ? localpart(me)
-                            : localpart(g.players[s])
-                        : "Player 2",
-                );
+                const nm = [0, 1].map((s) => (g.players[s] ? nameOf(g.players[s]) : "Player 2"));
+                // two players with one display name: tell them apart by username
+                if (g.players[1] && nm[0] === nm[1] && g.players[0] !== g.players[1])
+                    return [0, 1].map((s) => nm[s] + " (" + localpart(g.players[s]) + ")");
+                return nm;
             }
 
             function renderGameUi() {
@@ -1823,6 +1929,7 @@
                                 ? " active"
                                 : ""),
                     });
+                    if (g.players[slot]) p.appendChild(avatarEl(g.players[slot]));
                     p.appendChild(
                         el(
                             "span",
@@ -1893,10 +2000,10 @@
                 $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !s.cancelled);
                 $("after").hidden = $("join").hidden && $("rematch").hidden;
                 $("resign").hidden = finished || mySlot === -1;
-                $("export").hidden =
-                    !g.last ||
-                    !ZamWidget.hasCapability(CAP_UPLOAD) ||
-                    !ZamWidget.hasCapability(CAP_FILE);
+                const canUpload = ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_FILE);
+                $("export").hidden = !g.last || !canUpload;
+                // one shot is the same file as Export shot
+                $("export-game").hidden = g.shots.length < 2 || !canUpload;
                 $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
                 $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
                 $("resign").textContent = view.resignArmed
@@ -2500,7 +2607,7 @@
                         addMention(
                             content,
                             other,
-                            localpart(me) +
+                            nameOf(me) +
                                 " took their shot. Your turn at 8-Ball." +
                                 (to.inHand ? " You have ball in hand." : ""),
                         );
@@ -2513,6 +2620,7 @@
                 g.snap = to;
                 g.n = n;
                 g.last = { n, from, shot, sender: me, to };
+                g.shots.push(g.last);
                 g.ts = Date.now();
                 storeSet(seenKey(g.gid), String(n));
                 view.power = 0;
@@ -2533,6 +2641,7 @@
                     g.snap = prevSnap;
                     g.n = prevN;
                     g.last = prevLast;
+                    g.shots.pop();
                     view.anim = null;
                     renderGameUi();
                     draw();
@@ -2796,7 +2905,7 @@
                 addMention(
                     content,
                     invite ? null : opponent,
-                    localpart(me) + " wants a rematch at 8-Ball.",
+                    nameOf(me) + " wants a rematch at 8-Ball.",
                 );
                 const ev = {
                     type: EVENT_TYPE,
@@ -2844,7 +2953,7 @@
                 addMention(
                     content,
                     g.players[1 - slotOf(g, me)],
-                    localpart(me) + " resigned your 8-Ball game.",
+                    nameOf(me) + " resigned your 8-Ball game.",
                 );
                 try {
                     const r = await sendGameEvent(content);
@@ -2869,7 +2978,7 @@
                 const g = current();
                 if (!g) return;
                 const content = { v: 1, kind: "join", game: g.gid };
-                addMention(content, g.players[0], localpart(me) + " joined your 8-Ball game.");
+                addMention(content, g.players[0], nameOf(me) + " joined your 8-Ball game.");
                 try {
                     const r = await sendGameEvent(content);
                     ingest(
@@ -2987,7 +3096,7 @@
                 group.forEach(dropGame);
                 if (shown && group.indexOf(shown) !== -1) {
                     closeGame();
-                    showLobbyNote(localpart(ev.sender) + " deleted that game.", false);
+                    showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
                 } else if (!view.gid) renderLobby();
                 // Clear what this device put in the room for the game as well.
                 if (wasMine && ZamWidget.hasCapability(CAP_REDACT))
@@ -3026,8 +3135,9 @@
             });
 
             // ---- Shot export --------------------------------------------------------------------
-            // The last shot as a looping animated SVG, posted to the chat as a file:
-            // the widget's sandbox cannot download. The shot is simulated again (it
+            // The last shot, or every shot of the game, as a looping animated SVG,
+            // posted to the chat as a file: the widget's sandbox cannot download.
+            // Each shot is simulated again (it
             // replays exactly), each ball's path is thinned to the keyframes needed to
             // stay within half a pixel, and SMIL moves the balls.
             const SVG_LEAD = 0.6; // seconds of cue stroke before the shot
@@ -3097,98 +3207,175 @@
                 return s + '<circle cx="560" cy="220" r="2" fill="#fff" fill-opacity=".25"/>';
             }
 
-            function shotSvg(g) {
-                const last = g.last;
-                const sh = last.shot;
-                const shot = { vx: Number(sh.vx) || 0, vy: Number(sh.vy) || 0, sx: Number(sh.sx) || 0, sy: Number(sh.sy) || 0 };
-                const res = simulate(last.from.balls, last.from.breakShot, shot);
-                const F = res.frames;
-                const end = F.length - 1;
-                const dur = SVG_LEAD + (end + SINK_FRAMES) / 60 + SVG_HOLD;
-                let prevKey = 0;
-                // keyTimes must not go backwards after rounding
-                const key = (sec) => {
-                    prevKey = Math.max(prevKey, Math.round((sec / dur) * 1e4) / 1e4);
-                    return String(prevKey);
-                };
-                const anim = (attr, type, keys, vals) =>
-                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
-                    '" dur="' + num(dur) + 's" repeatCount="indefinite" keyTimes="' + keys.join(";") +
-                    '" values="' + vals.join(";") + '"/>';
+            const SVG_GAP = 0.5; // seconds between shots in a whole-game export
 
-                const used = new Set(res.order);
-                let defs = "";
-                for (const n of used) defs += svgBall(n);
-                let balls = "";
-                let cue0 = null;
-                res.order.forEach((n, i) => {
-                    let pts = [];
-                    let sunk = null;
-                    for (let f = 0; f <= end; f++) {
-                        const x = F[f][i * 2],
-                            y = F[f][i * 2 + 1];
-                        if (Number.isNaN(x)) {
-                            const s = res.sinks.find((k) => k.n === n);
-                            if (s && f > 0) {
-                                const h = HOLES[s.hole];
-                                pts.push([f + SINK_FRAMES, h[0], h[1]]);
-                                sunk = f;
-                            }
-                            break;
+            /**
+             * Shots as one looping animated SVG. Each shot is simulated again and
+             * laid end to end: the cue stroke, the run, the balls dropping, a short
+             * pause in which a ball in hand or a respotted ball slides to its place.
+             */
+            function playbackSvg(g, list) {
+                const segs = [];
+                let t = 0;
+                for (const rec of list) {
+                    const sh = rec.shot || {};
+                    const shot = { vx: Number(sh.vx) || 0, vy: Number(sh.vy) || 0, sx: Number(sh.sx) || 0, sy: Number(sh.sy) || 0 };
+                    const res = simulate(rec.from.balls, rec.from.breakShot, shot);
+                    const end = res.frames.length - 1;
+                    const stop = t + SVG_LEAD + (end + SINK_FRAMES) / 60;
+                    segs.push({ rec, shot, res, end, t, stop });
+                    t = stop + SVG_GAP;
+                }
+                const dur = segs[segs.length - 1].stop + SVG_HOLD;
+
+                // [[sec, value]] in time order -> keyTimes from 0 to 1 that never go backwards
+                function track(pts) {
+                    const keys = [],
+                        vals = [];
+                    let prev = 0;
+                    const push = (sec, v) => {
+                        prev = Math.max(prev, Math.round((Math.min(Math.max(sec, 0), dur) / dur) * 1e4) / 1e4);
+                        keys.push(String(prev));
+                        vals.push(v);
+                    };
+                    if (pts[0][0] > 0) push(0, pts[0][1]);
+                    for (const p of pts) push(p[0], p[1]);
+                    if (prev < 1) push(dur, vals[vals.length - 1]);
+                    return { keys, vals };
+                }
+                const anim = (attr, type, tr, discrete) =>
+                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
+                    '" dur="' + num(dur) + 's" repeatCount="indefinite"' + (discrete ? ' calcMode="discrete"' : "") +
+                    ' keyTimes="' + tr.keys.join(";") + '" values="' + tr.vals.join(";") + '"/>';
+
+                const pos = new Map(); // ball -> [[sec, x, y]]
+                const vis = new Map(); // ball -> [[sec, "0"|"1"]]
+                const lastVis = (n) => {
+                    const o = vis.get(n);
+                    return o && o.length ? o[o.length - 1][1] : null;
+                };
+                let cues = "";
+                segs.forEach((s, si) => {
+                    const prevStop = si ? segs[si - 1].stop : 0;
+                    const tShot = s.t + SVG_LEAD;
+                    const here = new Set();
+                    // where the balls stand for this shot (ball in hand, respots)
+                    for (const b of s.rec.from.balls) {
+                        const n = b[0];
+                        here.add(n);
+                        if (!pos.has(n)) pos.set(n, []);
+                        if (!vis.has(n)) vis.set(n, []);
+                        const P = pos.get(n),
+                            O = vis.get(n);
+                        if (P.length) {
+                            const q = P[P.length - 1];
+                            if (Math.hypot(q[1] - b[1], q[2] - b[2]) > 0.5) P.push([prevStop, q[1], q[2]]);
                         }
-                        pts.push([f, x, y]);
+                        P.push([s.t, b[1], b[2]]);
+                        if (si === 0) O.push([0, "1"]);
+                        else if (lastVis(n) !== "1") O.push([prevStop, "0"], [s.t, "1"]);
                     }
-                    if (!pts.length) return;
-                    if (n === 0) cue0 = pts[0];
-                    pts = thinPath(pts, 0.5);
-                    prevKey = 0;
-                    const keys = ["0"],
-                        vals = [num(pts[0][1]) + " " + num(pts[0][2])];
-                    for (const p of pts) {
-                        keys.push(key(SVG_LEAD + p[0] / 60));
-                        vals.push(num(p[1]) + " " + num(p[2]));
+                    for (const [n, O] of vis) if (!here.has(n) && lastVis(n) === "1") O.push([prevStop, "1"], [s.t, "0"]);
+
+                    const F = s.res.frames;
+                    let cue0 = null;
+                    s.res.order.forEach((n, i) => {
+                        let pts = [];
+                        let sunk = null;
+                        for (let f = 0; f <= s.end; f++) {
+                            const x = F[f][i * 2],
+                                y = F[f][i * 2 + 1];
+                            if (Number.isNaN(x)) {
+                                const k = s.res.sinks.find((k) => k.n === n);
+                                if (k && f > 0) {
+                                    const h = HOLES[k.hole];
+                                    pts.push([f + SINK_FRAMES, h[0], h[1]]);
+                                    sunk = f;
+                                }
+                                break;
+                            }
+                            pts.push([f, x, y]);
+                        }
+                        if (!pts.length) return;
+                        if (n === 0) cue0 = pts[0];
+                        if (!pos.has(n)) pos.set(n, []);
+                        const P = pos.get(n);
+                        for (const p of thinPath(pts, 0.5)) P.push([tShot + p[0] / 60, p[1], p[2]]);
+                        if (sunk !== null)
+                            vis.get(n).push([tShot + sunk / 60, "1"], [tShot + (sunk + SINK_FRAMES) / 60, "0"]);
+                    });
+
+                    // the cue draws back, strikes the cue ball and fades
+                    const speed = Math.hypot(s.shot.vx, s.shot.vy);
+                    if (cue0 && speed > 1e-6) {
+                        const ux = s.shot.vx / speed,
+                            uy = s.shot.vy / speed;
+                        const tip = BALL_R + 2;
+                        const p = (d) => num(cue0[1] - ux * d) + " " + num(cue0[2] - uy * d);
+                        const back = (d) => num(-ux * d) + " " + num(-uy * d);
+                        const move = track([
+                            [s.t, back(20)],
+                            [s.t + SVG_LEAD * 0.6, back(45)],
+                            [tShot, "0 0"],
+                        ]);
+                        const fade = [];
+                        if (si) fade.push([s.t - 0.2, "0"]);
+                        fade.push([s.t, "1"], [tShot, "1"], [tShot + 0.25, "0"]);
+                        cues +=
+                            '<g stroke-linecap="round" transform="translate(' + back(20) + ')"' +
+                            (si ? ' opacity="0"' : "") + ">" +
+                            '<path stroke="#8b5a2b" stroke-width="5" d="M' + p(tip + 14) + "L" + p(tip + 320) + '"/>' +
+                            '<path stroke="#e9dcc0" stroke-width="4" d="M' + p(tip) + "L" + p(tip + 14) + '"/>' +
+                            anim("transform", "translate", move) +
+                            anim("opacity", null, track(fade)) +
+                            "</g>";
                     }
-                    keys.push("1");
-                    vals.push(vals[vals.length - 1]);
-                    let a = pts.length > 1 ? anim("transform", "translate", keys, vals) : "";
-                    if (sunk !== null) {
-                        prevKey = 0;
-                        const k = ["0", key(SVG_LEAD + sunk / 60), key(SVG_LEAD + (sunk + SINK_FRAMES) / 60), "1"];
-                        a += anim("opacity", null, k, ["1", "1", "0", "0"]);
-                    }
-                    balls +=
-                        '<use xlink:href="#b' + n + '" transform="translate(' + vals[0] + ')">' + a + "</use>";
                 });
 
-                // the cue draws back, strikes the cue ball and fades
-                let cue = "";
-                const speed = Math.hypot(shot.vx, shot.vy);
-                if (cue0 && speed > 1e-6) {
-                    const ux = shot.vx / speed,
-                        uy = shot.vy / speed;
-                    const tip = BALL_R + 2;
-                    const p = (d) => num(cue0[1] - ux * d) + " " + num(cue0[2] - uy * d);
-                    const back = (d) => num(-ux * d) + " " + num(-uy * d);
-                    prevKey = 0;
-                    const k = ["0", key(SVG_LEAD * 0.6), key(SVG_LEAD), key(SVG_LEAD + 0.25), "1"];
-                    cue =
-                        '<g stroke-linecap="round" transform="translate(' + back(20) + ')">' +
-                        '<path stroke="#8b5a2b" stroke-width="5" d="M' + p(tip + 14) + "L" + p(tip + 320) + '"/>' +
-                        '<path stroke="#e9dcc0" stroke-width="4" d="M' + p(tip) + "L" + p(tip + 14) + '"/>' +
-                        anim("transform", "translate", k, [back(20), back(45), "0 0", "0 0", "0 0"]) +
-                        anim("opacity", null, k, ["1", "1", "1", "0", "0"]) +
-                        "</g>";
+                let defs = "";
+                let balls = "";
+                for (let n = 0; n <= 15; n++) {
+                    const P = pos.get(n);
+                    if (!P || !P.length) continue;
+                    defs += svgBall(n);
+                    const at = num(P[0][1]) + " " + num(P[0][2]);
+                    const moves = P.some((q) => q[1] !== P[0][1] || q[2] !== P[0][2]);
+                    let a = moves ? anim("transform", "translate", track(P.map((q) => [q[0], num(q[1]) + " " + num(q[2])]))) : "";
+                    const O = vis.get(n);
+                    if (O.some((o) => o[1] === "0")) a += anim("opacity", null, track(O));
+                    const hidden = O[0][0] > 0 || O[0][1] === "0";
+                    balls += '<use xlink:href="#b' + n + '" transform="translate(' + at + ')"' + (hidden ? ' opacity="0"' : "") + ">" + a + "</use>";
                 }
 
+                // one caption per shot, shown while it plays
                 const nm = names(g);
-                const shooter = localpart(last.sender);
-                const caption =
-                    nm[0] + " vs " + nm[1] + " · shot " + last.n + " by " + shooter +
-                    (last.to && last.to.msg ? " · " + last.to.msg : "");
+                const capOf = (rec) =>
+                    nm[0] + " vs " + nm[1] + " · shot " + rec.n + " by " + nameOf(rec.sender) +
+                    (rec.to && rec.to.msg ? " · " + rec.to.msg : "");
+                let captions = "";
+                segs.forEach((s, si) => {
+                    let a = "";
+                    if (segs.length > 1) {
+                        // hidden until its shot starts, hidden again when the next one does
+                        const pts = si ? [[0, "0"], [s.t, "1"]] : [[0, "1"]];
+                        if (si < segs.length - 1) pts.push([segs[si + 1].t, "0"]);
+                        a = anim("opacity", null, track(pts), true);
+                    }
+                    const cap = capOf(s.rec);
+                    // squeeze a long caption to the table's width rather than run off the edge
+                    const fit = cap.length * 8 > 800 ? ' textLength="800" lengthAdjust="spacingAndGlyphs"' : "";
+                    captions +=
+                        '<text x="0" y="470"' + fit + (si ? ' opacity="0"' : "") + ">" + escapeHtml(cap) + a + "</text>";
+                });
+                const title =
+                    segs.length > 1
+                        ? nm[0] + " vs " + nm[1] + " · shots " + segs[0].rec.n + "–" + segs[segs.length - 1].rec.n
+                        : capOf(segs[0].rec);
+
                 return (
                     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
                     'viewBox="-16 -16 816 504" width="816" height="504">' +
-                    "<title>8-Ball: " + escapeHtml(caption) + "</title><defs>" +
+                    "<title>8-Ball: " + escapeHtml(title) + "</title><defs>" +
                     '<clipPath id="c"><circle r="10"/></clipPath>' +
                     '<radialGradient id="s" fx=".32" fy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".65"/>' +
                     '<stop offset=".35" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-opacity=".25"/></radialGradient>' +
@@ -3200,22 +3387,26 @@
                     '<g font-family="system-ui,sans-serif" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="#16161a">' +
                     balls +
                     "</g>" +
-                    cue +
-                    '<text x="0" y="470" font-family="system-ui,sans-serif" font-size="15" fill="#e8e6e1">' +
-                    escapeHtml(caption) +
-                    "</text></svg>"
+                    cues +
+                    '<g font-family="system-ui,sans-serif" font-size="15" fill="#e8e6e1">' +
+                    captions +
+                    "</g></svg>"
                 );
             }
 
-            async function exportShot() {
+            async function exportSvg(whole) {
                 const g = current();
                 if (!g || !g.last) return;
-                const btn = $("export");
+                const list = whole ? g.shots.slice().sort((a, b) => a.n - b.n) : [g.last];
+                const btn = $(whole ? "export-game" : "export");
                 btn.disabled = true;
                 try {
-                    const name = "8-ball-shot-" + g.last.n + ".svg";
+                    const nm = names(g);
+                    const name = whole
+                        ? ("8-ball-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_") + ".svg"
+                        : "8-ball-shot-" + g.last.n + ".svg";
                     // Zam uploads only a File, not a bare Blob.
-                    const blob = new File([shotSvg(g)], name, { type: "image/svg+xml" });
+                    const blob = new File([playbackSvg(g, list)], name, { type: "image/svg+xml" });
                     const up = await hostRequest(CAP_UPLOAD, { file: blob });
                     if (!up || typeof up.content_uri !== "string") throw new Error("upload");
                     await ZamWidget.sendEvent("m.room.message", {
@@ -3226,13 +3417,14 @@
                         info: { mimetype: "image/svg+xml", size: blob.size },
                         "m.mentions": {},
                     });
-                    flashStatus("Shot " + g.last.n + " posted to the chat.");
+                    flashStatus(whole ? "Game posted to the chat." : "Shot " + g.last.n + " posted to the chat.");
                 } catch (e) {
-                    flashStatus("Could not post the shot.");
+                    flashStatus(whole ? "Could not post the game." : "Could not post the shot.");
                 }
                 btn.disabled = false;
             }
-            $("export").addEventListener("click", exportShot);
+            $("export").addEventListener("click", () => exportSvg(false));
+            $("export-game").addEventListener("click", () => exportSvg(true));
 
             // ---- Invite card --------------------------------------------------------------------
             // Raw widget API request, for actions the shared client block does not wrap.
@@ -3330,14 +3522,14 @@
             function userPill(userId) {
                 return (
                     '<a href="https://matrix.to/#/' + escapeHtml(userId) + '">' +
-                    escapeHtml(localpart(userId)) + "</a>"
+                    escapeHtml(nameOf(userId)) + "</a>"
                 );
             }
 
             async function postInvite(gid, opponent) {
-                const who = localpart(me);
+                const who = nameOf(me);
                 const body = opponent
-                    ? who + " wants a rematch with " + localpart(opponent) + " at 8-Ball. Open the 8-Ball widget to play."
+                    ? who + " wants a rematch with " + nameOf(opponent) + " at 8-Ball. Open the 8-Ball widget to play."
                     : who + " started a game of 8-Ball. Open the 8-Ball widget to join.";
                 const html = opponent
                     ? userPill(me) + " wants a rematch with " + userPill(opponent) + " at 8-Ball. Open the 8-Ball widget to play."
@@ -3421,6 +3613,16 @@
             window.addEventListener("resize", resize);
 
             ZamWidget.onEvent((ev) => {
+                if (ev && ev.type === "m.room.member") {
+                    if (takeMember(ev)) {
+                        renderLobby();
+                        if (view.gid) {
+                            renderGameUi();
+                            draw();
+                        }
+                    }
+                    return;
+                }
                 if (ev && ev.type === "m.room.redaction") {
                     ingestRedaction(ev, true);
                     return;
@@ -3452,6 +3654,27 @@
             ZamWidget.ready.then(async () => {
                 if (!ZamWidget.hasCapability(CAP_SEND))
                     showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+                // Names first, so messages made while loading use them, but never
+                // hold the games up long for them: they redraw when they come.
+                if (ZamWidget.hasCapability(CAP_MEMBERS)) {
+                    const members = hostRequest("org.matrix.msc2876.read_events", {
+                        type: "m.room.member",
+                        state_key: true, // every member's state, not one key
+                    })
+                        .then((r) => {
+                            if (!r || !Array.isArray(r.events)) return;
+                            r.events.forEach(takeMember);
+                            renderLobby();
+                            if (view.gid) {
+                                renderGameUi();
+                                draw();
+                            }
+                        })
+                        .catch(() => {
+                            /* usernames instead */
+                        });
+                    await Promise.race([members, new Promise((ok) => setTimeout(ok, 2000))]);
+                }
                 try {
                     const events = await ZamWidget.readEvents(EVENT_TYPE, 400);
                     events
