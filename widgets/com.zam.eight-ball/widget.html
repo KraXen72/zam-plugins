@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.3.0",
+                "version": "1.3.1",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -1573,6 +1573,59 @@
                     (s.winner === -1 || s.winner === 0 || s.winner === 1)
                 );
             }
+            // ---- Wire format -------------------------------------------------------------
+            // Unencrypted Matrix events must be canonical JSON, which has no floats:
+            // the server refuses an event with one (M_BAD_JSON). Shot events (v 2)
+            // carry ball positions in millionths of a pixel and the shot in
+            // thousandths, as integers. The shooter snaps positions to that grid
+            // before simulating, so every device decodes the very same doubles.
+            // v 1 shots (floats, sent before this, in encrypted rooms) still read.
+            const POS_SCALE = 1e6;
+            const SHOT_SCALE = 1e3;
+            const SHOT_V = 2;
+            const quantPos = (x) => Math.round(x * POS_SCALE) / POS_SCALE;
+            function quantSnap(s) {
+                const out = cleanSnap(s);
+                out.balls = out.balls.map((b) => [b[0], quantPos(b[1]), quantPos(b[2])]);
+                return out;
+            }
+            function encodeSnap(s) {
+                const out = cleanSnap(s);
+                out.balls = out.balls.map((b) => [
+                    b[0],
+                    Math.round(b[1] * POS_SCALE),
+                    Math.round(b[2] * POS_SCALE),
+                ]);
+                return out;
+            }
+            function decodeSnap(s) {
+                if (!s || !Array.isArray(s.balls)) return null;
+                if (!s.balls.every((b) => Array.isArray(b) && Number.isInteger(b[1]) && Number.isInteger(b[2])))
+                    return null;
+                return Object.assign({}, s, {
+                    balls: s.balls.map((b) => [b[0], b[1] / POS_SCALE, b[2] / POS_SCALE]),
+                });
+            }
+            function encodeShot(shot) {
+                return {
+                    vx: Math.round(shot.vx * SHOT_SCALE),
+                    vy: Math.round(shot.vy * SHOT_SCALE),
+                    sx: Math.round(shot.sx * SHOT_SCALE),
+                    sy: Math.round(shot.sy * SHOT_SCALE),
+                    call: shot.call | 0,
+                };
+            }
+            function decodeShot(shot) {
+                if (!shot || !["vx", "vy", "sx", "sy"].every((k) => Number.isInteger(shot[k]))) return null;
+                return {
+                    vx: shot.vx / SHOT_SCALE,
+                    vy: shot.vy / SHOT_SCALE,
+                    sx: shot.sx / SHOT_SCALE,
+                    sy: shot.sy / SHOT_SCALE,
+                    call: Number.isInteger(shot.call) ? shot.call : -1,
+                };
+            }
+
             function cleanSnap(s) {
                 return {
                     balls: s.balls.map((b) => [b[0], b[1], b[2]]),
@@ -1594,7 +1647,15 @@
             /** Takes one room event into the games map. Returns the game it changed. */
             function ingest(ev, live) {
                 if (!ev || ev.type !== EVENT_TYPE) return null;
-                const c = ev.content || {};
+                let c = ev.content || {};
+                if (c.kind === "shot" && c.v === SHOT_V) {
+                    c = Object.assign({}, c, {
+                        v: 1,
+                        from: decodeSnap(c.from),
+                        to: decodeSnap(c.to),
+                        shot: decodeShot(c.shot),
+                    });
+                }
                 if (c.v !== 1 || typeof c.game !== "string") return null;
                 const id = ev.event_id || c.game + ":" + c.kind + ":" + c.n;
                 if (seenEvents.has(id)) return null;
@@ -2573,7 +2634,8 @@
                     flashStatus("Zam did not allow this widget to send moves.");
                     return;
                 }
-                const from = cleanSnap(s);
+                // positions on the wire grid, so others replay from the same doubles
+                const from = quantSnap(s);
                 from.msg = "";
                 // Round the shot so the sent numbers are the simulated ones.
                 const vx = Math.round(Math.cos(view.aim) * powerPx * 1000) / 1000;
@@ -2586,17 +2648,17 @@
                     call: onEight(s, s.turn) ? view.call : -1,
                 };
                 const res = simulate(from.balls, from.breakShot, shot);
-                const to = judge(from, res, shot.call, names(g));
+                const to = quantSnap(judge(from, res, shot.call, names(g)));
                 const n = g.n + 1;
                 const content = {
-                    v: 1,
+                    v: SHOT_V,
                     kind: "shot",
                     game: g.gid,
                     n,
                     players: g.players.slice(),
-                    from,
-                    shot,
-                    to,
+                    from: encodeSnap(from),
+                    shot: encodeShot(shot),
+                    to: encodeSnap(to),
                 };
                 {
                     const mySlot = slotOf(g, me);
