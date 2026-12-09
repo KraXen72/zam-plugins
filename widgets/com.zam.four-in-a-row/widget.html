@@ -9,13 +9,15 @@
                 "format": 1,
                 "id": "com.zam.four-in-a-row",
                 "name": "Four in a Row",
-                "version": "1.2.0",
+                "version": "1.3.0",
                 "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
                     "org.matrix.msc2762.send.event:moe.crafty.fourinarow",
                     "org.matrix.msc2762.receive.event:moe.crafty.fourinarow",
                     "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.state_event:m.room.create",
                     "org.matrix.msc2762.send.event:m.room.message#m.text",
                     "org.matrix.msc2762.send.event:m.room.message#m.file",
                     "org.matrix.msc4039.upload_file",
@@ -2106,63 +2108,108 @@
                 });
             }
 
-            /** The invite card, as an SVG: a board with a game under way. */
-            function inviteImage(opponent) {
-                const cells = emptyCells();
-                [
-                    [0, 3, 1],
-                    [0, 2, 2],
-                    [0, 4, 1],
-                    [1, 3, 2],
-                    [0, 5, 2],
-                    [1, 4, 1],
-                    [2, 3, 1],
-                    [1, 2, 2],
-                    [0, 1, 1],
-                ].forEach(([r, col, v]) => (cells[r * COLS + col] = v));
-                const disc = (slot, x, y) => '<use xlink:href="#d' + slot + '" transform="translate(' + x + " " + y + ')"/>';
-                let discs = "";
-                for (let i = 0; i < CELLS; i++) if (cells[i]) discs += disc(cells[i] - 1, ...cellCentre(i));
-                discs += disc(1, colX(4), DROP_Y);
-                const svg =
-                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 320" width="600" height="320">' +
-                    "<title>Four in a Row</title><defs>" +
-                    '<linearGradient id="bg" x2="0" y2="1"><stop offset="0" stop-color="#22303d"/><stop offset="1" stop-color="#141d26"/></linearGradient>' +
-                    svgFrameDefs() +
-                    '</defs><rect width="600" height="320" fill="url(#bg)"/>' +
-                    '<g font-family="system-ui,sans-serif">' +
-                    '<text x="36" y="92" font-size="44" font-weight="bold" fill="#eef4fa">Four in</text>' +
-                    '<text x="36" y="142" font-size="44" font-weight="bold" fill="#eef4fa">a Row</text>' +
-                    '<text x="38" y="186" font-size="21" fill="#eef4fa" fill-opacity=".85">' + (opponent ? "Rematch!" : "Who wants a game?") + "</text>" +
-                    '<text x="38" y="222" font-size="18" font-weight="bold" fill="#ffb3a3">Tap to play</text></g>' +
-                    '<g transform="translate(286 12) scale(' + 290 / BW + ')">' +
-                    '<path fill="url(#bk)" d="' + rrPath(FRAME.x + 6, FRAME.y + 6, FRAME.w - 12, FRAME.h - 12, FRAME.r) + '"/>' +
-                    discs + svgFrame() + "</g></svg>";
-                return { svg, w: 600, h: 320 };
-            }
-
-            // The card is the same every time, so each version of it is uploaded once
-            // per device and its mxc:// reused: posting an invite then waits on
-            // nothing but the message itself.
-            function hashText(s) {
-                let h = 0x811c9dc5;
-                for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-                return (h >>> 0).toString(16);
-            }
-            async function inviteUpload(opponent) {
-                const img = inviteImage(opponent);
-                const key = "fourinarow" + ".invite." + hashText(img.svg);
-                try {
-                    const kept = JSON.parse(storeGet(key) || "null");
-                    if (kept && typeof kept.uri === "string" && kept.uri.startsWith("mxc://")) return Object.assign(img, kept);
-                } catch (_) {}
+            // ---- Invite card image --------------------------------------------------------------
+            // One WebP, drawn once and shipped in this file, so everyone who posts an
+            // invite has the very same bytes. A card already posted in this room, by
+            // anyone, is reused instead of uploaded again: it is downloaded and
+            // compared byte for byte first, so a look-alike posted by someone else is
+            // never picked up. The mxc:// it settles on is kept for the room.
+            //
+            // Zam reads the timeline only as far as it has loaded it, so each card
+            // also relates to the room's creation event (CARD_REL). The server lists
+            // an event's relations however far back they are, so a card posted long
+            // ago is still found; the loaded timeline is the fallback.
+            const INVITE_CARD = { name: "four-in-a-row.webp", w: 600, h: 320, data: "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" };
+            const CAP_READ_IMAGES = "org.matrix.msc2762.receive.event:m.room.message#m.image";
+            const CAP_FETCH = "org.matrix.msc4039.download_file";
+            function inviteFile() {
+                const bin = atob(INVITE_CARD.data);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
                 // Zam uploads only a File, not a bare Blob.
-                const file = new File([img.svg], "four-in-a-row" + ".svg", { type: "image/svg+xml" });
-                const up = await hostRequest(CAP_UPLOAD, { file });
-                if (!up || typeof up.content_uri !== "string") throw new Error("upload");
-                const got = { uri: up.content_uri, size: file.size };
-                storeSet(key, JSON.stringify(got));
-                return Object.assign(img, got);
+                return new File([bytes], INVITE_CARD.name, { type: "image/webp" });
+            }
+            const CARD_REL = "moe.crafty.invite_card";
+            const CAP_CREATE = "org.matrix.msc2762.receive.state_event:m.room.create";
+            let createId = null;
+            /** The id of the room's m.room.create event, which Zam reads from the server. */
+            async function roomCreateId() {
+                if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
+                try {
+                    const r = await hostRequest("org.matrix.msc2876.read_events", { type: "m.room.create", state_key: "" });
+                    const ev = r && Array.isArray(r.events) ? r.events.find((e) => e && e.type === "m.room.create") : null;
+                    if (ev && typeof ev.event_id === "string") createId = ev.event_id;
+                } catch (_) {
+                    /* no relation then */
+                }
+                return createId;
+            }
+            /**
+             * The invite cards posted in this room, newest first: those the server
+             * lists as related to the creation event, then those in the loaded timeline.
+             */
+            async function* cardCandidates() {
+                const root = await roomCreateId();
+                if (root) {
+                    let from;
+                    for (let page = 0; page < 4; page++) {
+                        let r;
+                        try {
+                            const q = { event_id: root, rel_type: CARD_REL, event_type: "m.room.message", limit: 50, direction: "b" };
+                            if (from) q.from = from;
+                            r = await hostRequest("org.matrix.msc3869.read_relations", q);
+                        } catch (_) {
+                            break;
+                        }
+                        for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) yield ev;
+                        if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+                        from = r.next_batch;
+                    }
+                }
+                let loaded = [];
+                try {
+                    loaded = await ZamWidget.readEvents("m.room.message", 200, "m.image");
+                } catch (_) {}
+                for (const ev of loaded.slice().reverse()) yield ev;
+            }
+            /** An invite card posted to the room before, checked to be this very image. */
+            async function postedCard(file) {
+                if (!ZamWidget.hasCapability(CAP_READ_IMAGES) || !ZamWidget.hasCapability(CAP_FETCH)) return null;
+                const mine = new Uint8Array(await file.arrayBuffer());
+                const tried = new Set();
+                for await (const ev of cardCandidates()) {
+                    const c = (ev && ev.content) || {};
+                    const launch = c[LAUNCH_KEY];
+                    if (c.msgtype !== "m.image" || !launch || launch.bundle !== WIDGET_BUNDLE_ID) continue;
+                    if (typeof c.url !== "string" || !c.url.startsWith("mxc://") || tried.has(c.url)) continue;
+                    if (!c.info || c.info.size !== file.size) continue;
+                    if (tried.size >= 3) break;
+                    tried.add(c.url);
+                    try {
+                        const r = await hostRequest(CAP_FETCH, { content_uri: c.url });
+                        const f = r && r.file;
+                        if (!f) continue;
+                        const got = new Uint8Array(await (f instanceof Blob ? f : new Blob([f])).arrayBuffer());
+                        if (got.length === mine.length && got.every((v, i) => v === mine[i])) return c.url;
+                    } catch (_) {
+                        /* try the next one */
+                    }
+                }
+                return null;
+            }
+            /** The card's mxc:// in this room: the one kept, one already posted, or a fresh upload. */
+            async function inviteCardUrl(file) {
+                const key = "fourinarow.card." + INVITE_CARD.name + "." + file.size;
+                const kept = storeGet(key);
+                if (kept && kept.startsWith("mxc://")) return kept;
+                let url = await postedCard(file);
+                if (!url) {
+                    const up = await hostRequest(CAP_UPLOAD, { file });
+                    if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                    url = up.content_uri;
+                }
+                storeSet(key, url);
+                return url;
             }
 
             // The invite card is an m.room.message this widget cannot read back, so
@@ -2193,18 +2240,22 @@
                 const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
                 if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
                     try {
-                        const img = await inviteUpload(opponent);
+                        const file = inviteFile();
+                        const url = await inviteCardUrl(file);
                         const content = {
                             msgtype: "m.image",
                             body,
                             format: "org.matrix.custom.html",
                             formatted_body: html,
-                            filename: "four-in-a-row.svg",
-                            url: img.uri,
-                            info: { mimetype: "image/svg+xml", w: img.w, h: img.h, size: img.size },
+                            filename: INVITE_CARD.name,
+                            url,
+                            info: { mimetype: "image/webp", w: INVITE_CARD.w, h: INVITE_CARD.h, size: file.size },
                         };
                         content[LAUNCH_KEY] = launch;
                         content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                        // so a later invite finds this card however far back it is
+                        const root = await roomCreateId();
+                        if (root) content["m.relates_to"] = { rel_type: CARD_REL, event_id: root };
                         rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
                         return;
                     } catch (e) {
