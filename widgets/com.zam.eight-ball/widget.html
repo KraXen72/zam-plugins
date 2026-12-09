@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -17,7 +17,9 @@
                     "org.matrix.msc2762.receive.event:moe.crafty.eightball",
                     "org.matrix.msc2762.send.event:m.room.message#m.image",
                     "org.matrix.msc2762.send.event:m.room.message#m.text",
-                    "org.matrix.msc4039.upload_file"
+                    "org.matrix.msc4039.upload_file",
+                    "org.matrix.msc2762.send.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.event:m.room.redaction"
                 ]
             }
         </script>
@@ -467,6 +469,9 @@
                 <button class="btn back" id="resign" type="button">
                     Resign
                 </button>
+                <button class="btn back" id="delete" type="button" hidden>
+                    Delete
+                </button>
             </div>
             <div class="status" id="status" aria-live="polite"></div>
             <div id="stage">
@@ -748,6 +753,7 @@
                 "org.matrix.msc2762.send.event:m.room.message#m.image";
             const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
             const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
             const LAUNCH_KEY = "moe.crafty.widget_launch";
             const WIDGET_BUNDLE_ID = "com.zam.eight-ball";
 
@@ -1397,9 +1403,22 @@
             const me = ZamWidget.userId;
 
             // ---- Room state ------------------------------------------------------------------
-            // gid -> { gid, players: [a, b|null], snap, n, ts, last (last shot content), lastSender }
+            // gid -> { gid, players: [a, b|null], snap, n, ts, last (last shot content), lastSender,
+            //          rematchOf (finished game this one replays), merged (gid it was folded into) }
             const games = new Map();
             const seenEvents = new Set();
+            // Deleting a game: gid -> [{ id, sender, kind }] of its events, the
+            // event id -> gid of each "new", and the games a player deleted.
+            const gameEvents = new Map();
+            const newEventGame = new Map();
+            const deleted = new Set();
+            function recordEvent(gid, id, sender, kind) {
+                if (!id) return;
+                let list = gameEvents.get(gid);
+                if (!list) gameEvents.set(gid, (list = []));
+                if (!list.some((e) => e.id === id)) list.push({ id, sender, kind });
+                if (kind === "new") newEventGame.set(id, gid);
+            }
 
             function validSnap(s) {
                 return (
@@ -1447,6 +1466,8 @@
                 const id = ev.event_id || c.game + ":" + c.kind + ":" + c.n;
                 if (seenEvents.has(id)) return null;
                 seenEvents.add(id);
+                recordEvent(c.game, ev.event_id, ev.sender, c.kind);
+                if (deleted.has(c.game)) return null;
                 const ts = Number(ev.origin_server_ts) || Date.now();
                 let g = games.get(c.game);
                 const sender = ev.sender;
@@ -1466,8 +1487,10 @@
                         ts,
                         created: ts,
                         last: null,
+                        rematchOf: typeof c.rematch === "string" ? c.rematch : null,
                     };
                     games.set(c.game, g);
+                    if (g.rematchOf) mergeRematches(g.rematchOf);
                     return g;
                 }
                 if (c.kind === "join") {
@@ -1536,9 +1559,39 @@
                         to: g.snap,
                     };
                     g.liveShot = !!live;
+                    // A first shot makes this the rematch both players use.
+                    if (g.rematchOf) mergeRematches(g.rematchOf);
                     return g;
                 }
                 return null;
+            }
+
+            // Both players can press Rematch before either sees the other's game.
+            // Every device folds the rematches of one game between the same two
+            // players into one table, and every device picks the same one: a game
+            // someone has already shot in (or resigned) wins over an empty one, and
+            // the smallest id breaks ties. A game with shots of its own is never
+            // folded away, so only an empty rematch ever disappears.
+            function mergeRematches(prevGid) {
+                const pair = (o) => [o.players[0], o.players[1]].sort().join(" ");
+                const byId = (a, b) => (a.gid < b.gid ? -1 : a.gid > b.gid ? 1 : 0);
+                const twins = Array.from(games.values()).filter(
+                    (o) => o.rematchOf === prevGid && o.players[1] && !o.snap.cancelled,
+                );
+                const started = (o) => o.n > 0 || o.snap.winner !== -1;
+                const played = twins.filter(started).sort(byId);
+                const empty = twins.filter((o) => !started(o)).sort(byId);
+                const keep = played[0] || empty[0];
+                if (!keep) return;
+                for (const o of played) o.merged = null;
+                for (const o of empty)
+                    o.merged = o !== keep && pair(o) === pair(keep) ? keep.gid : null;
+            }
+            /** The game a gid now means, following a folded rematch to the one kept. */
+            function resolveGame(gid) {
+                let g = games.get(gid);
+                for (let i = 0; g && g.merged && i < 4; i++) g = games.get(g.merged);
+                return g || null;
             }
 
             function gameStatus(g) {
@@ -1584,6 +1637,7 @@
                 const done = [];
                 const list = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
                 for (const g of list) {
+                    if (g.merged) continue;
                     const st = gameStatus(g);
                     const mySlot = slotOf(g, me);
                     if (st.done) {
@@ -1639,6 +1693,7 @@
                 placeValid: true,
                 busy: false,
                 resignArmed: false,
+                deleteArmed: false,
             };
             function current() {
                 return view.gid ? games.get(view.gid) : null;
@@ -1655,14 +1710,16 @@
             }
 
             function openGame(gid, animateLast) {
-                const g = games.get(gid);
+                const g = resolveGame(gid);
                 if (!g) return;
+                gid = g.gid;
                 view.gid = gid;
                 view.call = -1;
                 view.power = 0;
                 view.spinX = 0;
                 view.spinY = 0;
                 view.resignArmed = false;
+                view.deleteArmed = false;
                 view.anim = null;
                 $("lobby").hidden = true;
                 $("game").hidden = false;
@@ -1804,6 +1861,8 @@
                 $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !s.cancelled);
                 $("after").hidden = $("join").hidden && $("rematch").hidden;
                 $("resign").hidden = finished || mySlot === -1;
+                $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
+                $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
                 $("resign").textContent = view.resignArmed
                     ? "Confirm"
                     : g.players[1]
@@ -2354,7 +2413,11 @@
                 tick();
                 try {
                     const r = await ZamWidget.sendEvent(EVENT_TYPE, content);
-                    if (r && r.event_id) seenEvents.add(r.event_id);
+                    if (r && r.event_id) {
+                        seenEvents.add(r.event_id);
+                        recordEvent(g.gid, r.event_id, me, "shot");
+                    }
+                    if (g.rematchOf) mergeRematches(g.rematchOf);
                 } catch (e) {
                     // Roll back: the room never saw this shot.
                     g.snap = prevSnap;
@@ -2609,7 +2672,7 @@
                 return r;
             }
 
-            async function newGame(opponent) {
+            async function newGame(opponent, rematchOf) {
                 if (!ZamWidget.hasCapability(CAP_SEND)) {
                     showLobbyNote("Zam did not allow this widget to send moves.", true);
                     return null;
@@ -2617,6 +2680,7 @@
                 const gid = newGameId();
                 const content = { v: 1, kind: "new", game: gid };
                 if (opponent) content.opponent = opponent;
+                if (rematchOf) content.rematch = rematchOf;
                 // A rematch posted to the chat mentions the opponent there instead.
                 const invite = $("post-invite").checked;
                 addMention(
@@ -2719,8 +2783,136 @@
                 const g = current();
                 if (!g) return;
                 const other = g.players[1 - slotOf(g, me)];
-                const gid = await newGame(other);
-                if (gid) openGame(gid, false);
+                // The other player may have asked for this rematch already: join theirs.
+                mergeRematches(g.gid);
+                const twin = Array.from(games.values()).find(
+                    (o) =>
+                        o.rematchOf === g.gid &&
+                        !o.merged &&
+                        slotOf(o, me) !== -1 &&
+                        slotOf(o, other) !== -1,
+                );
+                if (twin) {
+                    openGame(twin.gid, false);
+                    return;
+                }
+                $("rematch").disabled = true;
+                const gid = await newGame(other, g.gid);
+                $("rematch").disabled = false;
+                if (gid && view.gid === g.gid) openGame(gid, false);
+            });
+
+            // ---- Deleting a game ------------------------------------------------------------------
+            // A player deletes a game by redacting their own events of it (and their
+            // invite card), each with a reason naming the game. Every device drops a
+            // game once one of its players redacts with that reason, or redacts its
+            // "new" event; the other player's device then redacts its own events
+            // too, so the room keeps nothing of the game. A player with no events of
+            // their own sends a "delete" marker and redacts it.
+            const DELETE_RE = /^Deleted 8-Ball game ([0-9a-f]{8,32})$/;
+            function deleteReason(gid) {
+                return "Deleted 8-Ball game " + gid;
+            }
+            /** Games deleted along with `gid`: the empty rematches folded into it. */
+            function deleteGroup(gid) {
+                const out = [gid];
+                for (const o of games.values()) if (o.merged === gid) out.push(o.gid);
+                return out;
+            }
+            function dropGame(gid) {
+                deleted.add(gid);
+                const g = games.get(gid);
+                games.delete(gid);
+                if (g && g.rematchOf) mergeRematches(g.rematchOf);
+            }
+            async function redactMine(gid, ensureOne) {
+                const ids = (gameEvents.get(gid) || [])
+                    .filter((e) => e.sender === me)
+                    .map((e) => e.id);
+                const card = storeGet(cardKey(gid));
+                if (card) ids.push(card);
+                if (!ids.length && ensureOne) {
+                    const content = addMention({ v: 1, kind: "delete", game: gid }, null);
+                    const r = await sendGameEvent(content);
+                    if (r && r.event_id) {
+                        seenEvents.add(r.event_id);
+                        ids.push(r.event_id);
+                    }
+                }
+                let failed = 0;
+                // One at a time: homeservers rate-limit redactions.
+                for (const id of ids) {
+                    try {
+                        await ZamWidget.sendEvent("m.room.redaction", {
+                            redacts: id,
+                            reason: deleteReason(gid),
+                        });
+                    } catch (e) {
+                        failed++;
+                    }
+                }
+                if (card && failed === 0) storeSet(cardKey(gid), "");
+                return { sent: ids.length - failed, failed };
+            }
+
+            /** A redaction from the room: drops the game it deletes, if a player sent it. */
+            function ingestRedaction(ev, live) {
+                if (!ev || ev.type !== "m.room.redaction") return;
+                const c = ev.content || {};
+                const target = typeof ev.redacts === "string" ? ev.redacts : c.redacts;
+                const m = typeof c.reason === "string" ? DELETE_RE.exec(c.reason) : null;
+                const gid = m ? m[1] : newEventGame.get(target);
+                if (!gid || deleted.has(gid)) return;
+                const g = games.get(gid);
+                if (g && slotOf(g, ev.sender) === -1) return;
+                // A game this device no longer has (its "new" already redacted)
+                // is gone for everyone, so leftovers of ours in it are cleared too.
+                const wasMine =
+                    ev.sender !== me &&
+                    (g
+                        ? slotOf(g, me) !== -1
+                        : (gameEvents.get(gid) || []).some((e) => e.sender === me));
+                const group = deleteGroup(gid);
+                const shown = view.gid;
+                group.forEach(dropGame);
+                if (shown && group.indexOf(shown) !== -1) {
+                    closeGame();
+                    showLobbyNote(localpart(ev.sender) + " deleted that game.", false);
+                } else if (!view.gid) renderLobby();
+                // Clear what this device put in the room for the game as well.
+                if (wasMine && ZamWidget.hasCapability(CAP_REDACT))
+                    group.forEach((id) => redactMine(id, false).catch(() => {}));
+            }
+
+            $("delete").addEventListener("click", async () => {
+                const g = current();
+                if (!g || slotOf(g, me) === -1) return;
+                if (!view.deleteArmed) {
+                    view.deleteArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.deleteArmed = false;
+                        if (current()) renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.deleteArmed = false;
+                const group = deleteGroup(g.gid);
+                group.forEach(dropGame);
+                closeGame();
+                showLobbyNote("Deleting the game...", false);
+                let failed = 0;
+                for (let i = 0; i < group.length; i++) {
+                    try {
+                        failed += (await redactMine(group[i], i === 0)).failed;
+                    } catch (e) {
+                        failed++;
+                    }
+                }
+                showLobbyNote(
+                    failed ? "Some of the game's events could not be deleted." : "Game deleted.",
+                    !!failed,
+                );
             });
 
             // ---- Invite card --------------------------------------------------------------------
@@ -2795,6 +2987,15 @@
                 return new Promise((resolve) => c.toBlob((b) => resolve({ blob: b, w: W, h: H }), "image/png"));
             }
 
+            // The invite card is an m.room.message this widget cannot read back, so
+            // its id is kept on this device for deleting the game later.
+            function cardKey(gid) {
+                return "eightball.card." + me + "." + gid;
+            }
+            function rememberCard(gid, r) {
+                if (r && typeof r.event_id === "string") storeSet(cardKey(gid), r.event_id);
+            }
+
             async function postInvite(gid, opponent) {
                 const who = localpart(me);
                 const body = opponent
@@ -2820,7 +3021,7 @@
                             };
                             content[LAUNCH_KEY] = launch;
                             content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
-                            await ZamWidget.sendEvent("m.room.message", content);
+                            rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
                             return;
                         }
                     } catch (e) {
@@ -2831,7 +3032,7 @@
                     const content = { msgtype: "m.text", body: "\u{1F3B1} " + body };
                     content[LAUNCH_KEY] = launch;
                     content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
-                    await ZamWidget.sendEvent("m.room.message", content);
+                    rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
                 }
             }
 
@@ -2872,9 +3073,20 @@
             window.addEventListener("resize", resize);
 
             ZamWidget.onEvent((ev) => {
+                if (ev && ev.type === "m.room.redaction") {
+                    ingestRedaction(ev, true);
+                    return;
+                }
                 const g = ingest(ev, true);
                 if (!g) return;
                 if (pendingLaunch === g.gid) launch(g.gid);
+                // The rematch on screen was folded into the other player's.
+                const shown = current();
+                if (shown && shown.merged) {
+                    // Show the break the other player already made there.
+                    openGame(shown.gid, true);
+                    return;
+                }
                 if (view.gid === g.gid) {
                     if (g.liveShot && g.last && g.last.sender !== me && !view.anim) {
                         storeSet(seenKey(g.gid), String(g.n));
@@ -2900,6 +3112,15 @@
                         .forEach((ev) => ingest(ev, false));
                 } catch (e) {
                     showLobbyNote("Could not load the games in this room.", true);
+                }
+                try {
+                    const reds = await ZamWidget.readEvents("m.room.redaction", 400);
+                    reds
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach((ev) => ingestRedaction(ev, false));
+                } catch (e) {
+                    /* no redactions to read */
                 }
                 renderLobby();
                 if (startLaunch) launch(startLaunch);
