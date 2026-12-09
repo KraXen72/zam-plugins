@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b6178"/>
+      <stop offset="1" stop-color="#2e3f51"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" ry="56" fill="url(#frame)"/>
+  <g fill="#141c25">
+    <circle cx="68" cy="68" r="24"/><circle cx="128" cy="68" r="24"/><circle cx="188" cy="68" r="24"/>
+    <circle cx="68" cy="128" r="24"/><circle cx="128" cy="128" r="24"/><circle cx="188" cy="128" r="24"/>
+    <circle cx="68" cy="188" r="24"/><circle cx="128" cy="188" r="24"/><circle cx="188" cy="188" r="24"/>
+  </g>
+  <g fill="#f0674f">
+    <circle cx="68" cy="188" r="22"/><circle cx="128" cy="128" r="22"/><circle cx="188" cy="68" r="22"/>
+  </g>
+  <g fill="#24a99a">
+    <circle cx="128" cy="188" r="22"/><circle cx="188" cy="188" r="22"/><circle cx="188" cy="128" r="22"/>
+  </g>
+  <g fill="none" stroke-width="5">
+    <circle cx="68" cy="188" r="13" stroke="#a8321f" stroke-opacity="0.6"/>
+    <circle cx="128" cy="128" r="13" stroke="#a8321f" stroke-opacity="0.6"/>
+    <circle cx="188" cy="68" r="13" stroke="#a8321f" stroke-opacity="0.6"/>
+    <circle cx="128" cy="188" r="13" stroke="#0f6158" stroke-opacity="0.6"/>
+    <circle cx="188" cy="188" r="13" stroke="#0f6158" stroke-opacity="0.6"/>
+    <circle cx="188" cy="128" r="13" stroke="#0f6158" stroke-opacity="0.6"/>
+  </g>
+</svg>

@@ -90,6 +90,21 @@
             }
         },
         {
+            "id": "com.zam.four-in-a-row",
+            "name": "Four in a Row",
+            "version": "1.0.0",
+            "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
+            "author": "Zam",
+            "path": "widgets/com.zam.four-in-a-row/widget.html",
+            "sha256": "e9b847d6993ee20d905bb4b575b5a6e85b85051858e02eac08d99f47cf600cdd",
+            "size": 91781,
+            "icon": {
+                "path": "widgets/com.zam.four-in-a-row/icon.png",
+                "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
+                "size": 10989
+            }
+        },
+        {
             "id": "com.zam.mancala",
             "name": "Mancala",
             "version": "1.0.0",
