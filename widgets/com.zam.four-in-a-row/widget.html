@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.four-in-a-row",
                 "name": "Four in a Row",
-                "version": "1.0.0",
+                "version": "1.1.1",
                 "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -17,6 +17,7 @@
                     "org.matrix.msc2762.receive.event:moe.crafty.fourinarow",
                     "org.matrix.msc2762.send.event:m.room.message#m.image",
                     "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc2762.send.event:m.room.message#m.file",
                     "org.matrix.msc4039.upload_file",
                     "org.matrix.msc2762.send.event:m.room.redaction",
                     "org.matrix.msc2762.receive.event:m.room.redaction",
@@ -370,6 +371,15 @@
                 <button class="btn back" id="resign" type="button">
                     Resign
                 </button>
+                <button
+                    class="btn back"
+                    id="export-game"
+                    type="button"
+                    title="Post every move of the game to the chat as one animated SVG"
+                    hidden
+                >
+                    Export game
+                </button>
                 <button class="btn back" id="delete" type="button" hidden>
                     Delete
                 </button>
@@ -617,6 +627,7 @@
             const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
             const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
             const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const CAP_FILE = "org.matrix.msc2762.send.event:m.room.message#m.file";
             const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
             const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
             const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
@@ -639,13 +650,16 @@
             function legal(cells, col) {
                 return Number.isInteger(col) && col >= 0 && col < COLS && landingRow(cells, col) !== -1;
             }
-            /** Every cell of the line of four or more through `cell`, or null. */
-            function lineThrough(cells, cell) {
+            /**
+             * The lines of four or more through `cell`, one per direction, each as
+             * its cells and its two end cells. A disc can finish more than one line.
+             */
+            function winLines(cells, cell) {
                 const v = cells[cell];
-                if (!v) return null;
+                const out = [];
+                if (!v) return out;
                 const r0 = Math.floor(cell / COLS),
                     c0 = cell % COLS;
-                let best = null;
                 for (const [dr, dc] of [
                     [0, 1],
                     [1, 0],
@@ -653,23 +667,31 @@
                     [1, -1],
                 ]) {
                     const line = [cell];
+                    const ends = [cell, cell];
                     for (const s of [1, -1]) {
                         let r = r0 + dr * s,
                             c = c0 + dc * s;
                         while (r >= 0 && r < ROWS && c >= 0 && c < COLS && cells[r * COLS + c] === v) {
                             line.push(r * COLS + c);
+                            ends[s === 1 ? 0 : 1] = r * COLS + c;
                             r += dr * s;
                             c += dc * s;
                         }
                     }
-                    if (line.length >= 4) best = best ? best.concat(line.filter((x) => best.indexOf(x) === -1)) : line;
+                    if (line.length >= 4) out.push({ cells: line, ends });
                 }
-                return best ? best.sort((a, b) => a - b) : null;
+                return out;
+            }
+            /** Every cell of the lines of four or more through `cell`, or null. */
+            function lineThrough(cells, cell) {
+                const best = [];
+                for (const l of winLines(cells, cell)) for (const x of l.cells) if (best.indexOf(x) === -1) best.push(x);
+                return best.length ? best.sort((a, b) => a - b) : null;
             }
             /**
              * Drops a disc for `turn` in `col`. Returns the new board, the cell it
              * landed in, whose turn is next, the winner (-1 none yet, 0, 1, or 2 for a
-             * draw) and the winning line.
+             * draw), the winning cells and each winning line's two ends.
              */
             function play(cells, turn, col) {
                 const p = cells.slice();
@@ -677,10 +699,11 @@
                 const cell = row * COLS + col;
                 p[cell] = turn + 1;
                 const line = lineThrough(p, cell);
+                const strokes = winLines(p, cell).map((l) => l.ends);
                 let winner = -1;
                 if (line) winner = turn;
                 else if (p.every((v) => v !== 0)) winner = 2;
-                return { cells: p, cell, row, col, turn: 1 - turn, winner, line, mover: turn };
+                return { cells: p, cell, row, col, turn: 1 - turn, winner, line, strokes, mover: turn };
             }
             /** A board a real game could reach: no floating discs, turns in order, nobody has won yet. */
             function validBoard(cells, turn) {
@@ -816,7 +839,7 @@
                 if (kind === "new") newEventGame.set(id, gid);
             }
             function freshSnap() {
-                return { cells: emptyCells(), turn: 0, winner: -1, line: null, cancelled: false, msg: "" };
+                return { cells: emptyCells(), turn: 0, winner: -1, line: null, strokes: null, cancelled: false, msg: "" };
             }
             function slotOf(g, user) {
                 return g.players[0] === user ? 0 : g.players[1] === user ? 1 : -1;
@@ -828,9 +851,11 @@
             /** Applies a checked move to the game. */
             function applyMove(g, n, from, col, sender) {
                 const res = play(from.cells, from.turn, col);
-                g.snap = { cells: res.cells, turn: res.turn, winner: res.winner, line: res.line, cancelled: false, msg: "" };
+                g.snap = { cells: res.cells, turn: res.turn, winner: res.winner, line: res.line, strokes: res.strokes, cancelled: false, msg: "" };
                 g.n = n;
                 g.last = { n, res, sender };
+                // every move seen, for the whole-game export
+                (g.moves || (g.moves = [])).push({ n, from: { cells: from.cells.slice(), turn: from.turn }, col, sender });
                 return res;
             }
 
@@ -1130,6 +1155,8 @@
                 $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !s.cancelled);
                 $("after").hidden = $("join").hidden && $("rematch").hidden;
                 $("resign").hidden = finished || mySlot === -1;
+                $("export-game").hidden =
+                    !(g.moves && g.moves.length) || !ZamWidget.hasCapability(CAP_UPLOAD) || !ZamWidget.hasCapability(CAP_FILE);
                 $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
                 $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
                 $("resign").textContent = view.resignArmed ? "Confirm" : g.players[1] ? "Resign" : "Cancel";
@@ -1396,11 +1423,14 @@
                         ctx.arc(x, y, DISC_R - 4, 0, Math.PI * 2);
                         ctx.stroke();
                     }
-                    const ends = s.line.map(cellCentre);
-                    ends.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+                    // one stroke per line: a disc that finishes two lines gets two
                     ctx.beginPath();
-                    ctx.moveTo(ends[0][0], ends[0][1]);
-                    ctx.lineTo(ends[ends.length - 1][0], ends[ends.length - 1][1]);
+                    for (const [a, b] of s.strokes || []) {
+                        const p = cellCentre(a),
+                            q = cellCentre(b);
+                        ctx.moveTo(p[0], p[1]);
+                        ctx.lineTo(q[0], q[1]);
+                    }
                     ctx.lineCap = "round";
                     ctx.lineWidth = 8;
                     ctx.strokeStyle = "rgba(255,255,255,0.55)";
@@ -1540,7 +1570,7 @@
                 const n = g.n + 1;
                 // integers only: unencrypted rooms refuse an event with a float
                 const content = { v: 1, kind: "move", game: g.gid, n, col, players: g.players.slice(), from };
-                const saved = { snap: g.snap, n: g.n, last: g.last, ts: g.ts };
+                const saved = { snap: g.snap, n: g.n, last: g.last, ts: g.ts, moves: (g.moves || []).slice() };
                 const res = applyMove(g, n, from, col, me);
                 const other = g.players[1 - mySlot];
                 if (res.winner !== -1) addMention(content, other, "Four in a Row: " + resultText(g).replace(/^You win/, nameOf(me) + " wins"));
@@ -1767,6 +1797,274 @@
                 }
                 showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
             });
+
+            // ---- Game export --------------------------------------------------------------------
+            // Every move of the game as one looping animated SVG, posted to the chat as
+            // a file: the widget's sandbox cannot download. Each disc falls as it does
+            // on screen (sampled, then thinned to the keyframes needed to stay within
+            // half a pixel) and SMIL moves it.
+            const SVG_LEAD = 0.6; // seconds of empty board before the first move
+            const SVG_PAUSE = 0.45; // seconds between a disc settling and the next one
+            const SVG_HOLD = 2.5; // seconds the end position stays before looping
+
+            function num(v) {
+                return String(Math.round(v * 10) / 10);
+            }
+            /** Douglas-Peucker over [time, x, y] points, judged by position at each time. */
+            function thinPath(pts, eps) {
+                const keep = new Uint8Array(pts.length);
+                keep[0] = keep[pts.length - 1] = 1;
+                const stack = [[0, pts.length - 1]];
+                while (stack.length) {
+                    const [a, b] = stack.pop();
+                    let worst = -1,
+                        at = -1;
+                    for (let i = a + 1; i < b; i++) {
+                        const t = (pts[i][0] - pts[a][0]) / (pts[b][0] - pts[a][0] || 1);
+                        const ex = pts[a][1] + (pts[b][1] - pts[a][1]) * t - pts[i][1];
+                        const ey = pts[a][2] + (pts[b][2] - pts[a][2]) * t - pts[i][2];
+                        const d = ex * ex + ey * ey;
+                        if (d > worst) {
+                            worst = d;
+                            at = i;
+                        }
+                    }
+                    if (at !== -1 && worst > eps * eps) {
+                        keep[at] = 1;
+                        stack.push([a, at], [at, b]);
+                    }
+                }
+                return pts.filter((_, i) => keep[i]);
+            }
+            function rrPath(x, y, w, h, r) {
+                return (
+                    "M" + (x + r) + " " + y + "H" + (x + w - r) + "A" + r + " " + r + " 0 0 1 " + (x + w) + " " + (y + r) +
+                    "V" + (y + h - r) + "A" + r + " " + r + " 0 0 1 " + (x + w - r) + " " + (y + h) +
+                    "H" + (x + r) + "A" + r + " " + r + " 0 0 1 " + x + " " + (y + h - r) +
+                    "V" + (y + r) + "A" + r + " " + r + " 0 0 1 " + (x + r) + " " + y + "z"
+                );
+            }
+            function circlePath(x, y, r) {
+                return "M" + (x - r) + " " + y + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + -2 * r + " 0z";
+            }
+            /** One disc of player `slot`, centred on 0 0, as paintDisc draws it. */
+            function svgDisc(slot) {
+                const d = DISC[slot];
+                const r = DISC_R;
+                let star = "";
+                for (let k = 0; k < 10; k++) {
+                    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+                    const rr = k % 2 ? r * 0.14 : r * 0.32;
+                    star += (k ? "L" : "M") + num(Math.cos(a) * rr) + " " + num(Math.sin(a) * rr);
+                }
+                const ar = r * 0.6,
+                    a0 = Math.PI * 1.1,
+                    a1 = Math.PI * 1.9,
+                    ay = r * 0.04;
+                return (
+                    '<radialGradient id="dg' + slot + '" fx=".35" fy=".325"><stop offset=".05" stop-color="' + d.light + '"/>' +
+                    '<stop offset=".45" stop-color="' + d.base + '"/><stop offset="1" stop-color="' + d.dark + '"/></radialGradient>' +
+                    '<g id="d' + slot + '"><circle r="' + r + '" fill="url(#dg' + slot + ')"/>' +
+                    '<circle r="' + num(r * 0.66) + '" fill="none" stroke="' + d.dark + '" stroke-opacity=".6" stroke-width="' + num(r * 0.09) + '"/>' +
+                    '<path fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="' + num(r * 0.05) + '" d="M' +
+                    num(Math.cos(a0) * ar) + " " + num(ay + Math.sin(a0) * ar) + "A" + num(ar) + " " + num(ar) + " 0 0 1 " +
+                    num(Math.cos(a1) * ar) + " " + num(ay + Math.sin(a1) * ar) + '"/>' +
+                    '<path fill="' + d.dark + '" fill-opacity=".4" d="' + star + 'z"/>' +
+                    '<ellipse cx="' + num(-r * 0.38) + '" cy="' + num(-r * 0.42) + '" rx="' + num(r * 0.28) + '" ry="' + num(r * 0.15) +
+                    '" transform="rotate(-34.4 ' + num(-r * 0.38) + " " + num(-r * 0.42) + ')" fill="#fff" fill-opacity=".45"/></g>'
+                );
+            }
+            /** The frame, its holes cut out, as paintFrame draws it (less the brushing). */
+            function svgFrame() {
+                let s = '<g fill="#1f2b37">';
+                for (const fx of [FRAME.x + 10, FRAME.x + FRAME.w - 70]) s += '<path d="' + rrPath(fx, FRAME.y + FRAME.h - 10, 60, 50, 12) + '"/>';
+                s += "</g>";
+                let holes = "";
+                for (let i = 0; i < CELLS; i++) {
+                    const [x, y] = cellCentre(i);
+                    holes += circlePath(x, y, HOLE_R);
+                }
+                const body = rrPath(FRAME.x, FRAME.y, FRAME.w, FRAME.h, FRAME.r);
+                s += '<path transform="translate(0 6)" fill="#000" fill-opacity=".3" fill-rule="evenodd" d="' + body + holes + '"/>';
+                s += '<path fill="url(#fb)" fill-rule="evenodd" d="' + body + holes + '"/>';
+                s += '<g fill="none" stroke="url(#bv)" stroke-width="3">';
+                for (let i = 0; i < CELLS; i++) {
+                    const [x, y] = cellCentre(i);
+                    s += '<circle cx="' + x + '" cy="' + y + '" r="' + (HOLE_R + 1.5) + '"/>';
+                }
+                s += "</g>";
+                return s + '<path fill="none" stroke="#c8e1fa" stroke-opacity=".22" stroke-width="2" d="' +
+                    rrPath(FRAME.x + 1, FRAME.y + 1, FRAME.w - 2, FRAME.h - 2, FRAME.r) + '"/>';
+            }
+            /** The result in words, the same for everyone who sees it. */
+            function exportResult(g) {
+                const s = g.snap;
+                if (s.cancelled) return "";
+                if (s.msg) return s.msg;
+                if (s.winner === 2) return "The board is full: a draw.";
+                if (s.winner === 0 || s.winner === 1) return names(g)[s.winner] + " wins with four in a row!";
+                return "";
+            }
+
+            function gameSvg(g) {
+                const moves = g.moves.slice().sort((a, b) => a.n - b.n);
+                const segs = [];
+                let t = SVG_LEAD;
+                for (const m of moves) {
+                    const res = play(m.from.cells, m.from.turn, m.col);
+                    const fall = Math.sqrt((2 * (cellCentre(res.cell)[1] - DROP_Y)) / GRAV); // ms
+                    const land = t + (fall * (1 + 2 * 0.18)) / 1000;
+                    segs.push({ m, res, t, fall, land });
+                    t = land + SVG_PAUSE;
+                }
+                const last = segs[segs.length - 1];
+                const dur = last.land + SVG_HOLD;
+
+                // [[sec, value]] in time order -> keyTimes from 0 to 1 that never go backwards
+                function track(pts) {
+                    const keys = [],
+                        vals = [];
+                    let prev = 0;
+                    const push = (sec, v) => {
+                        prev = Math.max(prev, Math.round((Math.min(Math.max(sec, 0), dur) / dur) * 1e4) / 1e4);
+                        keys.push(String(prev));
+                        vals.push(v);
+                    };
+                    if (pts[0][0] > 0) push(0, pts[0][1]);
+                    for (const p of pts) push(p[0], p[1]);
+                    if (prev < 1) push(dur, vals[vals.length - 1]);
+                    return { keys, vals };
+                }
+                const anim = (attr, type, tr, discrete) =>
+                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
+                    '" dur="' + num(dur) + 's" repeatCount="indefinite"' + (discrete ? ' calcMode="discrete"' : "") +
+                    ' keyTimes="' + tr.keys.join(";") + '" values="' + tr.vals.join(";") + '"/>';
+                // hidden until `from`, then shown (until `to`, if given)
+                const showFrom = (from, to) => {
+                    const pts = [[0, "0"], [from, "1"]];
+                    if (to !== undefined) pts.push([to, "0"]);
+                    return anim("opacity", null, track(pts), true);
+                };
+
+                // discs on the board before the first move we have, or after a gap, appear
+                // when their move starts; the rest drop in
+                let discs = "";
+                const placed = new Set();
+                segs.forEach((s, si) => {
+                    const cells = s.m.from.cells;
+                    for (let i = 0; i < CELLS; i++) {
+                        if (!cells[i] || placed.has(i)) continue;
+                        placed.add(i);
+                        const [x, y] = cellCentre(i);
+                        discs += '<use xlink:href="#d' + (cells[i] - 1) + '" transform="translate(' + x + " " + y + ')"' +
+                            (si ? ' opacity="0">' + showFrom(s.t) + "</use>" : "/>");
+                    }
+                    placed.add(s.res.cell);
+                    const x = colX(s.res.col);
+                    const a = { cell: s.res.cell, fall: s.fall };
+                    const end = s.fall * (1 + 2 * 0.18);
+                    const pts = [];
+                    for (let ms = 0; ms < end; ms += 1000 / 60) pts.push([ms, x, fallY(a, ms)]);
+                    pts.push([end, x, cellCentre(s.res.cell)[1]]);
+                    const P = thinPath(pts, 0.5).map((p) => [s.t + p[0] / 1000, num(p[1]) + " " + num(p[2])]);
+                    discs += '<use xlink:href="#d' + s.res.mover + '" transform="translate(' + x + " " + DROP_Y + ')" opacity="0">' +
+                        anim("transform", "translate", track(P)) + showFrom(s.t) + "</use>";
+                });
+
+                // the winning line, once the last disc settles
+                let win = "";
+                if ((last.res.winner === 0 || last.res.winner === 1) && last.res.line) {
+                    win += '<g fill="none" stroke="#fff" opacity="0">' + showFrom(last.land) + '<g stroke-opacity=".9" stroke-width="5">';
+                    for (const i of last.res.line) {
+                        const [x, y] = cellCentre(i);
+                        win += '<circle cx="' + x + '" cy="' + y + '" r="' + (DISC_R - 4) + '"/>';
+                    }
+                    let d = "";
+                    for (const [a, b] of last.res.strokes) {
+                        const p = cellCentre(a),
+                            q = cellCentre(b);
+                        d += "M" + p[0] + " " + p[1] + "L" + q[0] + " " + q[1];
+                    }
+                    win += '</g><path stroke-opacity=".55" stroke-width="8" stroke-linecap="round" d="' + d + '"/></g>';
+                }
+
+                // one caption per move, shown while it plays, then the result
+                const nm = names(g);
+                const result = exportResult(g);
+                const capOf = (m) => nm[0] + " vs " + nm[1] + " · move " + m.n + ": " + nameOf(m.sender) + " in column " + (m.col + 1);
+                const caption = (text, a, hidden) => {
+                    const fit = text.length * 8.4 > 740 ? ' textLength="740" lengthAdjust="spacingAndGlyphs"' : "";
+                    return '<text x="380" y="826"' + fit + (hidden ? ' opacity="0"' : "") + ">" + escapeHtml(text) + a + "</text>";
+                };
+                let captions = "";
+                segs.forEach((s, si) => {
+                    const to = si < segs.length - 1 ? segs[si + 1].t : result ? last.land : undefined;
+                    let a = "";
+                    if (si || to !== undefined) {
+                        const pts = si ? [[0, "0"], [s.t, "1"]] : [[0, "1"]];
+                        if (to !== undefined) pts.push([to, "0"]);
+                        a = anim("opacity", null, track(pts), true);
+                    }
+                    captions += caption(capOf(s.m), a, si > 0);
+                });
+                if (result) captions += caption(result, showFrom(last.land), true);
+
+                // who has which colour
+                let legend = "";
+                [0, 1].forEach((slot) => {
+                    const x = slot ? 400 : 360;
+                    legend +=
+                        '<use xlink:href="#d' + slot + '" transform="translate(' + (slot ? x + 14 : x - 14) + ' 788) scale(.3)"/>' +
+                        '<text x="' + (slot ? x + 30 : x - 30) + '" y="788" text-anchor="' + (slot ? "start" : "end") + '">' +
+                        escapeHtml(nm[slot]) + "</text>";
+                });
+
+                const title = nm[0] + " vs " + nm[1] + (result ? " · " + result : " · moves " + segs[0].m.n + "–" + last.m.n);
+                return (
+                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
+                    'viewBox="0 0 ' + BW + ' 850" width="' + BW + '" height="850">' +
+                    "<title>Four in a Row: " + escapeHtml(title) + "</title><defs>" +
+                    '<linearGradient id="bk" x2="0" y2="1"><stop offset="0" stop-color="#1b2530"/><stop offset="1" stop-color="#121a22"/></linearGradient>' +
+                    '<linearGradient id="fb" x2="0" y2="1"><stop offset="0" stop-color="#4b6178"/><stop offset=".5" stop-color="#3c5066"/>' +
+                    '<stop offset="1" stop-color="#2e3f51"/></linearGradient>' +
+                    '<linearGradient id="bv" x2="0" y2="1"><stop offset="0" stop-color="#0a1016" stop-opacity=".65"/>' +
+                    '<stop offset=".5" stop-color="#0a1016" stop-opacity=".1"/><stop offset="1" stop-color="#c8e1fa" stop-opacity=".35"/></linearGradient>' +
+                    svgDisc(0) + svgDisc(1) +
+                    '</defs><rect width="' + BW + '" height="850" fill="#151c24"/>' +
+                    '<path fill="url(#bk)" d="' + rrPath(FRAME.x + 6, FRAME.y + 6, FRAME.w - 12, FRAME.h - 12, FRAME.r) + '"/>' +
+                    discs + svgFrame() + win +
+                    '<g font-family="system-ui,sans-serif" font-size="18" fill="#e6ebf0" dominant-baseline="central">' + legend + "</g>" +
+                    '<g font-family="system-ui,sans-serif" font-size="16" fill="#aab6c3" text-anchor="middle">' + captions + "</g></svg>"
+                );
+            }
+
+            async function exportGame() {
+                const g = current();
+                if (!g || !g.moves || !g.moves.length) return;
+                const btn = $("export-game");
+                btn.disabled = true;
+                try {
+                    const nm = names(g);
+                    const name = ("four-in-a-row-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_") + ".svg";
+                    // Zam uploads only a File, not a bare Blob.
+                    const file = new File([gameSvg(g)], name, { type: "image/svg+xml" });
+                    const up = await hostRequest(CAP_UPLOAD, { file });
+                    if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                    await ZamWidget.sendEvent("m.room.message", {
+                        msgtype: "m.file",
+                        body: name,
+                        filename: name,
+                        url: up.content_uri,
+                        info: { mimetype: "image/svg+xml", size: file.size },
+                        "m.mentions": {},
+                    });
+                    flashStatus("Game posted to the chat.");
+                } catch (e) {
+                    flashStatus("Could not post the game.");
+                }
+                btn.disabled = false;
+            }
+            $("export-game").addEventListener("click", exportGame);
 
             // ---- Invite card --------------------------------------------------------------------
             // Raw widget API request, for actions the shared client block does not wrap.
