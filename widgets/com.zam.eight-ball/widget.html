@@ -1,0 +1,2913 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>8-Ball</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.eight-ball",
+                "name": "8-Ball",
+                "version": "1.0.0",
+                "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.eightball",
+                    "org.matrix.msc2762.receive.event:moe.crafty.eightball",
+                    "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc4039.upload_file"
+                ]
+            }
+        </script>
+        <style>
+            :root {
+                --bg: #eef1f4;
+                --ink: #18202c;
+                --muted: #5a6474;
+                --card: #ffffff;
+                --line: #d2d8e1;
+                --accent: #0d7a5f;
+                --accent-ink: #ffffff;
+                --chip: #e3e8ee;
+                --warn: #a5460b;
+                --bad: #b42318;
+                --good: #0d7a5f;
+                --focus: #1a5fd0;
+            }
+            :root[data-theme="dark"] {
+                --bg: #10151c;
+                --ink: #e9edf3;
+                --muted: #9aa5b5;
+                --card: #19202a;
+                --line: #303a48;
+                --accent: #3fc69d;
+                --accent-ink: #062018;
+                --chip: #232c38;
+                --warn: #f2a15a;
+                --bad: #ff8a80;
+                --good: #3fc69d;
+                --focus: #7fb0ff;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: var(--bg);
+                color: var(--ink);
+            }
+            body {
+                font-family:
+                    "Segoe UI",
+                    system-ui,
+                    -apple-system,
+                    Roboto,
+                    sans-serif;
+                font-size: 14px;
+                overflow: hidden;
+                -webkit-tap-highlight-color: transparent;
+            }
+            button {
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+            }
+            button:focus-visible,
+            [tabindex]:focus-visible {
+                outline: 2px solid var(--focus);
+                outline-offset: 2px;
+            }
+            .btn {
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 8px;
+                padding: 7px 12px;
+            }
+            .btn.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .view {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .view[hidden] {
+                display: none;
+            }
+
+            /* ---- Lobby ---- */
+            #lobby {
+                overflow-y: auto;
+                padding: 14px;
+                gap: 12px;
+            }
+            .lobby-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            .lobby-head h1 {
+                font-size: 20px;
+                margin: 0;
+                flex: 1;
+            }
+            .opt {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            .section h2 {
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--muted);
+                margin: 6px 0;
+            }
+            .games {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .games li button {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-align: left;
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 10px;
+                padding: 9px 12px;
+            }
+            .games .vs {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .tag {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--chip);
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .tag.go {
+                background: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .empty {
+                color: var(--muted);
+                margin: 4px 0;
+            }
+            .note {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+            }
+            .note.err {
+                color: var(--bad);
+            }
+
+            /* ---- Game ---- */
+            #game {
+                padding: 8px;
+                gap: 6px;
+            }
+            .bar {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 34px;
+            }
+            .bar .back {
+                padding: 5px 10px;
+            }
+            .players {
+                flex: 1;
+                display: flex;
+                gap: 6px;
+                min-width: 0;
+            }
+            .player {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 8px;
+                border-radius: 8px;
+                border: 2px solid transparent;
+                background: var(--chip);
+            }
+            .player.active {
+                border-color: var(--accent);
+            }
+            .player .left {
+                min-width: 0;
+                overflow: hidden;
+            }
+            @media (max-width: 520px) {
+                .bar {
+                    flex-wrap: wrap;
+                }
+                .players {
+                    order: 3;
+                    flex-basis: 100%;
+                }
+                .mini {
+                    width: 9px;
+                    height: 9px;
+                }
+            }
+            .player .name {
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                min-width: 2.5em;
+                flex-shrink: 0;
+                max-width: 55%;
+            }
+            .player .left {
+                display: flex;
+                gap: 2px;
+                flex-shrink: 1;
+            }
+            .mini {
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                display: inline-block;
+                box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+            }
+            .status {
+                min-height: 20px;
+                text-align: center;
+                font-size: 13px;
+                color: var(--muted);
+            }
+            .status.mine {
+                color: var(--ink);
+                font-weight: 600;
+            }
+            .status.warn {
+                color: var(--warn);
+            }
+            #stage {
+                flex: 1;
+                min-height: 0;
+                position: relative;
+            }
+            #table {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+                display: block;
+            }
+            .controls {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .controls[hidden] {
+                display: none;
+            }
+            #spin-btn {
+                width: 40px;
+                height: 40px;
+                flex: none;
+                border-radius: 50%;
+                border: 1px solid var(--line);
+                background: #f7f4ea;
+                position: relative;
+                padding: 0;
+            }
+            #spin-btn .dot,
+            #spin-pad .dot {
+                position: absolute;
+                width: 8px;
+                height: 8px;
+                margin: -4px 0 0 -4px;
+                border-radius: 50%;
+                background: #c62828;
+                pointer-events: none;
+            }
+            #spin-pop {
+                position: absolute;
+                left: 8px;
+                bottom: 60px;
+                z-index: 5;
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                padding: 10px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+            }
+            #spin-pop[hidden] {
+                display: none;
+            }
+            #spin-pad {
+                width: 130px;
+                height: 130px;
+                border-radius: 50%;
+                background: radial-gradient(
+                    circle at 38% 34%,
+                    #ffffff,
+                    #efe9d8 60%,
+                    #cfc6ad
+                );
+                position: relative;
+                touch-action: none;
+                cursor: crosshair;
+            }
+            #spin-pad::before,
+            #spin-pad::after {
+                content: "";
+                position: absolute;
+                background: rgba(0, 0, 0, 0.12);
+            }
+            #spin-pad::before {
+                left: 50%;
+                top: 8%;
+                bottom: 8%;
+                width: 1px;
+            }
+            #spin-pad::after {
+                top: 50%;
+                left: 8%;
+                right: 8%;
+                height: 1px;
+            }
+            .track {
+                position: relative;
+                height: 40px;
+                border-radius: 10px;
+                border: 1px solid var(--line);
+                background: var(--card);
+                touch-action: none;
+                overflow: hidden;
+                user-select: none;
+            }
+            #fine {
+                flex: 1;
+                min-width: 60px;
+                cursor: ew-resize;
+                background-image: repeating-linear-gradient(
+                    90deg,
+                    transparent 0 9px,
+                    var(--line) 9px 10px
+                );
+            }
+            #power {
+                flex: 2;
+                min-width: 120px;
+                cursor: pointer;
+            }
+            #power .fill {
+                position: absolute;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                width: 0;
+                background: linear-gradient(90deg, #2e9b6a, #e0b419, #d2452b);
+            }
+            .track .label {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+                color: var(--muted);
+                pointer-events: none;
+                font-weight: 600;
+            }
+            .after {
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+            }
+            .after[hidden] {
+                display: none;
+            }
+            .sr {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+            }
+        </style>
+    </head>
+    <body>
+        <section class="view" id="lobby">
+            <div class="lobby-head">
+                <h1>8-Ball</h1>
+                <button class="btn primary" id="new-game" type="button">
+                    New game
+                </button>
+            </div>
+            <label class="opt"
+                ><input type="checkbox" id="post-invite" checked /> Post an
+                invite to the chat</label
+            >
+            <p class="note" id="lobby-note" hidden></p>
+            <div class="section">
+                <h2>Your games</h2>
+                <ul class="games" id="my-games"></ul>
+                <p class="empty" id="my-empty">No games yet.</p>
+            </div>
+            <div class="section">
+                <h2>Open games</h2>
+                <ul class="games" id="open-games"></ul>
+                <p class="empty" id="open-empty">
+                    Nobody is waiting for a player.
+                </p>
+            </div>
+            <div class="section">
+                <h2>Finished</h2>
+                <ul class="games" id="done-games"></ul>
+                <p class="empty" id="done-empty">No finished games.</p>
+            </div>
+        </section>
+
+        <section class="view" id="game" hidden>
+            <div class="bar">
+                <button class="btn back" id="back" type="button">
+                    &#8592; Games
+                </button>
+                <div class="players" id="players"></div>
+                <button class="btn back" id="resign" type="button">
+                    Resign
+                </button>
+            </div>
+            <div class="status" id="status" aria-live="polite"></div>
+            <div id="stage">
+                <canvas id="table" tabindex="0" aria-label="Pool table"></canvas>
+            </div>
+            <div class="controls" id="controls">
+                <button
+                    id="spin-btn"
+                    type="button"
+                    aria-label="Cue ball spin"
+                    title="Spin"
+                >
+                    <span class="dot"></span>
+                </button>
+                <div
+                    class="track"
+                    id="fine"
+                    title="Drag to fine-tune your aim"
+                    aria-label="Fine aim"
+                >
+                    <span class="label">Fine aim</span>
+                </div>
+                <div
+                    class="track"
+                    id="power"
+                    title="Drag right to set power, let go to shoot"
+                    aria-label="Power"
+                >
+                    <div class="fill"></div>
+                    <span class="label" id="power-label"
+                        >Drag to shoot</span
+                    >
+                </div>
+            </div>
+            <div class="after" id="after" hidden>
+                <button class="btn primary" id="join" type="button" hidden>
+                    Join this game
+                </button>
+                <button class="btn primary" id="rematch" type="button" hidden>
+                    Rematch
+                </button>
+            </div>
+            <div id="spin-pop" hidden>
+                <div id="spin-pad" aria-label="Choose where to hit the cue ball">
+                    <span class="dot"></span>
+                </div>
+                <button class="btn" id="spin-reset" type="button">
+                    Centre
+                </button>
+            </div>
+        </section>
+
+        <script>
+            /* ============================================================================
+             * ZAM WIDGET API CLIENT - identical in every example. Copy this block as is.
+             * Talks the Matrix Widget API over postMessage to the parent (Zam).
+             * ========================================================================== */
+            const ZamWidget = (() => {
+                const params = new URLSearchParams(location.search);
+                const widgetId = params.get("widgetId") || "";
+                let parentOrigin = null;
+                try {
+                    parentOrigin = new URL(params.get("parentUrl") || "")
+                        .origin;
+                } catch (_) {
+                    parentOrigin = null;
+                }
+                if (parentOrigin === "null") parentOrigin = null;
+
+                let manifest = {};
+                try {
+                    manifest =
+                        JSON.parse(
+                            document.getElementById("zam-widget").textContent,
+                        ) || {};
+                } catch (_) {
+                    manifest = {};
+                }
+
+                const pending = new Map();
+                const eventListeners = new Set();
+                const themeListeners = new Set();
+                let approved = [];
+                let seq = 0;
+                let isReady = false;
+                let readyResolve;
+                const ready = new Promise((resolve) => {
+                    readyResolve = resolve;
+                });
+
+                function post(msg) {
+                    if (!parentOrigin || window.parent === window) return;
+                    window.parent.postMessage(msg, parentOrigin);
+                }
+                function newId(prefix) {
+                    seq += 1;
+                    return (
+                        prefix +
+                        "-" +
+                        Date.now().toString(36) +
+                        "-" +
+                        seq +
+                        "-" +
+                        Math.random().toString(36).slice(2, 8)
+                    );
+                }
+                function request(action, data) {
+                    return new Promise((resolve, reject) => {
+                        const requestId = newId("req");
+                        const timer = setTimeout(() => {
+                            if (pending.delete(requestId))
+                                reject(
+                                    new Error("Zam did not answer " + action),
+                                );
+                        }, 15000);
+                        pending.set(requestId, {
+                            resolve(v) {
+                                clearTimeout(timer);
+                                resolve(v);
+                            },
+                            reject(e) {
+                                clearTimeout(timer);
+                                reject(e);
+                            },
+                        });
+                        post({
+                            api: "fromWidget",
+                            widgetId,
+                            requestId,
+                            action,
+                            data: data || {},
+                        });
+                    });
+                }
+                function reply(msg, response) {
+                    post(Object.assign({}, msg, { response: response || {} }));
+                }
+                function handleToWidget(msg) {
+                    const data = msg.data || {};
+                    switch (msg.action) {
+                        case "capabilities":
+                            reply(msg, {
+                                capabilities: Array.isArray(
+                                    manifest.capabilities,
+                                )
+                                    ? manifest.capabilities
+                                    : [],
+                            });
+                            break;
+                        case "notify_capabilities":
+                            approved = Array.isArray(data.approved)
+                                ? data.approved
+                                : [];
+                            reply(msg, {});
+                            if (!isReady) {
+                                isReady = true;
+                                readyResolve();
+                            }
+                            break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
+                            break;
+                        case "theme_change":
+                            reply(msg, {});
+                            themeListeners.forEach((fn) => {
+                                try {
+                                    fn(data.name === "dark" ? "dark" : "light");
+                                } catch (_) {}
+                            });
+                            break;
+                        case "send_event":
+                            reply(msg, {});
+                            eventListeners.forEach((fn) => {
+                                try {
+                                    fn(data);
+                                } catch (_) {}
+                            });
+                            break;
+                        default:
+                            reply(msg, {});
+                    }
+                }
+                window.addEventListener("message", (ev) => {
+                    if (ev.source !== window.parent) return;
+                    const msg = ev.data;
+                    if (
+                        !msg ||
+                        typeof msg !== "object" ||
+                        msg.widgetId !== widgetId
+                    )
+                        return;
+                    if (msg.api === "fromWidget" && "response" in msg) {
+                        const p = pending.get(msg.requestId);
+                        if (!p) return;
+                        pending.delete(msg.requestId);
+                        const r = msg.response;
+                        if (r && r.error)
+                            p.reject(
+                                new Error(
+                                    (r.error && r.error.message) || "Zam error",
+                                ),
+                            );
+                        else p.resolve(r || {});
+                    } else if (msg.api === "toWidget") {
+                        handleToWidget(msg);
+                    }
+                });
+                request("content_loaded", {}).catch(() => {});
+
+                return {
+                    widgetId,
+                    manifest,
+                    ready,
+                    roomId: params.get("roomId") || "",
+                    userId: params.get("userId") || "",
+                    theme: params.get("theme") === "dark" ? "dark" : "light",
+                    lang: params.get("lang") || "en",
+                    hasCapability(cap) {
+                        return approved.indexOf(cap) !== -1;
+                    },
+                    async sendEvent(type, content) {
+                        await ready;
+                        return request("send_event", { type, content });
+                    },
+                    async readEvents(type, limit, msgtype) {
+                        await ready;
+                        const data = { type, limit: limit || 50 };
+                        if (msgtype) data.msgtype = msgtype;
+                        const r = await request(
+                            "org.matrix.msc2876.read_events",
+                            data,
+                        );
+                        return Array.isArray(r.events) ? r.events : [];
+                    },
+                    onEvent(fn) {
+                        eventListeners.add(fn);
+                        return () => eventListeners.delete(fn);
+                    },
+                    onTheme(fn) {
+                        themeListeners.add(fn);
+                        return () => themeListeners.delete(fn);
+                    },
+                };
+            })();
+            /* ============================ END ZAM WIDGET API CLIENT ==================== */
+
+
+            /* ---------------------------------------------------------------------------
+             * 8-Ball
+             *
+             * Physics: a small rigid-body solver for discs and cushion segments, stepped
+             * at 60 Hz with substeps, with the per-frame rolling friction, pocket pull,
+             * jaw capture and follow/draw rules applied after each step. Units are table
+             * pixels: the table is 784 x 440, the cushions sit at 50 and the balls have
+             * a radius of 10.
+             *
+             * The shooter's widget simulates the shot, judges it, and sends one event with
+             * the shot's start state, the cue ball velocity and the resulting state. The
+             * simulation uses only + - * / and sqrt after the shot velocity is fixed, so
+             * other devices replay it exactly; they still take the sent end state as the
+             * truth.
+             * ------------------------------------------------------------------------- */
+            const EVENT_TYPE = "moe.crafty.eightball";
+            const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
+            const CAP_IMAGE =
+                "org.matrix.msc2762.send.event:m.room.message#m.image";
+            const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
+            const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const LAUNCH_KEY = "moe.crafty.widget_launch";
+            const WIDGET_BUNDLE_ID = "com.zam.eight-ball";
+
+            // ---- Table geometry --------------------------------------------------------
+            const TW = 784;
+            const TH = 440;
+            const BALL_R = 10;
+            const HOLES = [
+                [40, 40],
+                [744, 40],
+                [40, 400],
+                [744, 400],
+                [392, 28],
+                [392, 412],
+            ];
+            // Cushion and pocket-jaw segments: x1, y1, x2, y2, pocket index (-1 for a
+            // plain cushion). Touching a jaw segment drops the ball in that pocket.
+            const WALLS = [
+                [370, 50, 75, 50, -1],
+                [414, 50, 709, 50, -1],
+                [75, 50, 63.130043, 33.90329, -1],
+                [63.130043, 33.90329, 54.456924, 19.282175, 0],
+                [54.456924, 19.282175, 27.072823, 9.736966, 0],
+                [50, 75, 33.90329, 63.130043, -1],
+                [33.90329, 63.130043, 19.282175, 54.456924, 0],
+                [19.282175, 54.456924, 9.736966, 27.072823, 0],
+                [27.072823, 9.736966, 9.736966, 27.072823, 0],
+                [709, 50, 720.86993, 33.90329, -1],
+                [720.86993, 33.90329, 729.54303, 19.282177, 1],
+                [729.54303, 19.282177, 756.92712, 9.736967, 1],
+                [734, 75, 750.09668, 63.13004, -1],
+                [750.09668, 63.13004, 764.71777, 54.456917, 1],
+                [764.71777, 54.456917, 774.263, 27.072817, 1],
+                [756.92712, 9.736967, 774.263, 27.072817, 1],
+                [709, 390, 720.86993, 406.09671, -1],
+                [720.86993, 406.09671, 729.54303, 420.71783, 3],
+                [729.54303, 420.71783, 756.92712, 430.26303, 3],
+                [734, 365, 750.09668, 376.86996, -1],
+                [750.09668, 376.86996, 764.71777, 385.54309, 3],
+                [764.71777, 385.54309, 774.263, 412.92719, 3],
+                [756.92712, 430.26303, 774.263, 412.92719, 3],
+                [75, 390, 63.130043, 406.09671, -1],
+                [63.130043, 406.09671, 54.456924, 420.71783, 2],
+                [54.456924, 420.71783, 27.072823, 430.26303, 2],
+                [50, 365, 33.90329, 376.86996, -1],
+                [33.90329, 376.86996, 19.282175, 385.54309, 2],
+                [19.282175, 385.54309, 9.736966, 412.92719, 2],
+                [27.072823, 430.26303, 9.736966, 412.92719, 2],
+                [370, 50, 376.1601, 34.155334, -1],
+                [376.1601, 34.155334, 370.34088, 17.121933, 4],
+                [370.34088, 17.121933, 392, 0, 4],
+                [414, 50, 408.50409, 33.912899, -1],
+                [408.50409, 33.912899, 415.02652, 17.136196, 4],
+                [415.02652, 17.136196, 392, 0, 4],
+                [370, 390, 376.1601, 405.84467, -1],
+                [376.1601, 405.84467, 370.34088, 422.87805, 5],
+                [370.34088, 422.87805, 392, 440, 5],
+                [414, 390, 408.50409, 406.0871, -1],
+                [408.50409, 406.0871, 415.02652, 422.8638, 5],
+                [415.02652, 422.8638, 392, 440, 5],
+                [75, 390, 370, 390, -1],
+                [414, 390, 709, 390, -1],
+                [50, 75, 50, 365, -1],
+                [734, 75, 734, 365, -1],
+            ];
+            // Pocket mouths, for drawing the felt into each pocket.
+            const MOUTHS = [
+                [75,50, 63.13,33.9, 54.46,19.28, 27.07,9.74, 9.74,27.07, 19.28,54.46, 33.9,63.13, 50,75, 50,50],
+                [709,50, 720.87,33.9, 729.54,19.28, 756.93,9.74, 774.26,27.07, 764.72,54.46, 750.1,63.13, 734,75, 734,50],
+                [50,365, 33.9,376.87, 19.28,385.54, 9.74,412.93, 27.07,430.26, 54.46,420.72, 63.13,406.1, 75,390, 50,390],
+                [734,365, 750.1,376.87, 764.72,385.54, 774.26,412.93, 756.93,430.26, 729.54,420.72, 720.87,406.1, 709,390, 734,390],
+                [370,50, 376.16,34.16, 370.34,17.12, 392,0, 415.03,17.14, 408.5,33.91, 414,50],
+                [370,390, 376.16,405.84, 370.34,422.88, 392,440, 415.03,422.86, 408.5,406.09, 414,390],
+            ];
+            const PLACE_MIN_X = 61;
+            const PLACE_MAX_X = 723;
+            const PLACE_MIN_Y = 61;
+            const PLACE_MAX_Y = 379;
+            const BREAK_LINE_X = 221;
+            const CENTRE = [392, 220];
+
+            // The rack: number, x, y, and the break density each ball has until the cue
+            // ball has touched something (it spreads the rack differently every game).
+            const RACK = [
+                [9, 632.746155, 178, 0.801981],
+                [10, 632.746155, 199, 0.05],
+                [7, 632.746155, 220, 0.14556],
+                [6, 632.746155, 241, 0.05],
+                [1, 632.746155, 262, 0.964504],
+                [12, 614.55957, 188.5, 0.868768],
+                [13, 614.55957, 209.5, 0.759525],
+                [15, 614.55957, 230.5, 0.839745],
+                [11, 614.55957, 251.5, 1.153367],
+                [4, 596.373047, 199, 1.053345],
+                [8, 596.373047, 220, 1.43771],
+                [3, 596.373047, 241, 1.085851],
+                [2, 578.186523, 209.5, 1.1],
+                [5, 578.186523, 230.5, 0.9],
+                [14, 560, 220, 1],
+                [0, 221, 220, 0.99],
+            ];
+
+            const MAX_POWER = 2000;
+            const MIN_POWER = 100;
+            const MAX_SPIN = 30;
+
+            const isSolid = (n) => n >= 1 && n <= 7;
+            const isStripe = (n) => n >= 9 && n <= 15;
+            const groupOf = (n) =>
+                isSolid(n) ? "solids" : isStripe(n) ? "stripes" : null;
+
+            // ---- Physics -----------------------------------------------------------------
+            function makeBody(n, x, y, density) {
+                const m = density * Math.PI * BALL_R * BALL_R;
+                return {
+                    n,
+                    x,
+                    y,
+                    vx: 0,
+                    vy: 0,
+                    w: 0,
+                    m,
+                    I: 0.5 * m * BALL_R * BALL_R,
+                    hole: -1,
+                    hitHole: -1,
+                    hit: -1,
+                    sunkOrder: -1,
+                    gone: false,
+                };
+            }
+            function setDensity(b, density) {
+                b.m = density * Math.PI * BALL_R * BALL_R;
+                b.I = 0.5 * b.m * BALL_R * BALL_R;
+            }
+
+            /**
+             * Runs one shot. `balls` is [[n, x, y], ...], `breakShot` uses the rack
+             * densities, `shot` is { vx, vy, sx, sy } (cue velocity, spin in -30..30).
+             * Returns the per-frame positions and the outcome.
+             */
+            function simulate(balls, breakShot, shot) {
+                const dens = {};
+                if (breakShot) for (const r of RACK) dens[r[0]] = r[3];
+                const bodies = balls.map((b) =>
+                    makeBody(b[0], b[1], b[2], breakShot ? dens[b[0]] || 1 : 1),
+                );
+                const cue = bodies.find((b) => b.n === 0);
+                const frames = [];
+                const sinks = [];
+                let pocketNumber = 0;
+                let cueDelay = -1;
+                let spinPower = 0;
+                let spinX = 0;
+                let spinY = 0;
+                let densReset = !breakShot;
+                const touching = new Set();
+
+                if (cue) {
+                    cue.vx = shot.vx;
+                    cue.vy = shot.vy;
+                    const speed = Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
+                    spinPower = (speed / 2000) * Math.abs(shot.sy);
+                    if (speed > 1e-6) {
+                        spinX = shot.vx / speed;
+                        spinY = shot.vy / speed;
+                    }
+                    if (shot.sy < 0) {
+                        spinX = -spinX;
+                        spinY = -spinY;
+                    }
+                    let av = (speed / 2000) * shot.sx;
+                    if (Math.abs(av) < 50) av = 0;
+                    cue.w = av;
+                }
+
+                function record() {
+                    const f = new Float32Array(bodies.length * 2);
+                    for (let i = 0; i < bodies.length; i++) {
+                        const b = bodies[i];
+                        f[i * 2] = b.gone ? NaN : b.x;
+                        f[i * 2 + 1] = b.gone ? NaN : b.y;
+                    }
+                    frames.push(f);
+                }
+
+                function beginBallContact(a, b) {
+                    if (a.hit === -1) a.hit = b.n;
+                    if (b.hit === -1) b.hit = a.n;
+                    if ((a.n === 0) !== (b.n === 0) && cueDelay === -1)
+                        cueDelay = 0;
+                }
+
+                function solveBallBall(a, b, fresh) {
+                    let nx = b.x - a.x;
+                    let ny = b.y - a.y;
+                    const d2 = nx * nx + ny * ny;
+                    const minD = BALL_R * 2;
+                    if (d2 >= minD * minD) return false;
+                    const d = Math.sqrt(d2) || 1e-9;
+                    nx /= d;
+                    ny /= d;
+                    if (fresh) beginBallContact(a, b);
+                    const cueContact = a.n === 0 || b.n === 0;
+                    const mu = cueContact ? 0 : 0.5;
+                    // contact point offsets
+                    const rax = nx * BALL_R,
+                        ray = ny * BALL_R;
+                    const rbx = -nx * BALL_R,
+                        rby = -ny * BALL_R;
+                    const vax = a.vx - a.w * ray,
+                        vay = a.vy + a.w * rax;
+                    const vbx = b.vx - b.w * rby,
+                        vby = b.vy + b.w * rbx;
+                    const rvx = vbx - vax,
+                        rvy = vby - vay;
+                    const vn = rvx * nx + rvy * ny;
+                    const ima = 1 / a.m,
+                        imb = 1 / b.m;
+                    if (vn < 0) {
+                        const e = -vn > 1 ? 1 : 0;
+                        const jn = (-(1 + e) * vn) / (ima + imb);
+                        const tx = -ny,
+                            ty = nx;
+                        const vt = rvx * tx + rvy * ty;
+                        const kt =
+                            ima +
+                            imb +
+                            (BALL_R * BALL_R) / a.I +
+                            (BALL_R * BALL_R) / b.I;
+                        let jt = -vt / kt;
+                        const maxF = mu * jn;
+                        if (jt > maxF) jt = maxF;
+                        else if (jt < -maxF) jt = -maxF;
+                        const px = jn * nx + jt * tx;
+                        const py = jn * ny + jt * ty;
+                        a.vx -= px * ima;
+                        a.vy -= py * ima;
+                        a.w -= (rax * py - ray * px) / a.I;
+                        b.vx += px * imb;
+                        b.vy += py * imb;
+                        b.w += (rbx * py - rby * px) / b.I;
+                    }
+                    const overlap = minD - d - 0.005;
+                    if (overlap > 0) {
+                        const s = overlap / (ima + imb);
+                        a.x -= nx * s * ima;
+                        a.y -= ny * s * ima;
+                        b.x += nx * s * imb;
+                        b.y += ny * s * imb;
+                    }
+                    return true;
+                }
+
+                function solveBallWall(b, wall, fresh) {
+                    const x1 = wall[0],
+                        y1 = wall[1],
+                        x2 = wall[2],
+                        y2 = wall[3];
+                    const ex = x2 - x1,
+                        ey = y2 - y1;
+                    const len2 = ex * ex + ey * ey;
+                    let t = ((b.x - x1) * ex + (b.y - y1) * ey) / len2;
+                    if (t < 0) t = 0;
+                    else if (t > 1) t = 1;
+                    const cx = x1 + ex * t,
+                        cy = y1 + ey * t;
+                    let nx = b.x - cx,
+                        ny = b.y - cy;
+                    const d2 = nx * nx + ny * ny;
+                    if (d2 >= BALL_R * BALL_R) return false;
+                    const d = Math.sqrt(d2) || 1e-9;
+                    nx /= d;
+                    ny /= d;
+                    const jaw = wall[4] !== -1;
+                    if (fresh && jaw) b.hitHole = wall[4];
+                    const rest = jaw ? 0.5 : 0.75;
+                    const mu = 0.5;
+                    const rx = -nx * BALL_R,
+                        ry = -ny * BALL_R;
+                    const vx = b.vx - b.w * ry,
+                        vy = b.vy + b.w * rx;
+                    const vn = vx * nx + vy * ny;
+                    if (vn < 0) {
+                        const e = -vn > 1 ? rest : 0;
+                        const im = 1 / b.m;
+                        const jn = (-(1 + e) * vn) / im;
+                        const tx = -ny,
+                            ty = nx;
+                        const vt = vx * tx + vy * ty;
+                        const kt = im + (BALL_R * BALL_R) / b.I;
+                        let jt = -vt / kt;
+                        const maxF = mu * jn;
+                        if (jt > maxF) jt = maxF;
+                        else if (jt < -maxF) jt = -maxF;
+                        const px = jn * nx + jt * tx;
+                        const py = jn * ny + jt * ty;
+                        b.vx += px * im;
+                        b.vy += py * im;
+                        b.w += (rx * py - ry * px) / b.I;
+                    }
+                    b.x = cx + nx * (BALL_R - 0.005);
+                    b.y = cy + ny * (BALL_R - 0.005);
+                    return true;
+                }
+
+                function worldStep(h) {
+                    const damp = 1 / (1 + h * 0.5);
+                    let maxSpeed = 0;
+                    for (const b of bodies) {
+                        if (b.gone) continue;
+                        b.w *= damp;
+                        const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+                        if (s > maxSpeed) maxSpeed = s;
+                    }
+                    let sub = Math.ceil((maxSpeed * h) / 2.5);
+                    if (sub < 1) sub = 1;
+                    if (sub > 60) sub = 60;
+                    const dt = h / sub;
+                    for (let k = 0; k < sub; k++) {
+                        for (const b of bodies) {
+                            if (b.gone) continue;
+                            b.x += b.vx * dt;
+                            b.y += b.vy * dt;
+                        }
+                        const now = new Set();
+                        for (let it = 0; it < 4; it++) {
+                            for (let i = 0; i < bodies.length; i++) {
+                                const a = bodies[i];
+                                if (a.gone) continue;
+                                for (let j = i + 1; j < bodies.length; j++) {
+                                    const b = bodies[j];
+                                    if (b.gone) continue;
+                                    // balls on their way into a pocket pass through others
+                                    if (a.hole !== -1 || b.hole !== -1) continue;
+                                    const key = "b" + i + "," + j;
+                                    if (
+                                        solveBallBall(
+                                            a,
+                                            b,
+                                            !touching.has(key) && !now.has(key),
+                                        )
+                                    )
+                                        now.add(key);
+                                }
+                                for (let w = 0; w < WALLS.length; w++) {
+                                    const key = "w" + i + "," + w;
+                                    if (
+                                        solveBallWall(
+                                            a,
+                                            WALLS[w],
+                                            !touching.has(key) && !now.has(key),
+                                        )
+                                    )
+                                        now.add(key);
+                                }
+                            }
+                        }
+                        touching.clear();
+                        now.forEach((k) => touching.add(k));
+                    }
+                }
+
+                function sink(b, hole) {
+                    if (b.hole !== -1) return;
+                    b.hole = hole;
+                    b.gone = true;
+                    if (b.n !== 0) b.sunkOrder = pocketNumber++;
+                    sinks.push({ n: b.n, hole, frame: frames.length });
+                }
+
+                function stepBall(b) {
+                    if (b.gone) return false;
+                    if (Math.abs(b.w) < 3) b.w *= 0.8;
+                    const s2 = b.vx * b.vx + b.vy * b.vy;
+                    if (s2 > 0) {
+                        const speed = Math.sqrt(s2);
+                        let ns = (speed - 0.425) * 0.99375;
+                        if (ns < 2) ns = 0;
+                        const inv = 1 / speed;
+                        b.vx = ns * (b.vx * inv);
+                        b.vy = ns * (b.vy * inv);
+                    }
+                    if (Math.abs(b.w) < 0.1) b.w = 0;
+                    for (let h = 0; h < HOLES.length; h++) {
+                        const hx = HOLES[h][0] - b.x;
+                        const hy = HOLES[h][1] - b.y;
+                        const dist = Math.sqrt(hx * hx + hy * hy);
+                        if (b.hitHole === h || dist < 10) {
+                            sink(b, h);
+                            return false;
+                        }
+                        if (dist < 20) {
+                            b.vx += hx * 5;
+                            b.vy += hy * 5;
+                        }
+                    }
+                    if (b.n === 0) {
+                        spinPower *= 0.94;
+                        const v2 = b.vx * b.vx + b.vy * b.vy;
+                        if (cueDelay >= 3 && v2 > 0 && spinPower > 0.1) {
+                            b.vx += spinX * spinPower;
+                            b.vy += spinY * spinPower;
+                        }
+                    }
+                    return b.w !== 0 || b.vx !== 0 || b.vy !== 0;
+                }
+
+                record();
+                const MAX_FRAMES = 60 * 40;
+                for (let f = 0; f < MAX_FRAMES; f++) {
+                    worldStep(1 / 60);
+                    if (cueDelay !== -1 && cueDelay <= 2) cueDelay += 1;
+                    if (cueDelay >= 3 && !densReset) {
+                        densReset = true;
+                        for (const b of bodies) setDensity(b, 1);
+                    }
+                    let moving = false;
+                    for (const b of bodies) if (stepBall(b)) moving = true;
+                    record();
+                    if (!moving) break;
+                }
+                // Anything that somehow left the table counts as pocketed.
+                for (const b of bodies) {
+                    if (b.gone) continue;
+                    if (b.x < 0 || b.x > TW || b.y < 0 || b.y > TH) {
+                        let best = 0,
+                            bd = Infinity;
+                        HOLES.forEach((p, i) => {
+                            const d = (p[0] - b.x) ** 2 + (p[1] - b.y) ** 2;
+                            if (d < bd) {
+                                bd = d;
+                                best = i;
+                            }
+                        });
+                        sink(b, best);
+                    }
+                }
+                return {
+                    order: bodies.map((b) => b.n),
+                    frames,
+                    sinks,
+                    cueHit: cue ? cue.hit : -1,
+                    cueSunk: cue ? cue.gone : true,
+                    sunk: bodies
+                        .filter((b) => b.gone && b.n !== 0)
+                        .sort((a, b) => a.sunkOrder - b.sunkOrder)
+                        .map((b) => ({ n: b.n, hole: b.hole })),
+                    end: bodies
+                        .filter((b) => !b.gone)
+                        .map((b) => [b.n, b.x, b.y]),
+                };
+            }
+
+            // ---- Rules -----------------------------------------------------------------
+            function rackSnapshot() {
+                return {
+                    balls: RACK.map((r) => [r[0], r[1], r[2]]),
+                    turn: 0,
+                    groups: [null, null],
+                    inHand: true,
+                    breakShot: true,
+                    winner: -1,
+                    msg: "",
+                };
+            }
+            function remaining(balls, group) {
+                return balls.filter((b) => groupOf(b[0]) === group).length;
+            }
+            function hasBall(balls, n) {
+                return balls.some((b) => b[0] === n);
+            }
+            // Does the shooter have to play the 8 (their group is cleared)?
+            function onEight(snap, slot) {
+                const g = snap.groups[slot];
+                return !!g && remaining(snap.balls, g) === 0;
+            }
+
+            /** Applies the rules to a simulated shot; returns the next snapshot. */
+            function judge(before, res, call, names) {
+                const me = before.turn;
+                const opp = 1 - me;
+                const groups = before.groups.slice();
+                const myGroup = groups[me];
+                let balls = res.end.slice();
+                const ballsAfter = balls;
+                const remainingAfter = myGroup
+                    ? remaining(ballsAfter, myGroup)
+                    : -1;
+
+                // Fouls (a "scratch"): no ball hit, cue ball pocketed, or the first ball
+                // hit is not one of yours (with your group cleared, the 8 is yours).
+                let foul = null;
+                if (res.cueSunk) foul = "the cue ball went in";
+                else if (res.cueHit === -1) foul = "no ball was hit";
+                else if (myGroup) {
+                    const first = res.cueHit;
+                    if (first === 8) {
+                        if (remainingAfter !== 0) foul = "the 8 was hit first";
+                    } else if (groupOf(first) !== myGroup) {
+                        foul = "the first ball hit was a " + groupOf(first).slice(0, -1);
+                    }
+                }
+
+                const out = {
+                    balls,
+                    turn: me,
+                    groups,
+                    inHand: false,
+                    breakShot: false,
+                    winner: -1,
+                    msg: "",
+                };
+                const sunkNums = res.sunk.map((s) => s.n);
+                const eight = res.sunk.find((s) => s.n === 8);
+
+                if (eight) {
+                    const win =
+                        !before.breakShot &&
+                        !!myGroup &&
+                        remainingAfter === 0 &&
+                        !foul &&
+                        call !== -1 &&
+                        call !== undefined &&
+                        eight.hole === call;
+                    out.winner = win ? me : opp;
+                    if (win) out.msg = names[me] + " sank the 8 and won.";
+                    else if (before.breakShot)
+                        out.msg = names[me] + " sank the 8 on the break and lost.";
+                    else if (!myGroup || remainingAfter !== 0)
+                        out.msg = names[me] + " sank the 8 too early and lost.";
+                    else if (foul)
+                        out.msg = names[me] + " sank the 8 on a foul and lost.";
+                    else
+                        out.msg =
+                            names[me] + " sank the 8 in the wrong pocket and lost.";
+                    if (!hasBall(out.balls, 0) && !res.cueSunk) {
+                        /* cue ball stays where it is */
+                    }
+                    return out;
+                }
+
+                if (!foul) {
+                    const playable = sunkNums.filter((n) => n !== 8);
+                    const made = myGroup
+                        ? playable.some((n) => groupOf(n) === myGroup)
+                        : playable.length > 0;
+                    if (made) {
+                        if (!myGroup && !before.breakShot) {
+                            groups[me] = groupOf(playable[0]);
+                            groups[opp] =
+                                groups[me] === "solids" ? "stripes" : "solids";
+                            out.msg =
+                                names[me] +
+                                " takes " +
+                                groups[me] +
+                                " and shoots again.";
+                        } else {
+                            out.msg = names[me] + " shoots again.";
+                        }
+                        out.turn = me;
+                        return out;
+                    }
+                    out.turn = opp;
+                    out.msg = "";
+                    return out;
+                }
+
+                // Foul: the other player gets the cue ball, placed at the centre to start.
+                out.turn = opp;
+                out.inHand = true;
+                out.balls = balls.filter((b) => b[0] !== 0);
+                out.balls.push(freeSpot(out.balls, CENTRE[0], CENTRE[1]));
+                out.msg =
+                    "Scratch: " +
+                    foul +
+                    ". " +
+                    names[opp] +
+                    " has ball in hand.";
+                return out;
+            }
+
+            function spotFree(balls, x, y) {
+                return balls.every(
+                    (b) =>
+                        b[0] === 0 ||
+                        (b[1] - x) * (b[1] - x) + (b[2] - y) * (b[2] - y) >=
+                            (BALL_R * 2) * (BALL_R * 2),
+                );
+            }
+            function freeSpot(balls, x, y) {
+                for (let r = 0; r < 400; r += 4) {
+                    for (let k = 0; k < 16; k++) {
+                        const a = (k / 16) * Math.PI * 2;
+                        const px = Math.min(
+                            PLACE_MAX_X,
+                            Math.max(PLACE_MIN_X, x + Math.cos(a) * r),
+                        );
+                        const py = Math.min(
+                            PLACE_MAX_Y,
+                            Math.max(PLACE_MIN_Y, y + Math.sin(a) * r),
+                        );
+                        if (spotFree(balls, px, py)) return [0, px, py];
+                        if (r === 0) break;
+                    }
+                }
+                return [0, x, y];
+            }
+
+            // ---- Helpers -------------------------------------------------------------------
+            const $ = (id) => document.getElementById(id);
+            function el(tag, attrs, text) {
+                const node = document.createElement(tag);
+                if (attrs)
+                    for (const k of Object.keys(attrs)) {
+                        if (k === "className") node.className = attrs[k];
+                        else node.setAttribute(k, attrs[k]);
+                    }
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+            function storeGet(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (_) {
+                    return null;
+                }
+            }
+            function storeSet(key, value) {
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (_) {}
+            }
+            function localpart(userId) {
+                return (
+                    String(userId || "")
+                        .replace(/^@/, "")
+                        .split(":")[0] || "someone"
+                );
+            }
+            function newGameId() {
+                const a = new Uint8Array(8);
+                if (window.crypto && window.crypto.getRandomValues)
+                    window.crypto.getRandomValues(a);
+                else for (let i = 0; i < 8; i++) a[i] = (Math.random() * 256) | 0;
+                return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+            }
+            const me = ZamWidget.userId;
+
+            // ---- Room state ------------------------------------------------------------------
+            // gid -> { gid, players: [a, b|null], snap, n, ts, last (last shot content), lastSender }
+            const games = new Map();
+            const seenEvents = new Set();
+
+            function validSnap(s) {
+                return (
+                    s &&
+                    Array.isArray(s.balls) &&
+                    s.balls.every(
+                        (b) =>
+                            Array.isArray(b) &&
+                            b.length === 3 &&
+                            Number.isInteger(b[0]) &&
+                            b[0] >= 0 &&
+                            b[0] <= 15 &&
+                            Number.isFinite(b[1]) &&
+                            Number.isFinite(b[2]),
+                    ) &&
+                    (s.turn === 0 || s.turn === 1) &&
+                    Array.isArray(s.groups) &&
+                    s.groups.length === 2 &&
+                    (s.winner === -1 || s.winner === 0 || s.winner === 1)
+                );
+            }
+            function cleanSnap(s) {
+                return {
+                    balls: s.balls.map((b) => [b[0], b[1], b[2]]),
+                    turn: s.turn,
+                    groups: s.groups.map((g) =>
+                        g === "solids" || g === "stripes" ? g : null,
+                    ),
+                    inHand: !!s.inHand,
+                    breakShot: !!s.breakShot,
+                    winner: s.winner,
+                    msg: typeof s.msg === "string" ? s.msg.slice(0, 200) : "",
+                    cancelled: !!s.cancelled,
+                };
+            }
+            function slotOf(g, user) {
+                return g.players[0] === user ? 0 : g.players[1] === user ? 1 : -1;
+            }
+
+            /** Takes one room event into the games map. Returns the game it changed. */
+            function ingest(ev, live) {
+                if (!ev || ev.type !== EVENT_TYPE) return null;
+                const c = ev.content || {};
+                if (c.v !== 1 || typeof c.game !== "string") return null;
+                const id = ev.event_id || c.game + ":" + c.kind + ":" + c.n;
+                if (seenEvents.has(id)) return null;
+                seenEvents.add(id);
+                const ts = Number(ev.origin_server_ts) || Date.now();
+                let g = games.get(c.game);
+                const sender = ev.sender;
+
+                if (c.kind === "new") {
+                    if (g) return null;
+                    g = {
+                        gid: c.game,
+                        players: [
+                            sender,
+                            typeof c.opponent === "string" && c.opponent !== sender
+                                ? c.opponent
+                                : null,
+                        ],
+                        snap: rackSnapshot(),
+                        n: 0,
+                        ts,
+                        created: ts,
+                        last: null,
+                    };
+                    games.set(c.game, g);
+                    return g;
+                }
+                if (c.kind === "join") {
+                    if (!g || g.players[1] || sender === g.players[0]) return null;
+                    g.players[1] = sender;
+                    g.ts = Math.max(g.ts, ts);
+                    return g;
+                }
+                if (c.kind === "resign") {
+                    if (!g || g.snap.winner !== -1) return null;
+                    const slot = slotOf(g, sender);
+                    if (slot === -1) return null;
+                    g.snap = Object.assign({}, g.snap, {
+                        winner: g.players[1] ? 1 - slot : -1,
+                        cancelled: !g.players[1],
+                        msg: g.players[1]
+                            ? localpart(sender) + " resigned."
+                            : "Game cancelled.",
+                    });
+                    g.ts = Math.max(g.ts, ts);
+                    return g;
+                }
+                if (c.kind === "shot") {
+                    if (
+                        !Number.isInteger(c.n) ||
+                        !validSnap(c.from) ||
+                        !validSnap(c.to) ||
+                        !c.shot ||
+                        !Array.isArray(c.players)
+                    )
+                        return null;
+                    if (!g) {
+                        g = {
+                            gid: c.game,
+                            players: [
+                                typeof c.players[0] === "string" ? c.players[0] : null,
+                                typeof c.players[1] === "string" ? c.players[1] : null,
+                            ],
+                            snap: cleanSnap(c.from),
+                            n: c.n - 1,
+                            ts,
+                            created: ts,
+                            last: null,
+                        };
+                        if (!g.players[0]) return null;
+                        games.set(c.game, g);
+                    }
+                    if (c.n <= g.n || g.snap.winner !== -1) return null;
+                    const slot = c.n === g.n + 1 ? g.snap.turn : c.from.turn;
+                    // The shooter must hold the slot whose turn it is (or take the
+                    // empty second seat).
+                    if (g.players[slot] && g.players[slot] !== sender) return null;
+                    if (!g.players[slot]) {
+                        if (slot !== 1 || sender === g.players[0]) return null;
+                        g.players[1] = sender;
+                    }
+                    g.prev = g.snap;
+                    g.snap = cleanSnap(c.to);
+                    g.n = c.n;
+                    g.ts = Math.max(g.ts, ts);
+                    g.last = {
+                        n: c.n,
+                        from: cleanSnap(c.from),
+                        shot: c.shot,
+                        sender,
+                        to: g.snap,
+                    };
+                    g.liveShot = !!live;
+                    return g;
+                }
+                return null;
+            }
+
+            function gameStatus(g) {
+                const mySlot = slotOf(g, me);
+                const s = g.snap;
+                const name = (slot) =>
+                    g.players[slot]
+                        ? slot === mySlot
+                            ? "You"
+                            : localpart(g.players[slot])
+                        : "Open seat";
+                if (s.cancelled) return { text: "Cancelled", go: false, done: true };
+                if (s.winner !== -1)
+                    return {
+                        text:
+                            s.winner === mySlot
+                                ? "You won"
+                                : mySlot === -1
+                                  ? localpart(g.players[s.winner]) + " won"
+                                  : "You lost",
+                        go: false,
+                        done: true,
+                    };
+                if (!g.players[s.turn])
+                    return {
+                        text: mySlot === -1 ? "Join" : "Waiting for a player",
+                        go: mySlot === -1,
+                        done: false,
+                    };
+                if (s.turn === mySlot)
+                    return { text: "Your turn", go: true, done: false };
+                return {
+                    text: name(s.turn) + "'s turn",
+                    go: false,
+                    done: false,
+                };
+            }
+
+            // ---- Lobby -------------------------------------------------------------------------
+            function renderLobby() {
+                const mine = [];
+                const open = [];
+                const done = [];
+                const list = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
+                for (const g of list) {
+                    const st = gameStatus(g);
+                    const mySlot = slotOf(g, me);
+                    if (st.done) {
+                        if (mySlot !== -1 && !g.snap.cancelled) done.push(g);
+                    } else if (mySlot !== -1) mine.push(g);
+                    else if (!g.players[1]) open.push(g);
+                }
+                fillList($("my-games"), $("my-empty"), mine);
+                fillList($("open-games"), $("open-empty"), open);
+                fillList($("done-games"), $("done-empty"), done.slice(0, 10));
+            }
+            function fillList(ul, empty, items) {
+                ul.textContent = "";
+                empty.hidden = items.length > 0;
+                for (const g of items) {
+                    const st = gameStatus(g);
+                    const mySlot = slotOf(g, me);
+                    let vs;
+                    if (mySlot === -1)
+                        vs =
+                            localpart(g.players[0]) +
+                            (g.players[1] ? " vs " + localpart(g.players[1]) : "");
+                    else {
+                        const other = g.players[1 - mySlot];
+                        vs = other ? "vs " + localpart(other) : "Waiting for an opponent";
+                    }
+                    const li = el("li");
+                    const b = el("button", { type: "button" });
+                    b.appendChild(el("span", { className: "vs" }, vs));
+                    b.appendChild(el("span", { className: "tag" + (st.go ? " go" : "") }, st.text));
+                    b.addEventListener("click", () => openGame(g.gid, true));
+                    li.appendChild(b);
+                    ul.appendChild(li);
+                }
+            }
+            function showLobbyNote(text, isError) {
+                const n = $("lobby-note");
+                n.textContent = text || "";
+                n.hidden = !text;
+                n.className = "note" + (isError ? " err" : "");
+            }
+
+            // ---- Game view state -----------------------------------------------------------
+            const view = {
+                gid: null,
+                aim: Math.PI,
+                power: 0,
+                spinX: 0,
+                spinY: 0,
+                call: -1,
+                anim: null, // { res, start, onDone }
+                dragCue: false,
+                placeValid: true,
+                busy: false,
+                resignArmed: false,
+            };
+            function current() {
+                return view.gid ? games.get(view.gid) : null;
+            }
+            function myTurn(g) {
+                if (!g || g.snap.winner !== -1 || g.snap.cancelled) return false;
+                const slot = slotOf(g, me);
+                if (slot !== -1) return g.snap.turn === slot;
+                // Anyone may take the empty second seat by shooting on its turn.
+                return false;
+            }
+            function seenKey(gid) {
+                return "eightball.seen." + gid;
+            }
+
+            function openGame(gid, animateLast) {
+                const g = games.get(gid);
+                if (!g) return;
+                view.gid = gid;
+                view.call = -1;
+                view.power = 0;
+                view.spinX = 0;
+                view.spinY = 0;
+                view.resignArmed = false;
+                view.anim = null;
+                $("lobby").hidden = true;
+                $("game").hidden = false;
+                defaultAim(g);
+                resize();
+                renderGameUi();
+                const seen = Number(storeGet(seenKey(gid))) || 0;
+                if (
+                    animateLast &&
+                    g.last &&
+                    g.last.n > seen &&
+                    g.last.sender !== me
+                ) {
+                    playShot(g.last, () => {});
+                }
+                storeSet(seenKey(gid), String(g.n));
+                draw();
+            }
+            function closeGame() {
+                view.gid = null;
+                view.anim = null;
+                $("game").hidden = true;
+                $("lobby").hidden = false;
+                $("spin-pop").hidden = true;
+                renderLobby();
+            }
+            function defaultAim(g) {
+                const cue = g.snap.balls.find((b) => b[0] === 0);
+                if (!cue) return;
+                // Point at the nearest legal ball, or the rack apex on the break.
+                let best = null,
+                    bd = Infinity;
+                for (const b of g.snap.balls) {
+                    if (b[0] === 0) continue;
+                    const d = (b[1] - cue[1]) ** 2 + (b[2] - cue[2]) ** 2;
+                    if (d < bd) {
+                        bd = d;
+                        best = b;
+                    }
+                }
+                if (g.snap.breakShot) best = [14, 560, 220];
+                if (best) view.aim = Math.atan2(best[2] - cue[2], best[1] - cue[1]);
+            }
+
+            function names(g) {
+                return [0, 1].map((s) =>
+                    g.players[s]
+                        ? g.players[s] === me
+                            ? localpart(me)
+                            : localpart(g.players[s])
+                        : "Player 2",
+                );
+            }
+
+            function renderGameUi() {
+                const g = current();
+                if (!g) return;
+                const s = g.snap;
+                const mySlot = slotOf(g, me);
+                const nm = names(g);
+                // players
+                const box = $("players");
+                box.textContent = "";
+                for (const slot of [0, 1]) {
+                    const p = el("div", {
+                        className:
+                            "player" +
+                            (s.turn === slot && s.winner === -1 && !s.cancelled
+                                ? " active"
+                                : ""),
+                    });
+                    p.appendChild(
+                        el(
+                            "span",
+                            { className: "name" },
+                            g.players[slot]
+                                ? slot === mySlot
+                                    ? "You"
+                                    : nm[slot]
+                                : "Open seat",
+                        ),
+                    );
+                    const left = el("span", { className: "left" });
+                    const grp = s.groups[slot];
+                    if (grp) {
+                        const nums = s.balls
+                            .map((b) => b[0])
+                            .filter((n) => groupOf(n) === grp)
+                            .sort((a, b) => a - b);
+                        if (nums.length === 0) nums.push(8);
+                        for (const n of nums) left.appendChild(miniBall(n));
+                    }
+                    p.appendChild(left);
+                    box.appendChild(p);
+                }
+                // status
+                const st = $("status");
+                let text = "";
+                let cls = "status";
+                const canPlay = myTurn(g);
+                if (s.cancelled) text = "This game was cancelled.";
+                else if (s.winner !== -1) {
+                    text = s.msg || nm[s.winner] + " won.";
+                    cls += " mine";
+                } else if (view.anim) {
+                    text = "";
+                } else if (canPlay) {
+                    cls += " mine";
+                    const parts = [];
+                    if (s.msg && g.last && g.last.sender !== me) parts.push(s.msg);
+                    if (s.breakShot) parts.push("Your break. Drag the cue ball behind the line, then aim.");
+                    else if (s.inHand) parts.push("Ball in hand: drag the cue ball anywhere.");
+                    if (onEight(s, s.turn))
+                        parts.push(
+                            view.call === -1
+                                ? "Tap a pocket to call the 8."
+                                : "8 called. Tap another pocket to change it.",
+                        );
+                    if (!parts.length || (parts.length === 1 && s.msg && parts[0] === s.msg))
+                        parts.push(s.groups[s.turn] ? "Your shot (" + s.groups[s.turn] + ")." : "Your shot. The table is open.");
+                    text = parts.join(" ");
+                } else if (!g.players[s.turn]) {
+                    text =
+                        mySlot === -1
+                            ? "This game needs a second player."
+                            : "Waiting for someone to join.";
+                    if (s.msg) text = s.msg + " " + text;
+                } else {
+                    text = (s.msg ? s.msg + " " : "") + nm[s.turn] + " to shoot.";
+                }
+                st.textContent = text;
+                st.className = cls;
+
+                $("controls").hidden = !canPlay || !!view.anim;
+                const finished = s.winner !== -1 || s.cancelled;
+                const canJoin =
+                    !finished && mySlot === -1 && !g.players[1];
+                $("join").hidden = !canJoin;
+                $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !s.cancelled);
+                $("after").hidden = $("join").hidden && $("rematch").hidden;
+                $("resign").hidden = finished || mySlot === -1;
+                $("resign").textContent = view.resignArmed
+                    ? "Confirm"
+                    : g.players[1]
+                      ? "Resign"
+                      : "Cancel";
+                updatePower();
+                updateSpinDots();
+            }
+
+            function miniBall(n) {
+                const s = el("span", { className: "mini", title: String(n) });
+                const c = BALL_COLORS[n];
+                if (isStripe(n))
+                    s.style.background =
+                        "linear-gradient(#f5f1e6 0 28%, " + c + " 28% 72%, #f5f1e6 72%)";
+                else s.style.background = c;
+                return s;
+            }
+
+            // ---- Drawing --------------------------------------------------------------------
+            const BALL_COLORS = {
+                0: "#f5f1e6",
+                1: "#f2be1a",
+                2: "#2152c4",
+                3: "#d1302b",
+                4: "#5e2d91",
+                5: "#f07a12",
+                6: "#16834a",
+                7: "#7d2222",
+                8: "#16161a",
+                9: "#f2be1a",
+                10: "#2152c4",
+                11: "#d1302b",
+                12: "#5e2d91",
+                13: "#f07a12",
+                14: "#16834a",
+                15: "#7d2222",
+            };
+            const canvas = $("table");
+            const ctx = canvas.getContext("2d");
+            const FRAME_PAD = 16;
+            const tf = { s: 1, ox: 0, oy: 0, rot: false, dpr: 1 };
+
+            function resize() {
+                const stage = $("stage");
+                const w = stage.clientWidth;
+                const h = stage.clientHeight;
+                if (!w || !h) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 3);
+                canvas.width = Math.round(w * dpr);
+                canvas.height = Math.round(h * dpr);
+                const fw = TW + FRAME_PAD * 2;
+                const fh = TH + FRAME_PAD * 2;
+                const sLand = Math.min(w / fw, h / fh);
+                const sPort = Math.min(w / fh, h / fw);
+                tf.rot = sPort > sLand * 1.15;
+                tf.s = tf.rot ? sPort : sLand;
+                const dw = (tf.rot ? fh : fw) * tf.s;
+                const dh = (tf.rot ? fw : fh) * tf.s;
+                tf.ox = (w - dw) / 2;
+                tf.oy = (h - dh) / 2;
+                tf.dpr = dpr;
+                draw();
+            }
+            function applyWorld() {
+                const { s, ox, oy, dpr } = tf;
+                if (!tf.rot)
+                    ctx.setTransform(
+                        s * dpr,
+                        0,
+                        0,
+                        s * dpr,
+                        (ox + FRAME_PAD * s) * dpr,
+                        (oy + FRAME_PAD * s) * dpr,
+                    );
+                // Portrait: the break end (x = 0) at the bottom.
+                else
+                    ctx.setTransform(
+                        0,
+                        -s * dpr,
+                        s * dpr,
+                        0,
+                        (ox + FRAME_PAD * s) * dpr,
+                        (oy + (TW + FRAME_PAD) * s) * dpr,
+                    );
+            }
+            function toWorld(clientX, clientY) {
+                const r = canvas.getBoundingClientRect();
+                const px = clientX - r.left - tf.ox;
+                const py = clientY - r.top - tf.oy;
+                if (!tf.rot)
+                    return [px / tf.s - FRAME_PAD, py / tf.s - FRAME_PAD];
+                return [TW + FRAME_PAD - py / tf.s, px / tf.s - FRAME_PAD];
+            }
+
+            function drawTable() {
+                // wood frame
+                ctx.fillStyle = "#5a3a22";
+                roundRect(-FRAME_PAD, -FRAME_PAD, TW + FRAME_PAD * 2, TH + FRAME_PAD * 2, 22);
+                ctx.fill();
+                const wood = ctx.createLinearGradient(0, -FRAME_PAD, 0, TH + FRAME_PAD);
+                wood.addColorStop(0, "rgba(255,255,255,0.10)");
+                wood.addColorStop(0.5, "rgba(0,0,0,0)");
+                wood.addColorStop(1, "rgba(0,0,0,0.18)");
+                ctx.fillStyle = wood;
+                roundRect(-FRAME_PAD, -FRAME_PAD, TW + FRAME_PAD * 2, TH + FRAME_PAD * 2, 22);
+                ctx.fill();
+                // cushions
+                ctx.fillStyle = "#0b5a3c";
+                roundRect(8, 8, TW - 16, TH - 16, 10);
+                ctx.fill();
+                // felt
+                const felt = ctx.createRadialGradient(TW / 2, TH / 2, 40, TW / 2, TH / 2, TW * 0.6);
+                felt.addColorStop(0, "#1c8a5e");
+                felt.addColorStop(1, "#13704b");
+                ctx.fillStyle = felt;
+                ctx.fillRect(50, 50, TW - 100, TH - 100);
+                for (const m of MOUTHS) {
+                    ctx.beginPath();
+                    ctx.moveTo(m[0], m[1]);
+                    for (let i = 2; i < m.length; i += 2) ctx.lineTo(m[i], m[i + 1]);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                // cushion edge highlight
+                ctx.strokeStyle = "rgba(0,0,0,0.25)";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                for (const w of WALLS) {
+                    if (w[4] !== -1) continue;
+                    ctx.moveTo(w[0], w[1]);
+                    ctx.lineTo(w[2], w[3]);
+                }
+                ctx.stroke();
+                // pockets
+                HOLES.forEach((h, i) => {
+                    ctx.beginPath();
+                    ctx.arc(h[0], h[1], i < 4 ? 19 : 16, 0, Math.PI * 2);
+                    ctx.fillStyle = "#0a0d0c";
+                    ctx.fill();
+                    if (i === view.call && callVisible()) {
+                        ctx.lineWidth = 3;
+                        ctx.strokeStyle = "#ffd54a";
+                        ctx.stroke();
+                    }
+                });
+                // diamonds
+                ctx.fillStyle = "#e9dcc0";
+                const dx = (734 - 50) / 8;
+                for (let i = 1; i < 8; i++) {
+                    if (i === 4) continue;
+                    diamond(50 + i * dx, -6);
+                    diamond(50 + i * dx, TH + 6);
+                }
+                const dy = (390 - 50) / 4;
+                for (let i = 1; i < 4; i++) {
+                    diamond(-6, 50 + i * dy);
+                    diamond(TW + 6, 50 + i * dy);
+                }
+                // break line and spots
+                ctx.strokeStyle = "rgba(255,255,255,0.18)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(BREAK_LINE_X, 50);
+                ctx.lineTo(BREAK_LINE_X, TH - 50);
+                ctx.stroke();
+                ctx.fillStyle = "rgba(255,255,255,0.25)";
+                ctx.beginPath();
+                ctx.arc(560, 220, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            function diamond(x, y) {
+                ctx.beginPath();
+                ctx.moveTo(x, y - 3);
+                ctx.lineTo(x + 2.2, y);
+                ctx.lineTo(x, y + 3);
+                ctx.lineTo(x - 2.2, y);
+                ctx.closePath();
+                ctx.fill();
+            }
+            function roundRect(x, y, w, h, r) {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+                ctx.closePath();
+            }
+
+            function drawBall(c, n, x, y, r, rotated) {
+                const col = BALL_COLORS[n];
+                c.save();
+                // shadow
+                c.beginPath();
+                c.arc(x + r * 0.18, y + r * 0.22, r, 0, Math.PI * 2);
+                c.fillStyle = "rgba(0,0,0,0.28)";
+                c.fill();
+                c.beginPath();
+                c.arc(x, y, r, 0, Math.PI * 2);
+                c.fillStyle = isStripe(n) || n === 0 ? "#f5f1e6" : col;
+                c.fill();
+                if (isStripe(n)) {
+                    c.save();
+                    c.clip();
+                    c.fillStyle = col;
+                    if (rotated) c.fillRect(x - r * 0.55, y - r, r * 1.1, r * 2);
+                    else c.fillRect(x - r, y - r * 0.55, r * 2, r * 1.1);
+                    c.restore();
+                }
+                if (n !== 0) {
+                    c.beginPath();
+                    c.arc(x, y, r * 0.46, 0, Math.PI * 2);
+                    c.fillStyle = "#fbf8ef";
+                    c.fill();
+                    c.save();
+                    c.translate(x, y);
+                    if (rotated) c.rotate(Math.PI / 2);
+                    c.fillStyle = "#16161a";
+                    c.font = "bold " + (n > 9 ? r * 0.5 : r * 0.62) + "px system-ui, sans-serif";
+                    c.textAlign = "center";
+                    c.textBaseline = "middle";
+                    c.fillText(String(n), 0, r * 0.04);
+                    c.restore();
+                }
+                const shine = c.createRadialGradient(
+                    x - r * 0.35,
+                    y - r * 0.4,
+                    r * 0.05,
+                    x,
+                    y,
+                    r,
+                );
+                shine.addColorStop(0, "rgba(255,255,255,0.65)");
+                shine.addColorStop(0.35, "rgba(255,255,255,0.08)");
+                shine.addColorStop(1, "rgba(0,0,0,0.25)");
+                c.beginPath();
+                c.arc(x, y, r, 0, Math.PI * 2);
+                c.fillStyle = shine;
+                c.fill();
+                c.restore();
+            }
+
+            function callVisible() {
+                const g = current();
+                return !!g && myTurn(g) && !view.anim && onEight(g.snap, g.snap.turn);
+            }
+
+            // Where the aim line meets the first ball or cushion.
+            function castAim(balls, cx, cy, dx, dy) {
+                let best = Infinity,
+                    hit = null;
+                for (const b of balls) {
+                    if (b[0] === 0) continue;
+                    const fx = cx - b[1],
+                        fy = cy - b[2];
+                    const bq = fx * dx + fy * dy;
+                    const cq = fx * fx + fy * fy - 4 * BALL_R * BALL_R;
+                    const disc = bq * bq - cq;
+                    if (disc < 0) continue;
+                    const t = -bq - Math.sqrt(disc);
+                    if (t > 0 && t < best) {
+                        best = t;
+                        hit = b;
+                    }
+                }
+                // cushions (the playing rectangle shrunk by a ball radius)
+                const lo = [50 + BALL_R, 50 + BALL_R],
+                    hi = [734 - BALL_R, 390 - BALL_R];
+                let tw = Infinity;
+                if (dx > 0) tw = Math.min(tw, (hi[0] - cx) / dx);
+                if (dx < 0) tw = Math.min(tw, (lo[0] - cx) / dx);
+                if (dy > 0) tw = Math.min(tw, (hi[1] - cy) / dy);
+                if (dy < 0) tw = Math.min(tw, (lo[1] - cy) / dy);
+                if (tw < best) return { t: Math.max(0, tw), ball: null };
+                return { t: best, ball: hit };
+            }
+
+            function draw() {
+                if ($("game").hidden) return;
+                const g = current();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (!g) return;
+                applyWorld();
+                drawTable();
+
+                let positions;
+                if (view.anim) {
+                    positions = animPositions();
+                } else {
+                    positions = g.snap.balls.map((b) => ({ n: b[0], x: b[1], y: b[2], r: BALL_R }));
+                }
+                const cue = positions.find((p) => p.n === 0);
+                const canPlay = myTurn(g) && !view.anim;
+
+                // aim guide
+                if (canPlay && cue) {
+                    const dx = Math.cos(view.aim),
+                        dy = Math.sin(view.aim);
+                    const res = castAim(g.snap.balls, cue.x, cue.y, dx, dy);
+                    const gx = cue.x + dx * res.t,
+                        gy = cue.y + dy * res.t;
+                    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([6, 5]);
+                    ctx.beginPath();
+                    ctx.moveTo(cue.x + dx * BALL_R, cue.y + dy * BALL_R);
+                    ctx.lineTo(gx, gy);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.arc(gx, gy, BALL_R, 0, Math.PI * 2);
+                    let legal = true;
+                    if (res.ball) {
+                        const grp = g.snap.groups[g.snap.turn];
+                        const n = res.ball[0];
+                        if (grp) legal = n === 8 ? onEight(g.snap, g.snap.turn) : groupOf(n) === grp;
+                    }
+                    ctx.strokeStyle = legal ? "rgba(255,255,255,0.85)" : "rgba(255,110,90,0.95)";
+                    ctx.stroke();
+                    if (res.ball) {
+                        // object ball direction, and the cue ball's tangent line
+                        let nx = res.ball[1] - gx,
+                            ny = res.ball[2] - gy;
+                        const nl = Math.hypot(nx, ny) || 1;
+                        nx /= nl;
+                        ny /= nl;
+                        const cosA = dx * nx + dy * ny;
+                        const objLen = 30 + 90 * cosA;
+                        ctx.strokeStyle = legal ? "rgba(255,255,255,0.85)" : "rgba(255,110,90,0.9)";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(res.ball[1], res.ball[2]);
+                        ctx.lineTo(res.ball[1] + nx * objLen, res.ball[2] + ny * objLen);
+                        ctx.stroke();
+                        let tx = dx - nx * cosA,
+                            ty = dy - ny * cosA;
+                        const tl = Math.hypot(tx, ty);
+                        if (tl > 0.05) {
+                            tx /= tl;
+                            ty /= tl;
+                            ctx.strokeStyle = "rgba(255,255,255,0.35)";
+                            ctx.lineWidth = 1.5;
+                            ctx.beginPath();
+                            ctx.moveTo(gx, gy);
+                            ctx.lineTo(gx + tx * 40 * tl, gy + ty * 40 * tl);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                const rotated = tf.rot;
+                for (const p of positions) {
+                    if (p.n === 0) continue;
+                    drawBall(ctx, p.n, p.x, p.y, p.r, rotated);
+                }
+                if (cue) {
+                    if (canPlay && g.snap.inHand) {
+                        ctx.beginPath();
+                        ctx.arc(cue.x, cue.y, BALL_R + 5, 0, Math.PI * 2);
+                        ctx.strokeStyle = view.placeValid ? "rgba(255,255,255,0.7)" : "rgba(255,110,90,0.95)";
+                        ctx.setLineDash([3, 3]);
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                    drawBall(ctx, 0, cue.x, cue.y, cue.r, rotated);
+                }
+
+                // cue stick
+                if (canPlay && cue) {
+                    const dx = Math.cos(view.aim),
+                        dy = Math.sin(view.aim);
+                    const pull = 6 + view.power * 70;
+                    const sx = cue.x - dx * (BALL_R + pull),
+                        sy = cue.y - dy * (BALL_R + pull);
+                    const ex = sx - dx * 300,
+                        ey = sy - dy * 300;
+                    const grad = ctx.createLinearGradient(sx, sy, ex, ey);
+                    grad.addColorStop(0, "#f4ecd6");
+                    grad.addColorStop(0.03, "#f4ecd6");
+                    grad.addColorStop(0.035, "#2c6fb5");
+                    grad.addColorStop(0.06, "#2c6fb5");
+                    grad.addColorStop(0.065, "#d9b77c");
+                    grad.addColorStop(0.7, "#a8743f");
+                    grad.addColorStop(1, "#3b2414");
+                    ctx.lineCap = "round";
+                    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+                    ctx.lineWidth = 7;
+                    ctx.beginPath();
+                    ctx.moveTo(sx + 3, sy + 4);
+                    ctx.lineTo(ex + 3, ey + 4);
+                    ctx.stroke();
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(ex, ey);
+                    ctx.stroke();
+                    ctx.lineCap = "butt";
+                }
+            }
+
+            // ---- Shot playback ------------------------------------------------------------------
+            function animPositions() {
+                const a = view.anim;
+                const res = a.res;
+                const elapsed = (performance.now() - a.start) / 1000;
+                const fi = Math.min(res.frames.length - 1, Math.floor(elapsed * 60));
+                const f = res.frames[fi];
+                const out = [];
+                for (let i = 0; i < res.order.length; i++) {
+                    const n = res.order[i];
+                    const x = f[i * 2],
+                        y = f[i * 2 + 1];
+                    if (!Number.isNaN(x)) {
+                        out.push({ n, x, y, r: BALL_R });
+                        continue;
+                    }
+                    // sinking: slide into the pocket and shrink for a few frames
+                    const s = res.sinks.find((k) => k.n === n);
+                    if (!s) continue;
+                    const age = fi - s.frame;
+                    if (age < 0 || age > 12) continue;
+                    const prev = res.frames[Math.max(0, s.frame - 1)];
+                    const px = prev[i * 2],
+                        py = prev[i * 2 + 1];
+                    const h = HOLES[s.hole];
+                    const t = age / 12;
+                    out.push({
+                        n,
+                        x: px + (h[0] - px) * t,
+                        y: py + (h[1] - py) * t,
+                        r: BALL_R * (1 - 0.6 * t),
+                    });
+                }
+                return out;
+            }
+
+            function playShot(last, onDone) {
+                const shot = last.shot;
+                const res = simulate(last.from.balls, last.from.breakShot, {
+                    vx: Number(shot.vx) || 0,
+                    vy: Number(shot.vy) || 0,
+                    sx: Number(shot.sx) || 0,
+                    sy: Number(shot.sy) || 0,
+                });
+                view.anim = { res, start: performance.now(), onDone };
+                $("spin-pop").hidden = true;
+                renderGameUi();
+                tick();
+            }
+            function tick() {
+                if (!view.anim) return;
+                draw();
+                const a = view.anim;
+                const elapsed = (performance.now() - a.start) / 1000;
+                if (elapsed * 60 >= a.res.frames.length + 12) {
+                    view.anim = null;
+                    const g = current();
+                    if (g) defaultAimIfNeeded(g);
+                    renderGameUi();
+                    draw();
+                    a.onDone && a.onDone();
+                    return;
+                }
+                requestAnimationFrame(tick);
+            }
+            function defaultAimIfNeeded(g) {
+                // keep the player's aim if they shoot again; aim fresh after a turn change
+                if (g.snap.breakShot || g.snap.inHand) defaultAim(g);
+            }
+
+            // ---- Taking a shot ----------------------------------------------------------------
+            async function shoot() {
+                const g = current();
+                if (!g || !myTurn(g) || view.anim || view.busy) return;
+                const s = g.snap;
+                const powerPx = view.power * MAX_POWER;
+                if (powerPx < MIN_POWER) return;
+                if (onEight(s, s.turn) && view.call === -1) {
+                    flashStatus("Call a pocket for the 8 first: tap a pocket.");
+                    return;
+                }
+                if (s.inHand && !view.placeValid) {
+                    flashStatus("The cue ball cannot go there.");
+                    return;
+                }
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    flashStatus("Zam did not allow this widget to send moves.");
+                    return;
+                }
+                const from = cleanSnap(s);
+                from.msg = "";
+                // Round the shot so the sent numbers are the simulated ones.
+                const vx = Math.round(Math.cos(view.aim) * powerPx * 1000) / 1000;
+                const vy = Math.round(Math.sin(view.aim) * powerPx * 1000) / 1000;
+                const shot = {
+                    vx,
+                    vy,
+                    sx: Math.round(view.spinX * MAX_SPIN * 1000) / 1000,
+                    sy: Math.round(view.spinY * MAX_SPIN * 1000) / 1000,
+                    call: onEight(s, s.turn) ? view.call : -1,
+                };
+                const res = simulate(from.balls, from.breakShot, shot);
+                const to = judge(from, res, shot.call, names(g));
+                const n = g.n + 1;
+                const content = {
+                    v: 1,
+                    kind: "shot",
+                    game: g.gid,
+                    n,
+                    players: g.players.slice(),
+                    from,
+                    shot,
+                    to,
+                };
+                {
+                    const mySlot = slotOf(g, me);
+                    const other = g.players[1 - mySlot];
+                    if (to.winner !== -1)
+                        addMention(content, other, "8-Ball: " + to.msg);
+                    else if (to.turn !== mySlot)
+                        addMention(
+                            content,
+                            other,
+                            localpart(me) +
+                                " took their shot. Your turn at 8-Ball." +
+                                (to.inHand ? " You have ball in hand." : ""),
+                        );
+                    else addMention(content, null);
+                }
+                // Apply locally first, then play it.
+                const prevSnap = g.snap;
+                const prevN = g.n;
+                const prevLast = g.last;
+                g.snap = to;
+                g.n = n;
+                g.last = { n, from, shot, sender: me, to };
+                g.ts = Date.now();
+                storeSet(seenKey(g.gid), String(n));
+                view.power = 0;
+                view.call = -1;
+                view.busy = true;
+                view.anim = { res, start: performance.now(), onDone: null };
+                renderGameUi();
+                tick();
+                try {
+                    const r = await ZamWidget.sendEvent(EVENT_TYPE, content);
+                    if (r && r.event_id) seenEvents.add(r.event_id);
+                } catch (e) {
+                    // Roll back: the room never saw this shot.
+                    g.snap = prevSnap;
+                    g.n = prevN;
+                    g.last = prevLast;
+                    view.anim = null;
+                    renderGameUi();
+                    draw();
+                    flashStatus("Could not send your shot. Try again.");
+                } finally {
+                    view.busy = false;
+                }
+            }
+
+            let flashTimer = 0;
+            function flashStatus(text) {
+                const st = $("status");
+                st.textContent = text;
+                st.className = "status warn";
+                clearTimeout(flashTimer);
+                flashTimer = setTimeout(renderGameUi, 2600);
+            }
+
+            // ---- Input --------------------------------------------------------------------------
+            let tablePointer = null;
+            canvas.addEventListener("pointerdown", (e) => {
+                const g = current();
+                if (!g || !myTurn(g) || view.anim) return;
+                const [wx, wy] = toWorld(e.clientX, e.clientY);
+                const cue = g.snap.balls.find((b) => b[0] === 0);
+                $("spin-pop").hidden = true;
+                // calling the 8
+                if (onEight(g.snap, g.snap.turn)) {
+                    for (let i = 0; i < HOLES.length; i++) {
+                        const d = Math.hypot(HOLES[i][0] - wx, HOLES[i][1] - wy);
+                        if (d < 26) {
+                            view.call = i;
+                            renderGameUi();
+                            draw();
+                            return;
+                        }
+                    }
+                }
+                canvas.setPointerCapture(e.pointerId);
+                tablePointer = e.pointerId;
+                if (g.snap.inHand && cue && Math.hypot(cue[1] - wx, cue[2] - wy) < BALL_R * 2.6) {
+                    view.dragCue = true;
+                    moveCue(g, wx, wy);
+                } else {
+                    view.dragCue = false;
+                    aimAt(g, wx, wy);
+                }
+            });
+            canvas.addEventListener("pointermove", (e) => {
+                if (tablePointer !== e.pointerId) return;
+                const g = current();
+                if (!g || view.anim) return;
+                const [wx, wy] = toWorld(e.clientX, e.clientY);
+                if (view.dragCue) moveCue(g, wx, wy);
+                else aimAt(g, wx, wy);
+            });
+            const endTable = (e) => {
+                if (tablePointer !== e.pointerId) return;
+                tablePointer = null;
+                if (view.dragCue) {
+                    view.dragCue = false;
+                    const g = current();
+                    if (g && !view.placeValid) {
+                        // snap back to a legal spot
+                        const cue = g.snap.balls.find((b) => b[0] === 0);
+                        const others = g.snap.balls.filter((b) => b[0] !== 0);
+                        const spot = freeSpot(others, cue[1], cue[2]);
+                        cue[1] = Math.min(spot[1], g.snap.breakShot ? BREAK_LINE_X : PLACE_MAX_X);
+                        cue[2] = spot[2];
+                        view.placeValid = spotFree(others, cue[1], cue[2]);
+                    }
+                    draw();
+                }
+            };
+            canvas.addEventListener("pointerup", endTable);
+            canvas.addEventListener("pointercancel", endTable);
+
+            function aimAt(g, wx, wy) {
+                const cue = g.snap.balls.find((b) => b[0] === 0);
+                if (!cue) return;
+                if (Math.hypot(wx - cue[1], wy - cue[2]) < 2) return;
+                view.aim = Math.atan2(wy - cue[2], wx - cue[1]);
+                draw();
+            }
+            function moveCue(g, wx, wy) {
+                const cue = g.snap.balls.find((b) => b[0] === 0);
+                if (!cue) return;
+                const maxX = g.snap.breakShot ? BREAK_LINE_X : PLACE_MAX_X;
+                cue[1] = Math.min(maxX, Math.max(PLACE_MIN_X, wx));
+                cue[2] = Math.min(PLACE_MAX_Y, Math.max(PLACE_MIN_Y, wy));
+                view.placeValid = spotFree(g.snap.balls, cue[1], cue[2]);
+                draw();
+            }
+
+            canvas.addEventListener("keydown", (e) => {
+                const g = current();
+                if (!g || !myTurn(g) || view.anim) return;
+                const step = e.shiftKey ? 0.002 : 0.02;
+                if (e.key === "ArrowLeft" || e.key === "ArrowDown") view.aim -= step;
+                else if (e.key === "ArrowRight" || e.key === "ArrowUp") view.aim += step;
+                else return;
+                e.preventDefault();
+                draw();
+            });
+
+            // fine aim strip
+            (() => {
+                const strip = $("fine");
+                let pid = null,
+                    lastX = 0;
+                strip.addEventListener("pointerdown", (e) => {
+                    pid = e.pointerId;
+                    lastX = e.clientX;
+                    strip.setPointerCapture(pid);
+                });
+                strip.addEventListener("pointermove", (e) => {
+                    if (pid !== e.pointerId) return;
+                    view.aim += (e.clientX - lastX) * 0.0012;
+                    lastX = e.clientX;
+                    strip.style.backgroundPositionX = (view.aim * 800).toFixed(1) + "px";
+                    draw();
+                });
+                const end = (e) => {
+                    if (pid === e.pointerId) pid = null;
+                };
+                strip.addEventListener("pointerup", end);
+                strip.addEventListener("pointercancel", end);
+            })();
+
+            // power: drag right to pull back, let go to shoot, drag back to cancel
+            (() => {
+                const track = $("power");
+                let pid = null;
+                function set(e) {
+                    const r = track.getBoundingClientRect();
+                    view.power = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+                    updatePower();
+                    draw();
+                }
+                track.addEventListener("pointerdown", (e) => {
+                    pid = e.pointerId;
+                    track.setPointerCapture(pid);
+                    $("spin-pop").hidden = true;
+                    set(e);
+                });
+                track.addEventListener("pointermove", (e) => {
+                    if (pid === e.pointerId) set(e);
+                });
+                track.addEventListener("pointerup", (e) => {
+                    if (pid !== e.pointerId) return;
+                    pid = null;
+                    set(e);
+                    if (view.power * MAX_POWER >= MIN_POWER) shoot();
+                    else {
+                        view.power = 0;
+                        updatePower();
+                        draw();
+                    }
+                });
+                track.addEventListener("pointercancel", (e) => {
+                    if (pid !== e.pointerId) return;
+                    pid = null;
+                    view.power = 0;
+                    updatePower();
+                    draw();
+                });
+            })();
+            function updatePower() {
+                $("power").querySelector(".fill").style.width = view.power * 100 + "%";
+                $("power-label").textContent =
+                    view.power > 0
+                        ? view.power * MAX_POWER < MIN_POWER
+                            ? "Let go to cancel"
+                            : Math.round(view.power * 100) + "%"
+                        : "Drag right to shoot";
+            }
+
+            // spin
+            (() => {
+                const pad = $("spin-pad");
+                let pid = null;
+                function set(e) {
+                    const r = pad.getBoundingClientRect();
+                    let dx = (e.clientX - r.left - r.width / 2) / (r.width / 2 - 6);
+                    let dy = (e.clientY - r.top - r.height / 2) / (r.height / 2 - 6);
+                    const d = Math.hypot(dx, dy);
+                    if (d > 1) {
+                        dx /= d;
+                        dy /= d;
+                    }
+                    // Side spin never survives the engine's spin threshold, so only
+                    // follow and draw are offered: top of the ball is follow, bottom draw.
+                    view.spinX = 0;
+                    view.spinY = -dy;
+                    updateSpinDots();
+                }
+                pad.addEventListener("pointerdown", (e) => {
+                    pid = e.pointerId;
+                    pad.setPointerCapture(pid);
+                    set(e);
+                });
+                pad.addEventListener("pointermove", (e) => {
+                    if (pid === e.pointerId) set(e);
+                });
+                pad.addEventListener("pointerup", () => (pid = null));
+                $("spin-btn").addEventListener("click", () => {
+                    $("spin-pop").hidden = !$("spin-pop").hidden;
+                });
+                $("spin-reset").addEventListener("click", () => {
+                    view.spinX = 0;
+                    view.spinY = 0;
+                    updateSpinDots();
+                });
+            })();
+            function updateSpinDots() {
+                const set = (box, dot) => {
+                    const w = box.clientWidth || 40;
+                    const rad = w / 2 - 6;
+                    dot.style.left = w / 2 + view.spinX * rad + "px";
+                    dot.style.top = w / 2 - view.spinY * rad + "px";
+                };
+                set($("spin-btn"), $("spin-btn").querySelector(".dot"));
+                if (!$("spin-pop").hidden)
+                    set($("spin-pad"), $("spin-pad").querySelector(".dot"));
+                else {
+                    const d = $("spin-pad").querySelector(".dot");
+                    d.style.left = 65 + view.spinX * 59 + "px";
+                    d.style.top = 65 - view.spinY * 59 + "px";
+                }
+            }
+
+            // ---- Game actions -------------------------------------------------------------------
+            // Mentions notify the other player through the standard "user is
+            // mentioned" push rule, which matches any event type. Events that should
+            // not notify anyone say so with an empty m.mentions. `body` gives other
+            // clients' notifications some text to show.
+            function addMention(content, userId, body) {
+                if (userId && userId !== me) {
+                    content["m.mentions"] = { user_ids: [userId] };
+                    if (body) content.body = body;
+                } else content["m.mentions"] = {};
+                return content;
+            }
+
+            async function sendGameEvent(content) {
+                const r = await ZamWidget.sendEvent(EVENT_TYPE, content);
+                return r;
+            }
+
+            async function newGame(opponent) {
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    showLobbyNote("Zam did not allow this widget to send moves.", true);
+                    return null;
+                }
+                const gid = newGameId();
+                const content = { v: 1, kind: "new", game: gid };
+                if (opponent) content.opponent = opponent;
+                // A rematch posted to the chat mentions the opponent there instead.
+                const invite = $("post-invite").checked;
+                addMention(
+                    content,
+                    invite ? null : opponent,
+                    localpart(me) + " wants a rematch at 8-Ball.",
+                );
+                const ev = {
+                    type: EVENT_TYPE,
+                    sender: me,
+                    content,
+                    origin_server_ts: Date.now(),
+                };
+                try {
+                    const r = await sendGameEvent(content);
+                    ev.event_id = r && r.event_id;
+                } catch (e) {
+                    showLobbyNote("Could not start a game in this room.", true);
+                    return null;
+                }
+                ingest(ev, false);
+                if (invite) postInvite(gid, opponent).catch(() => {});
+                return gid;
+            }
+
+            $("new-game").addEventListener("click", async () => {
+                $("new-game").disabled = true;
+                const gid = await newGame(null);
+                $("new-game").disabled = false;
+                if (gid) openGame(gid, false);
+            });
+            $("post-invite").checked = storeGet("eightball.invite") !== "0";
+            $("post-invite").addEventListener("change", () =>
+                storeSet("eightball.invite", $("post-invite").checked ? "1" : "0"),
+            );
+            $("back").addEventListener("click", closeGame);
+            $("resign").addEventListener("click", async () => {
+                const g = current();
+                if (!g) return;
+                if (!view.resignArmed) {
+                    view.resignArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.resignArmed = false;
+                        renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.resignArmed = false;
+                const content = { v: 1, kind: "resign", game: g.gid };
+                addMention(
+                    content,
+                    g.players[1 - slotOf(g, me)],
+                    localpart(me) + " resigned your 8-Ball game.",
+                );
+                try {
+                    const r = await sendGameEvent(content);
+                    ingest(
+                        {
+                            type: EVENT_TYPE,
+                            sender: me,
+                            content,
+                            event_id: r && r.event_id,
+                            origin_server_ts: Date.now(),
+                        },
+                        false,
+                    );
+                } catch (e) {
+                    flashStatus("Could not reach the room.");
+                    return;
+                }
+                renderGameUi();
+                draw();
+            });
+            $("join").addEventListener("click", async () => {
+                const g = current();
+                if (!g) return;
+                const content = { v: 1, kind: "join", game: g.gid };
+                addMention(content, g.players[0], localpart(me) + " joined your 8-Ball game.");
+                try {
+                    const r = await sendGameEvent(content);
+                    ingest(
+                        {
+                            type: EVENT_TYPE,
+                            sender: me,
+                            content,
+                            event_id: r && r.event_id,
+                            origin_server_ts: Date.now(),
+                        },
+                        false,
+                    );
+                } catch (e) {
+                    flashStatus("Could not join this game.");
+                    return;
+                }
+                renderGameUi();
+                draw();
+            });
+            $("rematch").addEventListener("click", async () => {
+                const g = current();
+                if (!g) return;
+                const other = g.players[1 - slotOf(g, me)];
+                const gid = await newGame(other);
+                if (gid) openGame(gid, false);
+            });
+
+            // ---- Invite card --------------------------------------------------------------------
+            // Raw widget API request, for actions the shared client block does not wrap.
+            function hostRequest(action, data) {
+                return new Promise((resolve, reject) => {
+                    let origin = null;
+                    try {
+                        origin = new URL(new URLSearchParams(location.search).get("parentUrl") || "").origin;
+                    } catch (_) {}
+                    if (!origin || origin === "null" || window.parent === window) {
+                        reject(new Error("no host"));
+                        return;
+                    }
+                    const requestId = "eb-" + newGameId();
+                    const timer = setTimeout(() => {
+                        window.removeEventListener("message", onMsg);
+                        reject(new Error("timeout"));
+                    }, 30000);
+                    function onMsg(ev) {
+                        if (ev.source !== window.parent) return;
+                        const m = ev.data;
+                        if (!m || m.api !== "fromWidget" || m.requestId !== requestId || !("response" in m)) return;
+                        clearTimeout(timer);
+                        window.removeEventListener("message", onMsg);
+                        if (m.response && m.response.error) reject(new Error(m.response.error.message || "error"));
+                        else resolve(m.response || {});
+                    }
+                    window.addEventListener("message", onMsg);
+                    window.parent.postMessage(
+                        { api: "fromWidget", widgetId: ZamWidget.widgetId, requestId, action, data },
+                        origin,
+                    );
+                });
+            }
+
+            function inviteImage(opponent) {
+                const W = 600,
+                    H = 320;
+                const c = document.createElement("canvas");
+                c.width = W;
+                c.height = H;
+                const x = c.getContext("2d");
+                const bg = x.createLinearGradient(0, 0, 0, H);
+                bg.addColorStop(0, "#1c8a5e");
+                bg.addColorStop(1, "#0f5e3f");
+                x.fillStyle = bg;
+                x.fillRect(0, 0, W, H);
+                x.strokeStyle = "rgba(255,255,255,0.08)";
+                x.lineWidth = 30;
+                x.strokeRect(0, 0, W, H);
+                // a rack
+                const order = [[14], [2, 5], [4, 8, 3], [12, 13, 15, 11], [9, 10, 7, 6, 1]];
+                const r = 22;
+                for (let row = 0; row < 5; row++)
+                    for (let k = 0; k <= row; k++) {
+                        const bx = 380 + row * r * 1.75;
+                        const by = H / 2 + (k - row / 2) * r * 2.05;
+                        drawBall(x, order[row][k], bx, by, r, false);
+                    }
+                drawBall(x, 0, 120, H / 2 + 70, r, false);
+                x.fillStyle = "#ffffff";
+                x.font = "bold 54px system-ui, sans-serif";
+                x.textBaseline = "alphabetic";
+                x.fillText("8-Ball", 40, 110);
+                x.font = "22px system-ui, sans-serif";
+                x.fillStyle = "rgba(255,255,255,0.85)";
+                x.fillText(opponent ? "Rematch!" : "Who wants a game?", 42, 148);
+                x.font = "bold 18px system-ui, sans-serif";
+                x.fillStyle = "#ffd54a";
+                x.fillText("Tap to play", 42, 186);
+                return new Promise((resolve) => c.toBlob((b) => resolve({ blob: b, w: W, h: H }), "image/png"));
+            }
+
+            async function postInvite(gid, opponent) {
+                const who = localpart(me);
+                const body = opponent
+                    ? who + " wants a rematch with " + localpart(opponent) + " at 8-Ball. Open the 8-Ball widget to play."
+                    : who + " started a game of 8-Ball. Open the 8-Ball widget to join.";
+                const launch = {
+                    v: 1,
+                    widget_id: ZamWidget.widgetId,
+                    bundle: WIDGET_BUNDLE_ID,
+                    data: { game: gid },
+                };
+                if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
+                    try {
+                        const img = await inviteImage(opponent);
+                        const up = await hostRequest(CAP_UPLOAD, { file: img.blob });
+                        if (up && typeof up.content_uri === "string") {
+                            const content = {
+                                msgtype: "m.image",
+                                body,
+                                filename: "8-ball.png",
+                                url: up.content_uri,
+                                info: { mimetype: "image/png", w: img.w, h: img.h, size: img.blob.size },
+                            };
+                            content[LAUNCH_KEY] = launch;
+                            content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                            await ZamWidget.sendEvent("m.room.message", content);
+                            return;
+                        }
+                    } catch (e) {
+                        /* fall back to text */
+                    }
+                }
+                if (ZamWidget.hasCapability(CAP_TEXT)) {
+                    const content = { msgtype: "m.text", body: "\u{1F3B1} " + body };
+                    content[LAUNCH_KEY] = launch;
+                    content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                    await ZamWidget.sendEvent("m.room.message", content);
+                }
+            }
+
+            // ---- Launch from a message ------------------------------------------------------
+            let pendingLaunch = null;
+            function parseLaunch(raw) {
+                if (!raw) return null;
+                if (typeof raw === "object") return typeof raw.game === "string" ? raw.game : null;
+                try {
+                    const o = JSON.parse(raw);
+                    if (o && typeof o.game === "string") return o.game;
+                } catch (_) {}
+                return /^[0-9a-f]{8,32}$/.test(raw) ? raw : null;
+            }
+            function launch(gid) {
+                if (!gid) return;
+                if (games.has(gid)) {
+                    pendingLaunch = null;
+                    openGame(gid, true);
+                } else pendingLaunch = gid;
+            }
+            window.addEventListener("message", (ev) => {
+                if (ev.source !== window.parent) return;
+                const m = ev.data;
+                if (!m || m.api !== "toWidget" || m.action !== LAUNCH_KEY) return;
+                if (m.widgetId !== ZamWidget.widgetId) return;
+                const d = m.data || {};
+                launch(parseLaunch(d.data || d));
+            });
+
+            // ---- Theme and start ---------------------------------------------------------------
+            function applyTheme(name) {
+                document.documentElement.setAttribute("data-theme", name === "dark" ? "dark" : "light");
+            }
+            applyTheme(ZamWidget.theme);
+            ZamWidget.onTheme(applyTheme);
+            new ResizeObserver(resize).observe($("stage"));
+            window.addEventListener("resize", resize);
+
+            ZamWidget.onEvent((ev) => {
+                const g = ingest(ev, true);
+                if (!g) return;
+                if (pendingLaunch === g.gid) launch(g.gid);
+                if (view.gid === g.gid) {
+                    if (g.liveShot && g.last && g.last.sender !== me && !view.anim) {
+                        storeSet(seenKey(g.gid), String(g.n));
+                        defaultAim(g);
+                        playShot(g.last, () => {});
+                    } else {
+                        renderGameUi();
+                        draw();
+                    }
+                } else renderLobby();
+            });
+
+            renderLobby();
+            const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
+            ZamWidget.ready.then(async () => {
+                if (!ZamWidget.hasCapability(CAP_SEND))
+                    showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+                try {
+                    const events = await ZamWidget.readEvents(EVENT_TYPE, 400);
+                    events
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach((ev) => ingest(ev, false));
+                } catch (e) {
+                    showLobbyNote("Could not load the games in this room.", true);
+                }
+                renderLobby();
+                if (startLaunch) launch(startLaunch);
+                else if (view.gid) {
+                    renderGameUi();
+                    draw();
+                }
+            });
+        </script>
+    </body>
+</html>
