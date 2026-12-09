@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mancala",
                 "name": "Mancala",
-                "version": "1.2.0",
+                "version": "1.2.1",
                 "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -2140,8 +2140,10 @@
                 const outline = rrPath(4, 4, BW - 8, BH - 8, 60);
                 let s = '<path transform="translate(0 6)" fill="#000" fill-opacity=".3" d="' + outline + '"/>';
                 s += '<path fill="url(#wd)" d="' + outline + '"/>';
-                // grain, from the same seed as on screen
-                s += '<g clip-path="url(#bc)" fill="none">';
+                // grain, from the same seed as on screen: relative coordinates, and the
+                // dark and light lines each in a group that holds their colour
+                const short = (v) => num(v).replace(/^(-?)0\./, "$1.");
+                const grain = ["", ""];
                 let seed = 7;
                 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
                 for (let k = 0; k < 46; k++) {
@@ -2150,14 +2152,18 @@
                     const freq = 0.004 + rnd() * 0.01;
                     const ph = rnd() * 6.28;
                     let d = "";
+                    let prev = 0;
                     for (let x = -10; x <= BW + 10; x += 20) {
-                        const y = y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 3.1 + ph) * amp * 0.3;
-                        d += (x === -10 ? "M" : "L") + x + " " + num(y);
+                        const y = Math.round((y0 + Math.sin(x * freq + ph) * amp + Math.sin(x * freq * 3.1 + ph) * amp * 0.3) * 10) / 10;
+                        // the space before the next pair is needed only if it does not start with "-"
+                        d += x === -10 ? "M-10 " + short(y) + "l" : (x > 10 ? " " : "") + "20" + (y < prev ? "" : " ") + short(y - prev);
+                        prev = y;
                     }
                     const dark = rnd() < 0.5;
-                    s += '<path d="' + d + '" stroke="' + (dark ? "#46220a" : "#ffd6a0") + '" stroke-opacity="' + (dark ? ".16" : ".1") +
-                        '" stroke-width="' + num(0.8 + rnd() * 2.2) + '"/>';
+                    grain[dark ? 0 : 1] += '<path d="' + d + '" stroke-width="' + short(0.8 + rnd() * 2.2) + '"/>';
                 }
+                s += '<g clip-path="url(#bc)" fill="none"><g stroke="#46220a" stroke-opacity=".16">' + grain[0] +
+                    '</g><g stroke="#ffd6a0" stroke-opacity=".1">' + grain[1] + "</g>";
                 s += '<ellipse cx="452" cy="150" rx="22" ry="8" transform="rotate(2.9 452 150)" stroke="#46220a" stroke-opacity=".18" stroke-width="2"/></g>';
                 s += '<path fill="none" stroke="#ffe4be" stroke-opacity=".28" stroke-width="2" d="' + rrPath(10, 10, BW - 20, BH - 20, 54) + '"/>';
                 s += '<path fill="none" stroke="#3c1c08" stroke-opacity=".55" stroke-width="2" d="' + outline + '"/>';

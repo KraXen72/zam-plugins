@@ -107,12 +107,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.2.0",
+            "version": "1.2.1",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "f839fcec2129b6e9ddc6c63bc8c77a57f5ad053cfa65e24fae2d5ed8bf04a575",
-            "size": 126953,
+            "sha256": "a4707119f1585a562c3bb139ee7a077ca21a67dcc3f914a4732285fc28cfdc23",
+            "size": 127478,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
