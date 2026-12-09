@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.four-in-a-row",
                 "name": "Four in a Row",
-                "version": "1.1.1",
+                "version": "1.2.0",
                 "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -1874,6 +1874,17 @@
                     '" transform="rotate(-34.4 ' + num(-r * 0.38) + " " + num(-r * 0.42) + ')" fill="#fff" fill-opacity=".45"/></g>'
                 );
             }
+            /** Gradients and discs that svgFrame() and the discs refer to. */
+            function svgFrameDefs() {
+                return (
+                    '<linearGradient id="bk" x2="0" y2="1"><stop offset="0" stop-color="#1b2530"/><stop offset="1" stop-color="#121a22"/></linearGradient>' +
+                    '<linearGradient id="fb" x2="0" y2="1"><stop offset="0" stop-color="#4b6178"/><stop offset=".5" stop-color="#3c5066"/>' +
+                    '<stop offset="1" stop-color="#2e3f51"/></linearGradient>' +
+                    '<linearGradient id="bv" x2="0" y2="1"><stop offset="0" stop-color="#0a1016" stop-opacity=".65"/>' +
+                    '<stop offset=".5" stop-color="#0a1016" stop-opacity=".1"/><stop offset="1" stop-color="#c8e1fa" stop-opacity=".35"/></linearGradient>' +
+                    svgDisc(0) + svgDisc(1)
+                );
+            }
             /** The frame, its holes cut out, as paintFrame draws it (less the brushing). */
             function svgFrame() {
                 let s = '<g fill="#1f2b37">';
@@ -2024,12 +2035,7 @@
                     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
                     'viewBox="0 0 ' + BW + ' 850" width="' + BW + '" height="850">' +
                     "<title>Four in a Row: " + escapeHtml(title) + "</title><defs>" +
-                    '<linearGradient id="bk" x2="0" y2="1"><stop offset="0" stop-color="#1b2530"/><stop offset="1" stop-color="#121a22"/></linearGradient>' +
-                    '<linearGradient id="fb" x2="0" y2="1"><stop offset="0" stop-color="#4b6178"/><stop offset=".5" stop-color="#3c5066"/>' +
-                    '<stop offset="1" stop-color="#2e3f51"/></linearGradient>' +
-                    '<linearGradient id="bv" x2="0" y2="1"><stop offset="0" stop-color="#0a1016" stop-opacity=".65"/>' +
-                    '<stop offset=".5" stop-color="#0a1016" stop-opacity=".1"/><stop offset="1" stop-color="#c8e1fa" stop-opacity=".35"/></linearGradient>' +
-                    svgDisc(0) + svgDisc(1) +
+                    svgFrameDefs() +
                     '</defs><rect width="' + BW + '" height="850" fill="#151c24"/>' +
                     '<path fill="url(#bk)" d="' + rrPath(FRAME.x + 6, FRAME.y + 6, FRAME.w - 12, FRAME.h - 12, FRAME.r) + '"/>' +
                     discs + svgFrame() + win +
@@ -2100,30 +2106,8 @@
                 });
             }
 
+            /** The invite card, as an SVG: a board with a game under way. */
             function inviteImage(opponent) {
-                const W = 600,
-                    H = 320;
-                const c = document.createElement("canvas");
-                c.width = W;
-                c.height = H;
-                const x = c.getContext("2d");
-                const bg = x.createLinearGradient(0, 0, 0, H);
-                bg.addColorStop(0, "#22303d");
-                bg.addColorStop(1, "#141d26");
-                x.fillStyle = bg;
-                x.fillRect(0, 0, W, H);
-                x.fillStyle = "#eef4fa";
-                x.font = "bold 44px system-ui, sans-serif";
-                x.textBaseline = "alphabetic";
-                x.fillText("Four in", 36, 92);
-                x.fillText("a Row", 36, 142);
-                x.font = "21px system-ui, sans-serif";
-                x.fillStyle = "rgba(238,244,250,0.85)";
-                x.fillText(opponent ? "Rematch!" : "Who wants a game?", 38, 186);
-                x.font = "bold 18px system-ui, sans-serif";
-                x.fillStyle = "#ffb3a3";
-                x.fillText("Tap to play", 38, 222);
-                // a board with a game under way
                 const cells = emptyCells();
                 [
                     [0, 3, 1],
@@ -2136,31 +2120,49 @@
                     [1, 2, 2],
                     [0, 1, 1],
                 ].forEach(([r, col, v]) => (cells[r * COLS + col] = v));
-                const k = 290 / BW;
-                x.save();
-                x.translate(286, 12);
-                x.scale(k, k);
-                paintBack(x);
-                for (let i = 0; i < CELLS; i++)
-                    if (cells[i]) {
-                        const [cx, cy] = cellCentre(i);
-                        paintDisc(x, cells[i] - 1, cx, cy, DISC_R);
-                    }
-                paintDisc(x, 1, colX(4), DROP_Y, DISC_R);
-                // the frame goes on its own layer, so its holes stay see-through
-                const fr = document.createElement("canvas");
-                fr.width = BW;
-                fr.height = BH;
-                paintFrame(fr.getContext("2d"));
-                x.drawImage(fr, 0, 0);
-                x.restore();
+                const disc = (slot, x, y) => '<use xlink:href="#d' + slot + '" transform="translate(' + x + " " + y + ')"/>';
+                let discs = "";
+                for (let i = 0; i < CELLS; i++) if (cells[i]) discs += disc(cells[i] - 1, ...cellCentre(i));
+                discs += disc(1, colX(4), DROP_Y);
+                const svg =
+                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 320" width="600" height="320">' +
+                    "<title>Four in a Row</title><defs>" +
+                    '<linearGradient id="bg" x2="0" y2="1"><stop offset="0" stop-color="#22303d"/><stop offset="1" stop-color="#141d26"/></linearGradient>' +
+                    svgFrameDefs() +
+                    '</defs><rect width="600" height="320" fill="url(#bg)"/>' +
+                    '<g font-family="system-ui,sans-serif">' +
+                    '<text x="36" y="92" font-size="44" font-weight="bold" fill="#eef4fa">Four in</text>' +
+                    '<text x="36" y="142" font-size="44" font-weight="bold" fill="#eef4fa">a Row</text>' +
+                    '<text x="38" y="186" font-size="21" fill="#eef4fa" fill-opacity=".85">' + (opponent ? "Rematch!" : "Who wants a game?") + "</text>" +
+                    '<text x="38" y="222" font-size="18" font-weight="bold" fill="#ffb3a3">Tap to play</text></g>' +
+                    '<g transform="translate(286 12) scale(' + 290 / BW + ')">' +
+                    '<path fill="url(#bk)" d="' + rrPath(FRAME.x + 6, FRAME.y + 6, FRAME.w - 12, FRAME.h - 12, FRAME.r) + '"/>' +
+                    discs + svgFrame() + "</g></svg>";
+                return { svg, w: 600, h: 320 };
+            }
+
+            // The card is the same every time, so each version of it is uploaded once
+            // per device and its mxc:// reused: posting an invite then waits on
+            // nothing but the message itself.
+            function hashText(s) {
+                let h = 0x811c9dc5;
+                for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+                return (h >>> 0).toString(16);
+            }
+            async function inviteUpload(opponent) {
+                const img = inviteImage(opponent);
+                const key = "fourinarow" + ".invite." + hashText(img.svg);
+                try {
+                    const kept = JSON.parse(storeGet(key) || "null");
+                    if (kept && typeof kept.uri === "string" && kept.uri.startsWith("mxc://")) return Object.assign(img, kept);
+                } catch (_) {}
                 // Zam uploads only a File, not a bare Blob.
-                return new Promise((resolve) =>
-                    c.toBlob(
-                        (b) => resolve({ blob: new File([b], "four-in-a-row.png", { type: "image/png" }), w: W, h: H }),
-                        "image/png",
-                    ),
-                );
+                const file = new File([img.svg], "four-in-a-row" + ".svg", { type: "image/svg+xml" });
+                const up = await hostRequest(CAP_UPLOAD, { file });
+                if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                const got = { uri: up.content_uri, size: file.size };
+                storeSet(key, JSON.stringify(got));
+                return Object.assign(img, got);
             }
 
             // The invite card is an m.room.message this widget cannot read back, so
@@ -2191,23 +2193,20 @@
                 const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
                 if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
                     try {
-                        const img = await inviteImage(opponent);
-                        const up = await hostRequest(CAP_UPLOAD, { file: img.blob });
-                        if (up && typeof up.content_uri === "string") {
-                            const content = {
-                                msgtype: "m.image",
-                                body,
-                                format: "org.matrix.custom.html",
-                                formatted_body: html,
-                                filename: "fourinarow.png",
-                                url: up.content_uri,
-                                info: { mimetype: "image/png", w: img.w, h: img.h, size: img.blob.size },
-                            };
-                            content[LAUNCH_KEY] = launch;
-                            content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
-                            rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
-                            return;
-                        }
+                        const img = await inviteUpload(opponent);
+                        const content = {
+                            msgtype: "m.image",
+                            body,
+                            format: "org.matrix.custom.html",
+                            formatted_body: html,
+                            filename: "four-in-a-row.svg",
+                            url: img.uri,
+                            info: { mimetype: "image/svg+xml", w: img.w, h: img.h, size: img.size },
+                        };
+                        content[LAUNCH_KEY] = launch;
+                        content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                        rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                        return;
                     } catch (e) {
                         /* fall back to text */
                     }

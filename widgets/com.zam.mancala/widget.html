@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mancala",
                 "name": "Mancala",
-                "version": "1.1.0",
+                "version": "1.2.0",
                 "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -2173,6 +2173,20 @@
                 }
                 return s;
             }
+            /** Gradients, clips and stones that svgBoard() and the stones refer to. */
+            function svgBoardDefs() {
+                let defs =
+                    '<clipPath id="bc"><path d="' + rrPath(4, 4, BW - 8, BH - 8, 60) + '"/></clipPath>' +
+                    '<linearGradient id="wd" x2="0" y2="1"><stop offset="0" stop-color="#b8743d"/><stop offset=".5" stop-color="#a3622f"/>' +
+                    '<stop offset="1" stop-color="#874d22"/></linearGradient>' +
+                    '<radialGradient id="hg" r=".525" fy=".625"><stop offset=".1" stop-color="#6a3a18"/><stop offset=".75" stop-color="#4e2a10"/>' +
+                    '<stop offset="1" stop-color="#331a08"/></radialGradient>' +
+                    '<linearGradient id="lp" x2="0" y2="1"><stop offset="0" stop-color="#281204" stop-opacity=".6"/>' +
+                    '<stop offset=".6" stop-color="#281204" stop-opacity="0"/><stop offset="1" stop-color="#ffdcaa" stop-opacity=".45"/></linearGradient>';
+                for (let ci = 0; ci < STONE_COLORS.length; ci++) defs += svgStone(ci);
+                for (let i = 0; i < 14; i++) defs += '<clipPath id="h' + i + '"><path d="' + hollowPath(i, 0, 0) + '"/></clipPath>';
+                return defs;
+            }
             /** A stone of colour `ci`, centred on 0 0, as paintStone draws it. */
             function svgStone(ci) {
                 const col = STONE_COLORS[ci];
@@ -2303,10 +2317,6 @@
                     }
                 });
 
-                let defs = "";
-                for (let ci = 0; ci < STONE_COLORS.length; ci++) defs += svgStone(ci);
-                for (let i = 0; i < 14; i++) defs += '<clipPath id="h' + i + '"><path d="' + hollowPath(i, 0, 0) + '"/></clipPath>';
-
                 // the pit each move is played from
                 let rings = "";
                 segs.forEach((s) => {
@@ -2366,14 +2376,7 @@
                     '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
                     'viewBox="-16 -44 832 424" width="832" height="424">' +
                     "<title>Mancala: " + escapeHtml(title) + "</title><defs>" +
-                    '<clipPath id="bc"><path d="' + rrPath(4, 4, BW - 8, BH - 8, 60) + '"/></clipPath>' +
-                    '<linearGradient id="wd" x2="0" y2="1"><stop offset="0" stop-color="#b8743d"/><stop offset=".5" stop-color="#a3622f"/>' +
-                    '<stop offset="1" stop-color="#874d22"/></linearGradient>' +
-                    '<radialGradient id="hg" r=".525" fy=".625"><stop offset=".1" stop-color="#6a3a18"/><stop offset=".75" stop-color="#4e2a10"/>' +
-                    '<stop offset="1" stop-color="#331a08"/></radialGradient>' +
-                    '<linearGradient id="lp" x2="0" y2="1"><stop offset="0" stop-color="#281204" stop-opacity=".6"/>' +
-                    '<stop offset=".6" stop-color="#281204" stop-opacity="0"/><stop offset="1" stop-color="#ffdcaa" stop-opacity=".45"/></linearGradient>' +
-                    defs +
+                    svgBoardDefs() +
                     '</defs><rect x="-16" y="-44" width="832" height="424" fill="#1e1712"/>' +
                     svgBoard() +
                     '<g fill="none" stroke="#ffe278" stroke-opacity=".9" stroke-width="4">' + rings + "</g>" +
@@ -2449,49 +2452,51 @@
                 });
             }
 
+            /** The invite card, as an SVG: the board with its starting stones. */
             function inviteImage(opponent) {
-                const W = 600,
-                    H = 320;
-                const c = document.createElement("canvas");
-                c.width = W;
-                c.height = H;
-                const x = c.getContext("2d");
-                const bg = x.createLinearGradient(0, 0, 0, H);
-                bg.addColorStop(0, "#3a2416");
-                bg.addColorStop(1, "#1f130b");
-                x.fillStyle = bg;
-                x.fillRect(0, 0, W, H);
-                x.fillStyle = "#fff3e0";
-                x.font = "bold 46px system-ui, sans-serif";
-                x.textBaseline = "alphabetic";
-                x.fillText("Mancala", 36, 72);
-                x.font = "21px system-ui, sans-serif";
-                x.fillStyle = "rgba(255,243,224,0.85)";
-                x.fillText(opponent ? "Rematch!" : "Who wants a game?", 38, 104);
-                x.font = "bold 18px system-ui, sans-serif";
-                x.fillStyle = "#ffd27a";
-                x.textAlign = "right";
-                x.fillText("Tap to play", W - 36, 72);
-                // the board, with its starting stones
-                const k = 528 / BW;
-                x.save();
-                x.translate(36, 128);
-                x.scale(k, k);
-                paintBoard(x);
+                let stones = "";
                 const L = layoutFromCounts(initialPits());
                 for (let i = 0; i < 14; i++)
                     L[i].forEach((id, slot) => {
                         const [sx, sy] = stonePos(i, slot, id);
-                        paintStone(x, STONE_COLORS[id % STONE_COLORS.length], sx, sy, STONE_R);
+                        stones += '<use xlink:href="#s' + (id % STONE_COLORS.length) + '" transform="translate(' + num(sx) + " " + num(sy) + ')"/>';
                     });
-                x.restore();
+                const svg =
+                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 320" width="600" height="320">' +
+                    "<title>Mancala</title><defs>" +
+                    '<linearGradient id="bg" x2="0" y2="1"><stop offset="0" stop-color="#3a2416"/><stop offset="1" stop-color="#1f130b"/></linearGradient>' +
+                    svgBoardDefs() +
+                    '</defs><rect width="600" height="320" fill="url(#bg)"/>' +
+                    '<g font-family="system-ui,sans-serif">' +
+                    '<text x="36" y="72" font-size="46" font-weight="bold" fill="#fff3e0">Mancala</text>' +
+                    '<text x="38" y="104" font-size="21" fill="#fff3e0" fill-opacity=".85">' + (opponent ? "Rematch!" : "Who wants a game?") + "</text>" +
+                    '<text x="564" y="72" font-size="18" font-weight="bold" fill="#ffd27a" text-anchor="end">Tap to play</text></g>' +
+                    '<g transform="translate(36 128) scale(' + 528 / BW + ')">' + svgBoard() + stones + "</g></svg>";
+                return { svg, w: 600, h: 320 };
+            }
+
+            // The card is the same every time, so each version of it is uploaded once
+            // per device and its mxc:// reused: posting an invite then waits on
+            // nothing but the message itself.
+            function hashText(s) {
+                let h = 0x811c9dc5;
+                for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+                return (h >>> 0).toString(16);
+            }
+            async function inviteUpload(opponent) {
+                const img = inviteImage(opponent);
+                const key = "mancala" + ".invite." + hashText(img.svg);
+                try {
+                    const kept = JSON.parse(storeGet(key) || "null");
+                    if (kept && typeof kept.uri === "string" && kept.uri.startsWith("mxc://")) return Object.assign(img, kept);
+                } catch (_) {}
                 // Zam uploads only a File, not a bare Blob.
-                return new Promise((resolve) =>
-                    c.toBlob(
-                        (b) => resolve({ blob: new File([b], "mancala.png", { type: "image/png" }), w: W, h: H }),
-                        "image/png",
-                    ),
-                );
+                const file = new File([img.svg], "mancala" + ".svg", { type: "image/svg+xml" });
+                const up = await hostRequest(CAP_UPLOAD, { file });
+                if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                const got = { uri: up.content_uri, size: file.size };
+                storeSet(key, JSON.stringify(got));
+                return Object.assign(img, got);
             }
 
             // The invite card is an m.room.message this widget cannot read back, so
@@ -2522,23 +2527,20 @@
                 const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
                 if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
                     try {
-                        const img = await inviteImage(opponent);
-                        const up = await hostRequest(CAP_UPLOAD, { file: img.blob });
-                        if (up && typeof up.content_uri === "string") {
-                            const content = {
-                                msgtype: "m.image",
-                                body,
-                                format: "org.matrix.custom.html",
-                                formatted_body: html,
-                                filename: "mancala.png",
-                                url: up.content_uri,
-                                info: { mimetype: "image/png", w: img.w, h: img.h, size: img.blob.size },
-                            };
-                            content[LAUNCH_KEY] = launch;
-                            content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
-                            rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
-                            return;
-                        }
+                        const img = await inviteUpload(opponent);
+                        const content = {
+                            msgtype: "m.image",
+                            body,
+                            format: "org.matrix.custom.html",
+                            formatted_body: html,
+                            filename: "mancala.svg",
+                            url: img.uri,
+                            info: { mimetype: "image/svg+xml", w: img.w, h: img.h, size: img.size },
+                        };
+                        content[LAUNCH_KEY] = launch;
+                        content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                        rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                        return;
                     } catch (e) {
                         /* fall back to text */
                     }

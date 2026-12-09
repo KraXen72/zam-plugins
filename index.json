@@ -77,12 +77,12 @@
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.3.1",
+            "version": "1.4.0",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "8d4817e2a6a824c6a021e1188cc4a8f9d29c7410a7a26c33c9546b89f249a22f",
-            "size": 166012,
+            "sha256": "bdc24a929cb19858b784d68c0605633e9fb2d55773908a54347699c0be701363",
+            "size": 167592,
             "icon": {
                 "path": "widgets/com.zam.eight-ball/icon.png",
                 "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
@@ -92,12 +92,12 @@
         {
             "id": "com.zam.four-in-a-row",
             "name": "Four in a Row",
-            "version": "1.1.1",
+            "version": "1.2.0",
             "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.four-in-a-row/widget.html",
-            "sha256": "e602347f6381e3bc4561fc4bf6eadbec8e892628afa88ce8913e8d03f10cda38",
-            "size": 109512,
+            "sha256": "66aeabc76516031ef54b79eb70c1b906a7247425aad550dc8dc3beb8d49c9b5c",
+            "size": 110439,
             "icon": {
                 "path": "widgets/com.zam.four-in-a-row/icon.png",
                 "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
@@ -107,12 +107,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.1.0",
+            "version": "1.2.0",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "54a686774739c2b3299b8be653799d7e9d519fa2ffc3d2c2ed18326c98f2ed37",
-            "size": 125961,
+            "sha256": "f839fcec2129b6e9ddc6c63bc8c77a57f5ad053cfa65e24fae2d5ed8bf04a575",
+            "size": 126953,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
