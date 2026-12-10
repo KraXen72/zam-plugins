@@ -123,15 +123,15 @@
             "id": "com.zam.triad-clash",
             "name": "Triad Clash",
             "version": "1.0.0",
-            "description": "An elemental card duel for two players in the room: Volt beats Tide, Tide beats Stone, Stone beats Volt. Bank three to win, with an invite card you can post to the chat.",
+            "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.triad-clash/widget.html",
-            "sha256": "ce7e06e8441be55638f9b14ebc9529da9f5ddd5ef6f4a65e89b8dc338e20b858",
-            "size": 165096,
+            "sha256": "3793b2891c6e1e31c9a691f32a5b4e34ed6c7cd3b6290e8b814bca9c6561f9f6",
+            "size": 166296,
             "icon": {
                 "path": "widgets/com.zam.triad-clash/icon.png",
-                "sha256": "b93a2fe867a775f7a702d4426779d3f7d427637cfc149a12f05ca819a3bbd21b",
-                "size": 27787
+                "sha256": "ec445258ad8f08c44b5bdde817ec7c6f69a8a2ad43390953873be952a205d620",
+                "size": 29820
             }
         }
     ]

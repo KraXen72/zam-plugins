@@ -4,14 +4,22 @@
       <stop offset="0" stop-color="#2d2160"/>
       <stop offset="1" stop-color="#140e30"/>
     </linearGradient>
+    <linearGradient id="fire" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="1" stop-color="#f0502a"/>
+    </linearGradient>
   </defs>
   <rect width="256" height="256" rx="56" ry="56" fill="url(#bg)"/>
   <rect x="10" y="10" width="236" height="236" rx="48" ry="48" fill="none" stroke="#e3b55a" stroke-width="8"/>
-  <path d="M128 52 L198 174 L58 174 Z" fill="none" stroke="#e3b55a" stroke-width="10" stroke-linejoin="round"/>
-  <circle cx="128" cy="52" r="30" fill="#ffd84d" stroke="#e3b55a" stroke-width="8"/>
-  <circle cx="198" cy="174" r="30" fill="#7fd8ff" stroke="#e3b55a" stroke-width="8"/>
-  <circle cx="58" cy="174" r="30" fill="#e0c9a6" stroke="#e3b55a" stroke-width="8"/>
-  <path d="M131 34 L117 56 L127 56 L121 72 L139 48 L129 48 L135 34 Z" fill="#7a4a00"/>
-  <path d="M184 168 q7 -6 14 0 t14 0 M184 180 q7 -6 14 0 t14 0" fill="none" stroke="#0b2c50" stroke-width="5" stroke-linecap="round"/>
-  <path d="M44 182 L42 170 L52 159 L66 161 L73 173 L66 185 Z" fill="#7a6148"/>
+  <path d="M128 56 L198 176 L58 176 Z" fill="none" stroke="#e3b55a" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="128" cy="56" r="32" fill="#4a1008" stroke="#e3b55a" stroke-width="8"/>
+  <circle cx="58" cy="176" r="32" fill="#2d6580" stroke="#e3b55a" stroke-width="8"/>
+  <circle cx="198" cy="176" r="32" fill="#0b2450" stroke="#e3b55a" stroke-width="8"/>
+  <path d="M128 36 C132 46 141 51 140 61 C139 70 134 74 128 74 C122 74 116 70 116 61 C116 54 121 52 123 45 C126 50 127 45 128 36 Z" fill="url(#fire)" stroke="#5a1205" stroke-width="2"/>
+  <path d="M128 60 C131 64 134 66 134 69 C134 72 131 74 128 74 C125 74 122 72 122 69 C122 66 125 65 128 60 Z" fill="#fff1a8"/>
+  <g stroke="#f2fcff" stroke-width="4" stroke-linecap="round">
+    <path d="M58 158 V194 M42.4 167 L73.6 185 M42.4 185 L73.6 167"/>
+    <path d="M52 162 L58 168 L64 162 M52 190 L58 184 L64 190"/>
+  </g>
+  <path d="M180 168 q9 -7 18 0 t18 0 M180 180 q9 -7 18 0 t18 0 M180 192 q9 -7 18 0 t18 0" fill="none" stroke="#6fb8ff" stroke-width="5" stroke-linecap="round"/>
 </svg>
