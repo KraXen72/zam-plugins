@@ -234,6 +234,8 @@ const DWARF_PARTS = [
         "Barbarian_Head",
         "1H_Axe",
         "1H_Axe_Offhand",
+        // the bear-skin hood sets the Netter apart from the bald Archer
+        "Barbarian_Hat",
     ],
 ];
 const DWARF_ATTACK = [

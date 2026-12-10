@@ -63,6 +63,7 @@ const CHARACTER_PARTS = {
         "Barbarian_Round_Shield",
         "1H_Axe",
         "1H_Axe_Offhand",
+        "Barbarian_Hat",
     ],
     Knight: ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body", "Knight_LegLeft", "Knight_LegRight", "Knight_Helmet"],
     Rogue: ["2H_Crossbow"],
