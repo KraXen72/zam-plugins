@@ -101,15 +101,24 @@ at once) needs something faster; `widgets/com.zam.bumper-links/widget.html` uses
 paths, best first, and picks one per recipient:
 
 1. **LiveKit data channel (MatrixRTC).** Ask for `org.matrix.msc4515.rtc_transports`
-   and `org.matrix.msc4533.rtc_livekit_get_token`. Get the homeserver's foci with the
-   `org.matrix.msc4515.get_rtc_transports` action, then a token with
-   `org.matrix.msc4533.rtc_livekit_get_token` (`{ server_name, url, room_id, slot_id,
-   member_id }`, where `member_id` is `<userId>:<deviceId>` and `deviceId` is a query
-   parameter). Zam answers `{ jwt, url }`; connect a bundled `livekit-client` to that
-   `url` and use `publishData`. Use a slot of the widget's own (for example
+   and `org.matrix.msc4533.rtc_livekit_get_token`. List the homeserver's transports
+   with the `org.matrix.msc4515.get_rtc_transports` action and take an `m.livekit` one
+   (its `url` is the SFU; an older `livekit` focus names a JWT service and does not
+   work here). Ask for a token with `org.matrix.msc4533.rtc_livekit_get_token`, data
+   `{ server_name, url, room_id, slot_id, member_id }`. Zam passes this to the
+   homeserver's MSC4195 `/rtc/livekit/get_token` endpoint unchanged and returns its
+   body, `{ jwt }`; the homeserver checks that the user is in the room and that the SFU
+   is its own (or asks the SFU's homeserver over federation). `member_id` is a fresh
+   random string per connection. Connect a bundled `livekit-client` to the same `url`
+   with that `jwt` and use `publishData`. Use a slot of the widget's own (for example
    `<event type>#<round id>`), never the room's call slot, and send no `m.rtc.member`
-   event, so no call shows in the room. Connect only to the URL Zam returns. Needs a
-   Zam that grants MSC4533 to widgets; older ones refuse it, so always fall back.
+   event, so no call shows in the room. Players on different homeservers only meet if
+   they use one SFU: name it in the round's first event (`sfu`, `sfu_server`) and have
+   everyone ask for a token for it. A participant's identity is unpadded base64 of
+   SHA-256 over `["<userId>","<member_id>"]`, so a message that carries its sender's
+   user id and member id can be checked against the participant who sent it. A Zam or
+   homeserver without MSC4533 / MSC4195 refuses the request (a `matrix_api_error`),
+   so always fall back.
 2. **To-device messages (MSC3819).** Ask for
    `org.matrix.msc3819.send.to_device:<type>` and `org.matrix.msc3819.receive.to_device:<type>`.
    Send with the `send_to_device` action (`{ type, encrypted: false, messages: { userId:

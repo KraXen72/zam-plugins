@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.bumper-links",
                 "name": "Bumper Links",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "description": "Top-down mini golf for up to eight players at once: everyone putts the same hole live, and balls knock each other around.",
                 "author": "Zam",
                 "capabilities": [
@@ -757,7 +757,6 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             const SLOT_PREFIX = "moe.crafty.bumperlinks#";
             const MAX_PLAYERS = 8;
             const QUERY = new URLSearchParams(location.search);
-            const DEVICE_ID = QUERY.get("deviceId") || "";
             const me = ZamWidget.userId;
 
             // ---- Courses ----------------------------------------------------------------------
@@ -1278,6 +1277,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         .split(":")[0] || "someone"
                 );
             }
+            /** The round's SFU, as its creator named it: { url, server } or null. */
+            function sfuOf(c) {
+                const u = c && c.sfu;
+                if (typeof u !== "string" || !/^wss?:\/\/[^\s]{1,500}$/i.test(u)) return null;
+                const sv = typeof c.sfu_server === "string" && c.sfu_server.length < 256 ? c.sfu_server : null;
+                return sv ? { url: u, server: sv } : null;
+            }
             function serverOf(userId) {
                 const i = String(userId).indexOf(":");
                 return i === -1 ? "" : String(userId).slice(i + 1);
@@ -1352,7 +1358,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const lt = isInt(c.lt) ? c.lt : 0;
                 if (c.kind === "new") {
                     if (g) return null;
-                    g = { gid: c.game, creator: sender, players: [sender], lt: new Map([[sender, lt]]), phase: "lobby", results: [], left: new Set(), ts };
+                    g = { gid: c.game, creator: sender, players: [sender], lt: new Map([[sender, lt]]), phase: "lobby", results: [], left: new Set(), ts, sfu: sfuOf(c) };
                     games.set(c.game, g);
                     return g;
                 }
@@ -1387,6 +1393,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     if (list[0] !== sender) return null;
                     g.players = list;
                     if (Array.isArray(c.lt)) list.forEach((u, i) => isInt(c.lt[i]) && g.lt.set(u, c.lt[i]));
+                    if (!g.sfu) g.sfu = sfuOf(c);
                     g.phase = "play";
                     return g;
                 }
@@ -1507,7 +1514,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             const seenLive = new Set();
             const tdSeen = new Set(); // users heard from over to-device
             const slowUsers = new Set(); // users who asked for room events
-            const lk = { room: null, state: "off", gid: null, users: new Map(), ids: new Map() };
+            const lk = { room: null, state: "off", gid: null, mid: null, users: new Map(), ids: new Map(), who: new Map() };
             function canTd() {
                 return ZamWidget.hasCapability(CAP_TD_SEND);
             }
@@ -1516,7 +1523,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 return (ZamWidget.hasCapability(CAP_TD_RECV) ? 1 : 0) | (lkPossible() ? 2 : 0);
             }
             function lkPossible() {
-                return !!(window.LK && DEVICE_ID && ZamWidget.hasCapability(CAP_RTC) && ZamWidget.hasCapability(CAP_LK_TOKEN));
+                return !!(window.LK && window.crypto && crypto.subtle && ZamWidget.hasCapability(CAP_RTC) && ZamWidget.hasCapability(CAP_LK_TOKEN));
             }
             /** How a message to `u` travels: "lk", "td" or "room". */
             function pathTo(u) {
@@ -1554,6 +1561,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (viaLk && lk.room) {
                     try {
                         const opts = { reliable: !lossy, topic: "bl" };
+                        if (lk.mid) msg.mid = lk.mid;
                         if (to && lk.ids.get(to)) opts.destinationIdentities = [lk.ids.get(to)];
                         lk.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(msg)), opts).catch(() => {});
                     } catch (_) {}
@@ -1592,18 +1600,72 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 receiveLive(d.content, d.sender, "td");
             });
 
-            // LiveKit: a data-only connection to the homeserver's SFU, in a MatrixRTC slot of
-            // this round's own. No m.rtc.member event is sent, so no call shows in the room.
-            function lkUserOf(participant, claimed) {
-                const id = participant && participant.identity;
-                if (typeof id === "string" && id.startsWith("@")) {
-                    const i = id.lastIndexOf(":");
-                    const u = i > 0 ? id.slice(0, i) : id;
-                    return u.indexOf(":") === -1 ? id : u;
+            // LiveKit (MSC4515 + MSC4533): a data-only connection to an SFU, in a MatrixRTC slot
+            // of this round's own. Zam relays get_token to the homeserver's MSC4195 endpoint
+            // unchanged and answers with its body, { jwt }. No m.rtc.member event is sent, so no
+            // call shows in the room. Everyone in a round uses the SFU its creator named in the
+            // `new` event (a token for a remote SFU comes over federation), so players on
+            // different homeservers still meet in one LiveKit room; a round without one uses
+            // each player's own SFU, which joins everyone who shares a homeserver.
+            function lkTransports() {
+                return hostRequest("org.matrix.msc4515.get_rtc_transports", {}, 10000).then((tr) => {
+                    const list = (tr && Array.isArray(tr.rtc_transports) && tr.rtc_transports) || [];
+                    // Only m.livekit names the SFU itself; the older "livekit" focus names a JWT
+                    // service, which the homeserver endpoint does not take.
+                    return list.filter((x) => x && x.type === "m.livekit" && typeof x.url === "string" && /^wss?:\/\//i.test(x.url));
+                });
+            }
+            /** The `sfu` fields a new round carries, or none. */
+            async function ownSfuFields() {
+                if (!lkPossible()) return {};
+                try {
+                    const t = (await Promise.race([lkTransports(), new Promise((r) => setTimeout(() => r([]), 3000))]))[0];
+                    return t ? { sfu: t.url, sfu_server: typeof t.server_name === "string" ? t.server_name : serverOf(me) } : {};
+                } catch (_) {
+                    return {};
                 }
-                // An SFU that hides identities (hashed ids): take the claim. Only room
-                // members can get a token for the slot at all.
-                return typeof claimed === "string" ? claimed : null;
+            }
+            function randomMemberId() {
+                const b = new Uint8Array(16);
+                crypto.getRandomValues(b);
+                return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+            }
+            function b64(bytes) {
+                let bin = "";
+                for (const x of bytes) bin += String.fromCharCode(x);
+                return btoa(bin).replace(/=+$/, "");
+            }
+            /**
+             * MSC4195 identity: unpadded base64 of SHA-256 over the canonical JSON of
+             * [sender, member_id]. The homeserver signs it from the authenticated user, so a
+             * message's claim (u, mid) is checked against the participant that sent it.
+             */
+            async function lkIdentity(user, mid) {
+                const json = JSON.stringify([user, mid]);
+                const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json)));
+                return b64(h);
+            }
+            function sameB64(a, b) {
+                const n = (x) => x.replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
+                return n(a) === n(b);
+            }
+            /** Resolves the Matrix user behind a participant, or null when the claim fails. */
+            async function lkUserOf(participant, msg) {
+                const id = participant && participant.identity;
+                if (typeof id !== "string") return null;
+                const known = lk.who.get(id);
+                if (known) return known;
+                const claimed = msg && msg.u;
+                if (typeof claimed !== "string") return null;
+                // lk-jwt-service style identities are "@user:server:device".
+                if (id.startsWith(claimed + ":")) {
+                    lk.who.set(id, claimed);
+                    return claimed;
+                }
+                if (typeof msg.mid !== "string" || msg.mid.length > 128) return null;
+                if (!sameB64(await lkIdentity(claimed, msg.mid), id)) return null;
+                lk.who.set(id, claimed);
+                return claimed;
             }
             async function lkStart(gid) {
                 if (!lkPossible() || lk.gid === gid) return;
@@ -1611,26 +1673,30 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 lk.gid = gid;
                 lk.state = "connecting";
                 try {
-                    const tr = await hostRequest("org.matrix.msc4515.get_rtc_transports", {}, 10000);
-                    const list = (tr && Array.isArray(tr.rtc_transports) && tr.rtc_transports) || [];
-                    const t = list.find((x) => x && (x.type === "livekit" || x.type === "m.livekit"));
-                    const turl = t && (typeof t.livekit_service_url === "string" ? t.livekit_service_url : typeof t.url === "string" ? t.url : null);
-                    if (!turl) throw new Error("no SFU");
+                    const g = games.get(gid);
+                    let target = g && g.sfu;
+                    if (!target) {
+                        const t = (await lkTransports())[0];
+                        if (!t) throw new Error("no SFU");
+                        target = { url: t.url, server: typeof t.server_name === "string" ? t.server_name : serverOf(me) };
+                    }
+                    const mid = randomMemberId();
                     const tok = await hostRequest(
                         "org.matrix.msc4533.rtc_livekit_get_token",
                         {
-                            server_name: serverOf(me),
-                            url: turl,
+                            server_name: target.server,
+                            url: target.url,
                             room_id: ZamWidget.roomId,
                             slot_id: SLOT_PREFIX + gid,
-                            member_id: me + ":" + DEVICE_ID,
+                            member_id: mid,
                         },
                         15000,
                     );
-                    const wsUrl = tok && typeof tok.url === "string" ? tok.url : /^wss?:\/\//i.test(turl) ? turl : null;
-                    if (!tok || typeof tok.jwt !== "string" || !wsUrl) throw new Error("no token");
+                    if (!tok || typeof tok.jwt !== "string") throw new Error("no token");
                     if (lk.gid !== gid) return;
                     const room = new LK.Room({});
+                    // Messages are handled in arrival order even though checking a sender is async.
+                    let chain = Promise.resolve();
                     room.on(LK.RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
                         if (topic && topic !== "bl") return;
                         let msg;
@@ -1639,13 +1705,16 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         } catch (_) {
                             return;
                         }
-                        const u = lkUserOf(participant, msg && msg.u);
-                        if (!u) return;
-                        lk.users.set(u, performance.now());
-                        if (participant && participant.identity) lk.ids.set(u, participant.identity);
-                        receiveLive(msg, u, "lk");
+                        chain = chain.then(async () => {
+                            const u = await lkUserOf(participant, msg);
+                            if (!u || lk.room !== room) return;
+                            lk.users.set(u, performance.now());
+                            lk.ids.set(u, participant.identity);
+                            receiveLive(msg, u, "lk");
+                        }).catch(() => {});
                     });
                     room.on(LK.RoomEvent.ParticipantDisconnected, (p) => {
+                        lk.who.delete(p.identity);
                         for (const [u, id] of lk.ids) if (id === p.identity) {
                             lk.ids.delete(u);
                             lk.users.delete(u);
@@ -1658,12 +1727,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         lk.state = "off";
                         renderHud();
                     });
-                    await room.connect(wsUrl, tok.jwt, { autoSubscribe: false });
+                    await room.connect(typeof tok.url === "string" && /^wss?:\/\//i.test(tok.url) ? tok.url : target.url, tok.jwt, { autoSubscribe: false });
                     if (lk.gid !== gid) {
                         room.disconnect();
                         return;
                     }
                     lk.room = room;
+                    lk.mid = mid;
                     lk.state = "on";
                     liveSend({ k: "hi" }, null, true);
                 } catch (e) {
@@ -1677,6 +1747,8 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 lk.room = null;
                 lk.users.clear();
                 lk.ids.clear();
+                lk.who.clear();
+                lk.mid = null;
                 lk.state = "off";
                 if (r)
                     try {
@@ -2775,7 +2847,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }
                 const gid = newId();
                 try {
-                    await sendGame({ v: 1, kind: "new", game: gid, lt: myLt() });
+                    await sendGame(Object.assign({ v: 1, kind: "new", game: gid, lt: myLt() }, await ownSfuFields()));
                 } catch (e) {
                     showLobbyNote("Could not start a round in this room.", true);
                     return null;
@@ -2822,6 +2894,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 $("start").disabled = true;
                 try {
                     const content = { v: 1, kind: "start", game: g.gid, players: g.players.slice(), lt: g.players.map((u) => g.lt.get(u) || 0) };
+                    if (g.sfu) Object.assign(content, { sfu: g.sfu.url, sfu_server: g.sfu.server });
                     addMention(content, g.players, "The Bumper Links round has started. Open the widget to play.");
                     await sendGame(content);
                     renderAll();
