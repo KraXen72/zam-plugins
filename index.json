@@ -137,12 +137,12 @@
         {
             "id": "com.zam.mahjong",
             "name": "Mahjong",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
             "author": "Zam",
             "path": "widgets/com.zam.mahjong/widget.html",
-            "sha256": "ad4b4451456f0ce33f01dc86478884b5aa3b376e173f4cbd838d284d6cfbbd00",
-            "size": 166073,
+            "sha256": "e05ac44b92144412f1f53e64c40c0a1e795d46c22abcc27002509433fa3a89d7",
+            "size": 333234,
             "icon": {
                 "path": "widgets/com.zam.mahjong/icon.png",
                 "sha256": "a17db1b74ac02d205288e5720eecfbcbb0e087db24e17d1adca7740c85d8ea0f",
@@ -167,12 +167,12 @@
         {
             "id": "com.zam.triad-clash",
             "name": "Triad Clash",
-            "version": "1.1.0",
+            "version": "1.2.0",
             "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.triad-clash/widget.html",
-            "sha256": "5c0b23d30d2dfcc21c8434d282ee4d10024e0aba9336e1fcf0088d7742b312bd",
-            "size": 198591,
+            "sha256": "f852793f1c169b07c0e2848a332190cd7131af7f6c8afb661c14a2e714785666",
+            "size": 217653,
             "icon": {
                 "path": "widgets/com.zam.triad-clash/icon.png",
                 "sha256": "ec445258ad8f08c44b5bdde817ec7c6f69a8a2ad43390953873be952a205d620",
