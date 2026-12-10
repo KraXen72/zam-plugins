@@ -1664,7 +1664,9 @@ function startBoard() {
             board3d.setTheme(
                 document.documentElement.getAttribute("data-theme") === "dark",
             );
+            for (const side of [0, 1]) $("art-side-" + side).src = board3d.cardArt("side" + side) || "";
             resize();
+            if (view.gid) refresh();
         })
         .catch((e) => {
             console.warn("Wyrm Hunt: no 3D board", e);

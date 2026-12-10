@@ -293,6 +293,20 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 
 /**
+ * The world bounds of a group of figures. Skinned meshes count by their bones, because
+ * their own bounding boxes ignore the pose (and quantization scales them).
+ */
+function boundsOf(group) {
+    const box = new THREE.Box3();
+    const p = new THREE.Vector3();
+    group.traverse((o) => {
+        if (o.isBone) box.expandByPoint(o.getWorldPosition(p));
+        else if ((o.isMesh && !o.isSkinnedMesh) || o.isPoints || o.isLineSegments) box.expandByObject(o);
+    });
+    return box;
+}
+
+/**
  * Poses the dragon like the boxed miniature: wings raised in a V behind its back, neck up
  * and tail curled, so it fits on about one hex. The model faces +Z; its left wing is on +X.
  */
@@ -472,10 +486,120 @@ class Board {
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
         this.setTheme(true);
+        this.art = this.bakeArt(m);
 
         this.resize();
         this.loop = this.loop.bind(this);
         this.renderer.setAnimationLoop(this.loop);
+    }
+
+    /** The baked picture for a card option or a side ("side0", "side1"), as a data URL. */
+    cardArt(kind) {
+        return this.art[kind] || null;
+    }
+
+    /**
+     * Renders a picture for every card option and both sides from the game's own models,
+     * posed mid-action on a transparent background, once at startup.
+     */
+    bakeArt(m) {
+        const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        r.toneMapping = THREE.ACESFilmicToneMapping;
+        r.setClearColor(0x000000, 0);
+        const scene = new THREE.Scene();
+        scene.add(new THREE.HemisphereLight("#fff3dd", "#3a2a1a", 1.8));
+        const key = new THREE.DirectionalLight("#ffd9a8", 3.2);
+        key.position.set(-3, 5, 5);
+        const rim = new THREE.DirectionalLight("#9fc4ff", 2);
+        rim.position.set(4, 3, -5);
+        scene.add(key, rim);
+        const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
+        const clips = {};
+        for (const c of m.barbarian.animations) clips[c.name] = c;
+
+        const dwarf = (i, clip, t, x = 0, yaw = 0) => {
+            const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
+            if (i === 1) addHorns(bones);
+            const mixer = new THREE.AnimationMixer(root);
+            mixer.clipAction(clips[clip]).play();
+            mixer.setTime(t * clips[clip].duration);
+            root.position.x = x;
+            root.rotation.y = yaw;
+            return root;
+        };
+        const dragon = (jaw, flap) => {
+            const o = cloneSkinned(this.dragon.model);
+            o.position.set(0, 0, 0);
+            o.rotation.set(0, 0, 0);
+            o.traverse((b) => {
+                if (b.name === "Jaw001") b.rotateX(jaw);
+                if (b.name === "ArmL") b.rotateZ(flap);
+                if (b.name === "ArmR") b.rotateZ(-flap);
+            });
+            return o;
+        };
+        const flames = () => {
+            const pts = [];
+            for (let i = 0; i < 90; i++) {
+                const t = Math.random();
+                pts.push((Math.random() - 0.5) * t * 0.9, 0.55 - t * 0.35 + (Math.random() - 0.5) * t * 0.4, 0.9 + t * 1.6);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+            return new THREE.Points(geo, new THREE.PointsMaterial({ map: fireTexture(), size: 0.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        };
+        const net = () => {
+            const n = this.makeNet();
+            n.visible = true;
+            n.scale.setScalar(0.45);
+            n.position.set(0.55, 0.9, 0.6);
+            n.rotation.set(0.6, 0, -0.5);
+            return n;
+        };
+
+        // each shot: what to show, where the camera looks from, and how tight the frame is
+        const shots = {
+            move: [() => [dragon(0, 0)], [1, 0.35, 0.3], 1.05],
+            flight: [() => [dragon(0.25, -0.5)], [0.2, -0.25, 1], 1.0],
+            bite: [() => [dragon(0.8, 0)], [0.25, 0.15, 1], 0.55, [0, 1.1, 0.8]],
+            fire: [() => [dragon(0.7, 0), flames()], [0.7, 0.2, 1], 1.05],
+            guard: [() => [dragon(0, 0.25)], [0, 0.1, -1], 0.95],
+            step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.0],
+            march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1], 1.0],
+            strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.42)], [0.7, 0.25, 1], 0.95],
+            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Chop", 0.45, 0.9, -0.3)], [0.3, 0.2, 1], 1.0],
+            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [1, 0.2, 0.6], 0.95],
+            net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
+            shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
+            side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
+            side1: [() => [dwarf(0, "Idle", 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
+        };
+        const out = {};
+        for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
+            const side = kind.startsWith("side");
+            const w = side ? 480 : 256;
+            const h = side ? 600 : 256;
+            r.setSize(w, h, false);
+            cam.aspect = w / h;
+            const group = new THREE.Group();
+            group.add(...build());
+            scene.add(group);
+            group.updateMatrixWorld(true);
+            const box = boundsOf(group);
+            const centre = look ? new THREE.Vector3(...look) : box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const span = look ? 1.2 : Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
+            const dist = ((span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * tight) / (side ? 0.8 : 1);
+            cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
+            cam.lookAt(centre);
+            cam.updateProjectionMatrix();
+            r.render(scene, cam);
+            out[kind] = r.domElement.toDataURL("image/png");
+            scene.remove(group);
+        }
+        r.dispose();
+        r.forceContextLoss();
+        return out;
     }
 
     addLights() {
