@@ -1,0 +1,3224 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Triad Clash</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.triad-clash",
+                "name": "Triad Clash",
+                "version": "1.0.0",
+                "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.triadclash",
+                    "org.matrix.msc2762.receive.event:moe.crafty.triadclash",
+                    "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.state_event:m.room.create",
+                    "org.matrix.msc2762.send.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.receive.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc4039.upload_file",
+                    "org.matrix.msc2762.send.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.state_event:m.room.member",
+                    "org.matrix.msc4039.download_file"
+                ]
+            }
+        </script>
+        <style>
+            :root {
+                --bg: #f1eef6;
+                --ink: #1d1828;
+                --muted: #5f5870;
+                --card: #ffffff;
+                --line: #d8d1e3;
+                --accent: #6d4bd8;
+                --accent-ink: #ffffff;
+                --chip: #e6e0f0;
+                --warn: #a5460b;
+                --bad: #b42318;
+                --focus: #1a5fd0;
+            }
+            :root[data-theme="dark"] {
+                --bg: #13101b;
+                --ink: #ece8f4;
+                --muted: #a49cb6;
+                --card: #1d1828;
+                --line: #352d45;
+                --accent: #a88bff;
+                --accent-ink: #1a0f3a;
+                --chip: #262035;
+                --warn: #f2a15a;
+                --bad: #ff8a80;
+                --focus: #7fb0ff;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: var(--bg);
+                color: var(--ink);
+            }
+            body {
+                font-family:
+                    "Segoe UI",
+                    system-ui,
+                    -apple-system,
+                    Roboto,
+                    sans-serif;
+                font-size: 14px;
+                overflow: hidden;
+                -webkit-tap-highlight-color: transparent;
+            }
+            button {
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+            }
+            button:focus-visible,
+            [tabindex]:focus-visible {
+                outline: 2px solid var(--focus);
+                outline-offset: 2px;
+            }
+            .btn {
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 8px;
+                padding: 7px 12px;
+            }
+            .btn.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .view {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .view[hidden] {
+                display: none;
+            }
+
+            /* ---- Lobby ---- */
+            #lobby {
+                overflow-y: auto;
+                padding: 14px;
+                gap: 12px;
+            }
+            .lobby-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            .lobby-head h1 {
+                font-size: 20px;
+                margin: 0;
+                flex: 1;
+            }
+            .opt {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            .section h2 {
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--muted);
+                margin: 6px 0;
+            }
+            .games {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .games li button {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-align: left;
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 10px;
+                padding: 9px 12px;
+            }
+            .games .vs {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .avatar {
+                position: relative;
+                flex-shrink: 0;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                overflow: hidden;
+                display: inline-grid;
+                place-items: center;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 1;
+            }
+            .avatar img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .player .avatar {
+                width: 22px;
+                height: 22px;
+                font-size: 11px;
+            }
+            .tag {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--chip);
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .tag.go {
+                background: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .empty {
+                color: var(--muted);
+                margin: 4px 0;
+            }
+            .note {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+            }
+            .note.err {
+                color: var(--bad);
+            }
+
+            /* ---- Game ---- */
+            #game {
+                padding: 8px;
+                gap: 6px;
+            }
+            .bar {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 34px;
+            }
+            .bar .back {
+                padding: 5px 10px;
+            }
+            .players {
+                flex: 1;
+                display: flex;
+                gap: 6px;
+                min-width: 0;
+            }
+            .player {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 8px;
+                border-radius: 8px;
+                border: 2px solid transparent;
+                background: var(--chip);
+            }
+            .player.active {
+                border-color: var(--accent);
+            }
+            .player .name {
+                flex: 1;
+                min-width: 0;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .player .band {
+                flex-shrink: 0;
+                width: 16px;
+                height: 6px;
+                border-radius: 3px;
+            }
+            @media (max-width: 520px) {
+                .bar {
+                    flex-wrap: wrap;
+                }
+                .players {
+                    order: 3;
+                    flex-basis: 100%;
+                }
+            }
+            .status {
+                min-height: 20px;
+                text-align: center;
+                font-size: 13px;
+                color: var(--muted);
+            }
+            .status.mine {
+                color: var(--ink);
+                font-weight: 600;
+            }
+            .status.warn {
+                color: var(--warn);
+            }
+            #stage {
+                flex: 1;
+                min-height: 0;
+                position: relative;
+            }
+            #board {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+                display: block;
+            }
+            .after {
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+            }
+            .after[hidden] {
+                display: none;
+            }
+            .rules {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0 0 6px;
+                line-height: 1.45;
+            }
+        </style>
+    </head>
+    <body>
+        <section class="view" id="lobby">
+            <div class="lobby-head">
+                <h1>Triad Clash</h1>
+                <button class="btn primary" id="new-game" type="button">
+                    New game
+                </button>
+            </div>
+            <label class="opt"
+                ><input type="checkbox" id="post-invite" checked /> Post an
+                invite to the chat</label
+            >
+            <p class="note" id="lobby-note" hidden></p>
+            <div class="section">
+                <h2>Your games</h2>
+                <ul class="games" id="my-games"></ul>
+                <p class="empty" id="my-empty">No games yet.</p>
+            </div>
+            <div class="section">
+                <h2>Open games</h2>
+                <ul class="games" id="open-games"></ul>
+                <p class="empty" id="open-empty">
+                    Nobody is waiting for a player.
+                </p>
+            </div>
+            <div class="section">
+                <h2>Finished</h2>
+                <ul class="games" id="done-games"></ul>
+                <p class="empty" id="done-empty">No finished games.</p>
+            </div>
+            <div class="section">
+                <h2>How to play</h2>
+                <p class="rules">
+                    Each of you holds five cards. Every card has an element,
+                    a power from 2 to 12 and a colour. Each round you both
+                    pick a card in secret, then both are shown at once.
+                </p>
+                <p class="rules">
+                    Fire beats Ice, Ice beats Water, and Water beats Fire.
+                    If both cards are the same element, the higher power
+                    wins; equal power is a tie. The round's winner banks
+                    their card, and both hands are topped up from the deck.
+                </p>
+                <p class="rules">
+                    A few rare cards glow. These are power cards, and their
+                    power is shown in the top right corner. When a power card
+                    wins its round, its power works on the next round: low
+                    numbers win (arrows), the other player can't play one
+                    element (crossed out), your card gets +2, theirs gets
+                    &minus;2, or one of their elements counts as another
+                    (two elements and an arrow). If every card in your hand
+                    is blocked, you can play any of them.
+                </p>
+                <p class="rules">
+                    Win the match by banking three cards of different
+                    elements, or three cards of the same element, either way
+                    each in a different colour.
+                </p>
+            </div>
+        </section>
+
+        <section class="view" id="game" hidden>
+            <div class="bar">
+                <button class="btn back" id="back" type="button">
+                    &#8592; Games
+                </button>
+                <div class="players" id="players"></div>
+                <button class="btn back" id="resign" type="button">
+                    Resign
+                </button>
+                <button class="btn back" id="delete" type="button" hidden>
+                    Delete
+                </button>
+            </div>
+            <div class="status" id="status" aria-live="polite"></div>
+            <div id="stage">
+                <canvas
+                    id="board"
+                    tabindex="0"
+                    aria-label="Triad Clash arena. Use the arrow keys to choose a card from your hand and Enter to play it."
+                ></canvas>
+            </div>
+            <div class="after" id="after" hidden>
+                <button class="btn primary" id="join" type="button" hidden>
+                    Join this game
+                </button>
+                <button class="btn primary" id="rematch" type="button" hidden>
+                    Rematch
+                </button>
+            </div>
+        </section>
+
+        <script>
+            /* ============================================================================
+             * ZAM WIDGET API CLIENT - identical in every example. Copy this block as is.
+             * Talks the Matrix Widget API over postMessage to the parent (Zam).
+             * ========================================================================== */
+            const ZamWidget = (() => {
+                const params = new URLSearchParams(location.search);
+                const widgetId = params.get("widgetId") || "";
+                let parentOrigin = null;
+                try {
+                    parentOrigin = new URL(params.get("parentUrl") || "")
+                        .origin;
+                } catch (_) {
+                    parentOrigin = null;
+                }
+                if (parentOrigin === "null") parentOrigin = null;
+
+                let manifest = {};
+                try {
+                    manifest =
+                        JSON.parse(
+                            document.getElementById("zam-widget").textContent,
+                        ) || {};
+                } catch (_) {
+                    manifest = {};
+                }
+
+                const pending = new Map();
+                const eventListeners = new Set();
+                const themeListeners = new Set();
+                let approved = [];
+                let seq = 0;
+                let isReady = false;
+                let readyResolve;
+                const ready = new Promise((resolve) => {
+                    readyResolve = resolve;
+                });
+
+                function post(msg) {
+                    if (!parentOrigin || window.parent === window) return;
+                    window.parent.postMessage(msg, parentOrigin);
+                }
+                function newId(prefix) {
+                    seq += 1;
+                    return (
+                        prefix +
+                        "-" +
+                        Date.now().toString(36) +
+                        "-" +
+                        seq +
+                        "-" +
+                        Math.random().toString(36).slice(2, 8)
+                    );
+                }
+                function request(action, data) {
+                    return new Promise((resolve, reject) => {
+                        const requestId = newId("req");
+                        const timer = setTimeout(() => {
+                            if (pending.delete(requestId))
+                                reject(
+                                    new Error("Zam did not answer " + action),
+                                );
+                        }, 15000);
+                        pending.set(requestId, {
+                            resolve(v) {
+                                clearTimeout(timer);
+                                resolve(v);
+                            },
+                            reject(e) {
+                                clearTimeout(timer);
+                                reject(e);
+                            },
+                        });
+                        post({
+                            api: "fromWidget",
+                            widgetId,
+                            requestId,
+                            action,
+                            data: data || {},
+                        });
+                    });
+                }
+                function reply(msg, response) {
+                    post(Object.assign({}, msg, { response: response || {} }));
+                }
+                function handleToWidget(msg) {
+                    const data = msg.data || {};
+                    switch (msg.action) {
+                        case "capabilities":
+                            reply(msg, {
+                                capabilities: Array.isArray(
+                                    manifest.capabilities,
+                                )
+                                    ? manifest.capabilities
+                                    : [],
+                            });
+                            break;
+                        case "notify_capabilities":
+                            approved = Array.isArray(data.approved)
+                                ? data.approved
+                                : [];
+                            reply(msg, {});
+                            if (!isReady) {
+                                isReady = true;
+                                readyResolve();
+                            }
+                            break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
+                            break;
+                        case "theme_change":
+                            reply(msg, {});
+                            themeListeners.forEach((fn) => {
+                                try {
+                                    fn(data.name === "dark" ? "dark" : "light");
+                                } catch (_) {}
+                            });
+                            break;
+                        case "send_event":
+                            reply(msg, {});
+                            eventListeners.forEach((fn) => {
+                                try {
+                                    fn(data);
+                                } catch (_) {}
+                            });
+                            break;
+                        default:
+                            reply(msg, {});
+                    }
+                }
+                window.addEventListener("message", (ev) => {
+                    if (ev.source !== window.parent) return;
+                    const msg = ev.data;
+                    if (
+                        !msg ||
+                        typeof msg !== "object" ||
+                        msg.widgetId !== widgetId
+                    )
+                        return;
+                    if (msg.api === "fromWidget" && "response" in msg) {
+                        const p = pending.get(msg.requestId);
+                        if (!p) return;
+                        pending.delete(msg.requestId);
+                        const r = msg.response;
+                        if (r && r.error)
+                            p.reject(
+                                new Error(
+                                    (r.error && r.error.message) || "Zam error",
+                                ),
+                            );
+                        else p.resolve(r || {});
+                    } else if (msg.api === "toWidget") {
+                        handleToWidget(msg);
+                    }
+                });
+                request("content_loaded", {}).catch(() => {});
+
+                return {
+                    widgetId,
+                    manifest,
+                    ready,
+                    roomId: params.get("roomId") || "",
+                    userId: params.get("userId") || "",
+                    theme: params.get("theme") === "dark" ? "dark" : "light",
+                    lang: params.get("lang") || "en",
+                    hasCapability(cap) {
+                        return approved.indexOf(cap) !== -1;
+                    },
+                    async sendEvent(type, content) {
+                        await ready;
+                        return request("send_event", { type, content });
+                    },
+                    async readEvents(type, limit, msgtype) {
+                        await ready;
+                        const data = { type, limit: limit || 50 };
+                        if (msgtype) data.msgtype = msgtype;
+                        const r = await request(
+                            "org.matrix.msc2876.read_events",
+                            data,
+                        );
+                        return Array.isArray(r.events) ? r.events : [];
+                    },
+                    onEvent(fn) {
+                        eventListeners.add(fn);
+                        return () => eventListeners.delete(fn);
+                    },
+                    onTheme(fn) {
+                        themeListeners.add(fn);
+                        return () => themeListeners.delete(fn);
+                    },
+                };
+            })();
+            /* ============================ END ZAM WIDGET API CLIENT ==================== */
+
+            /* ---------------------------------------------------------------------------
+             * Triad Clash
+             *
+             * Two players, five cards each. Every round both pick a card in secret; the
+             * picks are shown together and the winner banks their card.
+             *
+             * Hidden picks use commit-reveal. A player first sends a commit: the SHA-256
+             * of "<game>:<round>:<slot>:<card>:<salt>". Once both commits of a round are
+             * in, each player's device sends a reveal with the card and the salt, and
+             * every device checks the reveal against the commit. A reveal that does not
+             * match, or names a card not in that hand, forfeits the match.
+             *
+             * The deck is fair to both: the creator commits to a random seed in "new"
+             * (its hash), the joiner sends a random seed of their own in "join", and
+             * only then does the creator reveal theirs in "deal". The shuffle seed is
+             * SHA-256 of both, so neither player alone decides it.
+             *
+             * Secrets a player has to keep between events (the creator's seed, each
+             * pick's card and salt) ride along sealed in their own events, XORed with a
+             * keystream made from their user id and the game, so they can carry on from
+             * another device. The seal only keeps them out of a casual look at the event
+             * source: a determined opponent can undo it.
+             *
+             * Every value in an event is an integer or a string: unencrypted rooms
+             * refuse floats.
+             * ------------------------------------------------------------------------- */
+            const EVENT_TYPE = "moe.crafty.triadclash";
+            const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
+            const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
+            const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
+            const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
+            const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
+            const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
+            const LAUNCH_KEY = "moe.crafty.widget_launch";
+            const WIDGET_BUNDLE_ID = "com.zam.triad-clash";
+            const STORE = "triadclash.";
+
+            const HAND = 5;
+            const DECK = 54; // 3 elements x 6 colours x 3
+            const HEX32 = /^[0-9a-f]{32}$/;
+            const HEX64 = /^[0-9a-f]{64}$/;
+            const TAU = Math.PI * 2;
+
+            // ---- SHA-256 (synchronous; crypto.subtle is not always there in a sandbox) ----
+            const sha256 = (() => {
+                const K = new Uint32Array(64);
+                const H0 = new Uint32Array(8);
+                const primes = [];
+                for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+                const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;
+                for (let i = 0; i < 64; i++) K[i] = frac(Math.cbrt(primes[i]));
+                for (let i = 0; i < 8; i++) H0[i] = frac(Math.sqrt(primes[i]));
+                const W = new Uint32Array(64);
+                const rot = (x, n) => (x >>> n) | (x << (32 - n));
+                return function (text) {
+                    const msg = new TextEncoder().encode(String(text));
+                    const len = msg.length;
+                    const n = ((len + 9 + 63) >> 6) << 6;
+                    const buf = new Uint8Array(n);
+                    buf.set(msg);
+                    buf[len] = 0x80;
+                    const dv = new DataView(buf.buffer);
+                    dv.setUint32(n - 4, (len * 8) >>> 0);
+                    dv.setUint32(n - 8, Math.floor(len / 0x20000000));
+                    const H = H0.slice();
+                    for (let off = 0; off < n; off += 64) {
+                        for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4);
+                        for (let i = 16; i < 64; i++) {
+                            const x = W[i - 15],
+                                y = W[i - 2];
+                            W[i] = (W[i - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + W[i - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10))) | 0;
+                        }
+                        let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+                        for (let i = 0; i < 64; i++) {
+                            const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+                            const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                            h = g;
+                            g = f;
+                            f = e;
+                            e = (d + t1) | 0;
+                            d = c;
+                            c = b;
+                            b = a;
+                            a = (t1 + t2) | 0;
+                        }
+                        H[0] += a;
+                        H[1] += b;
+                        H[2] += c;
+                        H[3] += d;
+                        H[4] += e;
+                        H[5] += f;
+                        H[6] += g;
+                        H[7] += h;
+                    }
+                    return Array.from(H, (x) => x.toString(16).padStart(8, "0")).join("");
+                };
+            })();
+            function randomHex(bytes) {
+                const a = new Uint8Array(bytes);
+                if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+                else for (let i = 0; i < bytes; i++) a[i] = (Math.random() * 256) | 0;
+                return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+            }
+
+            // ---- Sealing secrets in your own events -----------------------------------------
+            function keystream(keyText, len) {
+                let hex = "";
+                for (let i = 0; hex.length < len * 2; i++) hex += sha256("triadclash-seal:" + keyText + ":" + i);
+                const out = new Uint8Array(len);
+                for (let i = 0; i < len; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+                return out;
+            }
+            function seal(text, keyText) {
+                const bytes = new TextEncoder().encode(text);
+                const ks = keystream(keyText, bytes.length);
+                let bin = "";
+                for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ^ ks[i]);
+                return btoa(bin);
+            }
+            function unseal(sealed, keyText) {
+                try {
+                    const bin = atob(sealed);
+                    const ks = keystream(keyText, bin.length);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ ks[i];
+                    return new TextDecoder().decode(bytes);
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            // ---- Cards and rules -------------------------------------------------------------
+            const ELEMENTS = [
+                { name: "Fire", bg: ["#b2401f", "#4a1008"], glow: "#ffb347" },
+                { name: "Ice", bg: ["#7fc4dc", "#2d6580"], glow: "#e6f9ff" },
+                { name: "Water", bg: ["#1d5fa8", "#0b2450"], glow: "#6fb8ff" },
+            ];
+            const COLOURS = [
+                { name: "red", hex: "#e5484d" },
+                { name: "orange", hex: "#f28a2e" },
+                { name: "yellow", hex: "#f5cf3c" },
+                { name: "green", hex: "#3fb862" },
+                { name: "blue", hex: "#3b82f6" },
+                { name: "purple", hex: "#a160e8" },
+            ];
+            /** Whether element a beats element b: Fire melts Ice, Ice freezes Water, Water puts out Fire. */
+            function beats(a, b) {
+                return (a + 1) % 3 === b;
+            }
+            /**
+             * 0 or 1 for the slot whose card wins, -1 for a tie. With `low`, the lower
+             * power wins between cards of the same element.
+             */
+            function roundWinner(c0, c1, low) {
+                if (c0.el !== c1.el) return beats(c0.el, c1.el) ? 0 : 1;
+                if (c0.power !== c1.power) return c0.power > c1.power !== !!low ? 0 : 1;
+                return -1;
+            }
+            // Power cards. A power card that wins its round sets an effect on the next
+            // round, held as { k, by, el, to }: `by` is the slot whose card won.
+            //   low    the lower power wins between cards of the same element
+            //   block  the other player can't play element `el` (unless that is all they hold)
+            //   plus   +2 to the power of by's card
+            //   minus  -2 to the power of the other player's card
+            //   swap   the other player's `el` cards count as element `to`
+            const FX_KINDS = ["low", "block", "plus", "minus", "swap"];
+            const FX_ODDS = 7; // about one card in seven is a power card
+            /** A card's element and power once the round's effect is applied. */
+            function effective(fx, slot, card) {
+                let el = card.el,
+                    power = card.power;
+                if (fx && fx.k === "plus" && slot === fx.by) power += 2;
+                if (fx && fx.k === "minus" && slot !== fx.by) power -= 2;
+                if (fx && fx.k === "swap" && slot !== fx.by && el === fx.el) el = fx.to;
+                return { el, power };
+            }
+            /** Whether the round's effect stops `slot` playing `card` from `hand` (a list of cards). */
+            function isBlocked(fx, slot, card, hand) {
+                if (!fx || fx.k !== "block" || slot === fx.by || card.el !== fx.el) return false;
+                return hand.some((c) => c.el !== fx.el);
+            }
+            function fxCardText(fx) {
+                const E = (e) => ELEMENTS[e].name;
+                if (fx.k === "low") return "if it wins, low numbers win next round";
+                if (fx.k === "block") return "if it wins, your opponent can't play " + E(fx.el) + " next round";
+                if (fx.k === "plus") return "if it wins, your next card gets +2";
+                if (fx.k === "minus") return "if it wins, your opponent's next card gets \u22122";
+                return "if it wins, your opponent's " + E(fx.el) + " counts as " + E(fx.to) + " next round";
+            }
+            function cardName(c) {
+                return COLOURS[c.colour].name + " " + ELEMENTS[c.el].name + " " + c.power + (c.fx ? ", power card: " + fxCardText(c.fx) : "");
+            }
+            /** A small integer generator (sfc32) seeded from 32 hex digits. */
+            function rng(hex) {
+                let a = parseInt(hex.slice(0, 8), 16) | 0,
+                    b = parseInt(hex.slice(8, 16), 16) | 0,
+                    c = parseInt(hex.slice(16, 24), 16) | 0,
+                    d = parseInt(hex.slice(24, 32), 16) | 0;
+                const next = () => {
+                    const t = (((a + b) | 0) + d) | 0;
+                    d = (d + 1) | 0;
+                    a = b ^ (b >>> 9);
+                    b = (c + (c << 3)) | 0;
+                    c = (c << 21) | (c >>> 11);
+                    c = (c + t) | 0;
+                    return t >>> 0;
+                };
+                for (let i = 0; i < 12; i++) next();
+                return next;
+            }
+            /** One player's shuffled deck. A card's id is its place in this list. */
+            function buildDeck(hex) {
+                const r = rng(hex);
+                const cards = [];
+                for (let i = 0; i < DECK; i++) cards.push({ el: i % 3, colour: Math.floor(i / 3) % 6, power: 2 + (r() % 11) });
+                for (let i = DECK - 1; i > 0; i--) {
+                    const j = r() % (i + 1);
+                    const t = cards[i];
+                    cards[i] = cards[j];
+                    cards[j] = t;
+                }
+                for (const card of cards) {
+                    if (r() % FX_ODDS) continue;
+                    const fx = { k: FX_KINDS[r() % FX_KINDS.length] };
+                    if (fx.k === "block" || fx.k === "swap") fx.el = r() % 3;
+                    if (fx.k === "swap") fx.to = (fx.el + 1 + (r() % 2)) % 3;
+                    card.fx = fx;
+                }
+                return cards;
+            }
+            /**
+             * The three bank positions that win, or null: one card of each element, or
+             * three of one element, each in a different colour.
+             */
+            function winningSet(bank) {
+                const n = bank.length;
+                for (let i = 0; i < n; i++)
+                    for (let j = i + 1; j < n; j++)
+                        for (let k = j + 1; k < n; k++) {
+                            const a = bank[i],
+                                b = bank[j],
+                                c = bank[k];
+                            if (a.colour === b.colour || a.colour === c.colour || b.colour === c.colour) continue;
+                            const mixed = a.el !== b.el && a.el !== c.el && b.el !== c.el;
+                            const same = a.el === b.el && b.el === c.el;
+                            if (mixed || same) return { idx: [i, j, k], kind: mixed ? "mixed" : "same" };
+                        }
+                return null;
+            }
+            function pickHash(gid, round, slot, card, salt) {
+                return sha256(gid + ":" + round + ":" + slot + ":" + card + ":" + salt);
+            }
+
+            // ---- Small helpers ----------------------------------------------------------------
+            const $ = (id) => document.getElementById(id);
+            function el(tag, attrs, text) {
+                const node = document.createElement(tag);
+                if (attrs)
+                    for (const k of Object.keys(attrs)) {
+                        if (k === "className") node.className = attrs[k];
+                        else node.setAttribute(k, attrs[k]);
+                    }
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+            function storeGet(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (_) {
+                    return null;
+                }
+            }
+            function storeSet(key, value) {
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (_) {}
+            }
+            function localpart(userId) {
+                return (
+                    String(userId || "")
+                        .replace(/^@/, "")
+                        .split(":")[0] || "someone"
+                );
+            }
+            const displayNames = new Map();
+            function nameOf(userId) {
+                return displayNames.get(userId) || localpart(userId);
+            }
+            const avatarMxc = new Map();
+            function takeMember(ev) {
+                if (!ev || ev.type !== "m.room.member" || typeof ev.state_key !== "string") return false;
+                const c = ev.content || {};
+                const u = ev.state_key;
+                const dn = typeof c.displayname === "string" ? c.displayname.trim().slice(0, 64) : "";
+                const av = typeof c.avatar_url === "string" && c.avatar_url.startsWith("mxc://") ? c.avatar_url : "";
+                const before = displayNames.get(u) + "\n" + avatarMxc.get(u);
+                if (dn) displayNames.set(u, dn);
+                else displayNames.delete(u);
+                if (av) avatarMxc.set(u, av);
+                else avatarMxc.delete(u);
+                return before !== displayNames.get(u) + "\n" + avatarMxc.get(u);
+            }
+            const avatarImg = new Map();
+            function loadAvatar(mxc) {
+                if (avatarImg.has(mxc) || !ZamWidget.hasCapability(CAP_DOWNLOAD)) return;
+                avatarImg.set(mxc, null);
+                hostRequest("org.matrix.msc4039.download_file", { content_uri: mxc })
+                    .then((r) => {
+                        const f = r && r.file;
+                        if (!f) return;
+                        const blob = f instanceof Blob ? f : new Blob([f]);
+                        if (blob.size > 8 * 1024 * 1024) return;
+                        avatarImg.set(mxc, URL.createObjectURL(blob));
+                        renderLobby();
+                        if (view.gid) renderGameUi();
+                    })
+                    .catch(() => {});
+            }
+            function avatarEl(userId) {
+                const name = nameOf(userId);
+                let h = 0;
+                for (const ch of String(userId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+                const a = el("span", { className: "avatar", "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
+                a.style.background = "hsl(" + (h % 360) + " 45% 42%)";
+                const mxc = avatarMxc.get(userId);
+                if (mxc) {
+                    loadAvatar(mxc);
+                    const src = avatarImg.get(mxc);
+                    if (src) {
+                        const img = el("img", { src, alt: "" });
+                        img.addEventListener("error", () => img.remove());
+                        a.appendChild(img);
+                    }
+                }
+                return a;
+            }
+            const me = ZamWidget.userId;
+
+            // ---- Room state ------------------------------------------------------------------
+            // gid -> { gid, players, ts, rematchOf, merged, seedHash, seedB, seed, decks,
+            //          hands, next, banks, round, commits, reveals, winner, win, cancelled,
+            //          msg, history, last }
+            const games = new Map();
+            const seenEvents = new Set();
+            const gameEvents = new Map();
+            const newEventGame = new Map();
+            const deleted = new Set();
+            // My own secrets, from my events (any device) or from this device before sending.
+            const mySeeds = new Map(); // gid -> seed hex
+            const myPicks = new Map(); // commit hash -> { card, salt }
+            function recordEvent(gid, id, sender, kind) {
+                if (!id) return;
+                let list = gameEvents.get(gid);
+                if (!list) gameEvents.set(gid, (list = []));
+                if (!list.some((e) => e.id === id)) list.push({ id, sender, kind });
+                if (kind === "new") newEventGame.set(id, gid);
+            }
+            function slotOf(g, user) {
+                return g.players[0] === user ? 0 : g.players[1] === user ? 1 : -1;
+            }
+            function ended(g) {
+                return g.winner !== -1 || g.cancelled;
+            }
+            function freshGame(gid, players, ts) {
+                return {
+                    gid,
+                    players,
+                    ts,
+                    rematchOf: null,
+                    merged: null,
+                    seedHash: null,
+                    seedB: null,
+                    seed: null,
+                    decks: null,
+                    hands: [[], []],
+                    next: [HAND, HAND],
+                    banks: [[], []],
+                    round: 1,
+                    fx: null, // this round's effect, from last round's winning power card
+                    commits: new Map(),
+                    reveals: new Map(),
+                    winner: -1,
+                    win: null,
+                    cancelled: false,
+                    msg: "",
+                    history: [],
+                    last: null,
+                };
+            }
+            function seedKeyText(gid) {
+                return me + ":" + gid + ":seed";
+            }
+            function pickKeyText(gid, round) {
+                return me + ":" + gid + ":" + round;
+            }
+
+            function dealGame(g, seedA) {
+                g.seed = sha256(seedA + ":" + g.seedB);
+                g.decks = [buildDeck(sha256(g.seed + ":0")), buildDeck(sha256(g.seed + ":1"))];
+                g.hands = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]];
+                g.next = [HAND, HAND];
+            }
+            function forfeit(g, loser, msg) {
+                g.winner = 1 - loser;
+                g.win = null;
+                g.msg = msg;
+            }
+            /** Resolves every round whose two reveals are in and check out. */
+            function advance(g) {
+                while (g.seed && !ended(g)) {
+                    const r = g.round;
+                    const cm = g.commits.get(r);
+                    const rv = g.reveals.get(r);
+                    if (!cm || !rv) return;
+                    for (const s of [0, 1]) {
+                        if (!rv[s] || !cm[s]) continue;
+                        const ok =
+                            pickHash(g.gid, r, s, rv[s].card, rv[s].salt) === cm[s] && g.hands[s].indexOf(rv[s].card) !== -1;
+                        if (!ok) {
+                            forfeit(g, s, nameOf(g.players[s]) + "'s card did not match their pick, so they forfeit.");
+                            return;
+                        }
+                        if (blockedCard(g, s, rv[s].card)) {
+                            forfeit(g, s, nameOf(g.players[s]) + " played a blocked element, so they forfeit.");
+                            return;
+                        }
+                    }
+                    if (!rv[0] || !rv[1]) return;
+                    resolveRound(g, r, [rv[0].card, rv[1].card]);
+                }
+            }
+            /** Whether the effect this round stops `slot` playing deck card `idx`. */
+            function blockedCard(g, slot, idx) {
+                const deck = g.decks[slot];
+                return isBlocked(g.fx, slot, deck[idx], g.hands[slot].map((i) => deck[i]));
+            }
+            function resolveRound(g, round, idx) {
+                const cards = [g.decks[0][idx[0]], g.decks[1][idx[1]]];
+                const fx = g.fx;
+                const eff = [0, 1].map((s) => effective(fx, s, cards[s]));
+                const w = roundWinner(eff[0], eff[1], fx && fx.k === "low");
+                g.fx = w !== -1 && cards[w].fx ? Object.assign({ by: w }, cards[w].fx) : null;
+                const pos = [0, 1].map((s) => g.hands[s].indexOf(idx[s]));
+                for (const s of [0, 1]) {
+                    // the new card takes the played card's place in the hand
+                    if (g.next[s] < DECK) g.hands[s][pos[s]] = g.next[s]++;
+                    else g.hands[s].splice(pos[s], 1);
+                }
+                if (w !== -1) g.banks[w].push(cards[w]);
+                const h = { round, idx, cards, eff, winner: w, pos, fx, next: g.fx, matchOver: false };
+                g.history.push(h);
+                g.last = h;
+                g.round = round + 1;
+                if (w !== -1) {
+                    const set = winningSet(g.banks[w]);
+                    if (set) {
+                        g.winner = w;
+                        g.win = set;
+                        h.matchOver = true;
+                        h.next = null;
+                        return;
+                    }
+                }
+                if (!g.hands[0].length || !g.hands[1].length) {
+                    const a = g.banks[0].length,
+                        b = g.banks[1].length;
+                    g.winner = a === b ? 2 : a > b ? 0 : 1;
+                    g.msg = "The decks ran out.";
+                    h.matchOver = true;
+                }
+            }
+
+            /** Takes one room event into the games map. Returns the game it changed. */
+            function ingest(ev, live) {
+                if (!ev || ev.type !== EVENT_TYPE) return null;
+                const c = ev.content || {};
+                if (c.v !== 1 || typeof c.game !== "string") return null;
+                const sender = ev.sender;
+                const id = ev.event_id || c.game + ":" + c.kind + ":" + c.round + ":" + sender;
+                if (seenEvents.has(id)) return null;
+                seenEvents.add(id);
+                recordEvent(c.game, ev.event_id, sender, c.kind);
+                if (deleted.has(c.game)) return null;
+                const ts = Number(ev.origin_server_ts) || Date.now();
+                let g = games.get(c.game);
+
+                if (c.kind === "new") {
+                    if (g || typeof c.seed_hash !== "string" || !HEX64.test(c.seed_hash)) return null;
+                    g = freshGame(c.game, [sender, typeof c.opponent === "string" && c.opponent !== sender ? c.opponent : null], ts);
+                    g.seedHash = c.seed_hash;
+                    g.rematchOf = typeof c.rematch === "string" ? c.rematch : null;
+                    if (sender === me && typeof c.sealed === "string") {
+                        const s = unseal(c.sealed, seedKeyText(c.game));
+                        if (s && HEX32.test(s) && sha256(s) === g.seedHash) mySeeds.set(c.game, s);
+                    }
+                    games.set(c.game, g);
+                    if (g.rematchOf) mergeRematches(g.rematchOf);
+                    return g;
+                }
+                if (!g) return null;
+                const slot = slotOf(g, sender);
+                if (c.kind === "join") {
+                    if (g.seedB || ended(g) || sender === g.players[0]) return null;
+                    if (g.players[1] && g.players[1] !== sender) return null;
+                    if (typeof c.seed !== "string" || !HEX32.test(c.seed)) return null;
+                    g.players[1] = sender;
+                    g.seedB = c.seed;
+                } else if (c.kind === "deal") {
+                    if (g.seed || !g.seedB || ended(g) || slot !== 0) return null;
+                    if (typeof c.seed !== "string" || !HEX32.test(c.seed)) return null;
+                    if (sha256(c.seed) !== g.seedHash) forfeit(g, 0, nameOf(sender) + "'s deck seed did not match, so they forfeit.");
+                    else dealGame(g, c.seed);
+                } else if (c.kind === "commit") {
+                    if (!g.seed || ended(g) || slot === -1) return null;
+                    if (!Number.isInteger(c.round) || c.round < g.round || typeof c.hash !== "string" || !HEX64.test(c.hash))
+                        return null;
+                    let cm = g.commits.get(c.round);
+                    if (!cm) g.commits.set(c.round, (cm = [null, null]));
+                    if (cm[slot]) return null;
+                    cm[slot] = c.hash;
+                    if (sender === me && typeof c.sealed === "string") {
+                        const t = unseal(c.sealed, pickKeyText(c.game, c.round));
+                        const m = t && /^(\d{1,2}):([0-9a-f]{32})$/.exec(t);
+                        if (m) myPicks.set(c.hash, { card: Number(m[1]), salt: m[2] });
+                    }
+                    advance(g);
+                } else if (c.kind === "reveal") {
+                    if (!g.seed || ended(g) || slot === -1) return null;
+                    if (!Number.isInteger(c.round) || c.round < g.round) return null;
+                    if (!Number.isInteger(c.card) || c.card < 0 || c.card >= DECK) return null;
+                    if (typeof c.salt !== "string" || !HEX32.test(c.salt)) return null;
+                    let rv = g.reveals.get(c.round);
+                    if (!rv) g.reveals.set(c.round, (rv = [null, null]));
+                    if (rv[slot]) return null;
+                    rv[slot] = { card: c.card, salt: c.salt };
+                    advance(g);
+                } else if (c.kind === "resign") {
+                    if (ended(g) || slot === -1) return null;
+                    if (!g.seedB) {
+                        g.cancelled = true;
+                        g.msg = "Game cancelled.";
+                    } else forfeit(g, slot, nameOf(sender) + " resigned.");
+                } else return null;
+                g.ts = Math.max(g.ts, ts);
+                if (g.rematchOf) mergeRematches(g.rematchOf);
+                return g;
+            }
+
+            // Both players can press Rematch before either sees the other's game. Every
+            // device folds the rematches of one game into the same one: a game that has
+            // been accepted wins over one that has not, and the smallest id breaks ties.
+            function mergeRematches(prevGid) {
+                const pair = (o) => [o.players[0], o.players[1]].sort().join(" ");
+                const byId = (a, b) => (a.gid < b.gid ? -1 : a.gid > b.gid ? 1 : 0);
+                const twins = Array.from(games.values()).filter((o) => o.rematchOf === prevGid && o.players[1] && !o.cancelled);
+                const started = (o) => !!o.seedB || o.winner !== -1;
+                const played = twins.filter(started).sort(byId);
+                const empty = twins.filter((o) => !started(o)).sort(byId);
+                const keep = played[0] || empty[0];
+                if (!keep) return;
+                for (const o of played) o.merged = null;
+                for (const o of empty) o.merged = o !== keep && pair(o) === pair(keep) ? keep.gid : null;
+            }
+            function resolveGame(gid) {
+                let g = games.get(gid);
+                for (let i = 0; g && g.merged && i < 4; i++) g = games.get(g.merged);
+                return g || null;
+            }
+
+            /** What, if anything, this game waits on me for. */
+            function myPickNeeded(g) {
+                const slot = slotOf(g, me);
+                if (slot === -1 || !g.seed || ended(g)) return false;
+                const cm = g.commits.get(g.round);
+                return !(cm && cm[slot]);
+            }
+            function gameStatus(g) {
+                const mySlot = slotOf(g, me);
+                if (g.cancelled) return { text: "Cancelled", go: false, done: true };
+                if (g.winner === 2) return { text: "Draw", go: false, done: true };
+                if (g.winner !== -1)
+                    return {
+                        text: g.winner === mySlot ? "You won" : mySlot === -1 ? nameOf(g.players[g.winner]) + " won" : "You lost",
+                        go: false,
+                        done: true,
+                    };
+                if (!g.players[1]) return { text: mySlot === -1 ? "Join" : "Waiting for a player", go: mySlot === -1, done: false };
+                if (!g.seedB) return { text: mySlot === 1 ? "Accept" : "Waiting", go: mySlot === 1, done: false };
+                if (!g.seed) return { text: "Dealing", go: false, done: false };
+                if (myPickNeeded(g)) return { text: "Your pick", go: true, done: false };
+                return { text: "Round " + g.round, go: false, done: false };
+            }
+
+            // ---- Lobby -------------------------------------------------------------------------
+            function renderLobby() {
+                const mine = [];
+                const open = [];
+                const done = [];
+                const list = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
+                for (const g of list) {
+                    if (g.merged) continue;
+                    const st = gameStatus(g);
+                    const mySlot = slotOf(g, me);
+                    if (st.done) {
+                        if (mySlot !== -1 && !g.cancelled) done.push(g);
+                    } else if (mySlot !== -1) mine.push(g);
+                    else if (!g.players[1]) open.push(g);
+                }
+                fillList($("my-games"), $("my-empty"), mine);
+                fillList($("open-games"), $("open-empty"), open);
+                fillList($("done-games"), $("done-empty"), done.slice(0, 10));
+            }
+            function fillList(ul, empty, items) {
+                ul.textContent = "";
+                empty.hidden = items.length > 0;
+                for (const g of items) {
+                    const st = gameStatus(g);
+                    const mySlot = slotOf(g, me);
+                    let vs;
+                    if (mySlot === -1) vs = nameOf(g.players[0]) + (g.players[1] ? " vs " + nameOf(g.players[1]) : "");
+                    else {
+                        const other = g.players[1 - mySlot];
+                        vs = other ? "vs " + nameOf(other) : "Waiting for an opponent";
+                    }
+                    const li = el("li");
+                    const b = el("button", { type: "button" });
+                    const face = mySlot === -1 ? g.players[0] : g.players[1 - mySlot];
+                    if (face) b.appendChild(avatarEl(face));
+                    b.appendChild(el("span", { className: "vs" }, vs));
+                    b.appendChild(el("span", { className: "tag" + (st.go ? " go" : "") }, st.text));
+                    b.addEventListener("click", () => openGame(g.gid, true));
+                    li.appendChild(b);
+                    ul.appendChild(li);
+                }
+            }
+            function showLobbyNote(text, isError) {
+                const n = $("lobby-note");
+                n.textContent = text || "";
+                n.hidden = !text;
+                n.className = "note" + (isError ? " err" : "");
+            }
+
+            // ---- Game view state -----------------------------------------------------------
+            const view = {
+                gid: null,
+                anim: null, // { start, h }
+                shownRound: 0, // the last resolved round shown on this screen
+                hover: -1, // hand position under the pointer
+                focus: -1, // hand position picked with the keyboard
+                busy: false,
+                pending: null, // { round, card } while a commit is being sent
+                resignArmed: false,
+                deleteArmed: false,
+            };
+            function current() {
+                return view.gid ? games.get(view.gid) : null;
+            }
+            function seenKey(gid) {
+                return STORE + "seen." + gid;
+            }
+            /** Which slot is drawn on each side: you on the left, else the creator. */
+            function sides(g) {
+                const s = slotOf(g, me);
+                return s === 1 ? [1, 0] : [0, 1];
+            }
+            function canPick(g) {
+                return !!g && myPickNeeded(g) && !view.anim && !view.busy;
+            }
+
+            function openGame(gid, animateLast) {
+                const g = resolveGame(gid);
+                if (!g) return;
+                gid = g.gid;
+                view.gid = gid;
+                view.resignArmed = false;
+                view.deleteArmed = false;
+                view.anim = null;
+                view.hover = -1;
+                view.focus = -1;
+                $("lobby").hidden = true;
+                $("game").hidden = false;
+                resize();
+                const seen = Number(storeGet(seenKey(gid))) || 0;
+                view.shownRound = g.last ? g.last.round : 0;
+                if (animateLast && g.last && g.last.round > seen) playLast(g);
+                if (g.last) storeSet(seenKey(gid), String(g.last.round));
+                renderGameUi();
+                startLoop();
+            }
+            function closeGame() {
+                view.gid = null;
+                view.anim = null;
+                $("game").hidden = true;
+                $("lobby").hidden = false;
+                renderLobby();
+            }
+
+            function names(g) {
+                const nm = [0, 1].map((s) => (g.players[s] ? nameOf(g.players[s]) : "Player 2"));
+                if (g.players[1] && nm[0] === nm[1] && g.players[0] !== g.players[1])
+                    return [0, 1].map((s) => nm[s] + " (" + localpart(g.players[s]) + ")");
+                return nm;
+            }
+            function resultText(g) {
+                if (g.cancelled) return "This game was cancelled.";
+                if (g.winner === 2) return (g.msg ? g.msg + " " : "") + "It is a draw.";
+                const mySlot = slotOf(g, me);
+                const who = g.winner === mySlot ? "You win" : names(g)[g.winner] + " wins";
+                if (g.msg) return g.msg + " " + who + ".";
+                const set = g.win ? g.win.idx.map((i) => g.banks[g.winner][i]) : [];
+                if (g.win && g.win.kind === "same") return who + " with three " + ELEMENTS[set[0].el].name + " cards in three colours!";
+                return who + " with Fire, Ice and Water in three colours!";
+            }
+            /** An effect in words, for the round it works on: "Bob can't play Water". */
+            function fxText(g, fx) {
+                const mine = slotOf(g, me);
+                const Who = (s) => (s === mine ? "You" : nameOf(g.players[s]));
+                const whose = (s) => (s === mine ? "your" : nameOf(g.players[s]) + "'s");
+                const E = (e) => ELEMENTS[e].name;
+                const o = 1 - fx.by;
+                if (fx.k === "low") return "Low numbers win";
+                if (fx.k === "block") return Who(o) + " can't play " + E(fx.el);
+                if (fx.k === "plus") return "+2 to " + whose(fx.by) + " card";
+                if (fx.k === "minus") return "\u22122 to " + whose(o) + " card";
+                const w = whose(o);
+                return w.charAt(0).toUpperCase() + w.slice(1) + " " + E(fx.el) + " counts as " + E(fx.to);
+            }
+            function roundText(g, h) {
+                const a = h.eff[0];
+                let text;
+                if (h.winner === -1) text = "Tie: both played " + ELEMENTS[a.el].name + " " + a.power + ".";
+                else {
+                    const w = h.eff[h.winner],
+                        l = h.eff[1 - h.winner];
+                    text = ELEMENTS[w.el].name + " beats " + ELEMENTS[l.el].name + ".";
+                    if (w.el === l.el)
+                        text = ELEMENTS[w.el].name + " " + w.power + " beats " + l.power + (h.fx && h.fx.k === "low" ? ": low wins!" : ".");
+                }
+                if (!h.next) return text;
+                const n = fxText(g, h.next);
+                return text + " Next round: " + (/^(You|Your|Low) /.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n) + ".";
+            }
+
+            function renderGameUi() {
+                const g = current();
+                if (!g) return;
+                const mySlot = slotOf(g, me);
+                const nm = names(g);
+                const box = $("players");
+                box.textContent = "";
+                const cm = g.commits.get(g.round) || [null, null];
+                for (const slot of sides(g)) {
+                    const waiting = g.seed && !ended(g) && !cm[slot];
+                    const p = el("div", { className: "player" + (waiting ? " active" : "") });
+                    if (g.players[slot]) p.appendChild(avatarEl(g.players[slot]));
+                    p.appendChild(el("span", { className: "name" }, g.players[slot] ? (slot === mySlot ? "You" : nm[slot]) : "Open seat"));
+                    const band = el("span", { className: "band", title: slot === 0 ? "Coral band" : "Teal band" });
+                    band.style.background = BAND[slot];
+                    p.appendChild(band);
+                    box.appendChild(p);
+                }
+                const st = $("status");
+                let text = "";
+                let cls = "status";
+                const other = g.players[1 - mySlot];
+                if (view.anim) text = "Round " + view.anim.h.round;
+                else if (ended(g)) {
+                    text = resultText(g);
+                    cls += " mine";
+                } else if (!g.players[1]) text = mySlot === -1 ? "This game needs a second player." : "Waiting for someone to join.";
+                else if (!g.seedB)
+                    text = mySlot === 1 ? nameOf(g.players[0]) + " wants a rematch. Accept to deal." : "Waiting for " + nm[1] + " to accept.";
+                else if (!g.seed) {
+                    if (mySlot === 0) text = mySeeds.has(g.gid) ? "Dealing the cards..." : "Dealing the cards needs the device you started this game on.";
+                    else text = "Waiting for " + nm[0] + " to deal the cards.";
+                } else if (mySlot === -1) text = "Round " + g.round + ".";
+                else if (view.busy) text = "Sending your pick...";
+                else if (!cm[mySlot]) {
+                    cls += " mine";
+                    text =
+                        "Round " + g.round + ": pick a card." +
+                        (g.fx ? " " + fxText(g, g.fx) + " this round." : "") +
+                        (cm[1 - mySlot] ? " " + nameOf(other) + " has picked." : "");
+                } else if (!cm[1 - mySlot]) text = "Waiting for " + nameOf(other) + " to pick.";
+                else {
+                    const rv = g.reveals.get(g.round) || [null, null];
+                    if (!rv[mySlot]) text = myPicks.has(cm[mySlot]) ? "Showing your card..." : "Your pick for this round is not loaded yet.";
+                    else text = "Waiting for " + nameOf(other) + " to show their card.";
+                }
+                st.textContent = text;
+                st.className = cls;
+
+                const finished = ended(g);
+                const canJoin = !finished && ((mySlot === -1 && !g.players[1]) || (mySlot === 1 && !g.seedB));
+                $("join").hidden = !canJoin;
+                $("join").textContent = mySlot === 1 ? "Accept rematch" : "Join this game";
+                $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !g.cancelled);
+                $("after").hidden = $("join").hidden && $("rematch").hidden;
+                $("resign").hidden = finished || mySlot === -1;
+                $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
+                $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
+                $("resign").textContent = view.resignArmed ? "Confirm" : g.seedB ? "Resign" : "Cancel";
+            }
+
+            // ---- Board geometry ---------------------------------------------------------------
+            // Board space is 1000 x 640: the arena on top (banks in its corners, the two
+            // fighters facing each other), and the tray with your hand below it.
+            const BW = 1000;
+            const BH = 640;
+            const ARENA_H = 446;
+            const GROUND = 404;
+            const FIGHTER_X = [300, 700];
+            const MID = { w: 104, h: 142, y: 128, x: [394, 502] };
+            const TRAY = { y: 466, w: 120, h: 162, gap: 138 };
+            const TILE = { w: 46, h: 62, dx: 52, dy: 21, top: 16 };
+            const BAND = ["#ff7a59", "#34c2c9"];
+            function trayX(i) {
+                return BW / 2 - (4 * TRAY.gap + TRAY.w) / 2 + i * TRAY.gap;
+            }
+            function bankPos(side, el, k) {
+                const x0 = side === 0 ? 18 : BW - 18 - 2 * TILE.dx - TILE.w;
+                return [x0 + el * TILE.dx, TILE.top + k * TILE.dy];
+            }
+
+            const canvas = $("board");
+            const ctx = canvas.getContext("2d");
+            const tf = { s: 1, ox: 0, oy: 0, dpr: 1 };
+            function resize() {
+                const stage = $("stage");
+                const w = stage.clientWidth;
+                const h = stage.clientHeight;
+                if (!w || !h) return;
+                const s = Math.min(w / BW, h / BH);
+                tf.s = s;
+                tf.ox = (w - BW * s) / 2;
+                tf.oy = (h - BH * s) / 2;
+                tf.dpr = window.devicePixelRatio || 1;
+                canvas.width = Math.round(w * tf.dpr);
+                canvas.height = Math.round(h * tf.dpr);
+                caches.bg = null;
+                draw();
+            }
+
+            /* ==== ART (also used to draw the invite card) ==== */
+            function roundRect(c, x, y, w, h, r) {
+                c.beginPath();
+                c.moveTo(x + r, y);
+                c.arcTo(x + w, y, x + w, y + h, r);
+                c.arcTo(x + w, y + h, x, y + h, r);
+                c.arcTo(x, y + h, x, y, r);
+                c.arcTo(x, y, x + w, y, r);
+                c.closePath();
+            }
+            function seeded(n) {
+                let s = n;
+                return () => (s = (s * 16807) % 2147483647) / 2147483647;
+            }
+            /** The arena: a dusk sky over terraced cliffs and a stone floor. */
+            function paintArena(c, W, H, ground) {
+                const sky = c.createLinearGradient(0, 0, 0, ground);
+                sky.addColorStop(0, "#251c4a");
+                sky.addColorStop(0.55, "#8c4a7a");
+                sky.addColorStop(1, "#f0a35e");
+                c.fillStyle = sky;
+                c.fillRect(0, 0, W, H);
+                const rnd = seeded(7);
+                // stars
+                for (let i = 0; i < 60; i++) {
+                    c.fillStyle = "rgba(255,255,255," + (0.15 + rnd() * 0.5).toFixed(2) + ")";
+                    c.fillRect(rnd() * W, rnd() * ground * 0.45, 1.5, 1.5);
+                }
+                // the sun, low and big
+                const sg = c.createRadialGradient(W / 2, ground - 90, 10, W / 2, ground - 90, 190);
+                sg.addColorStop(0, "rgba(255,226,150,0.95)");
+                sg.addColorStop(0.35, "rgba(255,190,110,0.55)");
+                sg.addColorStop(1, "rgba(255,160,90,0)");
+                c.fillStyle = sg;
+                c.fillRect(0, 0, W, ground);
+                // two rows of cliffs
+                for (const [base, col, amp, seed] of [
+                    [ground - 70, "#5b3566", 90, 3],
+                    [ground - 26, "#3a2346", 60, 5],
+                ]) {
+                    const r = seeded(seed);
+                    c.beginPath();
+                    c.moveTo(0, ground);
+                    let x = 0;
+                    c.lineTo(0, base - r() * amp);
+                    while (x < W) {
+                        x += 40 + r() * 70;
+                        c.lineTo(x, base - r() * amp);
+                        c.lineTo(x + 8 + r() * 10, base - r() * amp * 0.6);
+                    }
+                    c.lineTo(W, ground);
+                    c.closePath();
+                    c.fillStyle = col;
+                    c.fill();
+                }
+                // the stone floor
+                const fl = c.createLinearGradient(0, ground - 40, 0, H);
+                fl.addColorStop(0, "#5a4560");
+                fl.addColorStop(1, "#2c2133");
+                c.beginPath();
+                c.moveTo(0, ground - 34);
+                c.lineTo(W, ground - 34);
+                c.lineTo(W, H);
+                c.lineTo(0, H);
+                c.closePath();
+                c.fillStyle = fl;
+                c.fill();
+                c.strokeStyle = "rgba(255,220,200,0.08)";
+                c.lineWidth = 2;
+                for (let i = -10; i <= 10; i++) {
+                    c.beginPath();
+                    c.moveTo(W / 2 + i * 60, ground - 34);
+                    c.lineTo(W / 2 + i * 150, H);
+                    c.stroke();
+                }
+                for (const y of [ground - 14, ground + 14]) {
+                    c.beginPath();
+                    c.moveTo(0, y);
+                    c.lineTo(W, y);
+                    c.stroke();
+                }
+                c.fillStyle = "rgba(255,210,150,0.25)";
+                c.fillRect(0, ground - 35, W, 2);
+                // the triad painted on the floor
+                c.save();
+                c.translate(W / 2, ground - 6);
+                c.scale(1, 0.28);
+                c.strokeStyle = "rgba(255,220,180,0.16)";
+                c.lineWidth = 6;
+                c.beginPath();
+                c.arc(0, 0, 120, 0, TAU);
+                c.stroke();
+                c.beginPath();
+                for (let k = 0; k < 3; k++) {
+                    const a = -Math.PI / 2 + (k * TAU) / 3;
+                    c[k ? "lineTo" : "moveTo"](Math.cos(a) * 108, Math.sin(a) * 108);
+                }
+                c.closePath();
+                c.stroke();
+                c.restore();
+            }
+            /** An element's emblem centred on cx, cy, about s across. */
+            function drawEmblem(c, e, cx, cy, s) {
+                c.save();
+                c.translate(cx, cy);
+                c.lineJoin = "round";
+                c.lineCap = "round";
+                if (e === 0) {
+                    const flame = (k, dy) => {
+                        c.beginPath();
+                        c.moveTo(0, (-0.5 * k + dy) * s);
+                        c.bezierCurveTo(0.16 * k * s, (-0.26 * k + dy) * s, 0.38 * k * s, (-0.1 * k + dy) * s, 0.34 * k * s, (0.15 * k + dy) * s);
+                        c.bezierCurveTo(0.32 * k * s, (0.38 * k + dy) * s, 0.16 * k * s, (0.5 * k + dy) * s, 0, (0.5 * k + dy) * s);
+                        c.bezierCurveTo(-0.16 * k * s, (0.5 * k + dy) * s, -0.34 * k * s, (0.38 * k + dy) * s, -0.34 * k * s, (0.15 * k + dy) * s);
+                        c.bezierCurveTo(-0.34 * k * s, (-0.05 * k + dy) * s, -0.2 * k * s, (-0.1 * k + dy) * s, -0.14 * k * s, (-0.3 * k + dy) * s);
+                        c.bezierCurveTo(-0.04 * k * s, (-0.16 * k + dy) * s, 0.02 * k * s, (-0.3 * k + dy) * s, 0, (-0.5 * k + dy) * s);
+                        c.closePath();
+                    };
+                    flame(1, 0);
+                    const g = c.createLinearGradient(0, -0.5 * s, 0, 0.5 * s);
+                    g.addColorStop(0, "#ffd166");
+                    g.addColorStop(1, "#f0502a");
+                    c.fillStyle = g;
+                    c.fill();
+                    c.lineWidth = s * 0.05;
+                    c.strokeStyle = "#5a1205";
+                    c.stroke();
+                    flame(0.5, 0.22);
+                    c.fillStyle = "#fff1a8";
+                    c.fill();
+                } else if (e === 1) {
+                    const arms = () => {
+                        c.beginPath();
+                        for (let k = 0; k < 6; k++) {
+                            const a = (k * TAU) / 6 - Math.PI / 2;
+                            const ux = Math.cos(a),
+                                uy = Math.sin(a);
+                            c.moveTo(0, 0);
+                            c.lineTo(ux * 0.44 * s, uy * 0.44 * s);
+                            for (const [d, l] of [[0.22, 0.12], [0.33, 0.08]]) {
+                                const bx = ux * d * s,
+                                    by = uy * d * s;
+                                for (const sg of [1, -1]) {
+                                    const b = a + sg * 0.8;
+                                    c.moveTo(bx, by);
+                                    c.lineTo(bx + Math.cos(b) * l * s, by + Math.sin(b) * l * s);
+                                }
+                            }
+                        }
+                    };
+                    arms();
+                    c.lineWidth = s * 0.11;
+                    c.strokeStyle = "#1d4a63";
+                    c.stroke();
+                    arms();
+                    c.lineWidth = s * 0.055;
+                    c.strokeStyle = "#f2fcff";
+                    c.stroke();
+                } else {
+                    for (let k = 0; k < 3; k++) {
+                        const y = (-0.2 + k * 0.2) * s;
+                        c.beginPath();
+                        for (let i = 0; i <= 24; i++) {
+                            const x = (-0.42 + (0.84 * i) / 24) * s;
+                            const yy = y + Math.sin((i / 24) * TAU * 1.5 + k) * s * 0.07;
+                            c[i ? "lineTo" : "moveTo"](x, yy);
+                        }
+                        c.lineWidth = s * 0.1;
+                        c.strokeStyle = "#0a2a48";
+                        c.stroke();
+                        c.lineWidth = s * 0.06;
+                        c.strokeStyle = k === 0 ? "#e8f8ff" : "#7fd8ff";
+                        c.stroke();
+                    }
+                }
+                c.restore();
+            }
+            /** A power's icon, centred on cx, cy, s across (a swap is wider). */
+            function fxIconWidth(fx, s) {
+                return fx.k === "swap" ? s * 1.7 : s;
+            }
+            function drawFxIcon(c, fx, cx, cy, s) {
+                const w = fxIconWidth(fx, s);
+                c.save();
+                roundRect(c, cx - w / 2, cy - s / 2, w, s, s / 2);
+                c.fillStyle = "#1b1726";
+                c.fill();
+                c.lineWidth = s * 0.08;
+                c.strokeStyle = "#ffd166";
+                c.stroke();
+                c.lineCap = "round";
+                c.lineJoin = "round";
+                c.textAlign = "center";
+                c.textBaseline = "middle";
+                const arrow = (x, y0, y1) => {
+                    const d = Math.sign(y1 - y0) * s * 0.13;
+                    c.beginPath();
+                    c.moveTo(x, y0);
+                    c.lineTo(x, y1);
+                    c.moveTo(x - s * 0.12, y1 - d);
+                    c.lineTo(x, y1);
+                    c.lineTo(x + s * 0.12, y1 - d);
+                    c.stroke();
+                };
+                if (fx.k === "low") {
+                    c.strokeStyle = "#fff4d6";
+                    c.lineWidth = s * 0.09;
+                    arrow(cx - s * 0.14, cy + s * 0.24, cy - s * 0.24);
+                    arrow(cx + s * 0.14, cy - s * 0.24, cy + s * 0.24);
+                } else if (fx.k === "plus" || fx.k === "minus") {
+                    c.fillStyle = fx.k === "plus" ? "#8dffa8" : "#ff9a8a";
+                    c.font = "900 " + Math.round(s * 0.5) + "px system-ui, sans-serif";
+                    c.fillText(fx.k === "plus" ? "+2" : "\u22122", cx, cy + s * 0.03);
+                } else if (fx.k === "block") {
+                    drawEmblem(c, fx.el, cx, cy, s * 0.62);
+                    c.beginPath();
+                    c.arc(cx, cy, s * 0.36, 0, TAU);
+                    c.moveTo(cx - s * 0.25, cy - s * 0.25);
+                    c.lineTo(cx + s * 0.25, cy + s * 0.25);
+                    c.lineWidth = s * 0.09;
+                    c.strokeStyle = "#ff4b4b";
+                    c.stroke();
+                } else {
+                    drawEmblem(c, fx.el, cx - w / 2 + s * 0.42, cy, s * 0.5);
+                    drawEmblem(c, fx.to, cx + w / 2 - s * 0.42, cy, s * 0.5);
+                    c.fillStyle = "#fff4d6";
+                    c.beginPath();
+                    c.moveTo(cx - s * 0.08, cy - s * 0.13);
+                    c.lineTo(cx + s * 0.12, cy);
+                    c.lineTo(cx - s * 0.08, cy + s * 0.13);
+                    c.closePath();
+                    c.fill();
+                }
+                c.restore();
+            }
+            /** A card face: colour frame, element panel, power badge. */
+            function drawCard(c, card, x, y, w, h, o) {
+                o = o || {};
+                const r = w * 0.1;
+                const col = COLOURS[card.colour].hex;
+                const fx = card.fx;
+                const now = performance.now();
+                c.save();
+                if (o.glow) {
+                    c.shadowColor = o.glow;
+                    c.shadowBlur = w * 0.3;
+                } else if (fx) {
+                    // power cards glow, gently pulsing
+                    c.shadowColor = "#ffd166";
+                    c.shadowBlur = w * (0.2 + 0.1 * Math.sin(now / 320));
+                } else {
+                    c.shadowColor = "rgba(0,0,0,0.4)";
+                    c.shadowBlur = w * 0.08;
+                    c.shadowOffsetY = w * 0.03;
+                }
+                roundRect(c, x, y, w, h, r);
+                c.fillStyle = col;
+                c.fill();
+                c.restore();
+                const m = w * 0.075;
+                const E = ELEMENTS[card.el];
+                roundRect(c, x + m, y + m, w - 2 * m, h - 2 * m, r * 0.6);
+                const gr = c.createLinearGradient(0, y, 0, y + h);
+                gr.addColorStop(0, E.bg[0]);
+                gr.addColorStop(1, E.bg[1]);
+                c.fillStyle = gr;
+                c.fill();
+                // a soft ring behind the emblem
+                const rg = c.createRadialGradient(x + w / 2, y + h * 0.6, 0, x + w / 2, y + h * 0.6, w * 0.4);
+                rg.addColorStop(0, E.glow + "55");
+                rg.addColorStop(1, E.glow + "00");
+                c.fillStyle = rg;
+                c.fillRect(x + m, y + m, w - 2 * m, h - 2 * m);
+                drawEmblem(c, card.el, x + w / 2, y + h * 0.6, w * 0.6);
+                if (fx) {
+                    // a gold edge and a sheen that sweeps across now and then
+                    c.save();
+                    roundRect(c, x + m, y + m, w - 2 * m, h - 2 * m, r * 0.6);
+                    c.clip();
+                    const ph = ((now / 2600 + card.power * 0.13 + card.colour * 0.29) % 1) * 2 - 0.5;
+                    const sx = x - w + ph * 3 * w;
+                    const sh = c.createLinearGradient(sx, y, sx + w * 0.7, y + h * 0.5);
+                    sh.addColorStop(0, "rgba(255,240,190,0)");
+                    sh.addColorStop(0.5, "rgba(255,240,190,0.38)");
+                    sh.addColorStop(1, "rgba(255,240,190,0)");
+                    c.fillStyle = sh;
+                    c.fillRect(x, y, w, h);
+                    c.restore();
+                    roundRect(c, x + m, y + m, w - 2 * m, h - 2 * m, r * 0.6);
+                    c.lineWidth = w * 0.03;
+                    c.strokeStyle = "#ffd166";
+                    c.stroke();
+                }
+                const br = w * 0.16;
+                const bx = x + m + br * 1.1;
+                const by = y + m + br * 1.1;
+                c.beginPath();
+                c.arc(bx, by, br, 0, TAU);
+                c.fillStyle = "#fffaf0";
+                c.fill();
+                c.lineWidth = w * 0.03;
+                c.strokeStyle = col;
+                c.stroke();
+                c.fillStyle = "#1b1726";
+                c.font = "800 " + Math.round(br * 1.25) + "px system-ui, sans-serif";
+                c.textAlign = "center";
+                c.textBaseline = "middle";
+                c.fillText(String(card.power), bx, by + br * 0.08);
+                if (fx) {
+                    const s = fx.k === "swap" ? br * 1.75 : br * 2;
+                    drawFxIcon(c, fx, x + w - m - fxIconWidth(fx, s) / 2 - w * 0.02, by, s);
+                } else drawEmblem(c, card.el, x + w - m - br * 1.1, by, br * 1.5);
+                if (o.blocked) {
+                    roundRect(c, x, y, w, h, r);
+                    c.fillStyle = "rgba(12,8,22,0.55)";
+                    c.fill();
+                    c.beginPath();
+                    c.arc(x + w / 2, y + h * 0.6, w * 0.32, 0, TAU);
+                    c.moveTo(x + w / 2 - w * 0.226, y + h * 0.6 - w * 0.226);
+                    c.lineTo(x + w / 2 + w * 0.226, y + h * 0.6 + w * 0.226);
+                    c.lineWidth = w * 0.06;
+                    c.strokeStyle = "#ff4b4b";
+                    c.stroke();
+                }
+                if (o.dim) {
+                    roundRect(c, x, y, w, h, r);
+                    c.fillStyle = "rgba(12,8,22," + o.dim + ")";
+                    c.fill();
+                }
+            }
+            /** A card's back. */
+            function drawBack(c, x, y, w, h) {
+                const r = w * 0.1;
+                c.save();
+                c.shadowColor = "rgba(0,0,0,0.4)";
+                c.shadowBlur = w * 0.08;
+                c.shadowOffsetY = w * 0.03;
+                roundRect(c, x, y, w, h, r);
+                c.fillStyle = "#e3b55a";
+                c.fill();
+                c.restore();
+                const m = w * 0.07;
+                roundRect(c, x + m, y + m, w - 2 * m, h - 2 * m, r * 0.6);
+                const g = c.createLinearGradient(0, y, 0, y + h);
+                g.addColorStop(0, "#2d2160");
+                g.addColorStop(1, "#140e30");
+                c.fillStyle = g;
+                c.fill();
+                const cx = x + w / 2,
+                    cy = y + h / 2,
+                    R = w * 0.26;
+                c.strokeStyle = "#e3b55a";
+                c.lineWidth = w * 0.03;
+                c.beginPath();
+                for (let k = 0; k < 3; k++) {
+                    const a = -Math.PI / 2 + (k * TAU) / 3;
+                    c[k ? "lineTo" : "moveTo"](cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+                }
+                c.closePath();
+                c.stroke();
+                for (let k = 0; k < 3; k++) {
+                    const a = -Math.PI / 2 + (k * TAU) / 3;
+                    c.beginPath();
+                    c.arc(cx + Math.cos(a) * R, cy + Math.sin(a) * R, w * 0.075, 0, TAU);
+                    c.fillStyle = ELEMENTS[k].glow;
+                    c.fill();
+                    c.stroke();
+                }
+            }
+
+            // Stick fighters. Angles are measured from straight down, positive towards
+            // the way the fighter faces. Arms and legs are [upper, lower] angles.
+            const POSES = {
+                idle: { lean: 0.06, head: 0, fa: [0.9, 2.1], ba: [0.55, 1.8], fl: [0.38, 0.05], bl: [-0.32, -0.14] },
+                ready: { lean: 0.16, head: 0.05, fa: [1.15, 2.3], ba: [0.75, 2.0], fl: [0.55, -0.1], bl: [-0.5, -0.25] },
+                attack: { lean: 0.32, head: 0.1, fa: [1.57, 1.6], ba: [-0.8, -0.35], fl: [0.95, 0.1], bl: [-0.75, -0.55] },
+                hit: { lean: -0.5, head: -0.45, fa: [-2.1, -2.7], ba: [-2.6, -3.0], fl: [0.2, 0.45], bl: [-0.05, -0.15] },
+                win: { lean: -0.06, head: -0.25, fa: [2.65, 2.95], ba: [-2.6, -2.9], fl: [0.25, 0.0], bl: [-0.25, 0.0] },
+                slump: { lean: 0.5, head: 0.6, fa: [0.2, 0.1], ba: [0.05, 0.0], fl: [0.32, -0.12], bl: [-0.18, -0.1] },
+                shrug: { lean: 0.0, head: 0.25, fa: [0.95, -0.5], ba: [-0.95, 0.5], fl: [0.2, 0.0], bl: [-0.2, 0.0] },
+            };
+            function mixPose(a, b, s) {
+                const o = {};
+                for (const k of Object.keys(a)) {
+                    o[k] = Array.isArray(a[k]) ? a[k].map((v, i) => v + (b[k][i] - v) * s) : a[k] + (b[k] - a[k]) * s;
+                }
+                return o;
+            }
+            /** One fighter. f is 1 facing right, -1 facing left; t is a time in ms for the idle sway. */
+            function drawFighter(c, x, ground, f, p, band, t) {
+                const TH = 48,
+                    SH = 46,
+                    TORSO = 60,
+                    UA = 36,
+                    FA = 34,
+                    HR = 17;
+                const pt = (o, a, len) => [o[0] + Math.sin(a) * len * f, o[1] + Math.cos(a) * len];
+                const foot = (leg) => TH * Math.cos(leg[0]) + SH * Math.cos(leg[1]);
+                const bob = Math.sin(t / 380) * 2;
+                const hip = [x, ground - Math.max(foot(p.fl), foot(p.bl)) + Math.abs(bob)];
+                const neck = [hip[0] + Math.sin(p.lean) * TORSO * f, hip[1] - Math.cos(p.lean) * TORSO];
+                const shoulder = [neck[0] - Math.sin(p.lean) * 6 * f, neck[1] + Math.cos(p.lean) * 6];
+                const ha = p.lean + p.head;
+                const head = [neck[0] + Math.sin(ha) * (HR + 3) * f, neck[1] - Math.cos(ha) * (HR + 3)];
+                const sway = Math.sin(t / 500) * 0.06;
+                const limb = (o, ang, l1, l2) => {
+                    const j = pt(o, ang[0] + sway * 0.5, l1);
+                    return [o, j, pt(j, ang[1] + sway, l2)];
+                };
+                const stroke = (pts, w, col) => {
+                    c.beginPath();
+                    c.moveTo(pts[0][0], pts[0][1]);
+                    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+                    c.lineWidth = w;
+                    c.strokeStyle = col;
+                    c.stroke();
+                };
+                c.save();
+                c.lineCap = "round";
+                c.lineJoin = "round";
+                // shadow
+                c.beginPath();
+                c.ellipse(x + Math.sin(p.lean) * 20 * f, ground + 2, 46, 8, 0, 0, TAU);
+                c.fillStyle = "rgba(10,5,20,0.35)";
+                c.fill();
+                const back = "#3b3150",
+                    ink = "#17121f";
+                stroke(limb(hip, p.bl, TH, SH), 8, back);
+                stroke(limb(shoulder, p.ba, UA, FA), 7, back);
+                stroke([hip, neck], 9, ink);
+                // headband tails, fluttering behind
+                const tb = [head[0] - HR * 0.8 * f, head[1] - 3];
+                c.beginPath();
+                c.moveTo(tb[0], tb[1]);
+                for (let i = 1; i <= 6; i++) {
+                    c.lineTo(tb[0] - i * 6 * f, tb[1] + Math.sin(t / 140 + i * 0.9) * 3 + i * 1.5);
+                }
+                c.lineWidth = 4;
+                c.strokeStyle = band;
+                c.stroke();
+                c.beginPath();
+                c.arc(head[0], head[1], HR, 0, TAU);
+                c.fillStyle = ink;
+                c.fill();
+                c.save();
+                c.beginPath();
+                c.arc(head[0], head[1], HR, 0, TAU);
+                c.clip();
+                c.fillStyle = band;
+                c.fillRect(head[0] - HR, head[1] - 7, HR * 2, 6);
+                c.restore();
+                c.beginPath();
+                c.arc(head[0] + 8 * f, head[1] + 3, 2.6, 0, TAU);
+                c.fillStyle = "#fff";
+                c.fill();
+                stroke(limb(hip, p.fl, TH, SH), 8, ink);
+                const arm = limb(shoulder, p.fa, UA, FA);
+                stroke(arm, 7, ink);
+                c.restore();
+                return { hand: arm[2], chest: [neck[0], neck[1] + 18], head };
+            }
+            /* ==== END ART ==== */
+
+            // ---- Effects --------------------------------------------------------------------
+            // Each element's attack, from the attacker's hand to the target, p from 0 to 1.
+            const IMPACT = [0.42, 0.36, 0.58]; // when each attack lands, as p
+            function drawAttack(c, e, from, to, p, t) {
+                if (e === 0) {
+                    // a fireball, then a burst
+                    const hit = IMPACT[0];
+                    const r = seeded(5 + Math.floor(t / 70));
+                    c.save();
+                    if (p < hit) {
+                        const u = p / hit;
+                        const pos = (q) => [from[0] + (to[0] - from[0]) * q, from[1] + (to[1] - from[1]) * q - Math.sin(q * Math.PI) * 55];
+                        const grow = Math.min(1, u * 3 + 0.35);
+                        // a soft halo round the head of the ball
+                        const [hx, hy] = pos(u);
+                        const halo = c.createRadialGradient(hx, hy, 0, hx, hy, 85 * grow);
+                        halo.addColorStop(0, "rgba(255,200,110,0.45)");
+                        halo.addColorStop(1, "rgba(255,120,50,0)");
+                        c.fillStyle = halo;
+                        c.fillRect(hx - 90, hy - 90, 180, 180);
+                        for (let k = 12; k >= 0; k--) {
+                            const q = Math.max(0, u - k * 0.04);
+                            const [x, y] = pos(q);
+                            const rad = 44 * (1 - k / 14) * grow;
+                            c.globalAlpha = 0.9 * (1 - k / 13);
+                            const g = c.createRadialGradient(x, y, 0, x, y, rad);
+                            g.addColorStop(0, "#fff4b8");
+                            g.addColorStop(0.45, "#ffb347");
+                            g.addColorStop(1, "rgba(240,80,42,0)");
+                            c.fillStyle = g;
+                            c.beginPath();
+                            c.arc(x + (r() - 0.5) * 7, y + (r() - 0.5) * 7, rad, 0, TAU);
+                            c.fill();
+                        }
+                    } else {
+                        const u = Math.min(1, (p - hit) / (1 - hit));
+                        c.globalAlpha = 1 - u;
+                        const R = 60 + 170 * u;
+                        const g = c.createRadialGradient(to[0], to[1], 0, to[0], to[1], R);
+                        g.addColorStop(0, "#fff4b8");
+                        g.addColorStop(0.35, "#ffb347");
+                        g.addColorStop(0.7, "rgba(240,80,42,0.55)");
+                        g.addColorStop(1, "rgba(240,80,42,0)");
+                        c.fillStyle = g;
+                        c.beginPath();
+                        c.arc(to[0], to[1], R, 0, TAU);
+                        c.fill();
+                        c.fillStyle = "#ffd166";
+                        for (let k = 0; k < 24; k++) {
+                            const a = r() * TAU,
+                                d = 30 + u * (90 + r() * 110);
+                            c.beginPath();
+                            c.arc(to[0] + Math.cos(a) * d, to[1] + Math.sin(a) * d - u * 40, 4 + r() * 5, 0, TAU);
+                            c.fill();
+                        }
+                    }
+                    c.restore();
+                } else if (e === 1) {
+                    // icicles drop on the target and shatter
+                    const f = to[0] > from[0] ? 1 : -1;
+                    const r = seeded(17);
+                    c.save();
+                    for (let k = 0; k < 3; k++) {
+                        const d = k * 0.08;
+                        const q = (p - d) / 0.28;
+                        if (q < 0) continue;
+                        const len = 46 + r() * 20;
+                        const sx = to[0] + (k - 1) * 28;
+                        const tipY = to[1] - 30 + Math.abs(k - 1) * 12;
+                        if (q <= 1) {
+                            const y = -80 + (tipY + 80) * q * q;
+                            c.beginPath();
+                            c.moveTo(sx - 11, y - len);
+                            c.lineTo(sx + 11, y - len);
+                            c.lineTo(sx, y);
+                            c.closePath();
+                            c.fillStyle = "#e6f9ff";
+                            c.fill();
+                            c.lineWidth = 2.5;
+                            c.strokeStyle = "#4f9fc0";
+                            c.stroke();
+                        } else {
+                            const u = (p - d - 0.28) / 0.55;
+                            if (u > 1) continue;
+                            c.globalAlpha = 1 - u;
+                            for (let m = 0; m < 6; m++) {
+                                const a = -Math.PI / 2 + (r() - 0.5) * 2.6;
+                                const dist = u * (30 + r() * 50);
+                                const x = sx + Math.cos(a) * dist + f * u * 10;
+                                const y = tipY + Math.sin(a) * dist + u * u * 60;
+                                c.save();
+                                c.translate(x, y);
+                                c.rotate(r() * TAU + u * 5);
+                                c.beginPath();
+                                c.moveTo(-5, -3);
+                                c.lineTo(6, 0);
+                                c.lineTo(-3, 5);
+                                c.closePath();
+                                c.fillStyle = "#dff6ff";
+                                c.fill();
+                                c.restore();
+                            }
+                            c.globalAlpha = 1;
+                        }
+                    }
+                    // frost on the target
+                    if (p > IMPACT[1]) {
+                        const u = Math.min(1, (p - IMPACT[1]) / 0.64);
+                        const g = c.createRadialGradient(to[0], to[1], 0, to[0], to[1], 80);
+                        g.addColorStop(0, "rgba(220,245,255," + (0.6 * (1 - u)).toFixed(3) + ")");
+                        g.addColorStop(1, "rgba(220,245,255,0)");
+                        c.fillStyle = g;
+                        c.fillRect(to[0] - 80, to[1] - 80, 160, 160);
+                    }
+                    c.restore();
+                } else {
+                    const f = to[0] > from[0] ? 1 : -1;
+                    const travel = Math.min(1, p / 0.62);
+                    const ease = 1 - Math.pow(1 - travel, 2);
+                    const x0 = from[0] - f * 60;
+                    const crest = x0 + (to[0] + f * 50 - x0) * ease;
+                    const fade = p > 0.7 ? 1 - (p - 0.7) / 0.3 : 1;
+                    const H = 170 * Math.sin(Math.min(1, travel * 1.4) * Math.PI * 0.5) * (p > 0.7 ? fade : 1);
+                    const g0 = GROUND + 4;
+                    c.save();
+                    c.globalAlpha = 0.9 * fade;
+                    const gr = c.createLinearGradient(0, g0 - H, 0, g0);
+                    gr.addColorStop(0, "#9fe4ff");
+                    gr.addColorStop(0.4, "#3a9be0");
+                    gr.addColorStop(1, "#164f8f");
+                    c.beginPath();
+                    c.moveTo(x0, g0);
+                    c.bezierCurveTo(x0 + (crest - x0) * 0.4, g0 - H * 0.2, crest - f * 70, g0 - H * 1.05, crest, g0 - H);
+                    c.quadraticCurveTo(crest + f * 40, g0 - H * 0.95, crest + f * 26, g0 - H * 0.6);
+                    c.quadraticCurveTo(crest + f * 8, g0 - H * 0.7, crest + f * 4, g0 - H * 0.45);
+                    c.quadraticCurveTo(crest + f * 30, g0 - H * 0.1, crest + f * 46, g0);
+                    c.closePath();
+                    c.fillStyle = gr;
+                    c.fill();
+                    // foam
+                    const r = seeded(3 + Math.floor(t / 90));
+                    c.fillStyle = "#ffffff";
+                    for (let k = 0; k < 14; k++) {
+                        const q = r();
+                        const fx = crest - f * q * 110;
+                        const fy = g0 - H * (1 - q * 0.75) + (r() - 0.5) * 10;
+                        c.beginPath();
+                        c.arc(fx, fy, 2 + r() * 5, 0, TAU);
+                        c.fill();
+                    }
+                    c.restore();
+                }
+            }
+
+            /**
+             * A block of ice round a fighter standing at x. grow 0..1 as it forms, melt
+             * 0..1 as it melts away into a puddle.
+             */
+            function drawIceBlock(c, x, ground, f, grow, melt, t) {
+                const W = 150 * (1 - melt * 0.2);
+                const H = 250 * grow * (1 - melt * 0.88);
+                const cx = x - f * 14;
+                const left = cx - W / 2;
+                const top = ground + 6 - H;
+                // the puddle it leaves
+                if (melt > 0) {
+                    c.save();
+                    c.globalAlpha = 0.6 * (melt < 0.75 ? 1 : 1 - (melt - 0.75) / 0.25);
+                    c.beginPath();
+                    c.ellipse(cx, ground + 6, 70 + 60 * melt, 7 + 6 * melt, 0, 0, TAU);
+                    c.fillStyle = "#8fcdee";
+                    c.fill();
+                    c.restore();
+                }
+                if (H < 2) return;
+                c.save();
+                c.globalAlpha = 1 - Math.max(0, melt - 0.5) * 2;
+                roundRect(c, left, top, W, H, 14);
+                const g = c.createLinearGradient(left, top, left + W, top + H);
+                g.addColorStop(0, "rgba(232,250,255,0.62)");
+                g.addColorStop(0.5, "rgba(160,215,240,0.42)");
+                g.addColorStop(1, "rgba(110,180,220,0.55)");
+                c.fillStyle = g;
+                c.fill();
+                c.lineWidth = 3;
+                c.strokeStyle = "rgba(240,252,255,0.95)";
+                c.stroke();
+                c.save();
+                roundRect(c, left, top, W, H, 14);
+                c.clip();
+                // shine
+                c.lineCap = "round";
+                for (const [dx, wd] of [[30, 14], [60, 6], [118, 9]]) {
+                    c.beginPath();
+                    c.moveTo(left + dx + 40, top);
+                    c.lineTo(left + dx - 40, top + H);
+                    c.lineWidth = wd;
+                    c.strokeStyle = "rgba(255,255,255,0.22)";
+                    c.stroke();
+                }
+                // cracks
+                const r = seeded(29);
+                c.lineWidth = 1.6;
+                c.strokeStyle = "rgba(255,255,255,0.6)";
+                for (let k = 0; k < 4; k++) {
+                    let px = left + r() * W,
+                        py = top + r() * H;
+                    c.beginPath();
+                    c.moveTo(px, py);
+                    for (let m = 0; m < 4; m++) {
+                        px += (r() - 0.5) * 34;
+                        py += (r() - 0.3) * 30;
+                        c.lineTo(px, py);
+                    }
+                    c.stroke();
+                }
+                // frost on top
+                c.fillStyle = "rgba(255,255,255,0.75)";
+                c.fillRect(left, top, W, 5);
+                // the flash as it forms
+                if (grow < 1) {
+                    c.fillStyle = "rgba(255,255,255," + (0.7 * (1 - grow)).toFixed(3) + ")";
+                    c.fillRect(left, top, W, H);
+                }
+                c.restore();
+                // drips while it melts
+                if (melt > 0 && melt < 0.9) {
+                    c.fillStyle = "#bfe7fb";
+                    for (let k = 0; k < 5; k++) {
+                        const dx = left + 12 + ((k * 37) % (W - 24));
+                        const dy = top + H * 0.4 + ((t / 4 + k * 53) % (H * 0.6 + 10));
+                        c.beginPath();
+                        c.ellipse(dx, Math.min(dy, ground + 2), 3, 5, 0, 0, TAU);
+                        c.fill();
+                    }
+                }
+                c.restore();
+            }
+
+            // ---- Round animation timeline (ms) ---------------------------------------------
+            const T_FLIP = 150; // the opponent's card turns over
+            const T_FLIP_END = 550;
+            const T_ATTACK = 1250; // the winner strikes
+            const T_FX = 1400;
+            const FX_DUR = 1000;
+            const T_BANK = 2550; // the winning card flies to the bank
+            const T_BANK_END = 3100;
+            const T_END = 3500;
+
+            const caches = { bg: null };
+            function bgLayer() {
+                const k = tf.s * tf.dpr;
+                if (caches.bg && caches.bg.k === k) return caches.bg;
+                const cv = document.createElement("canvas");
+                cv.width = Math.ceil(BW * k);
+                cv.height = Math.ceil(BH * k);
+                const c = cv.getContext("2d");
+                c.scale(k, k);
+                c.save();
+                c.beginPath();
+                c.rect(0, 0, BW, ARENA_H);
+                c.clip();
+                paintArena(c, BW, ARENA_H, GROUND);
+                c.restore();
+                // the tray
+                const tg = c.createLinearGradient(0, ARENA_H, 0, BH);
+                tg.addColorStop(0, "#3a2c4a");
+                tg.addColorStop(1, "#211830");
+                c.fillStyle = tg;
+                c.fillRect(0, ARENA_H, BW, BH - ARENA_H);
+                c.fillStyle = "#e3b55a";
+                c.fillRect(0, ARENA_H, BW, 4);
+                c.fillStyle = "rgba(0,0,0,0.35)";
+                c.fillRect(0, ARENA_H + 4, BW, 3);
+                roundRect(c, 150, ARENA_H + 12, BW - 300, BH - ARENA_H - 22, 16);
+                c.fillStyle = "rgba(0,0,0,0.22)";
+                c.fill();
+                caches.bg = { cv, k };
+                return caches.bg;
+            }
+
+            const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+            // An Ice win freezes the loser in a block, which melts as the next round's
+            // cards are shown.
+            const ICE = 1;
+            const T_MELT = 1000;
+            /** The slot a round's Ice win froze, or -1. */
+            function frozenBy(h) {
+                return h && h.winner !== -1 && h.eff[h.winner].el === ICE ? 1 - h.winner : -1;
+            }
+            function roundBefore(g, h) {
+                return g.history.find((x) => x.round === h.round - 1) || null;
+            }
+            /** The ice round a fighter now, as { grow, melt }, or null. */
+            function iceOn(g, slot, a, t) {
+                if (a) {
+                    if (frozenBy(a.h) === slot) {
+                        const hit = T_FX + IMPACT[ICE] * FX_DUR;
+                        if (t >= hit) return { grow: smooth((t - hit) / 260), melt: 0 };
+                    }
+                    if (frozenBy(roundBefore(g, a.h)) === slot && t < T_MELT) return { grow: 1, melt: smooth(t / T_MELT) };
+                    return null;
+                }
+                return frozenBy(g.last) === slot ? { grow: 1, melt: 0 } : null;
+            }
+            /** The pose of the fighter for `slot` at time now. */
+            function fighterPose(g, slot, now) {
+                const a = view.anim;
+                if (a) {
+                    const t = now - a.start;
+                    const h = a.h;
+                    // thawing out of last round's ice
+                    const keys = frozenBy(roundBefore(g, h)) === slot ? [[0, POSES.hit], [T_MELT * 0.6, POSES.ready]] : [[0, POSES.ready]];
+                    const frozen = frozenBy(h) === slot;
+                    if (h.winner === -1) keys.push([T_ATTACK, POSES.shrug], [T_BANK, POSES.idle]);
+                    else if (h.winner === slot) keys.push([T_ATTACK, POSES.attack], [T_FX + FX_DUR, POSES.idle]);
+                    else {
+                        const hit = T_FX + IMPACT[h.eff[h.winner].el] * FX_DUR;
+                        keys.push([hit, POSES.hit]);
+                        if (!frozen) keys.push([hit + 750, POSES.idle]);
+                    }
+                    if (h.matchOver && g.winner !== 2 && !frozen) keys.push([T_BANK_END, g.winner === slot ? POSES.win : POSES.slump]);
+                    let i = 0;
+                    while (i + 1 < keys.length && keys[i + 1][0] <= t) i++;
+                    const prev = i ? keys[i - 1][1] : keys[0][1];
+                    const s = smooth((t - keys[i][0]) / 170);
+                    return mixPose(prev, keys[i][1], i ? s : 1);
+                }
+                if (frozenBy(g.last) === slot) return POSES.hit;
+                if (g.winner === 0 || g.winner === 1) return g.winner === slot ? POSES.win : POSES.slump;
+                const cm = g.commits.get(g.round);
+                if (g.seed && !ended(g) && cm && cm[slot]) return POSES.ready;
+                return POSES.idle;
+            }
+            /** My card for a commit of mine, if I know it. */
+            function myCommittedCard(g) {
+                const slot = slotOf(g, me);
+                if (slot === -1 || !g.seed) return null;
+                if (view.pending && view.pending.round === g.round) return g.decks[slot][view.pending.card];
+                const cm = g.commits.get(g.round);
+                const pk = cm && cm[slot] && myPicks.get(cm[slot]);
+                return pk ? g.decks[slot][pk.card] : null;
+            }
+
+            function draw() {
+                const g = current();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                if (!g) return;
+                const now = performance.now();
+                const k = tf.dpr * tf.s;
+                const a = view.anim;
+                const t = a ? now - a.start : 0;
+                // a small shake when an attack lands
+                let shake = [0, 0];
+                if (a && a.h.winner !== -1) {
+                    const hit = T_FX + IMPACT[a.h.eff[a.h.winner].el] * FX_DUR;
+                    if (t > hit && t < hit + 260) shake = [(Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6];
+                }
+                ctx.setTransform(k, 0, 0, k, tf.dpr * tf.ox, tf.dpr * tf.oy);
+                ctx.drawImage(bgLayer().cv, 0, 0, BW, BH);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, BW, ARENA_H);
+                ctx.clip();
+                ctx.translate(shake[0], shake[1]);
+                const sd = sides(g);
+                const nm = names(g);
+                const mySlot = slotOf(g, me);
+
+                // banks, in the top corners
+                for (const side of [0, 1]) {
+                    const slot = sd[side];
+                    const bank = g.banks[slot];
+                    const hideLast = a && a.h.winner === slot && t < T_BANK_END;
+                    const winIdx = !a && g.winner === slot && g.win ? g.win.idx : null;
+                    const counts = [0, 0, 0];
+                    bank.forEach((card, i) => {
+                        if (hideLast && i === bank.length - 1) return;
+                        const [x, y] = bankPos(side, card.el, counts[card.el]++);
+                        const glow = winIdx && winIdx.indexOf(i) !== -1 ? "#fff3a0" : null;
+                        drawCard(ctx, card, x, y, TILE.w, TILE.h, { glow, dim: winIdx && !glow ? 0.45 : 0 });
+                    });
+                }
+
+                // the fighters
+                const pts = [];
+                for (const side of [0, 1]) {
+                    const slot = sd[side];
+                    const f = side === 0 ? 1 : -1;
+                    const pose = fighterPose(g, slot, now);
+                    const ice = iceOn(g, slot, a, t);
+                    // a frozen fighter stops swaying
+                    const still = ice && ice.grow >= 1 && ice.melt < 0.6;
+                    ctx.globalAlpha = g.players[slot] ? 1 : 0.35;
+                    pts[side] = drawFighter(ctx, FIGHTER_X[side], GROUND, f, pose, BAND[slot], still ? 0 : now + side * 900);
+                    if (ice) drawIceBlock(ctx, FIGHTER_X[side], GROUND, f, ice.grow, ice.melt, now);
+                    // name under the feet
+                    ctx.font = "700 17px system-ui, sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    const label = g.players[slot] ? (slot === mySlot ? "You" : nm[slot]) : "Open seat";
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = "rgba(15,8,25,0.75)";
+                    ctx.strokeText(label, FIGHTER_X[side], GROUND + 24);
+                    ctx.fillStyle = "#fff";
+                    ctx.fillText(label, FIGHTER_X[side], GROUND + 24);
+                    ctx.globalAlpha = 1;
+                }
+
+                // the cards in the middle
+                if (a) drawRound(g, a, t, sd, pts);
+                else if (g.seed && !ended(g)) {
+                    if (g.fx) banner(fxText(g, g.fx) + " this round", 0.92, g.fx);
+                    const cm = g.commits.get(g.round) || [null, null];
+                    for (const side of [0, 1]) {
+                        const slot = sd[side];
+                        const mine = slot === mySlot ? myCommittedCard(g) : null;
+                        const x = MID.x[side];
+                        const y = MID.y + Math.sin(now / 420 + side) * 3;
+                        if (mine) drawCard(ctx, mine, x, y, MID.w, MID.h);
+                        else if (cm[slot]) drawBack(ctx, x, y, MID.w, MID.h);
+                        else {
+                            // thinking: three dots above the fighter's head
+                            const hp = pts[side].head;
+                            for (let i = 0; i < 3; i++) {
+                                const on = Math.floor(now / 300) % 3 === i;
+                                ctx.beginPath();
+                                ctx.arc(hp[0] - 14 + i * 14, hp[1] - 36, on ? 5 : 4, 0, TAU);
+                                ctx.fillStyle = on ? "#fff" : "rgba(255,255,255,0.45)";
+                                ctx.fill();
+                            }
+                        }
+                    }
+                }
+                ctx.restore();
+
+                // the tray: your hand
+                drawTray(g, a, t, now);
+            }
+
+            /** A line of words across the top of the arena, with a power's icon if given. */
+            function banner(text, alpha, fx) {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                let size = 28;
+                ctx.font = "800 " + size + "px system-ui, sans-serif";
+                const iw = fx ? fxIconWidth(fx, 34) + 12 : 0;
+                let tw = ctx.measureText(text).width;
+                if (tw + iw + 40 > BW - 40) {
+                    size = Math.floor((size * (BW - 80 - iw)) / tw);
+                    ctx.font = "800 " + size + "px system-ui, sans-serif";
+                    tw = ctx.measureText(text).width;
+                }
+                const w = tw + iw + 40;
+                const left = BW / 2 - w / 2;
+                roundRect(ctx, left, 46, w, 46, 23);
+                ctx.fillStyle = "rgba(20,12,35,0.72)";
+                ctx.fill();
+                if (fx) drawFxIcon(ctx, fx, left + 20 + fxIconWidth(fx, 34) / 2, 69, 34);
+                ctx.textAlign = "left";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = "#fff4d6";
+                ctx.fillText(text, left + 20 + iw, 70);
+                ctx.restore();
+            }
+
+            function drawRound(g, a, t, sd, pts) {
+                const h = a.h;
+                const mySlot = slotOf(g, me);
+                for (const side of [0, 1]) {
+                    const slot = sd[side];
+                    const card = h.cards[slot];
+                    let x = MID.x[side],
+                        y = MID.y,
+                        w = MID.w,
+                        hh = MID.h;
+                    const won = h.winner === slot;
+                    // after the reveal: the winner's card flies to its bank, the rest fade
+                    if (t > T_BANK) {
+                        const u = smooth((t - T_BANK) / (T_BANK_END - T_BANK));
+                        if (won) {
+                            const [bx, by] = bankPos(side, card.el, g.banks[slot].length - 1);
+                            x += (bx - x) * u;
+                            y += (by - y) * u;
+                            w += (TILE.w - w) * u;
+                            hh += (TILE.h - hh) * u;
+                            if (t > T_BANK_END) continue;
+                        } else {
+                            ctx.globalAlpha = 1 - u;
+                            if (u >= 1) {
+                                ctx.globalAlpha = 1;
+                                continue;
+                            }
+                        }
+                    }
+                    // the flip: your own card is already face up
+                    const flips = slot !== mySlot;
+                    const fp = flips ? smooth((t - T_FLIP) / (T_FLIP_END - T_FLIP)) : 1;
+                    const sx = Math.abs(Math.cos(fp * Math.PI));
+                    ctx.save();
+                    ctx.translate(x + w / 2, y + hh / 2);
+                    ctx.scale(Math.max(0.02, sx), 1 + 0.08 * Math.sin(fp * Math.PI));
+                    if (fp < 0.5) drawBack(ctx, -w / 2, -hh / 2, w, hh);
+                    else {
+                        const glow = t > T_FLIP_END + 200 && won ? ELEMENTS[card.el].glow : null;
+                        const dim = t > T_FLIP_END + 200 && h.winner !== -1 && !won ? 0.45 : 0;
+                        drawCard(ctx, card, -w / 2, -hh / 2, w, hh, { glow, dim });
+                    }
+                    ctx.restore();
+                    const ef = h.eff[slot];
+                    if (fp >= 1 && t < T_BANK && (ef.el !== card.el || ef.power !== card.power)) {
+                        const tag = ef.el !== card.el ? ELEMENTS[card.el].name + " \u2192 " + ELEMENTS[ef.el].name : card.power + " \u2192 " + ef.power;
+                        ctx.save();
+                        ctx.font = "800 18px system-ui, sans-serif";
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        const tw = ctx.measureText(tag).width + 22;
+                        roundRect(ctx, x + w / 2 - tw / 2, y + hh + 8, tw, 28, 14);
+                        ctx.fillStyle = "#1b1726";
+                        ctx.fill();
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = "#ffd166";
+                        ctx.stroke();
+                        ctx.fillStyle = "#ffd166";
+                        ctx.fillText(tag, x + w / 2, y + hh + 23);
+                        ctx.restore();
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                // the attack
+                if (h.winner !== -1 && t > T_FX && t < T_FX + FX_DUR) {
+                    const ws = sd.indexOf(h.winner);
+                    drawAttack(ctx, h.eff[h.winner].el, pts[ws].hand, pts[1 - ws].chest, (t - T_FX) / FX_DUR, t);
+                }
+                // a warm flash when a fireball lands
+                if (h.winner !== -1 && h.eff[h.winner].el === 0) {
+                    const ft = (t - T_FX - IMPACT[0] * FX_DUR) / 220;
+                    if (ft > 0 && ft < 1) {
+                        ctx.fillStyle = "rgba(255,190,110," + (0.3 * (1 - ft)).toFixed(3) + ")";
+                        ctx.fillRect(-20, -20, BW + 40, ARENA_H + 40);
+                    }
+                }
+                // what happened, in words
+                if (t > T_FLIP_END + 150 && t < T_END) {
+                    const al = Math.min(1, (t - T_FLIP_END - 150) / 200, (T_END - t) / 300);
+                    banner(roundText(g, h), al, h.next);
+                }
+            }
+
+            function drawTray(g, a, t, now) {
+                const mySlot = slotOf(g, me);
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                const msg = (text) => {
+                    ctx.font = "600 20px system-ui, sans-serif";
+                    ctx.fillStyle = "rgba(255,240,220,0.7)";
+                    ctx.fillText(text, BW / 2, TRAY.y + TRAY.h / 2);
+                };
+                if (mySlot === -1) return msg(g.players[1] ? "You are watching this duel." : "");
+                if (!g.seed) return msg(ended(g) ? "" : "The cards are not dealt yet.");
+                const hand = g.hands[mySlot];
+                const cm = g.commits.get(g.round);
+                const picked = (view.pending && view.pending.round === g.round) || (cm && cm[mySlot]);
+                const pickedIdx = view.pending ? view.pending.card : picked && myPicks.get(cm[mySlot]) ? myPicks.get(cm[mySlot]).card : -1;
+                const live = canPick(g);
+                hand.forEach((idx, i) => {
+                    const card = g.decks[mySlot][idx];
+                    let x = trayX(i),
+                        y = TRAY.y;
+                    if (!a && picked && idx === pickedIdx) return; // it is in the middle
+                    // a freshly drawn card slides up into the empty place
+                    if (a && a.h.pos[mySlot] === i) {
+                        if (t < T_BANK_END) return;
+                        const u = smooth((t - T_BANK_END) / 350);
+                        y += (1 - u) * 60;
+                        ctx.globalAlpha = u;
+                    }
+                    const lift = live && (view.hover === i || view.focus === i) ? 14 : 0;
+                    drawCard(ctx, card, x, y - lift, TRAY.w, TRAY.h, {
+                        blocked: !a && !ended(g) && blockedCard(g, mySlot, idx),
+                        dim: ended(g) || (picked && !a) ? 0.35 : 0,
+                        glow: view.focus === i && live ? "#ffffff" : null,
+                    });
+                    ctx.globalAlpha = 1;
+                });
+                if (!hand.length) msg("Your hand is empty.");
+            }
+
+            // ---- Animation loop -------------------------------------------------------------
+            let raf = 0;
+            function frame() {
+                raf = 0;
+                if (!view.gid || document.hidden) return;
+                const a = view.anim;
+                if (a && performance.now() - a.start >= T_END) {
+                    view.anim = null;
+                    renderGameUi();
+                }
+                draw();
+                raf = requestAnimationFrame(frame);
+            }
+            function startLoop() {
+                if (!raf) raf = requestAnimationFrame(frame);
+            }
+            document.addEventListener("visibilitychange", startLoop);
+            function playLast(g) {
+                if (!g.last) return;
+                view.anim = { start: performance.now(), h: g.last };
+                view.shownRound = g.last.round;
+                storeSet(seenKey(g.gid), String(g.last.round));
+                renderGameUi();
+                startLoop();
+            }
+
+            // ---- Input --------------------------------------------------------------------------
+            function handAt(clientX, clientY) {
+                const r = canvas.getBoundingClientRect();
+                const x = (clientX - r.left - tf.ox) / tf.s;
+                const y = (clientY - r.top - tf.oy) / tf.s;
+                if (y < TRAY.y - 16 || y > TRAY.y + TRAY.h) return -1;
+                for (let i = 0; i < HAND; i++) if (x >= trayX(i) && x <= trayX(i) + TRAY.w) return i;
+                return -1;
+            }
+            canvas.addEventListener("pointermove", (e) => {
+                const g = current();
+                const i = g && canPick(g) && e.pointerType === "mouse" ? handAt(e.clientX, e.clientY) : -1;
+                const h = g && i !== -1 && i < g.hands[slotOf(g, me)].length ? i : -1;
+                canvas.style.cursor = h !== -1 ? "pointer" : "default";
+                view.hover = h;
+            });
+            canvas.addEventListener("pointerleave", () => {
+                view.hover = -1;
+            });
+            canvas.addEventListener("pointerdown", (e) => {
+                const g = current();
+                if (!g) return;
+                if (view.anim) {
+                    // tapping skips to the end of the round
+                    view.anim.start -= T_END;
+                    return;
+                }
+                if (!canPick(g)) return;
+                const i = handAt(e.clientX, e.clientY);
+                const hand = g.hands[slotOf(g, me)];
+                if (i !== -1 && i < hand.length) pickCard(hand[i]);
+            });
+            canvas.addEventListener("keydown", (e) => {
+                const g = current();
+                if (!g || !canPick(g)) return;
+                const n = g.hands[slotOf(g, me)].length;
+                if (!n) return;
+                if (e.key === "ArrowRight") view.focus = view.focus === -1 ? 0 : (view.focus + 1) % n;
+                else if (e.key === "ArrowLeft") view.focus = view.focus === -1 ? n - 1 : (view.focus - 1 + n) % n;
+                else if ((e.key === "Enter" || e.key === " ") && view.focus !== -1) {
+                    e.preventDefault();
+                    pickCard(g.hands[slotOf(g, me)][view.focus]);
+                    return;
+                } else return;
+                e.preventDefault();
+                const card = g.decks[slotOf(g, me)][g.hands[slotOf(g, me)][view.focus]];
+                $("status").textContent = "Card " + (view.focus + 1) + ": " + cardName(card) + ". Enter plays it.";
+            });
+
+            let flashTimer = 0;
+            function flashStatus(text) {
+                const st = $("status");
+                st.textContent = text;
+                st.className = "status warn";
+                clearTimeout(flashTimer);
+                flashTimer = setTimeout(renderGameUi, 2600);
+            }
+
+            // ---- Sending --------------------------------------------------------------------
+            // Matrix notifies a user named in m.mentions of any event type. Events that
+            // should not notify anyone say so with an empty m.mentions.
+            function addMention(content, userId, body) {
+                if (userId && userId !== me) {
+                    content["m.mentions"] = { user_ids: [userId] };
+                    if (body) content.body = body;
+                } else content["m.mentions"] = {};
+                return content;
+            }
+            async function sendGameEvent(content) {
+                return ZamWidget.sendEvent(EVENT_TYPE, content);
+            }
+            /** Sends one game event and takes it in at once. Returns the game it changed. */
+            async function sendAndTake(content) {
+                const r = await sendGameEvent(content);
+                const g = ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, true);
+                if (g) changed(g);
+                return g;
+            }
+
+            async function pickCard(card) {
+                const g = current();
+                if (!canPick(g)) return;
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    flashStatus("Zam did not allow this widget to send moves.");
+                    return;
+                }
+                const slot = slotOf(g, me);
+                if (g.hands[slot].indexOf(card) === -1) return;
+                if (blockedCard(g, slot, card)) {
+                    flashStatus("You can't play " + ELEMENTS[g.fx.el].name + " this round.");
+                    return;
+                }
+                const round = g.round;
+                const salt = randomHex(16);
+                const hash = pickHash(g.gid, round, slot, card, salt);
+                myPicks.set(hash, { card, salt });
+                const other = g.players[1 - slot];
+                const cm = g.commits.get(round);
+                const theyPicked = !!(cm && cm[1 - slot]);
+                const content = {
+                    v: 1,
+                    kind: "commit",
+                    game: g.gid,
+                    round,
+                    hash,
+                    sealed: seal(card + ":" + salt, pickKeyText(g.gid, round)),
+                };
+                addMention(
+                    content,
+                    other,
+                    theyPicked
+                        ? nameOf(me) + " picked a card too. Open Triad Clash to see round " + round + "."
+                        : nameOf(me) + " picked a card. Your pick in Triad Clash.",
+                );
+                view.pending = { round, card };
+                view.busy = true;
+                view.hover = -1;
+                view.focus = -1;
+                renderGameUi();
+                try {
+                    await sendAndTake(content);
+                } catch (e) {
+                    flashStatus("Could not send your pick. Try again.");
+                } finally {
+                    view.busy = false;
+                    view.pending = null;
+                    if (current()) renderGameUi();
+                }
+            }
+
+            // Things this device does by itself for me: deal once my opponent has
+            // joined, and show my card once both picks of the round are in.
+            const acting = new Set();
+            async function autoAct(g) {
+                if (!g || !ZamWidget.hasCapability(CAP_SEND) || ended(g) || g.merged) return;
+                const slot = slotOf(g, me);
+                if (slot === -1) return;
+                let content = null;
+                let key = "";
+                if (!g.seed) {
+                    const seedA = mySeeds.get(g.gid);
+                    if (slot !== 0 || !g.seedB || !seedA) return;
+                    key = g.gid + ":deal";
+                    content = addMention(
+                        { v: 1, kind: "deal", game: g.gid, seed: seedA },
+                        g.players[1],
+                        nameOf(me) + " dealt the cards. Your first pick in Triad Clash.",
+                    );
+                } else {
+                    const round = g.round;
+                    const cm = g.commits.get(round);
+                    const rv = g.reveals.get(round) || [null, null];
+                    if (!cm || !cm[0] || !cm[1] || rv[slot]) return;
+                    const pk = myPicks.get(cm[slot]);
+                    if (!pk) return;
+                    key = g.gid + ":reveal:" + round;
+                    content = { v: 1, kind: "reveal", game: g.gid, round, card: pk.card, salt: pk.salt };
+                    // The last reveal finishes the round: tell the other player.
+                    addMention(content, rv[1 - slot] ? g.players[1 - slot] : null, nameOf(me) + " showed their card. Round " + round + " of Triad Clash is done.");
+                }
+                if (acting.has(key)) return;
+                acting.add(key);
+                try {
+                    await sendAndTake(content);
+                } catch (e) {
+                    /* tried again on the next change */
+                } finally {
+                    acting.delete(key);
+                }
+            }
+
+            /** After a game changed: redraw, animate a new round, act for me. */
+            function changed(g) {
+                if (view.gid === g.gid) {
+                    if (g.last && g.last.round > view.shownRound) playLast(g);
+                    else renderGameUi();
+                } else {
+                    const shown = current();
+                    if (shown && shown.merged) openGame(shown.gid, true);
+                    else if (!view.gid) renderLobby();
+                }
+                autoAct(g);
+            }
+
+            async function newGame(opponent, rematchOf) {
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    showLobbyNote("Zam did not allow this widget to send moves.", true);
+                    return null;
+                }
+                const gid = randomHex(8);
+                const seedA = randomHex(16);
+                mySeeds.set(gid, seedA);
+                const content = { v: 1, kind: "new", game: gid, seed_hash: sha256(seedA), sealed: seal(seedA, seedKeyText(gid)) };
+                if (opponent) content.opponent = opponent;
+                if (rematchOf) content.rematch = rematchOf;
+                const invite = $("post-invite").checked;
+                addMention(content, invite ? null : opponent, nameOf(me) + " wants a rematch at Triad Clash.");
+                const ev = { type: EVENT_TYPE, sender: me, content, origin_server_ts: Date.now() };
+                try {
+                    const r = await sendGameEvent(content);
+                    ev.event_id = r && r.event_id;
+                } catch (e) {
+                    showLobbyNote("Could not start a game in this room.", true);
+                    return null;
+                }
+                ingest(ev, false);
+                if (invite) postInvite(gid, opponent).catch(() => {});
+                return gid;
+            }
+
+            $("new-game").addEventListener("click", async () => {
+                $("new-game").disabled = true;
+                const gid = await newGame(null);
+                $("new-game").disabled = false;
+                if (gid) openGame(gid, false);
+            });
+            $("post-invite").checked = storeGet(STORE + "invite") !== "0";
+            $("post-invite").addEventListener("change", () => storeSet(STORE + "invite", $("post-invite").checked ? "1" : "0"));
+            $("back").addEventListener("click", closeGame);
+            async function sendSimple(content, mentionUser, body, failText) {
+                addMention(content, mentionUser, body);
+                try {
+                    await sendAndTake(content);
+                } catch (e) {
+                    flashStatus(failText);
+                    return;
+                }
+                renderGameUi();
+            }
+            $("resign").addEventListener("click", () => {
+                const g = current();
+                if (!g) return;
+                if (!view.resignArmed) {
+                    view.resignArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.resignArmed = false;
+                        if (current()) renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.resignArmed = false;
+                sendSimple(
+                    { v: 1, kind: "resign", game: g.gid },
+                    g.players[1 - slotOf(g, me)],
+                    nameOf(me) + " resigned your Triad Clash game.",
+                    "Could not reach the room.",
+                );
+            });
+            $("join").addEventListener("click", () => {
+                const g = current();
+                if (!g) return;
+                sendSimple(
+                    { v: 1, kind: "join", game: g.gid, seed: randomHex(16) },
+                    g.players[0],
+                    nameOf(me) + " joined your Triad Clash game.",
+                    "Could not join this game.",
+                );
+            });
+            $("rematch").addEventListener("click", async () => {
+                const g = current();
+                if (!g) return;
+                const other = g.players[1 - slotOf(g, me)];
+                mergeRematches(g.gid);
+                const twin = Array.from(games.values()).find(
+                    (o) => o.rematchOf === g.gid && !o.merged && slotOf(o, me) !== -1 && slotOf(o, other) !== -1,
+                );
+                if (twin) {
+                    openGame(twin.gid, false);
+                    return;
+                }
+                $("rematch").disabled = true;
+                const gid = await newGame(other, g.gid);
+                $("rematch").disabled = false;
+                if (gid && view.gid === g.gid) openGame(gid, false);
+            });
+
+            // ---- Deleting a game ------------------------------------------------------------------
+            // A player deletes a game by redacting their own events of it (and their
+            // invite card), each with a reason naming the game. Every device drops a
+            // game once one of its players redacts with that reason, or redacts its
+            // "new" event; the other player's device then redacts its own events too.
+            const DELETE_RE = /^Deleted Triad Clash game ([0-9a-f]{8,32})$/;
+            function deleteReason(gid) {
+                return "Deleted Triad Clash game " + gid;
+            }
+            function deleteGroup(gid) {
+                const out = [gid];
+                for (const o of games.values()) if (o.merged === gid) out.push(o.gid);
+                return out;
+            }
+            function dropGame(gid) {
+                deleted.add(gid);
+                const g = games.get(gid);
+                games.delete(gid);
+                if (g && g.rematchOf) mergeRematches(g.rematchOf);
+            }
+            async function redactMine(gid, ensureOne) {
+                const ids = (gameEvents.get(gid) || []).filter((e) => e.sender === me).map((e) => e.id);
+                const card = storeGet(cardKey(gid));
+                if (card) ids.push(card);
+                if (!ids.length && ensureOne) {
+                    const content = addMention({ v: 1, kind: "delete", game: gid }, null);
+                    const r = await sendGameEvent(content);
+                    if (r && r.event_id) {
+                        seenEvents.add(r.event_id);
+                        ids.push(r.event_id);
+                    }
+                }
+                let failed = 0;
+                for (const id of ids) {
+                    try {
+                        await ZamWidget.sendEvent("m.room.redaction", { redacts: id, reason: deleteReason(gid) });
+                    } catch (e) {
+                        failed++;
+                    }
+                }
+                if (card && failed === 0) storeSet(cardKey(gid), "");
+                return { sent: ids.length - failed, failed };
+            }
+            function ingestRedaction(ev) {
+                if (!ev || ev.type !== "m.room.redaction") return;
+                const c = ev.content || {};
+                const target = typeof ev.redacts === "string" ? ev.redacts : c.redacts;
+                const m = typeof c.reason === "string" ? DELETE_RE.exec(c.reason) : null;
+                const gid = m ? m[1] : newEventGame.get(target);
+                if (!gid || deleted.has(gid)) return;
+                const g = games.get(gid);
+                if (g && slotOf(g, ev.sender) === -1) return;
+                const wasMine =
+                    ev.sender !== me && (g ? slotOf(g, me) !== -1 : (gameEvents.get(gid) || []).some((e) => e.sender === me));
+                const group = deleteGroup(gid);
+                const shown = view.gid;
+                group.forEach(dropGame);
+                if (shown && group.indexOf(shown) !== -1) {
+                    closeGame();
+                    showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
+                } else if (!view.gid) renderLobby();
+                if (wasMine && ZamWidget.hasCapability(CAP_REDACT)) group.forEach((id) => redactMine(id, false).catch(() => {}));
+            }
+            $("delete").addEventListener("click", async () => {
+                const g = current();
+                if (!g || slotOf(g, me) === -1) return;
+                if (!view.deleteArmed) {
+                    view.deleteArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.deleteArmed = false;
+                        if (current()) renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.deleteArmed = false;
+                const group = deleteGroup(g.gid);
+                group.forEach(dropGame);
+                closeGame();
+                showLobbyNote("Deleting the game...", false);
+                let failed = 0;
+                for (let i = 0; i < group.length; i++) {
+                    try {
+                        failed += (await redactMine(group[i], i === 0)).failed;
+                    } catch (e) {
+                        failed++;
+                    }
+                }
+                showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
+            });
+
+            // ---- Invite card --------------------------------------------------------------------
+            // Raw widget API request, for actions the shared client block does not wrap.
+            function hostRequest(action, data) {
+                return new Promise((resolve, reject) => {
+                    let origin = null;
+                    try {
+                        origin = new URL(new URLSearchParams(location.search).get("parentUrl") || "").origin;
+                    } catch (_) {}
+                    if (!origin || origin === "null" || window.parent === window) {
+                        reject(new Error("no host"));
+                        return;
+                    }
+                    const requestId = "fr-" + randomHex(8);
+                    const timer = setTimeout(() => {
+                        window.removeEventListener("message", onMsg);
+                        reject(new Error("timeout"));
+                    }, 30000);
+                    function onMsg(ev) {
+                        if (ev.source !== window.parent) return;
+                        const m = ev.data;
+                        if (!m || m.api !== "fromWidget" || m.requestId !== requestId || !("response" in m)) return;
+                        clearTimeout(timer);
+                        window.removeEventListener("message", onMsg);
+                        if (m.response && m.response.error) reject(new Error(m.response.error.message || "error"));
+                        else resolve(m.response || {});
+                    }
+                    window.addEventListener("message", onMsg);
+                    window.parent.postMessage({ api: "fromWidget", widgetId: ZamWidget.widgetId, requestId, action, data }, origin);
+                });
+            }
+
+            // ---- Invite card image --------------------------------------------------------------
+            // One WebP, drawn once and shipped in this file, so everyone who posts an
+            // invite has the very same bytes. A card already posted in this room, by
+            // anyone, is reused instead of uploaded again: it is downloaded and
+            // compared byte for byte first, so a look-alike posted by someone else is
+            // never picked up. The mxc:// it settles on is kept for the room.
+            //
+            // Zam reads the timeline only as far as it has loaded it, so uploading a
+            // card also sends a pointer to it: a CARD_EVENT, which no client shows,
+            // relating to the room's creation event. The server lists an event's
+            // relations however far back they are, so a card posted long ago is
+            // still found; the loaded timeline is the fallback. The card message
+            // itself must not carry that relation: matrix-js-sdk (Zam, Element)
+            // puts a relation to an event it has not loaded in no timeline at all,
+            // so the invite would never show.
+            const INVITE_CARD = { name: "triad-clash.webp", w: 600, h: 320, data: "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" };
+            const CAP_READ_IMAGES = "org.matrix.msc2762.receive.event:m.room.message#m.image";
+            const CAP_FETCH = "org.matrix.msc4039.download_file";
+            function inviteFile() {
+                const bin = atob(INVITE_CARD.data);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                // Zam uploads only a File, not a bare Blob.
+                return new File([bytes], INVITE_CARD.name, { type: "image/webp" });
+            }
+            const CARD_REL = "moe.crafty.invite_card";
+            const CARD_EVENT = "moe.crafty.invite_card";
+            const CAP_CREATE = "org.matrix.msc2762.receive.state_event:m.room.create";
+            const CAP_CARD_SEND = "org.matrix.msc2762.send.event:" + CARD_EVENT;
+            const CAP_CARD_READ = "org.matrix.msc2762.receive.event:" + CARD_EVENT;
+            let createId = null;
+            /** The id of the room's m.room.create event, which Zam reads from the server. */
+            async function roomCreateId() {
+                if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
+                try {
+                    const r = await hostRequest("org.matrix.msc2876.read_events", { type: "m.room.create", state_key: "" });
+                    const ev = r && Array.isArray(r.events) ? r.events.find((e) => e && e.type === "m.room.create") : null;
+                    if (ev && typeof ev.event_id === "string") createId = ev.event_id;
+                } catch (_) {
+                    /* no pointers then */
+                }
+                return createId;
+            }
+            /** Leaves a pointer to a freshly uploaded card for later invites. */
+            async function pointToCard(url, size) {
+                if (!ZamWidget.hasCapability(CAP_CARD_SEND)) return;
+                const root = await roomCreateId();
+                if (!root) return;
+                try {
+                    await ZamWidget.sendEvent(CARD_EVENT, {
+                        bundle: WIDGET_BUNDLE_ID,
+                        url,
+                        size,
+                        "m.relates_to": { rel_type: CARD_REL, event_id: root },
+                    });
+                } catch (_) {
+                    /* the next upload tries again */
+                }
+            }
+            /**
+             * Cards posted in this room, newest first, as { url, size, bundle }: the
+             * pointers the server lists, then the invite images in the loaded timeline.
+             */
+            async function* cardCandidates() {
+                const root = ZamWidget.hasCapability(CAP_CARD_READ) ? await roomCreateId() : null;
+                if (root) {
+                    let from;
+                    for (let page = 0; page < 4; page++) {
+                        let r;
+                        try {
+                            const q = { event_id: root, rel_type: CARD_REL, event_type: CARD_EVENT, limit: 50, direction: "b" };
+                            if (from) q.from = from;
+                            r = await hostRequest("org.matrix.msc3869.read_relations", q);
+                        } catch (_) {
+                            break;
+                        }
+                        for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) {
+                            const c = (ev && ev.type === CARD_EVENT && ev.content) || {};
+                            yield { url: c.url, size: c.size, bundle: c.bundle };
+                        }
+                        if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+                        from = r.next_batch;
+                    }
+                }
+                if (!ZamWidget.hasCapability(CAP_READ_IMAGES)) return;
+                let loaded = [];
+                try {
+                    loaded = await ZamWidget.readEvents("m.room.message", 200, "m.image");
+                } catch (_) {}
+                for (const ev of loaded.slice().reverse()) {
+                    const c = (ev && ev.content) || {};
+                    const launch = c[LAUNCH_KEY];
+                    yield { url: c.url, size: c.info && c.info.size, bundle: launch && launch.bundle };
+                }
+            }
+            /** A card posted to the room before, checked to be this very image. */
+            async function postedCard(file) {
+                if (!ZamWidget.hasCapability(CAP_FETCH)) return null;
+                const mine = new Uint8Array(await file.arrayBuffer());
+                const tried = new Set();
+                for await (const k of cardCandidates()) {
+                    if (k.bundle !== WIDGET_BUNDLE_ID || k.size !== file.size) continue;
+                    if (typeof k.url !== "string" || !k.url.startsWith("mxc://") || tried.has(k.url)) continue;
+                    if (tried.size >= 3) break;
+                    tried.add(k.url);
+                    try {
+                        const r = await hostRequest(CAP_FETCH, { content_uri: k.url });
+                        const f = r && r.file;
+                        if (!f) continue;
+                        const got = new Uint8Array(await (f instanceof Blob ? f : new Blob([f])).arrayBuffer());
+                        if (got.length === mine.length && got.every((v, i) => v === mine[i])) return k.url;
+                    } catch (_) {
+                        /* try the next one */
+                    }
+                }
+                return null;
+            }
+            /** The card's mxc:// in this room: the one kept, one already posted, or a fresh upload. */
+            async function inviteCardUrl(file) {
+                const key = STORE + "card." + INVITE_CARD.name + "." + file.size;
+                const kept = storeGet(key);
+                if (kept && kept.startsWith("mxc://")) return kept;
+                let url = await postedCard(file);
+                if (!url) {
+                    const up = await hostRequest(CAP_UPLOAD, { file });
+                    if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                    url = up.content_uri;
+                    await pointToCard(url, file.size);
+                }
+                storeSet(key, url);
+                return url;
+            }
+
+            // The invite card is an m.room.message this widget cannot read back, so
+            // its id is kept on this device for deleting the game later.
+            function cardKey(gid) {
+                return STORE + "card." + me + "." + gid;
+            }
+            function rememberCard(gid, r) {
+                if (r && typeof r.event_id === "string") storeSet(cardKey(gid), r.event_id);
+            }
+            function escapeHtml(s) {
+                return String(s).replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+            }
+            function userPill(userId) {
+                return '<a href="https://matrix.to/#/' + escapeHtml(userId) + '">' + escapeHtml(nameOf(userId)) + "</a>";
+            }
+
+            async function postInvite(gid, opponent) {
+                const who = nameOf(me);
+                const body = opponent
+                    ? who + " wants a rematch with " + nameOf(opponent) + " at Triad Clash. Open the Triad Clash widget to play."
+                    : who + " started a game of Triad Clash. Open the Triad Clash widget to join.";
+                const html = opponent
+                    ? userPill(me) + " wants a rematch with " + userPill(opponent) + " at Triad Clash. Open the Triad Clash widget to play."
+                    : userPill(me) + " started a game of Triad Clash. Open the Triad Clash widget to join.";
+                const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
+                if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
+                    try {
+                        const file = inviteFile();
+                        const url = await inviteCardUrl(file);
+                        const content = {
+                            msgtype: "m.image",
+                            body,
+                            format: "org.matrix.custom.html",
+                            formatted_body: html,
+                            filename: INVITE_CARD.name,
+                            url,
+                            info: { mimetype: "image/webp", w: INVITE_CARD.w, h: INVITE_CARD.h, size: file.size },
+                        };
+                        content[LAUNCH_KEY] = launch;
+                        content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                        rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                        return;
+                    } catch (e) {
+                        /* fall back to text */
+                    }
+                }
+                if (ZamWidget.hasCapability(CAP_TEXT)) {
+                    const content = { msgtype: "m.text", body, format: "org.matrix.custom.html", formatted_body: html };
+                    content[LAUNCH_KEY] = launch;
+                    content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+                    rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                }
+            }
+
+            // ---- Launch from a message ------------------------------------------------------
+            let pendingLaunch = null;
+            function parseLaunch(raw) {
+                if (!raw) return null;
+                if (typeof raw === "object") return typeof raw.game === "string" ? raw.game : null;
+                try {
+                    const o = JSON.parse(raw);
+                    if (o && typeof o.game === "string") return o.game;
+                } catch (_) {}
+                return /^[0-9a-f]{8,32}$/.test(raw) ? raw : null;
+            }
+            function launch(gid) {
+                if (!gid) return;
+                if (games.has(gid)) {
+                    pendingLaunch = null;
+                    openGame(gid, true);
+                } else pendingLaunch = gid;
+            }
+            window.addEventListener("message", (ev) => {
+                if (ev.source !== window.parent) return;
+                const m = ev.data;
+                if (!m || m.api !== "toWidget" || m.action !== LAUNCH_KEY) return;
+                if (m.widgetId !== ZamWidget.widgetId) return;
+                const d = m.data || {};
+                launch(parseLaunch(d.data || d));
+            });
+
+            // ---- Theme and start ---------------------------------------------------------------
+            function applyTheme(name) {
+                document.documentElement.setAttribute("data-theme", name === "dark" ? "dark" : "light");
+            }
+            applyTheme(ZamWidget.theme);
+            ZamWidget.onTheme(applyTheme);
+            new ResizeObserver(resize).observe($("stage"));
+            window.addEventListener("resize", resize);
+
+            ZamWidget.onEvent((ev) => {
+                if (ev && ev.type === "m.room.member") {
+                    if (takeMember(ev)) {
+                        renderLobby();
+                        if (view.gid) renderGameUi();
+                    }
+                    return;
+                }
+                if (ev && ev.type === "m.room.redaction") {
+                    ingestRedaction(ev);
+                    return;
+                }
+                const g = ingest(ev, true);
+                if (!g) return;
+                if (pendingLaunch === g.gid) launch(g.gid);
+                changed(g);
+            });
+
+            renderLobby();
+            const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
+            ZamWidget.ready.then(async () => {
+                if (!ZamWidget.hasCapability(CAP_SEND))
+                    showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+                if (ZamWidget.hasCapability(CAP_MEMBERS)) {
+                    const members = hostRequest("org.matrix.msc2876.read_events", { type: "m.room.member", state_key: true })
+                        .then((r) => {
+                            if (!r || !Array.isArray(r.events)) return;
+                            r.events.forEach(takeMember);
+                            renderLobby();
+                            if (view.gid) renderGameUi();
+                        })
+                        .catch(() => {});
+                    await Promise.race([members, new Promise((ok) => setTimeout(ok, 2000))]);
+                }
+                try {
+                    // A game takes a few events a round, so read further back than the turn-based games.
+                    const events = await ZamWidget.readEvents(EVENT_TYPE, 1500);
+                    events
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach((ev) => ingest(ev, false));
+                } catch (e) {
+                    showLobbyNote("Could not load the games in this room.", true);
+                }
+                try {
+                    const reds = await ZamWidget.readEvents("m.room.redaction", 400);
+                    reds
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach(ingestRedaction);
+                } catch (e) {}
+                renderLobby();
+                // Deal and show cards that were waiting on this device.
+                for (const g of games.values()) autoAct(g);
+                if (startLaunch) launch(startLaunch);
+                else if (view.gid) renderGameUi();
+            });
+        </script>
+    </body>
+</html>
