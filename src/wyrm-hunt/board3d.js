@@ -10,6 +10,10 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflare.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { N8AOPostPass } from "n8ao";
 import * as models from "wyrm-assets";
 
 const SQRT3 = Math.sqrt(3);
@@ -505,13 +509,15 @@ class Board {
         this.view = null;
         this.dark = true;
 
+        // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
-            antialias: true,
+            antialias: false,
             alpha: false,
+            stencil: false,
+            powerPreference: "high-performance",
         });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 0.95;
+        this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.canvas = this.renderer.domElement;
@@ -535,10 +541,37 @@ class Board {
         this.bolts = [];
         this.setTheme(true);
         this.art = this.bakeArt(m);
+        this.addPostprocessing();
 
         this.resize();
         this.loop = this.loop.bind(this);
         this.renderer.setAnimationLoop(this.loop);
+    }
+
+    /**
+     * Ambient occlusion darkens creases and contact points, bloom makes fire and eyes glow,
+     * and a vignette pulls the eye to the board.
+     */
+    addPostprocessing() {
+        const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
+        composer.addPass(new RenderPass(this.scene, this.camera));
+        const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
+        ao.setQualityMode("Low");
+        ao.configuration.halfRes = true;
+        ao.configuration.aoRadius = 0.8;
+        ao.configuration.distanceFalloff = 0.5;
+        ao.configuration.intensity = 2.4;
+        composer.addPass(ao);
+        composer.addPass(
+            new EffectPass(
+                this.camera,
+                new BloomEffect({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true }),
+                new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
+                new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
+            ),
+        );
+        composer.addPass(new EffectPass(this.camera, new SMAAEffect()));
+        this.composer = composer;
     }
 
     /** The baked picture for a card option or a side ("side0", "side1"), as a data URL. */
@@ -651,24 +684,88 @@ class Board {
     }
 
     addLights() {
-        this.hemi = new THREE.HemisphereLight("#dfe9ff", "#4a3b2a", 1.6);
+        this.hemi = new THREE.HemisphereLight("#cfdcff", "#4a3b2a", 1.4);
         this.scene.add(this.hemi);
-        const sun = new THREE.DirectionalLight("#ffe2b8", 2.6);
-        sun.position.set(-6, 12, 7);
+        // a low evening sun from behind the valley: long shadows, warm rims on the figures
+        const sun = new THREE.DirectionalLight("#ffd29a", 3.0);
+        sun.position.set(-7, 9, -9);
         sun.castShadow = true;
         sun.shadow.mapSize.set(2048, 2048);
-        sun.shadow.camera.left = -9;
-        sun.shadow.camera.right = 9;
-        sun.shadow.camera.top = 9;
-        sun.shadow.camera.bottom = -9;
+        sun.shadow.camera.left = -10;
+        sun.shadow.camera.right = 10;
+        sun.shadow.camera.top = 10;
+        sun.shadow.camera.bottom = -10;
         sun.shadow.camera.far = 40;
         sun.shadow.bias = -0.0006;
         sun.shadow.normalBias = 0.02;
+        sun.shadow.radius = 3;
         this.sun = sun;
         this.scene.add(sun);
-        const rim = new THREE.DirectionalLight("#9ec3ff", 0.7);
-        rim.position.set(6, 5, -8);
-        this.scene.add(rim);
+        const fill = new THREE.DirectionalLight("#9ec3ff", 0.9);
+        fill.position.set(6, 7, 8);
+        this.scene.add(fill);
+        this.addLensflare(sun.position);
+    }
+
+    /** A lens flare where the sun sits in the sky; it shows when the camera looks towards it. */
+    addLensflare(sunDir) {
+        const glow = (inner, outer, size) => {
+            const c = document.createElement("canvas");
+            c.width = c.height = size;
+            const g = c.getContext("2d");
+            const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+            grad.addColorStop(0, inner);
+            grad.addColorStop(0.25, outer);
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            g.fillStyle = grad;
+            g.fillRect(0, 0, size, size);
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        };
+        const flare = new Lensflare();
+        flare.addElement(new LensflareElement(glow("rgba(255,250,230,1)", "rgba(255,190,110,0.6)", 256), 420, 0, new THREE.Color("#ffd9a0")));
+        const ring = glow("rgba(255,220,160,0.35)", "rgba(255,170,90,0.12)", 64);
+        flare.addElement(new LensflareElement(ring, 60, 0.6));
+        flare.addElement(new LensflareElement(ring, 90, 0.75));
+        flare.addElement(new LensflareElement(ring, 140, 0.95));
+        const holder = new THREE.Object3D();
+        holder.position.copy(sunDir).setY(sunDir.y * 0.35).normalize().multiplyScalar(80);
+        holder.add(flare);
+        this.scene.add(holder);
+    }
+
+    /**
+     * The same material with wind: vertices sway more the higher they sit above the tile,
+     * so trunks stay put and crowns move. One shared copy per source material.
+     */
+    swayMaterial(material) {
+        this.sways = this.sways || new Map();
+        this.windTime = this.windTime || { value: 0 };
+        let swaying = this.sways.get(material);
+        if (swaying) return swaying;
+        swaying = material.clone();
+        const weathered = material.onBeforeCompile;
+        const time = this.windTime;
+        swaying.onBeforeCompile = (shader, renderer) => {
+            weathered.call(material, shader, renderer);
+            shader.uniforms.uWindTime = time;
+            shader.vertexShader = shader.vertexShader
+                .replace("#include <common>", "#include <common>\nuniform float uWindTime;")
+                .replace(
+                    "#include <begin_vertex>",
+                    `#include <begin_vertex>
+vec4 wWorld = modelMatrix * vec4(transformed, 1.0);
+float wScale = length(modelMatrix[0].xyz);
+float wHeight = max(0.0, wWorld.y - modelMatrix[3].y - 0.12);
+float wPhase = uWindTime * 1.6 + wWorld.x * 0.9 + wWorld.z * 0.7;
+transformed.x += (sin(wPhase) + 0.4 * sin(wPhase * 2.3)) * 0.06 * wHeight * wHeight / wScale;
+transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
+                );
+        };
+        swaying.customProgramCacheKey = () => "sway";
+        this.sways.set(material, swaying);
+        return swaying;
     }
 
     /** Places one hexagon pack piece; tiles are pointy-topped, so they turn 30 degrees. */
@@ -679,10 +776,12 @@ class Board {
         obj.position.copy(pos);
         obj.rotation.y = Math.PI / 6 + turn;
         obj.scale.setScalar(scale / 1.1547);
+        const sways = name.startsWith("tree");
         obj.traverse((o) => {
             if (o.isMesh) {
                 o.castShadow = true;
                 o.receiveShadow = true;
+                if (sways) o.material = this.swayMaterial(o.material);
             }
         });
         this.scene.add(obj);
@@ -811,6 +910,14 @@ class Board {
             if (o.isBone) bones[o.name] = o;
         });
         recolourDragon(root);
+        // smooth shading: weld the faceted low-poly surface and recompute its normals
+        root.traverse((o) => {
+            if (!o.isSkinnedMesh) return;
+            const geo = o.geometry.clone();
+            geo.deleteAttribute("normal");
+            o.geometry = mergeVertices(geo, 1e-4);
+            o.geometry.computeVertexNormals();
+        });
         poseDragon(root, bones);
 
         // scale so the body is DRAGON_LENGTH long, and stand it on its base; the bones give
@@ -1033,6 +1140,7 @@ class Board {
         const h = this.stage.clientHeight;
         if (!w || !h) return;
         this.renderer.setSize(w, h, false);
+        if (this.composer) this.composer.setSize(w, h, false);
         this.canvas.style.width = w + "px";
         this.canvas.style.height = h + "px";
         const aspect = w / h;
@@ -1326,7 +1434,8 @@ class Board {
         this.animateHexes();
         this.fire.tick(dt);
         this.animateBolts(dt);
-        this.renderer.render(this.scene, this.camera);
+        if (this.windTime) this.windTime.value = this.time;
+        this.composer.render(dt);
         this.placeLabels();
     }
 
