@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.triad-clash",
                 "name": "Triad Clash",
-                "version": "1.2.0",
+                "version": "1.3.0",
                 "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -21,6 +21,8 @@
                     "org.matrix.msc2762.send.event:moe.crafty.invite_card",
                     "org.matrix.msc2762.receive.event:moe.crafty.invite_card",
                     "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc2762.send.event:m.room.message#m.file",
+                    "org.matrix.msc2762.send.event:m.room.message#m.video",
                     "org.matrix.msc4039.upload_file",
                     "org.matrix.msc2762.send.event:m.room.redaction",
                     "org.matrix.msc2762.receive.event:m.room.redaction",
@@ -234,6 +236,10 @@
             }
             .bar .back {
                 padding: 5px 10px;
+            }
+            select.btn {
+                font: inherit;
+                color: inherit;
             }
             .players {
                 flex: 1;
@@ -960,6 +966,24 @@
                 <button class="btn back" id="resign" type="button">
                     Resign
                 </button>
+                <button
+                    class="btn back"
+                    id="export-game"
+                    type="button"
+                    title="Post every round of the game to the chat as one animated SVG"
+                    hidden
+                >
+                    Export game
+                </button>
+                <select
+                    class="btn back"
+                    id="export-format"
+                    title="Format for exported replays"
+                    hidden
+                >
+                    <option value="svg" selected>Animated SVG</option>
+                    <option value="mp4">Video (MP4)</option>
+                </select>
                 <button class="btn back" id="delete" type="button" hidden>
                     Delete
                 </button>
@@ -1225,6 +1249,8 @@
             const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
             const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
             const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
+            const CAP_FILE = "org.matrix.msc2762.send.event:m.room.message#m.file";
+            const CAP_VIDEO = "org.matrix.msc2762.send.event:m.room.message#m.video";
             const LAUNCH_KEY = "moe.crafty.widget_launch";
             const WIDGET_BUNDLE_ID = "com.zam.triad-clash";
             const STORE = "triadclash.";
@@ -1907,8 +1933,7 @@
                 return who + " with Fire, Ice and Water in three colours!";
             }
             /** An effect in words, for the round it works on: "Bob can't play Water". */
-            function fxText(g, fx) {
-                const mine = slotOf(g, me);
+            function fxText(g, fx, mine = slotOf(g, me)) {
                 const Who = (s) => (s === mine ? "You" : nameOf(g.players[s]));
                 const whose = (s) => (s === mine ? "your" : nameOf(g.players[s]) + "'s");
                 const E = (e) => ELEMENTS[e].name;
@@ -1920,7 +1945,7 @@
                 const w = whose(o);
                 return w.charAt(0).toUpperCase() + w.slice(1) + " " + E(fx.el) + " counts as " + E(fx.to);
             }
-            function roundText(g, h) {
+            function roundText(g, h, mine = slotOf(g, me)) {
                 const a = h.eff[0];
                 let text;
                 if (h.winner === -1) text = "Tie: both played " + ELEMENTS[a.el].name + " " + a.power + ".";
@@ -1932,7 +1957,7 @@
                         text = ELEMENTS[w.el].name + " " + w.power + " beats " + l.power + (h.fx && h.fx.k === "low" ? ": low wins!" : ".");
                 }
                 if (!h.next) return text;
-                const n = fxText(g, h.next);
+                const n = fxText(g, h.next, mine);
                 return text + " Next round: " + (/^(You|Your|Low) /.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n) + ".";
             }
 
@@ -1992,6 +2017,9 @@
                 $("rematch").hidden = !(finished && mySlot !== -1 && g.players[1] && !g.cancelled);
                 $("after").hidden = $("join").hidden && $("rematch").hidden;
                 $("resign").hidden = finished || mySlot === -1;
+                $("export-game").hidden =
+                    !(g.history && g.history.length) || !ZamWidget.hasCapability(CAP_UPLOAD) || !ZamWidget.hasCapability(CAP_FILE);
+                $("export-format").hidden = $("export-game").hidden || !videoOk;
                 $("delete").hidden = mySlot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
                 $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
                 $("resign").textContent = view.resignArmed ? "Confirm" : g.seedB ? "Resign" : "Cancel";
@@ -3543,6 +3571,617 @@
                 }
                 showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
             });
+
+            // ---- Video export -------------------------------------------------------------------
+            // The replay as an MP4 instead of an animated SVG, rendered in this browser with
+            // WebCodecs. Offered only where the browser can encode H.264 and Zam allows m.video.
+            // svgvideo.js - animated SVG (SMIL) -> MP4 Blob via WebCodecs. No dependencies.
+            // Only two top-level names: svgVideoSupported(), svgToMp4(). Everything else lives inside them.
+
+            async function svgVideoSupported(width = 1280, height = 720) {
+              try {
+                if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return false;
+                const w = Math.max(2, Math.round(width / 2) * 2);
+                const h = Math.max(2, Math.round(height / 2) * 2);
+                const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.42e01e'];
+                for (const codec of codecs) {
+                  const r = await VideoEncoder.isConfigSupported({
+                    codec, width: w, height: h, bitrate: 1000000, framerate: 30,
+                    avc: { format: 'avc' }, latencyMode: 'realtime'
+                  });
+                  if (r && r.supported) return true;
+                }
+                return false;
+              } catch (e) {
+                return false;
+              }
+            }
+
+            async function svgToMp4(svgText, opts) {
+              opts = opts || {};
+              const fps = opts.fps || 30;
+              const maxWidth = opts.maxWidth || 1280;
+              const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : function () {};
+              const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.42e01e'];
+              const SVG_NS = 'http://www.w3.org/2000/svg';
+
+              // ---- byte helpers (big-endian) ----
+              const num = (v, n) => {
+                const a = new Uint8Array(n);
+                for (let i = n - 1; i >= 0; i--) { a[i] = v % 256; v = Math.floor(v / 256); }
+                return a;
+              };
+              const ascii = (s) => {
+                const a = new Uint8Array(s.length);
+                for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255;
+                return a;
+              };
+              const cat = (...parts) => {
+                let n = 0;
+                for (const p of parts) n += p.length;
+                const out = new Uint8Array(n);
+                let o = 0;
+                for (const p of parts) { out.set(p, o); o += p.length; }
+                return out;
+              };
+              const box = (type, ...parts) => {
+                const body = cat(...parts);
+                return cat(num(body.length + 8, 4), ascii(type), body);
+              };
+              const fbox = (type, flags, ...parts) => box(type, num(flags, 4), ...parts); // version 0
+              const toBytes = (d) => {
+                const u = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d);
+                return u.slice();
+              };
+
+              // ---- number / duration parsing ----
+              const parseLen = (s) => {
+                if (s == null) return NaN;
+                const m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*(px)?\s*$/i.exec(s);
+                return m ? parseFloat(m[1]) : NaN;
+              };
+              const parseDur = (s) => {
+                if (s == null) return NaN;
+                const m = /^\s*(\d+\.?\d*|\.\d+)\s*(ms|s|min|h)?\s*$/.exec(s);
+                if (!m) return NaN;
+                const v = parseFloat(m[1]);
+                const u = m[2] || 's';
+                return u === 'ms' ? v / 1000 : u === 'min' ? v * 60 : u === 'h' ? v * 3600 : v;
+              };
+
+              // ---- parse ----
+              let src = String(svgText);
+              if (!/\sxmlns\s*=/.test(src.slice(0, 2000))) {
+                src = src.replace(/<svg\b/, '<svg xmlns="' + SVG_NS + '"');
+              }
+              const doc = new DOMParser().parseFromString(src, 'image/svg+xml');
+              const root = doc.documentElement;
+              if (!root || root.localName !== 'svg' || root.namespaceURI !== SVG_NS) {
+                throw new Error('svgToMp4: input is not a valid SVG document');
+              }
+
+              // ---- size: explicit width/height, else viewBox; scale to maxWidth; even dimensions ----
+              let vbW = NaN, vbH = NaN;
+              const vb = root.getAttribute('viewBox');
+              if (vb) {
+                const p = vb.trim().split(/[\s,]+/).map(Number);
+                if (p.length === 4) { vbW = p[2]; vbH = p[3]; }
+              }
+              let w = parseLen(root.getAttribute('width'));
+              let h = parseLen(root.getAttribute('height'));
+              if (!(w > 0)) w = vbW;
+              if (!(h > 0)) h = vbH;
+              if (!(w > 0 && h > 0)) throw new Error('svgToMp4: SVG has no usable width/height or viewBox');
+              // Without a viewBox the content would not scale with the new width/height, so pin the original size.
+              if (!vb) root.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+              const even = (x) => Math.max(2, Math.round(x / 2) * 2);
+              const scale = Math.min(1, maxWidth / w);
+              const W = even(w * scale);
+              const H = even(h * scale);
+              root.setAttribute('width', String(W));
+              root.setAttribute('height', String(H));
+
+              // ---- collect animations, then detach them from the DOM ----
+              const nodes = [];
+              const all = doc.getElementsByTagName('*');
+              for (let i = 0; i < all.length; i++) {
+                const n = all[i];
+                if (n.localName === 'animate' || n.localName === 'animateTransform') nodes.push(n);
+              }
+              let D = 0;
+              const recs = [];
+              for (const n of nodes) {
+                const parent = n.parentNode;
+                if (!parent || parent.nodeType !== 1) continue;
+                const isT = n.localName === 'animateTransform';
+                const attr = isT ? 'transform' : n.getAttribute('attributeName');
+                const dur = parseDur(n.getAttribute('dur'));
+                if (!attr || !(dur > 0)) continue;
+
+                let vals = null;
+                const raw = n.getAttribute('values');
+                if (raw != null) {
+                  vals = raw.split(';').map((x) => x.trim()).filter((x) => x.length);
+                } else if (n.getAttribute('from') != null && n.getAttribute('to') != null) {
+                  vals = [n.getAttribute('from').trim(), n.getAttribute('to').trim()];
+                }
+                if (!vals || !vals.length) continue;
+
+                let keys = null;
+                const kt = n.getAttribute('keyTimes');
+                if (kt != null) keys = kt.split(';').map((x) => x.trim()).filter((x) => x.length).map(Number);
+                if (!keys || keys.length !== vals.length || keys.some((k) => !isFinite(k))) {
+                  keys = vals.map((_, i) => (vals.length > 1 ? i / (vals.length - 1) : 0));
+                }
+
+                D = Math.max(D, dur);
+                recs.push({
+                  el: parent,
+                  attr,
+                  isT,
+                  type: isT ? (n.getAttribute('type') || 'translate') : null,
+                  dur,
+                  keys,
+                  vals,
+                  discrete: n.getAttribute('calcMode') === 'discrete'
+                });
+              }
+              for (const n of nodes) if (n.parentNode) n.parentNode.removeChild(n);
+              if (!(D > 0)) D = 1; // static SVG: encode one second of identical frames
+
+              // ---- value at time t (seconds) ----
+              const fmt = (x) => String(Math.round(x * 10000) / 10000);
+              const lerpStr = (a, b, f) => {
+                if (/^\s*#/.test(a)) return null;
+                const re = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
+                const na = a.match(re) || [];
+                const nb = b.match(re) || [];
+                if (!na.length || na.length !== nb.length) return null;
+                const ta = a.split(re);
+                let out = ta[0];
+                for (let i = 0; i < na.length; i++) {
+                  const x = parseFloat(na[i]);
+                  const y = parseFloat(nb[i]);
+                  out += fmt(x + (y - x) * f) + ta[i + 1];
+                }
+                return out;
+              };
+              const valueAt = (r, t) => {
+                const p = (((t % r.dur) + r.dur) % r.dur) / r.dur;
+                let k = -1;
+                for (let i = 0; i < r.keys.length; i++) {
+                  if (r.keys[i] <= p) k = i; else break;
+                }
+                if (k < 0) return r.vals[0];
+                if (r.discrete || k >= r.keys.length - 1 || !(r.keys[k + 1] > r.keys[k])) return r.vals[k];
+                const f = (p - r.keys[k]) / (r.keys[k + 1] - r.keys[k]);
+                const v = lerpStr(r.vals[k], r.vals[k + 1], f);
+                return v == null ? r.vals[k] : v;
+              };
+
+              // group by element, then attribute, keeping document order
+              const groups = new Map();
+              for (const r of recs) {
+                if (!groups.has(r.el)) groups.set(r.el, new Map());
+                const byAttr = groups.get(r.el);
+                if (!byAttr.has(r.attr)) byAttr.set(r.attr, []);
+                byAttr.get(r.attr).push(r);
+              }
+              const applyFrame = (t) => {
+                for (const [el, byAttr] of groups) {
+                  for (const [attr, list] of byAttr) {
+                    let value;
+                    if (attr === 'transform' && list.some((r) => r.isT)) {
+                      // several transform animations on one element compose in document order (SMIL replace semantics)
+                      value = list.map((r) => (r.isT ? r.type + '(' + valueAt(r, t) + ')' : valueAt(r, t))).join(' ');
+                    } else {
+                      value = valueAt(list[list.length - 1], t);
+                    }
+                    el.setAttribute(attr, value);
+                  }
+                }
+              };
+
+              // ---- encoder ----
+              const bitrate = Math.max(300000, Math.round(2000000 * (W * H) / (1280 * 720)));
+              let config = null;
+              for (const codec of CODECS) {
+                const cfg = { codec, width: W, height: H, bitrate, framerate: fps, avc: { format: 'avc' }, latencyMode: 'realtime' };
+                const r = await VideoEncoder.isConfigSupported(cfg);
+                if (r && r.supported) { config = cfg; break; }
+              }
+              if (!config) throw new Error('svgToMp4: no H.264 encoder available for ' + W + 'x' + H);
+
+              const chunks = [];
+              let description = null;
+              let encError = null;
+              const encoder = new VideoEncoder({
+                output(chunk, meta) {
+                  if (!description && meta && meta.decoderConfig && meta.decoderConfig.description) {
+                    description = toBytes(meta.decoderConfig.description);
+                  }
+                  const data = new Uint8Array(chunk.byteLength);
+                  chunk.copyTo(data);
+                  chunks.push({ data, key: chunk.type === 'key' });
+                },
+                error(e) { encError = e; }
+              });
+              encoder.configure(config);
+
+              // ---- render frames ----
+              const N = Math.max(1, Math.ceil(D * fps - 1e-6));
+              const serializer = new XMLSerializer();
+              const canvas = typeof OffscreenCanvas === 'function'
+                ? new OffscreenCanvas(W, H)
+                : Object.assign(document.createElement('canvas'), { width: W, height: H });
+              const ctx = canvas.getContext('2d');
+              const frameUs = Math.round(1e6 / fps);
+              const keyEvery = Math.max(1, Math.round(fps * 2));
+              const loadImage = (url) => new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('svgToMp4: SVG failed to load as an image'));
+                img.src = url;
+              });
+
+              try {
+                for (let i = 0; i < N; i++) {
+                  if (encError) throw encError;
+                  applyFrame(i / fps);
+                  const xml = serializer.serializeToString(root);
+                  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml));
+                  ctx.fillStyle = '#ffffff';
+                  ctx.fillRect(0, 0, W, H);
+                  ctx.drawImage(img, 0, 0, W, H);
+                  const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: frameUs });
+                  encoder.encode(frame, { keyFrame: i % keyEvery === 0 });
+                  frame.close();
+                  while (encoder.encodeQueueSize > 5) await new Promise((r) => setTimeout(r, 5));
+                  onProgress((i + 1) / N);
+                }
+                await encoder.flush();
+                if (encError) throw encError;
+              } finally {
+                if (encoder.state !== 'closed') encoder.close();
+              }
+
+              if (!chunks.length) throw new Error('svgToMp4: encoder produced no frames');
+              if (!description) throw new Error('svgToMp4: encoder produced no decoder configuration');
+
+              // ---- MP4 muxing (non-fragmented, moov before mdat) ----
+              const count = chunks.length;
+              const DELTA = Math.round(90000 / fps); // mdhd timescale 90000
+              const mdhdDuration = count * DELTA;
+              const durMs = Math.round(mdhdDuration * 1000 / 90000);
+              const MATRIX = cat(
+                num(0x10000, 4), num(0, 4), num(0, 4),
+                num(0, 4), num(0x10000, 4), num(0, 4),
+                num(0, 4), num(0, 4), num(0x40000000, 4)
+              );
+
+              const ftyp = box('ftyp', ascii('isom'), num(512, 4), ascii('isom'), ascii('iso2'), ascii('avc1'), ascii('mp41'));
+
+              const avcC = (description.length > 8 && String.fromCharCode(...description.subarray(4, 8)) === 'avcC')
+                ? description
+                : box('avcC', description);
+              const avc1 = box('avc1',
+                num(0, 6), num(1, 2),          // SampleEntry: reserved, data_reference_index
+                num(0, 16),                     // pre_defined, reserved, pre_defined[3]
+                num(W, 2), num(H, 2),
+                num(0x480000, 4), num(0x480000, 4), // 72 dpi
+                num(0, 4),
+                num(1, 2),                      // frame_count
+                num(0, 32),                     // compressorname
+                num(0x18, 2),                   // depth
+                num(0xffff, 2),                 // pre_defined = -1
+                avcC
+              );
+              const stsd = fbox('stsd', 0, num(1, 4), avc1);
+              const stts = fbox('stts', 0, num(1, 4), num(count, 4), num(DELTA, 4));
+              const keyIdx = [];
+              chunks.forEach((c, i) => { if (c.key) keyIdx.push(i + 1); });
+              const stss = fbox('stss', 0, num(keyIdx.length, 4), ...keyIdx.map((v) => num(v, 4)));
+              const stsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(count, 4), num(1, 4));
+              const stsz = fbox('stsz', 0, num(0, 4), num(count, 4), ...chunks.map((c) => num(c.data.length, 4)));
+              let payloadLen = 0;
+              for (const c of chunks) payloadLen += c.data.length;
+
+              const buildMoov = (mdatPayloadOffset) => {
+                const stco = fbox('stco', 0, num(1, 4), num(mdatPayloadOffset, 4));
+                const stbl = box('stbl', stsd, stts, stss, stsc, stsz, stco);
+                const dinf = box('dinf', fbox('dref', 0, num(1, 4), fbox('url ', 1)));
+                const vmhd = fbox('vmhd', 1, num(0, 2), num(0, 6));
+                const minf = box('minf', vmhd, dinf, stbl);
+                const hdlr = fbox('hdlr', 0, num(0, 4), ascii('vide'), num(0, 12), ascii('VideoHandler'), num(0, 1));
+                const mdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(90000, 4), num(mdhdDuration, 4), num(0x55c4, 2), num(0, 2));
+                const mdia = box('mdia', mdhd, hdlr, minf);
+                const tkhd = fbox('tkhd', 3,
+                  num(0, 4), num(0, 4), num(1, 4), num(0, 4), num(durMs, 4),
+                  num(0, 8), num(0, 2), num(0, 2), num(0, 2), num(0, 2),
+                  MATRIX, num(W * 65536, 4), num(H * 65536, 4));
+                const trak = box('trak', tkhd, mdia);
+                const mvhd = fbox('mvhd', 0,
+                  num(0, 4), num(0, 4), num(1000, 4), num(durMs, 4),
+                  num(0x10000, 4), num(0x0100, 2), num(0, 2), num(0, 8),
+                  MATRIX, num(0, 24), num(2, 4));
+                return box('moov', mvhd, trak);
+              };
+              const moovLen = buildMoov(0).length;
+              const moov = buildMoov(ftyp.length + moovLen + 8);
+              const mdatHeader = cat(num(payloadLen + 8, 4), ascii('mdat'));
+              const bytes = cat(ftyp, moov, mdatHeader, ...chunks.map((c) => c.data));
+
+              onProgress(1);
+              return {
+                blob: new Blob([bytes], { type: 'video/mp4' }),
+                width: W,
+                height: H,
+                durationMs: Math.round(count * 1000 / fps)
+              };
+            }
+
+            let videoOk = false;
+            Promise.all([svgVideoSupported(), ZamWidget.ready]).then(([ok]) => {
+                videoOk = ok && ZamWidget.hasCapability(CAP_VIDEO);
+                renderGameUi();
+            });
+
+            // ---- Game export --------------------------------------------------------------------
+            // Every round of the game as one looping animated SVG, posted to the chat as a
+            // file: the widget's sandbox cannot download. Each round slides its two cards
+            // in, marks the winner (the loser is dimmed) and banks the winning card, while
+            // the caption says what happened. The last round stays up with the result.
+            const SVG_LEAD = 0.6; // seconds of the empty arena before the first round
+            const SVG_ROUND = 2.6; // seconds each round stays on screen
+            const SVG_IN = 0.35; // seconds for the cards to slide in
+            const SVG_MARK = 0.9; // seconds into a round when the winner is marked and banked
+            const SVG_HOLD = 2.5; // seconds the end position stays before looping
+            const SVG_CARD_W = 140;
+            const SVG_CARD_H = 196;
+            const SVG_CARD_X = [180, 480]; // left edge of each player's card
+            const SVG_CARD_Y = 118;
+
+            function num(v) {
+                return String(Math.round(v * 10) / 10);
+            }
+            /** A card at 0 0, drawn as drawCard() draws it: colour frame, element panel, power badge. */
+            function svgCard(card, w, h) {
+                const E = ELEMENTS[card.el];
+                const col = COLOURS[card.colour].hex;
+                const m = w * 0.075,
+                    r = w * 0.1,
+                    br = w * 0.16;
+                const bx = m + br * 1.1,
+                    by = m + br * 1.1;
+                let s = '<rect width="' + num(w) + '" height="' + num(h) + '" rx="' + num(r) + '" fill="' + col + '"/>';
+                s += '<rect x="' + num(m) + '" y="' + num(m) + '" width="' + num(w - 2 * m) + '" height="' + num(h - 2 * m) +
+                    '" rx="' + num(r * 0.6) + '" fill="url(#tb' + card.el + ')"/>';
+                s += '<circle cx="' + num(w / 2) + '" cy="' + num(h * 0.6) + '" r="' + num(w * 0.32) + '" fill="' + E.glow + '" fill-opacity=".3"/>';
+                if (card.fx)
+                    s += '<rect x="' + num(m) + '" y="' + num(m) + '" width="' + num(w - 2 * m) + '" height="' + num(h - 2 * m) +
+                        '" rx="' + num(r * 0.6) + '" fill="none" stroke="#ffd166" stroke-width="' + num(w * 0.03) + '"/>';
+                s += '<text x="' + num(w / 2) + '" y="' + num(h * 0.6) + '" font-size="' + num(w * 0.13) + '" font-weight="800" fill="' + E.glow +
+                    '" text-anchor="middle" dominant-baseline="central">' + E.name + "</text>";
+                s += '<circle cx="' + num(bx) + '" cy="' + num(by) + '" r="' + num(br) + '" fill="#fffaf0" stroke="' + col + '" stroke-width="' + num(w * 0.03) + '"/>';
+                s += '<text x="' + num(bx) + '" y="' + num(by + br * 0.08) + '" font-size="' + Math.round(br * 1.25) +
+                    '" font-weight="800" fill="#1b1726" text-anchor="middle" dominant-baseline="central">' + card.power + "</text>";
+                s += '<text x="' + num(w / 2) + '" y="' + num(h - m * 2.5) + '" font-size="' + num(w * 0.09) +
+                    '" fill="#fff8ec" fill-opacity=".85" text-anchor="middle" dominant-baseline="central">' +
+                    COLOURS[card.colour].name + (card.fx ? " · power card" : "") + "</text>";
+                return s;
+            }
+            /** The result in words, as resultText() puts it, for anyone who sees the file. */
+            function exportResult(g) {
+                if (g.cancelled || g.winner === -1) return "";
+                const msg = g.msg ? g.msg + " " : "";
+                if (g.winner === 2) return msg + "It is a draw.";
+                const w = g.winner,
+                    who = names(g)[w];
+                const set = g.win ? g.win.idx.map((i) => g.banks[w][i]) : [];
+                if (g.win && g.win.kind === "same") return msg + who + " wins with three " + ELEMENTS[set[0].el].name + " cards in three colours!";
+                if (g.win) return msg + who + " wins with Fire, Ice and Water in three colours!";
+                return msg + who + " wins.";
+            }
+
+            function gameSvg(g) {
+                const hist = g.history;
+                const nm = names(g);
+                const result = exportResult(g);
+                const starts = hist.map((_, k) => SVG_LEAD + k * SVG_ROUND);
+                const lastEnd = starts[starts.length - 1] + SVG_ROUND;
+                const dur = lastEnd + SVG_HOLD;
+                // a round's cards stay up until the next round; the last one until the end
+                const cardsEnd = (k) => (k + 1 < hist.length ? starts[k + 1] : dur);
+                // the caption of the last round gives way to the result, if there is one
+                const captionEnd = (k) => (k + 1 < hist.length ? starts[k + 1] : result ? lastEnd : dur);
+
+                // [[sec, value]] in time order -> keyTimes from 0 to 1 that never go backwards
+                function track(pts) {
+                    const keys = [],
+                        vals = [];
+                    let prev = 0;
+                    const push = (sec, v) => {
+                        prev = Math.max(prev, Math.round((Math.min(Math.max(sec, 0), dur) / dur) * 1e4) / 1e4);
+                        keys.push(String(prev));
+                        vals.push(v);
+                    };
+                    if (pts[0][0] > 0) push(0, pts[0][1]);
+                    for (const p of pts) push(p[0], p[1]);
+                    if (prev < 1) push(dur, vals[vals.length - 1]);
+                    return { keys, vals };
+                }
+                const anim = (attr, type, tr, discrete) =>
+                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
+                    '" dur="' + num(dur) + 's" repeatCount="indefinite"' + (discrete ? ' calcMode="discrete"' : "") +
+                    ' keyTimes="' + tr.keys.join(";") + '" values="' + tr.vals.join(";") + '"/>';
+                /** Shown over the [from, to) spans, hidden otherwise. */
+                const shownOver = (spans) => {
+                    const pts = [];
+                    if (spans[0][0] > 0) pts.push([0, "0"]);
+                    for (const [a, b] of spans) {
+                        pts.push([a, "1"]);
+                        if (b < dur) pts.push([b, "0"]);
+                    }
+                    return pts.length > 1 ? anim("opacity", null, track(pts), true) : "";
+                };
+                /** Content shown over the spans only. */
+                const timed = (spans, inner) => "<g" + (spans[0][0] > 0 ? ' opacity="0"' : "") + ">" + inner + shownOver(spans) + "</g>";
+                /** [[sec, value]] -> one text per value, shown while that value holds. */
+                const valueTexts = (x, y, C, label) => {
+                    const spans = new Map();
+                    C.forEach(([sec, v], k) => {
+                        if (!spans.has(v)) spans.set(v, []);
+                        spans.get(v).push([sec, k + 1 < C.length ? C[k + 1][0] : dur]);
+                    });
+                    let out = "";
+                    for (const [v, sp] of spans)
+                        out += timed(sp, '<text x="' + num(x) + '" y="' + num(y) + '">' + label(v) + "</text>");
+                    return out;
+                };
+
+                // banked cards per player over time: one more each time a round is won
+                const banked = [[[0, 0]], [[0, 0]]];
+                hist.forEach((h, k) => {
+                    if (h.winner === -1) return;
+                    const C = banked[h.winner];
+                    C.push([starts[k] + SVG_MARK, C.length]);
+                });
+
+                let rounds = "";
+                let captions = "";
+                hist.forEach((h, k) => {
+                    const t0 = starts[k];
+                    const ends = cardsEnd(k);
+                    let body = "";
+                    for (const side of [0, 1]) {
+                        const card = h.cards[side];
+                        const ef = h.eff[side];
+                        const x = SVG_CARD_X[side];
+                        // the cards slide up into place as they appear
+                        const enter = track([[t0, "0 22"], [t0 + SVG_IN, "0 0"], [ends, "0 0"]]);
+                        let inner = svgCard(card, SVG_CARD_W, SVG_CARD_H);
+                        if (h.winner !== -1 && h.winner !== side) {
+                            inner +=
+                                '<rect width="' + SVG_CARD_W + '" height="' + SVG_CARD_H + '" rx="' + num(SVG_CARD_W * 0.1) +
+                                '" fill="#0c0816" fill-opacity=".45">' + shownOver([[t0 + SVG_MARK, ends]]) + "</rect>";
+                        }
+                        if (h.winner === side) {
+                            inner +=
+                                '<rect x="-6" y="-6" width="' + (SVG_CARD_W + 12) + '" height="' + (SVG_CARD_H + 12) +
+                                '" rx="16" fill="none" stroke="#ffd166" stroke-width="4">' + shownOver([[t0 + SVG_MARK, ends]]) + "</rect>";
+                        }
+                        // a changed element or power shows what it became, as on the canvas
+                        const tag =
+                            ef.el !== card.el
+                                ? ELEMENTS[card.el].name + " → " + ELEMENTS[ef.el].name
+                                : ef.power !== card.power
+                                  ? card.power + " → " + ef.power
+                                  : "";
+                        if (tag) {
+                            const tw = tag.length * 9 + 22;
+                            inner +=
+                                '<rect x="' + num(SVG_CARD_W / 2 - tw / 2) + '" y="' + num(SVG_CARD_H + 10) + '" width="' + num(tw) +
+                                '" height="26" rx="13" fill="#1b1726" stroke="#ffd166" stroke-width="2"/>' +
+                                '<text x="' + num(SVG_CARD_W / 2) + '" y="' + num(SVG_CARD_H + 23) + '" font-size="15" font-weight="800" fill="#ffd166" ' +
+                                'text-anchor="middle" dominant-baseline="central">' + tag + "</text>";
+                        }
+                        body +=
+                            '<g transform="translate(' + x + " " + SVG_CARD_Y + ')"><g>' + anim("transform", "translate", enter) + inner + "</g></g>";
+                    }
+                    rounds += timed([[t0, ends]], body);
+
+                    const cap = "Round " + (k + 1) + ": " + roundText(g, h, -1);
+                    const fit = cap.length * 8.4 > 760 ? ' textLength="760" lengthAdjust="spacingAndGlyphs"' : "";
+                    captions +=
+                        timed([[t0, captionEnd(k)]], '<text x="400" y="392" font-size="16" fill="#e4dcef"' + fit + ">" + escapeHtml(cap) + "</text>");
+                });
+                if (result)
+                    captions += timed(
+                        [[lastEnd, dur]],
+                        '<text x="400" y="424" font-size="20" font-weight="800" fill="#ffd166">' + escapeHtml(result) + "</text>"
+                    );
+
+                const title = "Triad Clash: " + nm[0] + " vs " + nm[1];
+                let defs = "";
+                for (let i = 0; i < ELEMENTS.length; i++)
+                    defs +=
+                        '<linearGradient id="tb' + i + '" x2="0" y2="1"><stop offset="0" stop-color="' + ELEMENTS[i].bg[0] +
+                        '"/><stop offset="1" stop-color="' + ELEMENTS[i].bg[1] + '"/></linearGradient>';
+                return (
+                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">' +
+                    "<title>" + escapeHtml(title) + "</title><defs>" +
+                    '<linearGradient id="bg" x2="0" y2="1"><stop offset="0" stop-color="#251c4a"/>' +
+                    '<stop offset=".6" stop-color="#4a2c5e"/><stop offset="1" stop-color="#8c4a7a"/></linearGradient>' +
+                    defs + "</defs>" +
+                    '<rect width="800" height="450" fill="url(#bg)"/>' +
+                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' +
+                    '<text x="400" y="36" font-size="22" font-weight="700" fill="#f4eefc">' + escapeHtml(title) + "</text>" +
+                    '<text x="250" y="70" font-size="19" font-weight="700" fill="#f4eefc">' + escapeHtml(nm[0]) + "</text>" +
+                    '<text x="550" y="70" font-size="19" font-weight="700" fill="#f4eefc">' + escapeHtml(nm[1]) + "</text>" +
+                    '<text x="400" y="200" font-size="18" fill="#8f82a6">vs</text>' +
+                    valueTexts(250, 98, banked[0], (v) => '<tspan font-size="15" fill="#d9cfe8">Banked ' + v + "</tspan>") +
+                    valueTexts(550, 98, banked[1], (v) => '<tspan font-size="15" fill="#d9cfe8">Banked ' + v + "</tspan>") +
+                    "</g>" +
+                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' + rounds + "</g>" +
+                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' + captions + "</g>" +
+                    "</svg>"
+                );
+            }
+
+            async function exportGame() {
+                const g = current();
+                if (!g || !g.history || !g.history.length) return;
+                const btn = $("export-game");
+                btn.disabled = true;
+                const video = $("export-format").value === "mp4" && videoOk;
+                try {
+                    const nm = names(g);
+                    const base = ("triad-clash-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_");
+                    const svg = gameSvg(g);
+                    if (video) {
+                        const name = base + ".mp4";
+                        let shown = -5;
+                        const onProgress = (f) => {
+                            const pct = Math.floor(f * 100);
+                            if (pct - shown < 5 && pct < 100) return;
+                            shown = pct;
+                            flashStatus("Rendering video... " + pct + "%");
+                        };
+                        const v = await svgToMp4(svg, { fps: 30, maxWidth: 1280, onProgress });
+                        // Zam uploads only a File, not a bare Blob.
+                        const file = new File([v.blob], name, { type: "video/mp4" });
+                        const up = await hostRequest(CAP_UPLOAD, { file });
+                        if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                        await ZamWidget.sendEvent("m.room.message", {
+                            msgtype: "m.video",
+                            body: name,
+                            filename: name,
+                            url: up.content_uri,
+                            info: { mimetype: "video/mp4", size: file.size, w: v.width, h: v.height, duration: v.durationMs },
+                            "m.mentions": {},
+                        });
+                    } else {
+                        const name = base + ".svg";
+                        // Zam uploads only a File, not a bare Blob.
+                        const file = new File([svg], name, { type: "image/svg+xml" });
+                        const up = await hostRequest(CAP_UPLOAD, { file });
+                        if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                        await ZamWidget.sendEvent("m.room.message", {
+                            msgtype: "m.file",
+                            body: name,
+                            filename: name,
+                            url: up.content_uri,
+                            info: { mimetype: "image/svg+xml", size: file.size },
+                            "m.mentions": {},
+                        });
+                    }
+                    flashStatus("Game posted to the chat.");
+                } catch (e) {
+                    flashStatus(video ? "Could not post the video." : "Could not post the game.");
+                }
+                btn.disabled = false;
+            }
+            $("export-game").addEventListener("click", exportGame);
 
             // ---- Invite card --------------------------------------------------------------------
             // Raw widget API request, for actions the shared client block does not wrap.
