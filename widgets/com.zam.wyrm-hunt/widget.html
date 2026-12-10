@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.wyrm-hunt",
                 "name": "Wyrm Hunt",
-                "version": "1.0.0",
+                "version": "1.1.0",
                 "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -809,7 +809,7 @@
             </div>
             <ol class="log" id="log" aria-live="polite"></ol>
             <section class="rules-box" id="rules" hidden>
-                <p><b>Setup.</b> Hexes of radius 2 (19 hexes). The dragon starts in the middle; the Archer, Warden and Netter start at the edge of the board. Each side has a 38 card deck and starts with 4 cards. Hands are limited to 6.</p>
+                <p><b>Setup.</b> Hexes of radius 2 (19 hexes). The dragon starts in the middle. Each side has a 38 card deck and starts with 4 cards. Hands are limited to 6. The dwarves' player, after seeing their hand, places the Archer, Warden and Netter on three different empty hexes at least two steps from the dragon, then confirms. The dragon takes the first turn after that.</p>
                 <p><b>Turns.</b> The dragon goes first with one action; every other turn has two. An action is drawing two cards or playing one card with one of its options. The dragon passes when it has nothing legal to do. The dwarves are on a clock: if they have no legal action on their turn, the dragon wins.</p>
                 <p><b>Cards.</b> Move and Step move up to N hexes through empty hexes. March moves one or two dwarves. Flight jumps to any empty hex. Bite hits an adjacent dwarf. Fire hits every dwarf on one straight line. Strike and Rally hit the dragon from adjacent hexes. Crossbow needs the Archer on a straight line with nothing between. Net pins the dragon until it breaks free with a whole turn.</p>
                 <p><b>Reactions.</b> Guard (dragon) and Shield (dwarves) are not actions. When a hit comes in, the defender may spend one such card per hit to block it. A card with two options can be a reaction or an action, not both.</p>
@@ -1136,6 +1136,8 @@ const DIRS = [
 const SIDE_DRAGON = 0;
 const SIDE_DWARVES = 1;
 const WOUNDS = 11;
+// Setup: each dwarf is placed at least this many hexes from the dragon.
+const SETUP_MIN_DIST = 2;
 const HAND_MAX = 6;
 const AREAS = [
     { name: "Armor", cap: 4 },
@@ -1144,9 +1146,9 @@ const AREAS = [
     { name: "Move", cap: 3 },
 ];
 const DWARVES = [
-    { name: "Archer", hp: 4, start: [2, -2] },
-    { name: "Warden", hp: 6, start: [-2, 0] },
-    { name: "Netter", hp: 4, start: [0, 2] },
+    { name: "Archer", hp: 4 },
+    { name: "Warden", hp: 6 },
+    { name: "Netter", hp: 4 },
 ];
 const KIND_NAME = {
     move: "Move",
@@ -1223,6 +1225,16 @@ function adjacent(a, b) {
         dr = a[1] - b[1];
     return DIRS.some(([x, y]) => x === dq && y === dr);
 }
+/** Hex distance between two axial hexes. */
+function hexDist(a, b) {
+    const dq = a[0] - b[0],
+        dr = a[1] - b[1];
+    return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+}
+/** A legal setup hex for a dwarf: on the board and at least SETUP_MIN_DIST from the dragon. */
+function setupHexOk(st, q, r) {
+    return onBoard(q, r) && hexDist([q, r], st.dragon.pos) >= SETUP_MIN_DIST;
+}
 /** Positions of every piece: P.d the dragon, P.w[i] dwarf i or null once slain. */
 function layout(st) {
     return { d: st.dragon.pos, w: st.dwarves.map((x) => (x.alive ? x.pos : null)) };
@@ -1276,10 +1288,11 @@ function initialState(seed) {
         decks,
         hands,
         dragon: { pos: [0, 0], w: [0, 0, 0, 0], netted: false },
-        dwarves: DWARVES.map((d) => ({ pos: d.start.slice(), hp: d.hp, alive: true })),
-        turn: SIDE_DRAGON,
+        phase: "setup", // "setup": the dwarves take position, then "play"
+        dwarves: DWARVES.map((d) => ({ pos: null, hp: d.hp, alive: true })), // pos is set by the place act
+        turn: SIDE_DWARVES,
         actionsUsed: 0,
-        actionsMax: 1, // the dragon's very first turn has one action
+        actionsMax: 0,
         dragonFirstDone: false,
         furyUsed: false,
         needDiscard: 0,
@@ -1446,6 +1459,17 @@ function combos(arr, k) {
 /** Every legal action for the side that has to act now (the dragon or dwarves, or the defender). */
 function legalActions(st) {
     if (st.winner !== -1) return [];
+    if (st.phase === "setup") {
+        const hexes = ALL_HEXES.filter(([q, r]) => setupHexOk(st, q, r));
+        const out = [];
+        for (const a of hexes)
+            for (const b of hexes)
+                for (const c of hexes) {
+                    if (a === b || b === c || a === c) continue;
+                    out.push({ t: "place", pos: [a.slice(), b.slice(), c.slice()] });
+                }
+        return out;
+    }
     if (st.pending) {
         const P = st.pending;
         const avail = st.hands[P.defender].filter((id) => hasDefence(id, P.defender)).length;
@@ -1594,6 +1618,27 @@ function doPlay(st, side, act) {
     return true;
 }
 
+/** Setup: the dwarves take position (Archer, Warden, Netter) on three different legal hexes, then the dragon's first turn starts. */
+function doPlace(st, side, pos) {
+    if (st.phase !== "setup" || side !== SIDE_DWARVES || !Array.isArray(pos) || pos.length !== st.dwarves.length) return false;
+    const seen = new Set();
+    for (const p of pos) {
+        if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])) return false;
+        if (!setupHexOk(st, p[0], p[1])) return false;
+        const k = hk(p[0], p[1]);
+        if (seen.has(k)) return false;
+        seen.add(k);
+    }
+    st.dwarves.forEach((d, i) => {
+        d.pos = [pos[i][0], pos[i][1]];
+    });
+    st.phase = "play";
+    st.turn = SIDE_DRAGON;
+    st.actionsUsed = 0;
+    st.actionsMax = 1; // the dragon's very first turn has one action
+    st.fx.push({ t: "setup" });
+    return true;
+}
 function checkWin(st) {
     if (st.winner !== -1) return;
     if (totalWounds(st) >= WOUNDS) st.winner = SIDE_DWARVES;
@@ -1617,7 +1662,7 @@ function hasRealAction(st) {
  */
 function advance(st) {
     for (let guard = 0; guard < 6; guard++) {
-        if (st.winner !== -1 || st.pending || st.needDiscard) return;
+        if (st.winner !== -1 || st.pending || st.needDiscard || st.phase === "setup") return;
         const side = st.turn;
         if (st.actionsUsed < st.actionsMax && hasRealAction(st)) return;
         if (side === SIDE_DWARVES && st.actionsUsed < st.actionsMax) {
@@ -1635,6 +1680,7 @@ function advance(st) {
 /** The state after `act` by the side that must act now, or null when the act is not legal. */
 function applyAct(st0, act) {
     if (!st0 || st0.winner !== -1 || !act || typeof act !== "object") return null;
+    if (st0.phase === "setup" && act.t !== "place") return null;
     const side = actorOf(st0);
     const st = JSON.parse(JSON.stringify(st0));
     st.fx = [];
@@ -1657,6 +1703,9 @@ function applyAct(st0, act) {
             break;
         case "play":
             ok = doPlay(st, side, act);
+            break;
+        case "place":
+            ok = doPlace(st, side, act.pos);
             break;
     }
     if (!ok) return null;
@@ -1924,6 +1973,7 @@ function describeMove(sender, act, fx) {
     else if (act.t === "respond") s = who + (act.block && act.block.length ? " blocked " + act.block.length + " hit(s)" : " took the hits");
     else if (act.t === "breakfree") s = who + " broke free of the net";
     else if (act.t === "fury") s = who + " used Fury";
+    else if (act.t === "place") s = who + " placed the dwarves";
     else s = who + " played " + cardName(act.card) + " (" + optName(CARDS[act.card].opts[act.opt]) + ")";
     const bits = [];
     for (const f of fx || []) {
@@ -2145,6 +2195,7 @@ const view = {
     picks: [], // rally: dwarves picked so far
     seq: [], // step and march: moves picked so far, [dwarf, q, r]
     cur: -1, // march and step: dwarf picked, waiting for its hex
+    place: [null, null, null], // setup: hex of each dwarf (Archer, Warden, Netter), null until placed
     chosen: null, // a complete play, waiting for Play
     alloc: [], // area for each dragon wound point of the chosen play
     hover: -1,
@@ -2180,6 +2231,7 @@ function openGame(gid) {
     view.resignArmed = false;
     view.deleteArmed = false;
     view.hover = -1;
+    view.place = [null, null, null];
     $("lobby").hidden = true;
     $("game").hidden = false;
     resize();
@@ -2209,6 +2261,10 @@ function statusText(g) {
     if (g.cancelled) return ["This game was cancelled.", ""];
     if (!st) return [slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.", ""];
     if (st.winner !== -1) return [resultText(g), "mine"];
+    if (st.phase === "setup")
+        return actorOf(st) === slot
+            ? ["Place your dwarves: the Archer, then the Warden, then the Netter.", "mine"]
+            : ["Waiting for the dwarves to take position.", ""];
     const actor = actorOf(st);
     if (st.pending) return actor === slot ? ["Choose which hits to block.", "mine"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
     if (st.needDiscard) return actor === slot ? ["Your hand is over six: discard down to six.", "mine"] : [nameOf(g.players[actor]) + " is discarding.", ""];
@@ -2239,7 +2295,8 @@ function renderGame() {
     $("decks").textContent = "";
     if (st && !finished) {
         const actor = actorOf(st);
-        if (st.pending) $("counter").textContent = "Waiting for a block";
+        if (st.phase === "setup") $("counter").textContent = "Setup: the dwarves take position";
+        else if (st.pending) $("counter").textContent = "Waiting for a block";
         else if (st.needDiscard) $("counter").textContent = "Hand limit";
         else $("counter").textContent = SIDE_NAME[actor] + ": action " + Math.min(st.actionsUsed + 1, st.actionsMax) + " of " + st.actionsMax + (st.dragon.netted ? ", dragon netted" : "");
     }
@@ -2332,7 +2389,7 @@ function renderActions(g) {
     bar.textContent = "";
     const st = g.state;
     const slot = seatOf(g, me);
-    if (!st || st.winner !== -1 || slot === -1 || actorOf(st) !== slot || st.pending || st.needDiscard) {
+    if (!st || st.winner !== -1 || slot === -1 || actorOf(st) !== slot || st.pending || st.needDiscard || st.phase === "setup") {
         bar.hidden = true;
         return;
     }
@@ -2354,6 +2411,26 @@ function renderPanel(g) {
     panel.textContent = "";
     panel.hidden = true;
     if (!st || st.winner !== -1) return;
+    if (st.phase === "setup") {
+        if (actorOf(st) !== slot) return;
+        panel.hidden = false;
+        const next = view.place.indexOf(null);
+        panel.appendChild(
+            el(
+                "p",
+                { className: "note" },
+                next === -1
+                    ? "All three are placed. Click a placed dwarf to pick it up, or confirm."
+                    : "Next: " + DWARVES[next].name + ". Click a highlighted hex to place it. Click a placed dwarf to pick it up.",
+            ),
+        );
+        if (next === -1) {
+            const ok = el("button", { type: "button", className: "btn primary" }, "Confirm placement");
+            ok.addEventListener("click", () => sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }));
+            panel.appendChild(ok);
+        }
+        return;
+    }
     if (view.keyed !== st.n) {
         view.keyed = st.n;
         view.blocks = new Set();
@@ -2454,6 +2531,10 @@ function cardClick(id) {
     if (!g || !g.state || view.busy || g.state.winner !== -1) return;
     const st = g.state;
     const slot = seatOf(g, me);
+    if (st.phase === "setup") {
+        flash(actorOf(st) === slot ? "Place the dwarves first." : "The dwarves are taking position.");
+        return;
+    }
     if (st.needDiscard && st.turn === slot && actorOf(st) === slot) {
         if (view.discard.has(id)) view.discard.delete(id);
         else if (view.discard.size < st.needDiscard) view.discard.add(id);
@@ -2509,6 +2590,11 @@ function seqPrefix(moves, seq) {
 }
 function targetsNow(st) {
     const t = { hexes: new Set(), dwarves: new Set() };
+    if (st.phase === "setup") {
+        if (seatOf(curGame(), me) === SIDE_DWARVES)
+            for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r)) t.hexes.add(hk(q, r));
+        return t;
+    }
     const cs = view.cands;
     if (!cs.length) return t;
     const k = cs[0].k;
@@ -2585,13 +2671,26 @@ function pickDwarf(i) {
         refresh();
     }
 }
+/** Setup: a click places the next dwarf on a legal hex, or picks up the dwarf standing on that hex. */
+function setupPick(q, r) {
+    const at = view.place.findIndex((p) => p && p[0] === q && p[1] === r);
+    if (at !== -1) view.place[at] = null;
+    else {
+        const next = view.place.indexOf(null);
+        if (next === -1 || !setupHexOk(curGame().state, q, r)) return;
+        view.place[next] = [q, r];
+    }
+    refresh();
+}
 function boardPick(clientX, clientY) {
     const g = curGame();
-    if (!g || !g.state || view.busy || view.card < 0 || !view.cands.length) return;
+    if (!g || !g.state || view.busy) return;
     const st = g.state;
     if (st.pending || actorOf(st) !== seatOf(g, me)) return;
     const h = worldHex(clientX, clientY);
     if (!h) return;
+    if (st.phase === "setup") return setupPick(h[0], h[1]);
+    if (view.card < 0 || !view.cands.length) return;
     const dw = st.dwarves.findIndex((d) => d.alive && d.pos[0] === h[0] && d.pos[1] === h[1]);
     if (dw !== -1) pickDwarf(dw);
     else pickHex(h[0], h[1]);
@@ -2891,8 +2990,15 @@ function draw() {
         }
     }
     paintDragon(pal, dx, dy, HEX_SIZE, WOUNDS - totalWounds(st));
+    if (st.phase === "setup") {
+        view.place.forEach((p, i) => {
+            if (!p) return;
+            const [x, y] = hexCentre(p[0], p[1]);
+            paintDwarf(pal, x, y, i, DWARVES[i].hp);
+        });
+    }
     st.dwarves.forEach((d, i) => {
-        if (!d.alive) return;
+        if (!d.alive || !d.pos) return;
         const [x, y] = hexCentre(d.pos[0], d.pos[1]);
         if (T.dwarves.has(i)) {
             ctx.strokeStyle = pal.target.replace(/0\.\d+\)/, "0.9)");
@@ -2906,7 +3012,7 @@ function draw() {
 }
 canvas.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const h = g && view.cands.length && g.state ? worldHex(e.clientX, e.clientY) : null;
+    const h = g && g.state && (view.cands.length || g.state.phase === "setup") ? worldHex(e.clientX, e.clientY) : null;
     const key = h ? hk(h[0], h[1]) : -1;
     if (key !== view.hover) {
         view.hover = key;
