@@ -1,0 +1,1071 @@
+/* Wyrm Hunt: the board fills the widget; the game's controls float over it. */
+
+@font-face {
+    font-family: "Almendra";
+    font-weight: 400;
+    src: url("font:@fontsource/almendra/files/almendra-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Almendra";
+    font-weight: 700;
+    src: url("font:@fontsource/almendra/files/almendra-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Almendra SC";
+    font-weight: 400;
+    src: url("font:@fontsource/almendra-sc/files/almendra-sc-latin-400-normal.woff2") format("woff2");
+}
+
+:root {
+    --night: #120e0b;
+    --soot: rgba(20, 15, 11, 0.86);
+    --soot-soft: rgba(20, 15, 11, 0.6);
+    --iron: #4a4038;
+    --iron-light: #8a7a68;
+    --bone: #efe3c8;
+    --parchment: #d9c59b;
+    --muted: #b3a283;
+    --ember: #e0632a;
+    --ember-glow: rgba(255, 140, 60, 0.65);
+    --gold: #e2b452;
+    --blood: #b3121c;
+    --blood-dark: #4a0a0d;
+    --moss: #6f8b3c;
+    --dragon: #a8291d;
+    --dwarves: #3e6e8c;
+    --card-w: clamp(78px, 21vw, 112px);
+    --card-h: calc(var(--card-w) * 1.4);
+    --frame-radius: 6px;
+    font-family: "Almendra", Georgia, serif;
+    color: var(--bone);
+}
+
+* {
+    box-sizing: border-box;
+}
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--night);
+    -webkit-tap-highlight-color: transparent;
+}
+button,
+input,
+select {
+    font: inherit;
+    color: inherit;
+}
+[hidden] {
+    display: none !important;
+}
+
+/* ---- Shared pieces ------------------------------------------------------------------ */
+
+/* a dark iron-bound frame with a thin bright inner edge */
+.frame {
+    background:
+        radial-gradient(120% 80% at 50% 0%, rgba(255, 220, 160, 0.06), transparent 60%),
+        var(--soot);
+    border: 1px solid var(--iron);
+    border-radius: var(--frame-radius);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 230, 190, 0.07),
+        0 6px 24px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+.icon {
+    display: inline-block;
+    width: 1.15em;
+    height: 1.15em;
+    flex: none;
+    vertical-align: -0.2em;
+}
+.icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--iron-light);
+    border-radius: 4px;
+    background: linear-gradient(#3a302a, #231c17);
+    color: var(--bone);
+    font-size: 16px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 230, 190, 0.12),
+        0 2px 6px rgba(0, 0, 0, 0.45);
+    transition:
+        filter 0.15s,
+        transform 0.1s;
+}
+.btn:hover {
+    filter: brightness(1.2);
+}
+.btn:active {
+    transform: translateY(1px);
+}
+.btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+    filter: none;
+}
+.btn.primary {
+    border-color: #f3a35a;
+    background: linear-gradient(#c0541f, #7a2c12);
+    color: #fff4e0;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+.btn[aria-pressed="true"] {
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px var(--gold),
+        0 0 14px rgba(226, 180, 82, 0.45);
+}
+.icon-btn {
+    width: 40px;
+    padding: 0;
+}
+.icon-btn .icon {
+    width: 22px;
+    height: 22px;
+}
+.icon-btn.armed {
+    border-color: var(--ember);
+    color: #ffb27a;
+    box-shadow: 0 0 12px var(--ember-glow);
+}
+
+/* the cost of an action: one glowing orb with the number of actions inside */
+.cost {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3c9, #f0a73a 45%, #8a3c0c 100%);
+    box-shadow:
+        0 0 8px var(--ember-glow),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+    color: #3a1604;
+    font: 700 13px/1 "Almendra", serif;
+}
+
+/* ---- The board ---------------------------------------------------------------------- */
+
+#stage {
+    position: fixed;
+    inset: 0;
+}
+#stage canvas.board3d {
+    position: absolute;
+    inset: 0;
+    display: block;
+    touch-action: none;
+}
+#stage.no-3d::after {
+    content: "This device cannot show the 3D board (WebGL is off).";
+    position: absolute;
+    inset: 40% 10% auto;
+    text-align: center;
+    color: var(--muted);
+}
+.board3d-labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.board3d-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 7px 1px 2px;
+    border: 1px solid rgba(255, 230, 190, 0.18);
+    border-radius: 999px;
+    background: rgba(18, 13, 10, 0.8);
+    color: var(--bone);
+    font: 700 13px/18px "Almendra", serif;
+    white-space: nowrap;
+}
+.board3d-label b {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--dwarf);
+    color: #fff;
+    font-size: 11px;
+}
+.board3d-label .icon {
+    width: 13px;
+    height: 13px;
+    color: #e0313a;
+}
+.board3d-label.dragon {
+    padding: 1px 8px 1px 5px;
+}
+.board3d-label.dead {
+    opacity: 0.45;
+}
+
+.view {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+.view > * {
+    pointer-events: auto;
+}
+
+/* ---- Lobby: dragon or dwarves --------------------------------------------------------- */
+
+#lobby {
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(130% 90% at 50% 35%, transparent 30%, rgba(8, 6, 4, 0.75));
+}
+.title {
+    margin: 14px 0 0;
+    text-align: center;
+    font: 400 clamp(34px, 8vw, 64px) / 1 "Almendra SC", serif;
+    color: var(--gold);
+    letter-spacing: 0.04em;
+    text-shadow:
+        0 2px 0 #5a3410,
+        0 0 24px rgba(240, 150, 60, 0.45),
+        0 4px 18px rgba(0, 0, 0, 0.9);
+    pointer-events: none;
+}
+.split {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 10px;
+    padding: 12px 12px 10px;
+}
+.side-card {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    border: 1px solid var(--iron);
+    border-radius: var(--frame-radius);
+    cursor: pointer;
+    transition:
+        flex 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+        border-color 0.3s,
+        box-shadow 0.3s;
+}
+.side-card.dragon {
+    background: radial-gradient(90% 70% at 50% 40%, rgba(170, 40, 20, 0.55), rgba(25, 8, 5, 0.85));
+}
+.side-card.dwarves {
+    background: radial-gradient(90% 70% at 50% 40%, rgba(60, 100, 130, 0.5), rgba(6, 12, 18, 0.85));
+}
+.side-card input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.side-card:hover,
+.side-card:focus-within {
+    flex: 1.5;
+}
+.side-card:has(input:checked) {
+    flex: 1.35;
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px var(--gold),
+        0 0 30px rgba(226, 180, 82, 0.35);
+}
+.split:hover .side-card:has(input:checked):not(:hover) {
+    flex: 1;
+}
+.side-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(0.85) brightness(0.8);
+    transition:
+        transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+        filter 0.4s;
+}
+.side-card:hover .side-art,
+.side-card:has(input:checked) .side-art {
+    transform: scale(1.06);
+    filter: saturate(1.05) brightness(1);
+}
+.side-text {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    padding: 40px 16px 16px;
+    background: linear-gradient(transparent, rgba(8, 5, 3, 0.92) 55%);
+}
+.side-name {
+    font: 400 clamp(24px, 5vw, 38px) / 1 "Almendra SC", serif;
+    letter-spacing: 0.03em;
+}
+.dragon .side-name {
+    color: #ff9a6a;
+}
+.dwarves .side-name {
+    color: #a9d1ea;
+}
+.side-blurb {
+    color: var(--parchment);
+    font-size: 15px;
+    max-width: 34ch;
+}
+.versus {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    transform: translate(-50%, -50%);
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    background: radial-gradient(#3a2614, #140c06);
+    color: var(--gold);
+    font: 400 22px/1 "Almendra SC", serif;
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    z-index: 1;
+}
+.lobby-bar {
+    margin: 0 12px 12px;
+    padding: 10px 12px;
+    max-height: 40vh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.lobby-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.lobby-buttons .spacer {
+    flex: 1;
+}
+.opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 15px;
+}
+.lobby-lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 4px 14px;
+    overflow-y: auto;
+    min-height: 0;
+}
+.lobby-lists h2 {
+    margin: 4px 0;
+    font: 400 15px "Almendra SC", serif;
+    color: var(--gold);
+    letter-spacing: 0.06em;
+}
+.games {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+.games button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: rgba(255, 230, 190, 0.05);
+    text-align: left;
+    cursor: pointer;
+}
+.games button:hover {
+    border-color: var(--iron-light);
+}
+.games .vs {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.games .tag {
+    color: var(--muted);
+    font-size: 14px;
+}
+.games .tag.go {
+    color: var(--gold);
+}
+.empty {
+    margin: 2px 0;
+    color: var(--muted);
+    font-size: 14px;
+}
+.note {
+    margin: 0;
+    color: var(--parchment);
+}
+.note.err {
+    color: #ff8f7a;
+}
+.avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    overflow: hidden;
+    color: #fff;
+    font-size: 13px;
+}
+.avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* ---- Game HUD ------------------------------------------------------------------------- */
+
+.topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: linear-gradient(rgba(8, 5, 3, 0.75), transparent);
+}
+.top-tools {
+    display: flex;
+    gap: 6px;
+}
+.players {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+}
+.player {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 10px 0 6px;
+    border: 1px solid var(--iron);
+    border-radius: 999px;
+    background: var(--soot-soft);
+    transition:
+        border-color 0.3s,
+        box-shadow 0.3s;
+}
+.player .side-icon {
+    width: 26px;
+    height: 26px;
+}
+.player.side0 .side-icon {
+    color: #ff7b55;
+}
+.player.side1 .side-icon {
+    color: #8fc3e3;
+}
+.player .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+}
+.player .cards {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.player.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 14px rgba(226, 180, 82, 0.5);
+}
+
+.banner {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(560px, calc(100% - 16px));
+    height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+    text-shadow:
+        0 1px 2px #000,
+        0 0 12px rgba(0, 0, 0, 0.9);
+}
+.status {
+    font: 400 21px/1.15 "Almendra SC", serif;
+    color: var(--bone);
+}
+.status.mine {
+    color: var(--gold);
+}
+.status.warn {
+    color: #ffae7a;
+}
+.hint {
+    font-size: 15px;
+    line-height: 1.2;
+    color: var(--parchment);
+}
+
+.hud {
+    position: absolute;
+    top: 118px;
+    width: 172px;
+    padding: 8px 10px;
+    font-size: 14px;
+}
+#mat {
+    left: 8px;
+}
+#dwarves {
+    right: 8px;
+}
+.hud h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font: 400 16px "Almendra SC", serif;
+    color: var(--gold);
+}
+.hud h3 .icon {
+    width: 22px;
+    height: 22px;
+}
+.hud h3 .big {
+    margin-left: auto;
+    font: 700 20px "Almendra", serif;
+    color: var(--bone);
+}
+.hud-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+}
+.hud-row > .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--parchment);
+}
+.hud-row .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.hud-row.lost {
+    opacity: 0.5;
+}
+.hud-row.lost .label {
+    text-decoration: line-through;
+}
+.drops {
+    display: flex;
+    gap: 1px;
+}
+.drops .icon {
+    width: 15px;
+    height: 15px;
+    color: rgba(255, 230, 190, 0.18);
+}
+.drops .icon.on {
+    color: #d0222c;
+    filter: drop-shadow(0 0 3px rgba(220, 30, 40, 0.7));
+}
+.medal {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--dwarf);
+    color: #fff;
+    font: 700 12px "Almendra", serif;
+    box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+}
+.hud-row.down {
+    opacity: 0.4;
+}
+
+.log {
+    position: absolute;
+    left: 8px;
+    bottom: calc(var(--card-h) + 64px);
+    width: min(300px, 45vw);
+    height: 60px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--parchment);
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+.log li {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.log li:not(:last-child) {
+    opacity: 0.55;
+}
+
+.orbs {
+    position: absolute;
+    left: 10px;
+    bottom: calc(var(--card-h) + 24px);
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.orb {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #5a4a3c, #241a13 70%);
+    border: 1px solid #5a4a3c;
+    transition:
+        background 0.3s,
+        box-shadow 0.3s;
+}
+.orb.on {
+    border-color: #ffd28a;
+    background: radial-gradient(circle at 35% 30%, #fff6d6, #f5b245 40%, #a3430e 100%);
+    box-shadow: 0 0 14px var(--ember-glow);
+    animation: orb-pulse 2.2s ease-in-out infinite;
+}
+.orbs.theirs .orb.on {
+    animation: none;
+    filter: saturate(0.4) brightness(0.8);
+}
+.orbs .label {
+    margin-left: 4px;
+    font-size: 14px;
+    color: var(--parchment);
+    text-shadow: 0 1px 2px #000;
+}
+@keyframes orb-pulse {
+    50% {
+        box-shadow: 0 0 22px rgba(255, 170, 80, 0.9);
+    }
+}
+
+.tray {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--card-h) + 22px);
+    transform: translateX(-50%);
+    width: min(520px, calc(100% - 16px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+.tray > * {
+    pointer-events: auto;
+}
+.panel {
+    width: 100%;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    text-align: center;
+}
+.panel .row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+.after {
+    display: flex;
+    gap: 8px;
+}
+.after .btn {
+    min-width: 110px;
+    min-height: 44px;
+    font-size: 17px;
+}
+
+.actions {
+    position: absolute;
+    right: 10px;
+    bottom: calc(var(--card-h) + 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+.actions .btn {
+    padding: 0 10px 0 6px;
+}
+
+.hand {
+    position: absolute;
+    left: 0;
+    right: calc(var(--card-w) * 0.8 + 16px);
+    bottom: 10px;
+    height: var(--card-h);
+    display: flex;
+    justify-content: center;
+    padding: 0 8px;
+}
+.hand .empty {
+    align-self: center;
+    text-shadow: 0 1px 2px #000;
+}
+
+/* a card: iron frame, painted picture, cost orb top left, name scroll at the bottom */
+.card {
+    position: relative;
+    flex: none;
+    width: var(--card-w);
+    height: var(--card-h);
+    margin: 0 calc(var(--card-w) * -0.06);
+    padding: 0;
+    border: 2px solid #6d5d4c;
+    border-radius: 7px;
+    background: #1d1611;
+    box-shadow:
+        inset 0 0 0 2px #2a211a,
+        0 6px 16px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+    cursor: pointer;
+    transition:
+        transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+        box-shadow 0.18s,
+        border-color 0.18s;
+}
+.card:hover {
+    transform: translateY(-10px);
+    z-index: 2;
+}
+.card.sel {
+    transform: translateY(-22px);
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px var(--gold),
+        0 0 20px rgba(226, 180, 82, 0.55),
+        0 10px 22px rgba(0, 0, 0, 0.7);
+    z-index: 3;
+}
+.card.side0 {
+    border-color: #7a3a2a;
+}
+.card.side1 {
+    border-color: #3e5a6d;
+}
+.card.sel.side0,
+.card.sel.side1 {
+    border-color: var(--gold);
+}
+.card .art {
+    position: absolute;
+    inset: 3px 3px 30% 3px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #4a3a2c, #16100c);
+}
+.card .art img,
+.card .art canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.card .art .icon {
+    position: absolute;
+    inset: 22%;
+    width: auto;
+    height: auto;
+    color: rgba(255, 230, 190, 0.7);
+}
+.card.two .art {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+.card .names {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 3px;
+    height: calc(30% - 6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: linear-gradient(#d9c59b, #b49a6b);
+    color: #2a1d10;
+    font: 700 clamp(11px, 2.9vw, 14px) / 1.05 "Almendra", serif;
+    text-align: center;
+}
+.card .names small {
+    font-size: 0.82em;
+    font-weight: 400;
+    opacity: 0.8;
+}
+.card .cost {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 1;
+}
+.card .badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(18, 13, 10, 0.85);
+    color: var(--parchment);
+    font-size: 11px;
+}
+.card .num {
+    position: absolute;
+    bottom: 3px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid #c9a86a;
+    background: #2a1f17;
+    color: var(--bone);
+    font: 700 13px "Almendra", serif;
+}
+.card .num.a {
+    left: 3px;
+}
+.card .num.b {
+    right: 3px;
+}
+.card.dim {
+    filter: grayscale(0.6) brightness(0.65);
+}
+.card.discard {
+    border-color: var(--blood);
+    box-shadow: 0 0 16px rgba(200, 30, 40, 0.6);
+}
+
+.deck {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: calc(var(--card-w) * 0.8);
+    height: calc(var(--card-h) * 0.8);
+    padding: 0;
+    border: 2px solid #6d5d4c;
+    border-radius: 7px;
+    background:
+        repeating-linear-gradient(45deg, rgba(255, 220, 160, 0.05) 0 6px, transparent 6px 12px),
+        radial-gradient(circle at 50% 45%, #4a2a1a, #1a110c);
+    box-shadow:
+        3px 3px 0 #2a211a,
+        6px 6px 0 #1a140f,
+        0 8px 18px rgba(0, 0, 0, 0.6);
+    color: var(--parchment);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition:
+        transform 0.15s,
+        box-shadow 0.2s;
+}
+.deck .icon {
+    width: 40%;
+    height: auto;
+}
+.deck .count {
+    font: 700 15px "Almendra", serif;
+}
+.deck .cost {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+}
+.deck.ready:hover {
+    transform: translateY(-6px);
+}
+.deck.ready {
+    border-color: var(--gold);
+}
+.deck:disabled {
+    cursor: default;
+    filter: brightness(0.65);
+}
+.deck:disabled .cost {
+    display: none;
+}
+
+/* ---- Rules ---------------------------------------------------------------------------- */
+
+.rules {
+    position: fixed;
+    inset: 6% 6%;
+    max-width: 640px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    z-index: 10;
+}
+.rules header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px 0;
+}
+.rules h2 {
+    margin: 0;
+    font: 400 26px "Almendra SC", serif;
+    color: var(--gold);
+}
+.rules-body {
+    overflow-y: auto;
+    padding: 4px 16px 14px;
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--parchment);
+}
+.rules-body b {
+    color: var(--bone);
+}
+.rules .credits {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+/* ---- Small screens -------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+    .player .cards {
+        display: none;
+    }
+    .hud {
+        width: 132px;
+        padding: 6px 7px;
+        font-size: 13px;
+    }
+    .hud-row {
+        height: 22px;
+    }
+    .hud .label {
+        display: none;
+    }
+    .drops .icon {
+        width: 13px;
+        height: 13px;
+    }
+    .banner {
+        height: 50px;
+    }
+    .status {
+        font-size: 18px;
+    }
+    .hint {
+        font-size: 14px;
+    }
+    .log {
+        height: 20px;
+    }
+    .split {
+        flex-direction: column;
+    }
+    .side-blurb {
+        font-size: 14px;
+    }
+}
+@media (max-width: 400px) {
+    .top-tools .icon-btn {
+        width: 36px;
+    }
+    .players {
+        gap: 4px;
+    }
+    .player .name {
+        max-width: 70px;
+    }
+}
+
+/* Almendra's old-style figures read as letters ("11" looks like "II"), so numbers use a plain serif */
+.cost,
+.card .num,
+.hud h3 .big,
+.deck .count,
+.board3d-label {
+    font-family: Georgia, "Times New Roman", serif;
+}
+.card.two .art .icon {
+    position: static;
+    width: 70%;
+    height: auto;
+    margin: auto;
+}

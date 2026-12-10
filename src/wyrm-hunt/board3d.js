@@ -1,0 +1,1335 @@
+// The 3D board of the Wyrm Hunt widget: a hex valley with a dragon and three
+// dwarf miniatures. build.mjs bundles this file with three.js and the models
+// into the widget as the global WyrmBoard3D.
+//
+// The widget owns the game. It calls update() with what to show, play() with
+// the effects of each move, and hexAt() to turn a click into a hex.
+
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import * as models from "wyrm-assets";
+
+const SQRT3 = Math.sqrt(3);
+/** Radius of the hexes the game is played on; the valley around them reaches this far. */
+const BOARD_RADIUS = 2;
+const VALLEY_RADIUS = 7;
+const DWARF_HEIGHT = 1.0;
+const DRAGON_LENGTH = 1.95;
+const DRAGON_SIDE = 0;
+const DWARVES_SIDE = 1;
+
+/** World position of a hex centre. Hexes are flat-topped with radius 1, on the XZ plane. */
+function hexCentre(q, r) {
+    return new THREE.Vector3(1.5 * q, 0, SQRT3 * (r + q / 2));
+}
+function hexDistance(q, r) {
+    return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+}
+function hexRound(qf, rf) {
+    const sf = -qf - rf;
+    let q = Math.round(qf);
+    let r = Math.round(rf);
+    const s = Math.round(sf);
+    const dq = Math.abs(q - qf);
+    const dr = Math.abs(r - rf);
+    const ds = Math.abs(s - sf);
+    if (dq > dr && dq > ds) q = -r - s;
+    else if (dr > ds) r = -q - s;
+    return [q, r];
+}
+/** A repeatable random number in [0, 1) for a hex, so the valley looks the same every time. */
+function hexNoise(q, r, salt) {
+    let h = (q * 374761393 + r * 668265263 + salt * 2147483647) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function base64Bytes(text) {
+    const bin = atob(text);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+}
+function hexShape(radius) {
+    const shape = new THREE.Shape();
+    for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k;
+        if (k) shape.lineTo(radius * Math.cos(a), radius * Math.sin(a));
+        else shape.moveTo(radius, 0);
+    }
+    shape.closePath();
+    return shape;
+}
+/** A flat hex (or hex ring when inner is set) lying on the ground. */
+function hexGeometry(outer, inner) {
+    const shape = hexShape(outer);
+    if (inner) shape.holes.push(hexShape(inner));
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    return geo;
+}
+function smooth(t) {
+    const x = Math.min(1, Math.max(0, t));
+    return x * x * (3 - 2 * x);
+}
+/** Turns `obj` about Y so its +Z axis points from `from` towards `to`. */
+function yawTowards(from, to) {
+    return Math.atan2(to.x - from.x, to.z - from.z);
+}
+function turnAngle(current, target, step) {
+    let d = target - current;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    return current + d * Math.min(1, step);
+}
+
+// ---- Models ------------------------------------------------------------------------------
+
+async function loadModels() {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const parse = (name) => loader.parseAsync(base64Bytes(models[name]), "");
+    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(
+        ["dragon", "barbarian", "knight", "rogue", "scenery"].map(parse),
+    );
+    const pieces = {};
+    for (const node of scenery.scene.children) pieces[node.name] = node;
+    mossify(scenery.scene);
+    return { dragon, barbarian, knight, rogue, pieces };
+}
+
+/**
+ * Darkens the hexagon pack's bright lime grass towards the mossy green of the original
+ * game's board. The pack colours everything from one atlas of colour swatches, so this
+ * repaints the two grass swatches in place.
+ */
+function mossify(scene) {
+    let texture = null;
+    scene.traverse((o) =>
+        o.isMesh && o.material.map ? (texture = o.material.map) : null,
+    );
+    if (!texture) return;
+    const img = texture.image;
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    // swatches are 1/8 of the width and 1/4 of the height: [column, row]
+    const grass = [
+        [4, 1],
+        [0, 2],
+    ];
+    const sw = img.width / 8;
+    const sh = img.height / 4;
+    for (const [col, row] of grass) {
+        const data = g.getImageData(col * sw, row * sh, sw, sh);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+            const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+            px[i] = lum * 0.5;
+            px[i + 1] = lum * 0.78;
+            px[i + 2] = lum * 0.36;
+        }
+        g.putImageData(data, col * sw, row * sh);
+    }
+    texture.image = canvas;
+    texture.needsUpdate = true;
+}
+
+/**
+ * Builds a dwarf on the Barbarian's skeleton from parts of the three KayKit characters.
+ * Skinned parts are bound to the Barbarian's bones; rigid parts hang off the bone they came from.
+ */
+function assembleDwarf(m, parts) {
+    const root = cloneSkinned(m.barbarian.scene);
+    const bones = {};
+    root.traverse((o) => {
+        if (o.isBone) bones[o.name] = o;
+    });
+    const strip = [];
+    root.traverse((o) => {
+        if (o.isMesh) strip.push(o);
+    });
+    strip.forEach((o) => o.removeFromParent());
+    const sources = [m.barbarian, m.knight, m.rogue];
+    let skinParent = null;
+    m.barbarian.scene.traverse((o) => {
+        if (o.isSkinnedMesh && !skinParent) skinParent = o.parent.name;
+    });
+    for (const name of parts) {
+        let src = null;
+        for (const s of sources)
+            s.scene.traverse((o) =>
+                o.name === name && o.isMesh ? (src = o) : null,
+            );
+        if (!src) throw new Error("missing model part " + name);
+        if (src.isSkinnedMesh) {
+            const mesh = new THREE.SkinnedMesh(src.geometry, src.material);
+            const skeleton = new THREE.Skeleton(
+                src.skeleton.bones.map((b) => bones[b.name]),
+                src.skeleton.boneInverses,
+            );
+            mesh.bind(skeleton, src.bindMatrix);
+            let parent = root;
+            root.traverse((o) => (o.name === skinParent ? (parent = o) : null));
+            parent.add(mesh);
+        } else {
+            const mesh = src.clone();
+            bones[src.parent.name].add(mesh);
+        }
+    }
+    return { root, bones };
+}
+
+/** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
+function addHorns(bones) {
+    const head = bones.head;
+    if (!head) return;
+    const mat = new THREE.MeshStandardMaterial({
+        color: "#efe3c8",
+        roughness: 0.6,
+    });
+    for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(
+            new THREE.ConeGeometry(0.12, 0.62, 10),
+            mat,
+        );
+        horn.position.set(side * 0.62, 0.95, 0);
+        horn.rotation.z = -side * 1.05;
+        horn.castShadow = true;
+        head.add(horn);
+    }
+}
+
+/** Every dwarf's parts, by dwarf index (Archer, Warden, Netter). */
+const DWARF_PARTS = [
+    [
+        "Knight_ArmLeft",
+        "Knight_ArmRight",
+        "Knight_Body",
+        "Knight_LegLeft",
+        "Knight_LegRight",
+        "Barbarian_Head",
+        "2H_Crossbow",
+    ],
+    [
+        "Barbarian_ArmLeft",
+        "Barbarian_ArmRight",
+        "Barbarian_Body",
+        "Barbarian_LegLeft",
+        "Barbarian_LegRight",
+        "Barbarian_Head",
+        "Barbarian_Cape",
+        "Knight_Helmet",
+        "Barbarian_Round_Shield",
+        "1H_Axe",
+    ],
+    [
+        "Barbarian_ArmLeft",
+        "Barbarian_ArmRight",
+        "Barbarian_Body",
+        "Barbarian_LegLeft",
+        "Barbarian_LegRight",
+        "Barbarian_Head",
+        "1H_Axe",
+        "1H_Axe_Offhand",
+    ],
+];
+const DWARF_ATTACK = [
+    "2H_Ranged_Shoot",
+    "1H_Melee_Attack_Chop",
+    "Dualwield_Melee_Attack_Chop",
+];
+
+/** A round miniature base with a coloured rim. */
+function miniBase(radius, rim) {
+    const group = new THREE.Group();
+    const stone = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 1.06, 0.09, 40),
+        new THREE.MeshStandardMaterial({
+            color: "#26221f",
+            roughness: 0.5,
+            metalness: 0.2,
+        }),
+    );
+    stone.position.y = 0.045;
+    stone.castShadow = true;
+    stone.receiveShadow = true;
+    const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(
+            radius * 1.065,
+            radius * 1.075,
+            0.035,
+            40,
+            1,
+            true,
+        ),
+        new THREE.MeshStandardMaterial({
+            color: rim,
+            roughness: 0.4,
+            emissive: rim,
+            emissiveIntensity: 0.25,
+        }),
+    );
+    band.position.y = 0.06;
+    group.add(stone, band);
+    return group;
+}
+
+// ---- Dragon pose -------------------------------------------------------------------------
+
+/** Rotates a bone about a world axis. */
+function rotateWorld(bone, axis, angle) {
+    bone.updateWorldMatrix(true, false);
+    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const world = bone.getWorldQuaternion(new THREE.Quaternion());
+    const turn = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
+    bone.updateWorldMatrix(false, true);
+}
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Poses the dragon like the boxed miniature: wings raised in a V behind its back, neck up
+ * and tail curled, so it fits on about one hex. The model faces +Z; its left wing is on +X.
+ */
+function poseDragon(root, bones) {
+    root.traverse((o) => {
+        if (o.isSkinnedMesh) o.skeleton.pose();
+    });
+    root.updateWorldMatrix(true, true);
+    for (const [side, s] of [
+        ["L", 1],
+        ["R", -1],
+    ]) {
+        rotateWorld(bones["Arm" + side], AXIS_Z, s * 1.1);
+        rotateWorld(bones["Arm" + side], AXIS_Y, s * 0.6);
+    }
+    for (let k = 1; k <= 7; k++) {
+        const tail = bones["Tail00" + k];
+        if (tail) rotateWorld(tail, AXIS_Y, 0.4);
+    }
+    rotateWorld(bones.Spine005, AXIS_X, -0.3);
+    rotateWorld(bones.Spine008, AXIS_X, 0.21);
+}
+
+function recolourDragon(root) {
+    const colours = {
+        DarkGreen: "#a3241a",
+        Green: "#5c1711",
+        Red: "#3b0d0a",
+        Yellow: "#ffc94a",
+    };
+    root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.material = o.material.clone();
+        const c = colours[o.material.name];
+        if (c) o.material.color.set(c);
+        if (o.material.name === "Yellow") {
+            o.material.emissive = new THREE.Color("#ff9a1f");
+            o.material.emissiveIntensity = 1.4;
+        }
+        o.material.roughness = 0.55;
+    });
+}
+
+// ---- Fire --------------------------------------------------------------------------------
+
+function fireTexture() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,220,1)");
+    grad.addColorStop(0.3, "rgba(255,190,60,0.9)");
+    grad.addColorStop(0.7, "rgba(230,70,20,0.35)");
+    grad.addColorStop(1, "rgba(120,20,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+/** A short burst of fire particles from `from` towards `to`. */
+class FireBurst {
+    constructor(scene, texture) {
+        this.count = 160;
+        this.geo = new THREE.BufferGeometry();
+        this.pos = new Float32Array(this.count * 3);
+        this.geo.setAttribute(
+            "position",
+            new THREE.BufferAttribute(this.pos, 3),
+        );
+        this.points = new THREE.Points(
+            this.geo,
+            new THREE.PointsMaterial({
+                map: texture,
+                size: 0.55,
+                transparent: true,
+                depthWrite: false,
+                blending: THREE.AdditiveBlending,
+            }),
+        );
+        this.points.frustumCulled = false;
+        this.points.visible = false;
+        scene.add(this.points);
+        this.seeds = Array.from({ length: this.count }, () => [
+            Math.random(),
+            Math.random() - 0.5,
+            Math.random() - 0.5,
+        ]);
+        this.t = -1;
+    }
+    start(from, to) {
+        this.from = from.clone();
+        this.dir = to.clone().sub(from);
+        this.t = 0;
+        this.points.visible = true;
+    }
+    tick(dt) {
+        if (this.t < 0) return;
+        this.t += dt;
+        const life = 1.3;
+        if (this.t > life) {
+            this.t = -1;
+            this.points.visible = false;
+            return;
+        }
+        const side = new THREE.Vector3(-this.dir.z, 0, this.dir.x).normalize();
+        for (let i = 0; i < this.count; i++) {
+            const [phase, sx, sy] = this.seeds[i];
+            // particles leave the mouth one after another and spread as they travel
+            const age = (this.t * 1.6 - phase * 0.9 + 1) % 1;
+            const alive =
+                this.t * 1.6 > phase * 0.9 && this.t < life - 0.15 * (1 - age);
+            const spread = age * 0.9;
+            const p = this.from.clone().addScaledVector(this.dir, age * 1.05);
+            p.addScaledVector(side, sx * spread);
+            p.y += sy * spread * 0.6 - age * 0.25;
+            if (!alive) p.set(0, -50, 0);
+            this.pos[i * 3] = p.x;
+            this.pos[i * 3 + 1] = p.y;
+            this.pos[i * 3 + 2] = p.z;
+        }
+        this.geo.attributes.position.needsUpdate = true;
+        this.points.material.opacity = Math.min(1, (life - this.t) * 3);
+    }
+}
+
+// ---- Board -------------------------------------------------------------------------------
+
+/**
+ * Creates the board inside `stage` and resolves once the models are loaded.
+ *
+ * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
+ * @param {{dwarves: {name: string, letter: string, colour: string}[]}} options
+ */
+export async function create(stage, options) {
+    const m = await loadModels();
+    return new Board(stage, options, m);
+}
+
+class Board {
+    constructor(stage, options, m) {
+        this.stage = stage;
+        this.options = options;
+        this.lastFrame = performance.now();
+        this.time = 0;
+        this.view = null;
+        this.dark = true;
+
+        this.renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: false,
+        });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 0.95;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        this.canvas = this.renderer.domElement;
+        this.canvas.className = "board3d";
+        stage.appendChild(this.canvas);
+        this.labels = document.createElement("div");
+        this.labels.className = "board3d-labels";
+        stage.appendChild(this.labels);
+
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
+        this.raycaster = new THREE.Raycaster();
+        this.obstacles = [];
+        this.addControls();
+        this.addLights();
+        this.addValley(m);
+        this.addBoardHexes();
+        this.addDragon(m);
+        this.addDwarves(m);
+        this.fire = new FireBurst(this.scene, fireTexture());
+        this.bolts = [];
+        this.setTheme(true);
+
+        this.resize();
+        this.loop = this.loop.bind(this);
+        this.renderer.setAnimationLoop(this.loop);
+    }
+
+    addLights() {
+        this.hemi = new THREE.HemisphereLight("#dfe9ff", "#4a3b2a", 1.6);
+        this.scene.add(this.hemi);
+        const sun = new THREE.DirectionalLight("#ffe2b8", 2.6);
+        sun.position.set(-6, 12, 7);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        sun.shadow.camera.left = -9;
+        sun.shadow.camera.right = 9;
+        sun.shadow.camera.top = 9;
+        sun.shadow.camera.bottom = -9;
+        sun.shadow.camera.far = 40;
+        sun.shadow.bias = -0.0006;
+        sun.shadow.normalBias = 0.02;
+        this.sun = sun;
+        this.scene.add(sun);
+        const rim = new THREE.DirectionalLight("#9ec3ff", 0.7);
+        rim.position.set(6, 5, -8);
+        this.scene.add(rim);
+    }
+
+    /** Places one hexagon pack piece; tiles are pointy-topped, so they turn 30 degrees. */
+    place(m, name, pos, { scale = 1, turn = 0 } = {}) {
+        const piece = m.pieces[name];
+        if (!piece) return null;
+        const obj = piece.clone();
+        obj.position.copy(pos);
+        obj.rotation.y = Math.PI / 6 + turn;
+        obj.scale.setScalar(scale / 1.1547);
+        obj.traverse((o) => {
+            if (o.isMesh) {
+                o.castShadow = true;
+                o.receiveShadow = true;
+            }
+        });
+        this.scene.add(obj);
+        if (!name.startsWith("hex_")) this.obstacles.push(obj);
+        return obj;
+    }
+
+    /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
+    addValley(m) {
+        const pond = new Set(["3,-1", "3,-2", "4,-2"]);
+        const rocks = [
+            "rock_single_A",
+            "rock_single_B",
+            "rock_single_C",
+            "rock_single_D",
+            "rock_single_E",
+        ];
+        const trees = [
+            "tree_single_A",
+            "tree_single_B",
+            "trees_B_small",
+            "trees_A_medium",
+        ];
+        const hills = [
+            "hills_A",
+            "hills_A_trees",
+            "hills_B_trees",
+            "hills_C",
+            "hills_C_trees",
+        ];
+        const mountains = [
+            "mountain_A",
+            "mountain_A_grass",
+            "mountain_A_grass_trees",
+            "mountain_B",
+            "mountain_B_grass_trees",
+            "mountain_C",
+            "mountain_C_grass",
+        ];
+        const pick = (list, n) =>
+            list[Math.floor(n * list.length) % list.length];
+        for (let q = -VALLEY_RADIUS; q <= VALLEY_RADIUS; q++) {
+            for (let r = -VALLEY_RADIUS; r <= VALLEY_RADIUS; r++) {
+                const d = hexDistance(q, r);
+                if (d > VALLEY_RADIUS) continue;
+                const at = hexCentre(q, r);
+                const n1 = hexNoise(q, r, 1);
+                const n2 = hexNoise(q, r, 2);
+                const turn = Math.floor(hexNoise(q, r, 3) * 6) * (Math.PI / 3);
+                if (d <= BOARD_RADIUS) {
+                    this.place(m, "hex_grass", at, { scale: 0.985 });
+                    continue;
+                }
+                // the valley floor rises towards the mountains
+                at.y = d === 3 ? 0 : (d - 3) * 0.12 + n1 * 0.05;
+                if (pond.has(q + "," + r)) {
+                    this.place(m, "hex_water", at, { turn });
+                    continue;
+                }
+                this.place(m, "hex_grass", at, { turn });
+                if (d === 3) {
+                    if (n1 < 0.3)
+                        this.place(m, pick(rocks, n2), at, {
+                            scale: 1.6 + n2,
+                            turn,
+                        });
+                    else if (n1 < 0.45)
+                        this.place(m, pick(trees, n2), at, { turn });
+                } else if (d === 4) {
+                    if (n1 < 0.6)
+                        this.place(m, pick(hills, n2), at, {
+                            scale: 1.0 + n1 * 0.4,
+                            turn,
+                        });
+                    else this.place(m, pick(trees, n2), at, { turn });
+                } else {
+                    this.place(m, pick(mountains, n2), at, {
+                        scale: 1.1 + (d - 5) * 0.35 + n1 * 0.4,
+                        turn,
+                    });
+                }
+            }
+        }
+    }
+
+    /** Dark edges around the playable hexes, and the highlight layer for targets and hover. */
+    addBoardHexes() {
+        const edge = new THREE.MeshBasicMaterial({
+            color: "#1d2a12",
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+        });
+        const edgeGeo = hexGeometry(0.985, 0.93);
+        const fillGeo = hexGeometry(0.9);
+        this.tiles = new Map();
+        for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
+            for (let r = -BOARD_RADIUS; r <= BOARD_RADIUS; r++) {
+                if (hexDistance(q, r) > BOARD_RADIUS) continue;
+                const at = hexCentre(q, r);
+                const ring = new THREE.Mesh(edgeGeo, edge);
+                ring.position.set(at.x, 0.012, at.z);
+                ring.renderOrder = 1;
+                const fill = new THREE.Mesh(
+                    fillGeo,
+                    new THREE.MeshBasicMaterial({
+                        color: "#7fe0ff",
+                        transparent: true,
+                        opacity: 0,
+                        depthWrite: false,
+                    }),
+                );
+                fill.position.set(at.x, 0.016, at.z);
+                fill.renderOrder = 2;
+                fill.visible = false;
+                this.scene.add(ring, fill);
+                this.tiles.set(q + "," + r, { fill, q, r });
+            }
+        }
+    }
+
+    addDragon(m) {
+        const root = cloneSkinned(m.dragon.scene);
+        const bones = {};
+        root.traverse((o) => {
+            if (o.isBone) bones[o.name] = o;
+        });
+        recolourDragon(root);
+        poseDragon(root, bones);
+
+        // scale so the body is DRAGON_LENGTH long, and stand it on its base; the bones give
+        // the posed size (bounding boxes of skinned, quantized meshes do not)
+        root.updateWorldMatrix(true, true);
+        const box = new THREE.Box3();
+        for (const bone of Object.values(bones))
+            box.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
+        const size = box.getSize(new THREE.Vector3());
+        const model = new THREE.Group();
+        model.add(root);
+        const k = DRAGON_LENGTH / size.z;
+        root.scale.setScalar(k);
+        root.position.set(
+            -((box.min.x + box.max.x) / 2) * k,
+            -box.min.y * k + 0.09,
+            -((box.min.z + box.max.z) / 2) * k - 0.15,
+        );
+
+        const figure = new THREE.Group();
+        figure.add(miniBase(0.8, "#7a1d14"));
+        figure.add(model);
+        figure.add(this.makeNet());
+        figure.add(this.pickProxy(0.85, 2.2));
+        this.scene.add(figure);
+
+        const rest = {};
+        for (const [name, bone] of Object.entries(bones))
+            rest[name] = bone.quaternion.clone();
+        this.dragon = {
+            figure,
+            model,
+            bones,
+            rest,
+            materials: [],
+            pos: null,
+            yaw: 0,
+            targetYaw: 0,
+            move: null,
+            act: null,
+            hurt: 0,
+            fall: 0,
+            label: this.makeLabel("dragon"),
+        };
+        root.traverse((o) =>
+            o.isMesh ? this.dragon.materials.push(o.material) : null,
+        );
+        figure.visible = false;
+    }
+
+    makeNet() {
+        const geo = new THREE.SphereGeometry(
+            1.05,
+            12,
+            7,
+            0,
+            Math.PI * 2,
+            0,
+            Math.PI / 2,
+        );
+        const net = new THREE.LineSegments(
+            new THREE.WireframeGeometry(geo),
+            new THREE.LineBasicMaterial({ color: "#d9c08a" }),
+        );
+        net.scale.set(1, 1.35, 1);
+        net.position.y = 0.08;
+        net.visible = false;
+        net.name = "net";
+        return net;
+    }
+
+    /** An invisible column that makes a figure easy to click. */
+    pickProxy(radius, height) {
+        const proxy = new THREE.Mesh(
+            new THREE.CylinderGeometry(radius, radius, height, 12),
+            new THREE.MeshBasicMaterial({ visible: false }),
+        );
+        proxy.position.y = height / 2;
+        proxy.name = "pick";
+        return proxy;
+    }
+
+    addDwarves(m) {
+        const clips = {};
+        for (const clip of m.barbarian.animations) clips[clip.name] = clip;
+        this.dwarves = this.options.dwarves.map((info, i) => {
+            const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
+            if (i === 1) addHorns(bones);
+            root.traverse((o) => {
+                if (o.isMesh) o.castShadow = true;
+            });
+            const box = new THREE.Box3().setFromObject(root, true);
+            const k = DWARF_HEIGHT / (box.max.y - box.min.y);
+            root.scale.setScalar(k);
+            root.position.y = 0.09;
+            const figure = new THREE.Group();
+            figure.add(miniBase(0.4, info.colour));
+            figure.add(root);
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.5, 0.62, 48),
+                new THREE.MeshBasicMaterial({
+                    color: "#ffd36e",
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    side: THREE.DoubleSide,
+                }),
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.03;
+            ring.visible = false;
+            figure.add(ring);
+            figure.add(this.pickProxy(0.45, 1.3));
+            figure.visible = false;
+            this.scene.add(figure);
+            const mixer = new THREE.AnimationMixer(root);
+            const actions = {};
+            for (const [name, clip] of Object.entries(clips))
+                actions[name] = mixer.clipAction(clip);
+            const idle = actions.Idle;
+            idle.play();
+            idle.time = Math.random() * clip(idle).duration;
+            return {
+                figure,
+                root,
+                ring,
+                mixer,
+                actions,
+                current: idle,
+                pos: null,
+                yaw: 0,
+                alive: true,
+                dead: false,
+                move: null,
+                label: this.makeLabel("dwarf", info),
+            };
+        });
+        function clip(action) {
+            return action.getClip();
+        }
+    }
+
+    makeLabel(kind, info) {
+        const el = document.createElement("div");
+        el.className = "board3d-label " + kind;
+        if (info) el.style.setProperty("--dwarf", info.colour);
+        this.labels.appendChild(el);
+        el.hidden = true;
+        return el;
+    }
+
+    setTheme(dark) {
+        this.dark = dark;
+        const sky = new THREE.Color(dark ? "#141b22" : "#c9d6dc");
+        this.scene.background = sky;
+        this.scene.fog = new THREE.Fog(sky, 16, 34);
+        this.hemi.intensity = dark ? 1.3 : 1.8;
+    }
+
+    /**
+     * Right-drag (or one finger) turns the camera around the board centre; the wheel (or a
+     * pinch) zooms. Left clicks and taps stay free for picking hexes.
+     */
+    addControls() {
+        const c = new OrbitControls(this.camera, this.canvas);
+        c.enablePan = false;
+        c.enableDamping = true;
+        c.dampingFactor = 0.12;
+        c.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+        c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+        c.minPolarAngle = 0.12;
+        c.maxPolarAngle = 1.2;
+        c.target.set(0, 0, 0.3);
+        this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+        this.controls = c;
+    }
+
+    /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
+    keepCameraClear() {
+        const target = this.controls.target;
+        const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+        const dir = new THREE.Vector3();
+        let moved = false;
+        for (let step = 0; step < 12 && sph.phi > this.controls.minPolarAngle; step++) {
+            dir.setFromSpherical(sph).normalize();
+            this.raycaster.set(target, dir);
+            this.raycaster.far = sph.radius + 0.3;
+            if (!this.raycaster.intersectObjects(this.obstacles, true).length) break;
+            sph.phi = Math.max(this.controls.minPolarAngle, sph.phi - 0.06);
+            moved = true;
+        }
+        this.raycaster.far = Infinity;
+        if (!moved) return;
+        this.camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
+        this.camera.lookAt(target);
+    }
+
+    resize() {
+        const w = this.stage.clientWidth;
+        const h = this.stage.clientHeight;
+        if (!w || !h) return;
+        this.renderer.setSize(w, h, false);
+        this.canvas.style.width = w + "px";
+        this.canvas.style.height = h + "px";
+        const aspect = w / h;
+        this.camera.aspect = aspect;
+        this.camera.updateProjectionMatrix();
+        // the first fit keeps the whole board in view; later the player's camera stays put
+        const fitWidth = 8.6;
+        const fitHeight = 7.8;
+        const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+        const dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * 1.2;
+        this.controls.minDistance = dist * 0.4;
+        this.controls.maxDistance = dist * 1.35;
+        if (this.fitted) return;
+        this.fitted = true;
+        const tilt = THREE.MathUtils.degToRad(58);
+        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + 0.3);
+        this.camera.lookAt(this.controls.target);
+        this.controls.update();
+    }
+
+    /**
+     * Shows a game state.
+     *
+     * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
+     *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
+     *          targetHexes: number[][], targetDwarves: number[], hover: number[] | null}} view
+     */
+    update(view) {
+        const first = !this.view || view.snap;
+        this.view = view;
+        const D = this.dragon;
+        D.figure.visible = !!view.dragon;
+        if (view.dragon) {
+            const to = hexCentre(view.dragon.pos[0], view.dragon.pos[1]);
+            if (!D.pos || first) D.figure.position.copy(to);
+            else if (!D.pos.equals(to))
+                D.move = {
+                    from: D.figure.position.clone(),
+                    to,
+                    t: 0,
+                    fly: D.nextFly,
+                };
+            D.nextFly = false;
+            D.pos = to;
+            D.hex = view.dragon.pos.slice();
+            D.figure.getObjectByName("net").visible = !!view.dragon.netted;
+            D.label.hidden = false;
+            D.label.textContent = String(view.dragon.left);
+            D.label.title = view.dragon.left + " wounds until the dragon falls";
+            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? 1 : 0.001;
+            if (view.dragon.left > 0) D.fall = 0;
+        } else D.label.hidden = true;
+
+        view.dwarves.forEach((v, i) => {
+            const d = this.dwarves[i];
+            d.figure.visible = !!v.pos;
+            d.label.hidden = !v.pos;
+            if (!v.pos) {
+                d.pos = null;
+                return;
+            }
+            const to = hexCentre(v.pos[0], v.pos[1]);
+            if (!d.pos || first) d.figure.position.copy(to);
+            else if (!d.pos.equals(to)) {
+                d.move = { from: d.figure.position.clone(), to, t: 0 };
+                this.playDwarf(i, "Walking_A", { loop: true });
+            }
+            d.pos = to;
+            d.label.innerHTML = "";
+            const name = document.createElement("b");
+            name.textContent = this.options.dwarves[i].letter;
+            const hp = document.createElement("span");
+            hp.textContent = String(v.hp);
+            d.label.append(name, hp);
+            d.label.title =
+                this.options.dwarves[i].name + ": " + v.hp + " health";
+            d.label.classList.toggle("dead", !v.alive);
+            if (!v.alive && !d.dead) {
+                d.dead = true;
+                if (first) this.holdDeath(i);
+            }
+            if (v.alive && d.dead) {
+                d.dead = false;
+                this.playDwarf(i, "Idle", { loop: true });
+            }
+            d.ring.visible = view.targetDwarves.includes(i);
+        });
+
+        const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
+        const hover = view.hover ? view.hover[0] + "," + view.hover[1] : null;
+        for (const [key, tile] of this.tiles) {
+            tile.target = lit.has(key);
+            tile.hover = key === hover;
+            tile.fill.visible = tile.target || tile.hover;
+        }
+    }
+
+    /** Animates the effects of a move. `winner` is the side that just won, if any. */
+    play(fx, winner) {
+        let delay = 0;
+        for (const f of fx || []) {
+            if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
+            else if (f.t === "attack") {
+                if (f.k === "bite") this.dragonBite(f.targets[0]);
+                else
+                    for (const i of f.by || []) {
+                        this.faceDragon(i, true);
+                        this.playDwarf(i, DWARF_ATTACK[i], { then: "Idle" });
+                        if (f.k === "crossbow") this.shootBolt(i);
+                    }
+                delay = 0.45;
+            } else if (f.t === "fire") {
+                this.dragonFire(f.dir);
+                delay = 0.6;
+            } else if (f.t === "net") {
+                this.faceDragon(2, true);
+                this.playDwarf(2, "Throw", { then: "Idle" });
+            } else if (f.t === "hit")
+                this.later(delay, () =>
+                    this.playDwarf(f.target, "Hit_A", { then: "Idle" }),
+                );
+            else if (f.t === "dead")
+                this.later(delay + 0.3, () =>
+                    this.playDwarf(f.target, "Death_A", { hold: true }),
+                );
+            else if (f.t === "block")
+                this.later(delay, () =>
+                    f.target >= 0
+                        ? this.playDwarf(f.target, "Block", { then: "Idle" })
+                        : this.dragonFlinch(0.5),
+                );
+            else if (f.t === "wound")
+                this.later(delay, () => this.dragonFlinch(1));
+            else if (f.t === "free" || f.t === "fury") this.dragonRoar();
+        }
+        if (winner === DWARVES_SIDE)
+            this.later(1.2, () =>
+                this.dwarves.forEach((d, i) =>
+                    d.dead
+                        ? null
+                        : this.playDwarf(i, "Cheer", { then: "Idle" }),
+                ),
+            );
+        if (winner === DRAGON_SIDE) this.later(1.0, () => this.dragonRoar());
+    }
+
+    later(seconds, fn) {
+        setTimeout(fn, seconds * 1000);
+    }
+
+    playDwarf(i, name, { loop = false, then = null, hold = false } = {}) {
+        const d = this.dwarves[i];
+        const next = d.actions[name];
+        if (!next || (d.dead && name !== "Death_A")) return;
+        next.reset();
+        next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+        next.clampWhenFinished = hold;
+        if (d.current !== next) next.crossFadeFrom(d.current, 0.2, false);
+        next.play();
+        d.current = next;
+        d.then = then;
+        d.mixer.removeEventListener("finished", d.onFinished);
+        d.onFinished = (e) => {
+            if (e.action === next && d.then)
+                this.playDwarf(i, d.then, { loop: true });
+        };
+        d.mixer.addEventListener("finished", d.onFinished);
+    }
+
+    holdDeath(i) {
+        const d = this.dwarves[i];
+        const pose = d.actions.Death_A_Pose || d.actions.Death_A;
+        d.current.stop();
+        pose.reset();
+        pose.setLoop(THREE.LoopOnce, 1);
+        pose.clampWhenFinished = true;
+        pose.time = pose.getClip().duration;
+        pose.play();
+        d.current = pose;
+    }
+
+    faceDragon(i, now) {
+        const d = this.dwarves[i];
+        if (!this.dragon.pos) return;
+        d.yaw = yawTowards(d.figure.position, this.dragon.figure.position);
+        if (now) d.root.parent.rotation.y = d.yaw;
+    }
+
+    dragonBite(target) {
+        const d = this.dwarves[target];
+        if (d)
+            this.dragon.targetYaw = yawTowards(
+                this.dragon.figure.position,
+                d.figure.position,
+            );
+        this.dragon.act = { kind: "bite", t: 0 };
+    }
+
+    dragonFire(dir) {
+        const DIRS = [
+            [1, 0],
+            [1, -1],
+            [0, -1],
+            [-1, 0],
+            [-1, 1],
+            [0, 1],
+        ];
+        const D = this.dragon;
+        const [dq, dr] = DIRS[dir] || DIRS[0];
+        const far = hexCentre(D.hex[0] + dq * 3, D.hex[1] + dr * 3);
+        D.targetYaw = yawTowards(D.figure.position, far);
+        D.act = { kind: "fire", t: 0 };
+        this.later(0.35, () => {
+            const mouth = D.bones.Jaw001 || D.bones.Head001;
+            const from = mouth.getWorldPosition(new THREE.Vector3());
+            const to = far.clone();
+            to.y = 0.4;
+            this.fire.start(from, to);
+        });
+    }
+
+    dragonFlinch(strength) {
+        this.dragon.hurt = 0.6 * strength;
+    }
+
+    dragonRoar() {
+        this.dragon.act = { kind: "roar", t: 0 };
+    }
+
+    shootBolt(i) {
+        const d = this.dwarves[i];
+        const bolt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6),
+            new THREE.MeshStandardMaterial({ color: "#d8cdb8" }),
+        );
+        bolt.rotation.x = Math.PI / 2;
+        const holder = new THREE.Group();
+        holder.add(bolt);
+        const from = d.figure.position.clone();
+        from.y = 0.65;
+        const to = this.dragon.figure.position.clone();
+        to.y = 0.9;
+        holder.position.copy(from);
+        holder.lookAt(to);
+        holder.visible = false;
+        this.scene.add(holder);
+        this.bolts.push({ holder, from, to, t: -0.35 });
+    }
+
+    /** The hex under a pointer, or null. Figures count for the hex they stand on. */
+    hexAt(clientX, clientY) {
+        const rect = this.canvas.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+            ((clientX - rect.left) / rect.width) * 2 - 1,
+            -((clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        this.raycaster.setFromCamera(ndc, this.camera);
+        const figures = [
+            this.dragon.figure,
+            ...this.dwarves.map((d) => d.figure),
+        ].filter((f) => f.visible);
+        const proxies = figures.map((f) => f.getObjectByName("pick"));
+        const hit = this.raycaster.intersectObjects(proxies, false)[0];
+        let point;
+        if (hit) point = hit.object.parent.position;
+        else {
+            point = new THREE.Vector3();
+            if (
+                !this.raycaster.ray.intersectPlane(
+                    new THREE.Plane(AXIS_Y, 0),
+                    point,
+                )
+            )
+                return null;
+        }
+        const q = point.x / 1.5;
+        const r = point.z / SQRT3 - q / 2;
+        const h = hexRound(q, r);
+        return hexDistance(h[0], h[1]) <= BOARD_RADIUS ? h : null;
+    }
+
+    loop() {
+        const now = performance.now();
+        const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
+        this.lastFrame = now;
+        this.time += dt;
+        if (!this.stage.clientWidth) return;
+        if (this.controls.update(dt)) this.keepCameraClear();
+        this.animateDragon(dt);
+        this.animateDwarves(dt);
+        this.animateHexes();
+        this.fire.tick(dt);
+        this.animateBolts(dt);
+        this.renderer.render(this.scene, this.camera);
+        this.placeLabels();
+    }
+
+    animateHexes() {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+        for (const tile of this.tiles.values()) {
+            if (!tile.fill.visible) continue;
+            tile.fill.material.color.set(
+                tile.target ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
+            );
+            tile.fill.material.opacity = tile.target
+                ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0)
+                : 0.22;
+        }
+        for (const d of this.dwarves) {
+            if (!d.ring.visible) continue;
+            d.ring.material.opacity = 0.55 + 0.45 * pulse;
+            d.ring.scale.setScalar(1 + 0.06 * pulse);
+        }
+    }
+
+    animateDragon(dt) {
+        const D = this.dragon;
+        if (!D.figure.visible) return;
+        const t = this.time;
+        const B = D.bones;
+        for (const [name, q] of Object.entries(D.rest))
+            B[name].quaternion.copy(q);
+
+        // walking or flying between hexes
+        let flap = 0;
+        if (D.move) {
+            const mv = D.move;
+            mv.t += dt / (mv.fly ? 1.3 : 0.8);
+            const k = smooth(mv.t);
+            D.figure.position.lerpVectors(mv.from, mv.to, k);
+            if (mv.fly) {
+                D.figure.position.y =
+                    Math.sin(Math.PI * Math.min(1, mv.t)) * 1.6;
+                flap = 1;
+            } else
+                D.figure.position.y =
+                    Math.abs(Math.sin(mv.t * Math.PI * 3)) * 0.08;
+            D.targetYaw = yawTowards(mv.from, mv.to);
+            if (mv.t >= 1) {
+                D.figure.position.copy(mv.to);
+                D.move = null;
+            }
+        } else if (!D.act && this.view) {
+            // otherwise watch the nearest dwarf
+            let best = null;
+            for (const d of this.dwarves) {
+                if (!d.figure.visible || d.dead) continue;
+                const dist = d.figure.position.distanceTo(D.figure.position);
+                if (!best || dist < best.dist) best = { dist, d };
+            }
+            if (best)
+                D.targetYaw = yawTowards(
+                    D.figure.position,
+                    best.d.figure.position,
+                );
+        }
+        D.yaw = turnAngle(D.yaw, D.targetYaw, dt * 4);
+        D.model.rotation.y = D.yaw;
+        D.figure.getObjectByName("net").rotation.y = D.yaw;
+
+        // breathing, wing and tail motion on top of the pose
+        const breathe = Math.sin(t * 1.6);
+        const wing = flap ? Math.sin(t * 14) * 0.5 : Math.sin(t * 1.1) * 0.06;
+        rotateLocal(B.Spine003, AXIS_X, breathe * 0.025);
+        rotateLocal(B.ArmL, AXIS_Z, wing);
+        rotateLocal(B.ArmR, AXIS_Z, -wing);
+        for (let k = 1; k <= 7; k++)
+            if (B["Tail00" + k])
+                rotateLocal(
+                    B["Tail00" + k],
+                    AXIS_Y,
+                    Math.sin(t * 1.3 - k * 0.5) * 0.06,
+                );
+        if (B.Spine008)
+            rotateLocal(B.Spine008, AXIS_X, Math.sin(t * 0.9) * 0.04);
+
+        // bite, fire, roar
+        if (D.act) {
+            const a = D.act;
+            a.t += dt;
+            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : 0.9;
+            const k = Math.sin(Math.PI * Math.min(1, a.t / len));
+            if (B.Jaw001)
+                rotateLocal(
+                    B.Jaw001,
+                    AXIS_X,
+                    (a.kind === "bite" ? 0.7 : 0.5) * k,
+                );
+            if (a.kind === "bite") {
+                rotateLocal(B.Spine005, AXIS_X, 0.35 * k);
+                D.model.position.z = 0;
+                D.model.position.x = 0;
+                const fwd = new THREE.Vector3(
+                    Math.sin(D.yaw),
+                    0,
+                    Math.cos(D.yaw),
+                ).multiplyScalar(0.35 * k);
+                D.model.position.copy(fwd);
+            }
+            if (a.kind === "roar") rotateLocal(B.Spine005, AXIS_X, -0.3 * k);
+            if (a.t >= len) {
+                D.act = null;
+                D.model.position.set(0, 0, 0);
+            }
+        }
+
+        // a red flash and a shake when wounded
+        if (D.hurt > 0) {
+            D.hurt = Math.max(0, D.hurt - dt);
+            const glow = D.hurt * 1.5;
+            for (const mat of D.materials)
+                if (mat.name !== "Yellow")
+                    mat.emissive.setRGB(glow, glow * 0.1, 0);
+            D.model.position.x = Math.sin(t * 60) * 0.04 * D.hurt;
+        }
+
+        // the dragon topples when it has no wounds left
+        if (D.fall > 0) {
+            D.fall = Math.min(1, D.fall + dt * 0.8);
+            D.model.rotation.z = smooth(D.fall) * 1.35;
+            D.model.position.y = -smooth(D.fall) * 0.1;
+        } else D.model.rotation.z = 0;
+    }
+
+    animateDwarves(dt) {
+        for (let i = 0; i < this.dwarves.length; i++) {
+            const d = this.dwarves[i];
+            if (!d.figure.visible) continue;
+            if (d.move) {
+                const mv = d.move;
+                mv.t +=
+                    dt / (0.55 * Math.max(1, mv.from.distanceTo(mv.to) / 1.7));
+                d.figure.position.lerpVectors(
+                    mv.from,
+                    mv.to,
+                    Math.min(1, mv.t),
+                );
+                d.yaw = yawTowards(mv.from, mv.to);
+                if (mv.t >= 1) {
+                    d.figure.position.copy(mv.to);
+                    d.move = null;
+                    if (!d.dead) this.playDwarf(i, "Idle", { loop: true });
+                }
+            } else if (!d.dead && this.dragon.pos)
+                d.yaw = yawTowards(
+                    d.figure.position,
+                    this.dragon.figure.position,
+                );
+            const body = d.root;
+            body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * 6);
+            d.mixer.update(dt);
+        }
+    }
+
+    animateBolts(dt) {
+        this.bolts = this.bolts.filter((b) => {
+            b.t += dt / 0.3;
+            if (b.t < 0) return true;
+            b.holder.visible = true;
+            b.holder.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
+            b.holder.position.y += Math.sin(Math.PI * Math.min(1, b.t)) * 0.3;
+            if (b.t < 1) return true;
+            this.scene.remove(b.holder);
+            this.dragonFlinch(0.6);
+            return false;
+        });
+    }
+
+    placeLabels() {
+        const w = this.stage.clientWidth;
+        const h = this.stage.clientHeight;
+        const at = new THREE.Vector3();
+        const put = (label, figure, height) => {
+            if (label.hidden) return;
+            at.copy(figure.position);
+            at.y += height;
+            at.project(this.camera);
+            label.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -100%)`;
+        };
+        put(this.dragon.label, this.dragon.figure, 2.3);
+        this.dwarves.forEach((d) =>
+            put(d.label, d.figure, DWARF_HEIGHT + 0.25),
+        );
+    }
+}
+
+function rotateLocal(bone, axis, angle) {
+    if (!bone || !angle) return;
+    bone.quaternion.multiply(
+        new THREE.Quaternion().setFromAxisAngle(axis, angle),
+    );
+}

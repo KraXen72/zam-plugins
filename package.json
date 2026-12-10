@@ -1,29 +1,37 @@
 {
-    "name": "zam-plugins",
-    "private": true,
-    "type": "module",
-    "description": "Zam's official plugins: the published plugins (index.json, plugins/) and the source of those built here (src/).",
-    "license": "GPL-3.0-only",
-    "scripts": {
-        "build:dpdfnet": "node src/dpdfnet/build.mjs",
-        "build:whisper": "node src/whisper/build.mjs",
-        "build:widgets": "node scripts/build-widgets.mjs",
-        "check": "tsc -p src/dpdfnet/tsconfig.json && tsc -p src/whisper/tsconfig.json",
-        "test": "vitest run",
-        "format": "prettier --write src scripts",
-        "sync-api": "node scripts/sync-zam-api.mjs"
-    },
-    "devDependencies": {
-        "@huggingface/transformers": "4.3.2",
-        "@webgpu/types": "0.1.74",
-        "adm-zip": "0.6.1",
-        "esbuild": "0.25.12",
-        "onnxruntime-common": "1.30.0",
-        "onnxruntime-node": "1.30.0",
-        "onnxruntime-web": "1.30.0",
-        "prettier": "3.9.9",
-        "typescript": "5.9.3",
-        "vite": "6.4.3",
-        "vitest": "4.1.11"
-    }
+  "name": "zam-plugins",
+  "private": true,
+  "type": "module",
+  "description": "Zam's official plugins: the published plugins (index.json, plugins/) and the source of those built here (src/).",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build:dpdfnet": "node src/dpdfnet/build.mjs",
+    "build:whisper": "node src/whisper/build.mjs",
+    "build:widgets": "node scripts/build-widgets.mjs",
+    "check": "tsc -p src/dpdfnet/tsconfig.json && tsc -p src/whisper/tsconfig.json",
+    "test": "vitest run",
+    "format": "prettier --write src scripts",
+    "sync-api": "node scripts/sync-zam-api.mjs",
+    "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/almendra": "5.3.1",
+    "@fontsource/almendra-sc": "5.3.1",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "@huggingface/transformers": "4.3.2",
+    "@webgpu/types": "0.1.74",
+    "adm-zip": "0.6.1",
+    "esbuild": "0.25.12",
+    "meshoptimizer": "1.3.0",
+    "onnxruntime-common": "1.30.0",
+    "onnxruntime-node": "1.30.0",
+    "onnxruntime-web": "1.30.0",
+    "prettier": "3.9.9",
+    "three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.3",
+    "vitest": "4.1.11"
+  }
 }
