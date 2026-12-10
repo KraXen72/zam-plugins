@@ -120,6 +120,36 @@
             }
         },
         {
+            "id": "com.zam.last-card",
+            "name": "Last Card",
+            "version": "1.0.0",
+            "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
+            "author": "Zam",
+            "path": "widgets/com.zam.last-card/widget.html",
+            "sha256": "91cec162c06fca0ac47d63a374bbfde2f5a0f020afd736ac290472b13fdb8292",
+            "size": 159330,
+            "icon": {
+                "path": "widgets/com.zam.last-card/icon.png",
+                "sha256": "fbc73269aa89e20fda539c73815d42b4e52c1d3b6b01f5ebcbe9817123f16f02",
+                "size": 19203
+            }
+        },
+        {
+            "id": "com.zam.mahjong",
+            "name": "Mahjong",
+            "version": "1.0.0",
+            "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
+            "author": "Zam",
+            "path": "widgets/com.zam.mahjong/widget.html",
+            "sha256": "ad4b4451456f0ce33f01dc86478884b5aa3b376e173f4cbd838d284d6cfbbd00",
+            "size": 166073,
+            "icon": {
+                "path": "widgets/com.zam.mahjong/icon.png",
+                "sha256": "a17db1b74ac02d205288e5720eecfbcbb0e087db24e17d1adca7740c85d8ea0f",
+                "size": 24999
+            }
+        },
+        {
             "id": "com.zam.mancala",
             "name": "Mancala",
             "version": "1.4.0",

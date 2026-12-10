@@ -1,0 +1,3081 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Mahjong</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.mahjong",
+                "name": "Mahjong",
+                "version": "1.0.0",
+                "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.mahjong",
+                    "org.matrix.msc2762.receive.event:moe.crafty.mahjong",
+                    "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.state_event:m.room.create",
+                    "org.matrix.msc2762.send.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.receive.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc4039.upload_file",
+                    "org.matrix.msc2762.send.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.state_event:m.room.member",
+                    "org.matrix.msc4039.download_file"
+                ]
+            }
+        </script>
+        <style>
+            :root {
+                --bg: #f1efe9;
+                --ink: #1f1d19;
+                --muted: #635d52;
+                --card: #ffffff;
+                --line: #dbd5c8;
+                --accent: #b3261e;
+                --accent-ink: #ffffff;
+                --chip: #e7e2d6;
+                --warn: #a5460b;
+                --bad: #b42318;
+                --focus: #1a5fd0;
+                --felt1: #1d6a52;
+                --felt2: #0f3d2f;
+            }
+            :root[data-theme="dark"] {
+                --bg: #14130f;
+                --ink: #ede9df;
+                --muted: #a8a191;
+                --card: #1f1d18;
+                --line: #36322a;
+                --accent: #ff7a6e;
+                --accent-ink: #2a0703;
+                --chip: #29261f;
+                --warn: #f2a15a;
+                --bad: #ff8a80;
+                --focus: #7fb0ff;
+                --felt1: #16503f;
+                --felt2: #0a2a20;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: var(--bg);
+                color: var(--ink);
+            }
+            body {
+                font-family:
+                    "Segoe UI",
+                    system-ui,
+                    -apple-system,
+                    Roboto,
+                    sans-serif;
+                font-size: 14px;
+                overflow: hidden;
+                -webkit-tap-highlight-color: transparent;
+            }
+            button {
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+            }
+            button:focus-visible,
+            [tabindex]:focus-visible {
+                outline: 2px solid var(--focus);
+                outline-offset: 2px;
+            }
+            .btn {
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 8px;
+                padding: 7px 12px;
+            }
+            .btn.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .view {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .view[hidden] {
+                display: none;
+            }
+
+            /* ---- Lobby ---- */
+            #lobby {
+                overflow-y: auto;
+                padding: 14px;
+                gap: 12px;
+            }
+            .lobby-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            .lobby-head h1 {
+                font-size: 20px;
+                margin: 0;
+                flex: 1;
+            }
+            .opt {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            .section h2 {
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--muted);
+                margin: 6px 0;
+            }
+            .games {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .games li button {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-align: left;
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 10px;
+                padding: 9px 12px;
+            }
+            .games .vs {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .avatar {
+                position: relative;
+                flex-shrink: 0;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                overflow: hidden;
+                display: inline-grid;
+                place-items: center;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 1;
+            }
+            .avatar img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .player .avatar {
+                width: 22px;
+                height: 22px;
+                font-size: 11px;
+            }
+            .tag {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--chip);
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .tag.go {
+                background: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .empty {
+                color: var(--muted);
+                margin: 4px 0;
+            }
+            .note {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+            }
+            .note.err {
+                color: var(--bad);
+            }
+
+            /* ---- Game ---- */
+            #game {
+                --tw: 30px;
+                padding: 8px;
+                gap: 6px;
+            }
+            .bar {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 34px;
+            }
+            .bar .back {
+                padding: 5px 10px;
+                white-space: nowrap;
+            }
+            .bar .title {
+                flex: 1;
+                min-width: 0;
+                font-weight: 700;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .status {
+                min-height: 20px;
+                text-align: center;
+                font-size: 13px;
+                color: var(--muted);
+            }
+            .status.mine {
+                color: var(--ink);
+                font-weight: 600;
+            }
+            .status.warn {
+                color: var(--warn);
+            }
+            #table {
+                flex: 1;
+                min-height: 0;
+                position: relative;
+                border-radius: 16px;
+                background:
+                    radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.1), transparent 65%),
+                    linear-gradient(180deg, var(--felt1), var(--felt2));
+                box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.35);
+                overflow: auto;
+                display: grid;
+                grid-template-columns: minmax(58px, 1fr) minmax(0, 2.3fr) minmax(58px, 1fr);
+                grid-template-rows: auto 1fr auto;
+                gap: 6px;
+                padding: 6px;
+                align-items: start;
+            }
+            #table.wait {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .a-top {
+                grid-column: 2;
+                grid-row: 1;
+            }
+            .a-left {
+                grid-column: 1;
+                grid-row: 1 / span 3;
+                align-self: center;
+            }
+            .a-right {
+                grid-column: 3;
+                grid-row: 1 / span 3;
+                align-self: center;
+            }
+            .a-mid {
+                grid-column: 2;
+                grid-row: 2;
+                align-self: center;
+            }
+            .a-bot {
+                grid-column: 2;
+                grid-row: 3;
+            }
+            .sp {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                min-width: 0;
+            }
+            .who {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                max-width: 100%;
+                padding: 2px 7px 2px 3px;
+                border-radius: 999px;
+                background: rgba(0, 0, 0, 0.28);
+                color: #f4f1e8;
+                font-size: 12px;
+                border: 2px solid transparent;
+            }
+            .who.turn {
+                border-color: #ffd45c;
+            }
+            .who .avatar {
+                width: 20px;
+                height: 20px;
+                font-size: 10px;
+            }
+            .a-left .who,
+            .a-right .who {
+                flex-wrap: wrap;
+                justify-content: center;
+                border-radius: 10px;
+                padding: 3px 4px;
+            }
+            .a-left .who .nm,
+            .a-right .who .nm {
+                flex-basis: 100%;
+                text-align: center;
+                font-size: 11px;
+            }
+            .who .nm {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-weight: 600;
+            }
+            .who .wind {
+                flex: none;
+                width: 18px;
+                height: 18px;
+                border-radius: 4px;
+                background: #f4efe0;
+                color: #1b1b1b;
+                display: grid;
+                place-items: center;
+                font-weight: 800;
+                font-size: 11px;
+            }
+            .who .wind.east {
+                background: #b3261e;
+                color: #fff;
+            }
+            .who .cnt {
+                flex: none;
+                opacity: 0.85;
+                font-variant-numeric: tabular-nums;
+            }
+            .who .think {
+                flex: none;
+                font-weight: 800;
+                color: #ffd45c;
+                animation: blink 1s steps(2) infinite;
+            }
+            @keyframes blink {
+                50% {
+                    opacity: 0.3;
+                }
+            }
+            .melds,
+            .pond,
+            .row {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 2px;
+            }
+            .melds {
+                gap: 5px;
+            }
+            .meld {
+                display: flex;
+                gap: 1px;
+            }
+            .pond {
+                --tw: var(--pw, 20px);
+                max-width: calc(var(--pw, 20px) * 6.6);
+            }
+            .a-top .pond,
+            .a-bot .pond {
+                max-width: calc(var(--pw, 20px) * 10.8);
+            }
+            .a-left .pond,
+            .a-right .pond {
+                max-width: calc(var(--pw, 20px) * 3.4);
+            }
+            .melds {
+                --tw: var(--mw, 18px);
+            }
+            .reveal {
+                --tw: var(--mw, 18px);
+            }
+            .mid {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 6px;
+                color: #e8f1ec;
+                font-size: 12px;
+                text-align: center;
+            }
+            .mid .wall {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 10px;
+                border-radius: 999px;
+                background: rgba(0, 0, 0, 0.25);
+            }
+            .mid .callout {
+                font-size: 22px;
+                font-weight: 800;
+                color: #ffd45c;
+                text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+                min-height: 28px;
+            }
+            .mid .last {
+                --tw: 34px;
+            }
+            .result {
+                background: var(--card);
+                color: var(--ink);
+                border-radius: 12px;
+                padding: 10px 12px;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+                text-align: left;
+                max-width: 100%;
+            }
+            .result h3 {
+                margin: 0 0 6px;
+                font-size: 15px;
+            }
+            .result ul {
+                margin: 0;
+                padding: 0 0 0 16px;
+                font-size: 12px;
+            }
+            .result .total {
+                margin-top: 6px;
+                font-weight: 700;
+            }
+            .seats {
+                background: var(--card);
+                color: var(--ink);
+                border-radius: 12px;
+                padding: 12px 14px;
+                min-width: 220px;
+                max-width: 92%;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+            }
+            .seats h3 {
+                margin: 0 0 8px;
+                font-size: 14px;
+            }
+            .seats ul {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .seats li {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .seats li.empty-seat {
+                color: var(--muted);
+            }
+            .seats .hint {
+                margin: 8px 0 0;
+                color: var(--muted);
+                font-size: 12px;
+            }
+
+            .hand-wrap {
+                flex: none;
+                overflow-x: auto;
+                overflow-y: hidden;
+                padding: 12px 4px 4px;
+                scrollbar-width: thin;
+            }
+            .hand {
+                display: flex;
+                align-items: flex-end;
+                justify-content: center;
+                gap: 2px;
+                min-width: min-content;
+            }
+            .hand .my-melds {
+                display: flex;
+                gap: 5px;
+                margin-right: 8px;
+                --tw: calc(var(--hw, 34px) * 0.72);
+            }
+            .hand > .tile {
+                --tw: var(--hw, 34px);
+            }
+            .hand button.tile {
+                cursor: pointer;
+                transition: transform 0.12s;
+            }
+            .hand button.tile:hover,
+            .hand button.tile:focus-visible {
+                transform: translateY(-4px);
+            }
+            .hand button.tile.sel {
+                transform: translateY(-11px);
+                box-shadow:
+                    0 calc(var(--tw) * 0.09) 0 #1f6e50,
+                    0 0 0 2px #ffd45c,
+                    0 4px 10px rgba(0, 0, 0, 0.35);
+            }
+            .hand .tile.drawn {
+                margin-left: calc(var(--hw, 34px) * 0.35);
+            }
+            .hand .tile.hint {
+                box-shadow:
+                    0 calc(var(--tw) * 0.09) 0 #1f6e50,
+                    0 0 0 2px #4fc3f7;
+            }
+            .actions {
+                display: flex;
+                justify-content: center;
+                gap: 6px;
+                flex-wrap: wrap;
+                min-height: 34px;
+            }
+            .actions .btn.call {
+                background: #ffd45c;
+                border-color: #e0b53a;
+                color: #2a1f00;
+                font-weight: 700;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+            .actions .btn.call .tile {
+                --tw: 16px;
+            }
+            .actions .btn.win {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 800;
+            }
+
+            /* ---- Tiles ---- */
+            .tile {
+                position: relative;
+                flex: none;
+                width: var(--tw);
+                height: calc(var(--tw) * 1.34);
+                padding: 0;
+                border: 0;
+                border-radius: calc(var(--tw) * 0.13);
+                background: linear-gradient(180deg, #fffdf5, #eee5cc);
+                box-shadow:
+                    0 calc(var(--tw) * 0.09) 0 #1f6e50,
+                    0 calc(var(--tw) * 0.1) calc(var(--tw) * 0.16) rgba(0, 0, 0, 0.35);
+                margin-bottom: calc(var(--tw) * 0.09);
+                user-select: none;
+            }
+            .tile svg {
+                display: block;
+                width: 100%;
+                height: 100%;
+            }
+            .tile.back {
+                background: linear-gradient(160deg, #2f8a66, #1a5a42);
+                box-shadow:
+                    0 calc(var(--tw) * 0.09) 0 #e9dfc4,
+                    0 calc(var(--tw) * 0.1) calc(var(--tw) * 0.16) rgba(0, 0, 0, 0.35);
+            }
+            .tile.side {
+                transform: rotate(90deg);
+                margin: 0 calc(var(--tw) * 0.17);
+            }
+            .tile.newest {
+                box-shadow:
+                    0 calc(var(--tw) * 0.09) 0 #1f6e50,
+                    0 0 0 2px #ffd45c;
+            }
+            .tile.dim {
+                filter: brightness(0.82);
+            }
+            .rules {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0 0 6px;
+                line-height: 1.45;
+            }
+        </style>
+    </head>
+    <body>
+        <script>
+            /* ============================================================================
+             * SOUND EFFECTS - identical in every game widget. Synthesised with Web Audio,
+             * so there are no sound files. Sfx.play(name, opts) plays a sound now,
+             * Sfx.later(ms, name, opts) after a delay, Sfx.cancel() drops the delayed ones.
+             * Every <button data-sfx-toggle> becomes a mute toggle; the choice is kept.
+             * ========================================================================== */
+            const Sfx = (() => {
+                const KEY = "zam.sfx.muted";
+                let muted = false;
+                try {
+                    muted = localStorage.getItem(KEY) === "1";
+                } catch (e) {}
+                let ac = null;
+                let bus = null;
+                let noiseBuf = null;
+                let primed = false; // a user gesture has asked the audio to start
+                const timers = new Set();
+                const lastAt = new Map();
+                const sounds = {};
+
+                function ensure() {
+                    if (ac) return ac;
+                    const C = window.AudioContext || window.webkitAudioContext;
+                    if (!C) return null;
+                    try {
+                        ac = new C();
+                    } catch (e) {
+                        return null;
+                    }
+                    const comp = ac.createDynamicsCompressor();
+                    comp.connect(ac.destination);
+                    bus = ac.createGain();
+                    bus.gain.value = 0.55;
+                    bus.connect(comp);
+                    return ac;
+                }
+                // Browsers only start audio from a user gesture: start it on the first one.
+                function unlock() {
+                    if (muted) return;
+                    const c = ensure();
+                    if (!c) return;
+                    primed = true;
+                    if (c.state === "suspended") c.resume().catch(() => {});
+                }
+                for (const t of ["pointerdown", "keydown", "touchstart"])
+                    window.addEventListener(t, unlock, { capture: true, passive: true });
+
+                /** The context, when a sound can be heard now. Sounds before any gesture are dropped. */
+                function live() {
+                    if (muted || !ac || !primed) return null;
+                    if (ac.state === "suspended") ac.resume().catch(() => {});
+                    return ac.state === "closed" ? null : ac;
+                }
+                function env(c, g, t, v, a, d) {
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                }
+                /** One oscillator: f (Hz), f2 (glide to), type, d (s), v (volume), at (s from now), a (attack s). */
+                function tone(o) {
+                    const c = live();
+                    if (!c) return;
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.12;
+                    const osc = c.createOscillator();
+                    osc.type = o.type || "sine";
+                    osc.frequency.setValueAtTime(o.f, t);
+                    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.005, d);
+                    osc.connect(g);
+                    g.connect(bus);
+                    osc.start(t);
+                    osc.stop(t + d + 0.03);
+                }
+                /** Filtered noise: f, f2 (filter sweep), ft (filter type), q, d, v, at, a. */
+                function noise(o) {
+                    const c = live();
+                    if (!c) return;
+                    if (!noiseBuf) {
+                        noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+                        const ch = noiseBuf.getChannelData(0);
+                        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+                    }
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.15;
+                    const src = c.createBufferSource();
+                    src.buffer = noiseBuf;
+                    src.loop = true;
+                    const bf = c.createBiquadFilter();
+                    bf.type = o.ft || "bandpass";
+                    bf.frequency.setValueAtTime(o.f || 1200, t);
+                    if (o.f2) bf.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    bf.Q.value = o.q == null ? 1 : o.q;
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.004, d);
+                    src.connect(bf);
+                    bf.connect(g);
+                    g.connect(bus);
+                    src.start(t, Math.random() * 0.5);
+                    src.stop(t + d + 0.03);
+                }
+                /** Notes in a row: list of [f, at, d], all with the options in o. */
+                function notes(list, o) {
+                    for (const [f, at, d] of list) tone(Object.assign({}, o, { f, at, d }));
+                }
+
+                // Sounds every game can use. o.v scales the volume (0 to 1).
+                Object.assign(sounds, {
+                    click(o) {
+                        tone({ f: 1100, f2: 700, type: "triangle", d: 0.05, v: 0.14 * o.v });
+                    },
+                    select(o) {
+                        tone({ f: 620, f2: 820, type: "sine", d: 0.07, v: 0.16 * o.v });
+                    },
+                    error(o) {
+                        notes([[180, 0, 0.1], [140, 0.1, 0.16]], { type: "square", v: 0.07 * o.v });
+                    },
+                    notify(o) {
+                        notes([[660, 0, 0.14], [990, 0.1, 0.24]], { type: "sine", v: 0.16 * o.v });
+                    },
+                    join(o) {
+                        notes([[520, 0, 0.1], [780, 0.08, 0.18]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    win(o) {
+                        notes([[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.5]], { type: "triangle", v: 0.2 * o.v });
+                        notes([[1568, 0.3, 0.4]], { type: "sine", v: 0.05 * o.v });
+                    },
+                    lose(o) {
+                        notes([[392, 0, 0.22], [330, 0.2, 0.22], [262, 0.4, 0.55]], { type: "triangle", v: 0.18 * o.v });
+                    },
+                    draw(o) {
+                        notes([[440, 0, 0.18], [440, 0.18, 0.35]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    whoosh(o) {
+                        noise({ f: 300, f2: 2400, ft: "bandpass", q: 0.8, d: 0.25, a: 0.08, v: 0.18 * o.v });
+                    },
+                });
+
+                function play(name, o) {
+                    if (muted) return;
+                    const fn = sounds[name];
+                    if (!fn || !live()) return;
+                    o = Object.assign({ v: 1 }, o);
+                    // a burst of the same sound in one moment is one sound
+                    const now = performance.now();
+                    const gap = o.gap == null ? 25 : o.gap;
+                    if (now - (lastAt.get(name) || -1e9) < gap) return;
+                    lastAt.set(name, now);
+                    try {
+                        fn(o);
+                    } catch (e) {}
+                }
+                function later(ms, name, o) {
+                    if (muted) return;
+                    if (ms <= 0) return play(name, o);
+                    const id = setTimeout(() => {
+                        timers.delete(id);
+                        play(name, o);
+                    }, ms);
+                    timers.add(id);
+                }
+                function cancel() {
+                    for (const id of timers) clearTimeout(id);
+                    timers.clear();
+                }
+
+                const ICON_ON =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+                const ICON_OFF =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
+                function paint() {
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.innerHTML = muted ? ICON_OFF : ICON_ON;
+                        b.setAttribute("aria-pressed", muted ? "true" : "false");
+                        b.setAttribute("aria-label", "Mute sound effects");
+                        b.title = muted ? "Sound off" : "Sound on";
+                    }
+                }
+                function setMuted(m) {
+                    muted = !!m;
+                    try {
+                        localStorage.setItem(KEY, muted ? "1" : "0");
+                    } catch (e) {}
+                    if (muted) cancel();
+                    else {
+                        unlock();
+                        play("select");
+                    }
+                    paint();
+                }
+                function mount() {
+                    const st = document.createElement("style");
+                    st.textContent =
+                        ".sfx-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0}" +
+                        ".sfx-toggle svg{width:18px;height:18px;display:block}" +
+                        '.sfx-toggle[aria-pressed="true"]{opacity:.65}' +
+                        "button.sfx-toggle.btn{padding-left:8px;padding-right:8px}";
+                    document.head.prepend(st);
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.classList.add("sfx-toggle");
+                        if (!b.type) b.type = "button";
+                        b.addEventListener("click", () => setMuted(!muted));
+                    }
+                    paint();
+                }
+                if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+                else mount();
+
+                return {
+                    play,
+                    later,
+                    cancel,
+                    tone,
+                    noise,
+                    notes,
+                    /** Adds game sounds: { name(o) { Sfx.tone(...) } }. */
+                    define(map) {
+                        Object.assign(sounds, map);
+                    },
+                    get muted() {
+                        return muted;
+                    },
+                    setMuted,
+                };
+            })();
+        </script>
+        <section class="view" id="lobby">
+            <div class="lobby-head">
+                <h1>Mahjong</h1>
+                <button class="btn primary" id="new-game" type="button">New game</button>
+                <button class="btn" data-sfx-toggle type="button"></button>
+            </div>
+            <label class="opt"><input type="checkbox" id="post-invite" checked /> Post an invite to the chat</label>
+            <p class="note" id="lobby-note" hidden></p>
+            <div class="section">
+                <h2>Your games</h2>
+                <ul class="games" id="my-games"></ul>
+                <p class="empty" id="my-empty">No games yet.</p>
+            </div>
+            <div class="section">
+                <h2>Open games</h2>
+                <ul class="games" id="open-games"></ul>
+                <p class="empty" id="open-empty">Nobody is waiting for players.</p>
+            </div>
+            <div class="section">
+                <h2>Finished</h2>
+                <ul class="games" id="done-games"></ul>
+                <p class="empty" id="done-empty">No finished games.</p>
+            </div>
+            <div class="section">
+                <h2>How to play</h2>
+                <p class="rules">
+                    Four seats: East, South, West and North. Up to four people can join, and computer players
+                    take the empty seats, so you can also play alone. East deals and starts with 14 tiles,
+                    everyone else with 13. On your turn you draw a tile (this happens by itself) and discard
+                    one: tap a tile to pick it, tap it again to discard.
+                </p>
+                <p class="rules">
+                    Build a winning hand of four sets and a pair. A set is a pung (three of a kind), a kong
+                    (four of a kind, which gets you an extra tile), or a chow (three in a row in one suit).
+                    When someone discards, you can claim it to finish a pung or kong, or a chow if you are
+                    next in turn, and then discard. Anyone can claim a discard to win. A win beats a pung or
+                    kong, which beats a chow. Seven pairs and the thirteen orphans also win.
+                </p>
+                <p class="rules">
+                    A winning hand scores fan: 1 each for a self-drawn win, a concealed hand, a dragon pung,
+                    your seat wind or East; 3 for all pungs or a half flush (one suit with honours); 7 for a
+                    full flush; and more for the rare hands, up to 13. The hand is a draw when the wall runs out.
+                </p>
+            </div>
+        </section>
+
+        <section class="view" id="game" hidden>
+            <div class="bar">
+                <button class="btn back" id="back" type="button">&#8592; Games</button>
+                <div class="title" id="game-title">Mahjong</div>
+                <button class="btn back" id="resign" type="button">Leave</button>
+                <button class="btn back" id="delete" type="button" hidden>Delete</button>
+                <button class="btn back" data-sfx-toggle type="button"></button>
+            </div>
+            <div class="status" id="status" aria-live="polite"></div>
+            <div id="table"></div>
+            <div class="hand-wrap" id="hand-wrap"><div class="hand" id="hand" role="group" aria-label="Your hand"></div></div>
+            <div class="actions" id="actions"></div>
+        </section>
+
+        <script>
+            /* ============================================================================
+             * ZAM WIDGET API CLIENT - identical in every example. Copy this block as is.
+             * Talks the Matrix Widget API over postMessage to the parent (Zam).
+             * ========================================================================== */
+            const ZamWidget = (() => {
+                const params = new URLSearchParams(location.search);
+                const widgetId = params.get("widgetId") || "";
+                let parentOrigin = null;
+                try {
+                    parentOrigin = new URL(params.get("parentUrl") || "")
+                        .origin;
+                } catch (_) {
+                    parentOrigin = null;
+                }
+                if (parentOrigin === "null") parentOrigin = null;
+
+                let manifest = {};
+                try {
+                    manifest =
+                        JSON.parse(
+                            document.getElementById("zam-widget").textContent,
+                        ) || {};
+                } catch (_) {
+                    manifest = {};
+                }
+
+                const pending = new Map();
+                const eventListeners = new Set();
+                const themeListeners = new Set();
+                let approved = [];
+                let seq = 0;
+                let isReady = false;
+                let readyResolve;
+                const ready = new Promise((resolve) => {
+                    readyResolve = resolve;
+                });
+
+                function post(msg) {
+                    if (!parentOrigin || window.parent === window) return;
+                    window.parent.postMessage(msg, parentOrigin);
+                }
+                function newId(prefix) {
+                    seq += 1;
+                    return (
+                        prefix +
+                        "-" +
+                        Date.now().toString(36) +
+                        "-" +
+                        seq +
+                        "-" +
+                        Math.random().toString(36).slice(2, 8)
+                    );
+                }
+                function request(action, data) {
+                    return new Promise((resolve, reject) => {
+                        const requestId = newId("req");
+                        const timer = setTimeout(() => {
+                            if (pending.delete(requestId))
+                                reject(
+                                    new Error("Zam did not answer " + action),
+                                );
+                        }, 15000);
+                        pending.set(requestId, {
+                            resolve(v) {
+                                clearTimeout(timer);
+                                resolve(v);
+                            },
+                            reject(e) {
+                                clearTimeout(timer);
+                                reject(e);
+                            },
+                        });
+                        post({
+                            api: "fromWidget",
+                            widgetId,
+                            requestId,
+                            action,
+                            data: data || {},
+                        });
+                    });
+                }
+                function reply(msg, response) {
+                    post(Object.assign({}, msg, { response: response || {} }));
+                }
+                function handleToWidget(msg) {
+                    const data = msg.data || {};
+                    switch (msg.action) {
+                        case "capabilities":
+                            reply(msg, {
+                                capabilities: Array.isArray(
+                                    manifest.capabilities,
+                                )
+                                    ? manifest.capabilities
+                                    : [],
+                            });
+                            break;
+                        case "notify_capabilities":
+                            approved = Array.isArray(data.approved)
+                                ? data.approved
+                                : [];
+                            reply(msg, {});
+                            if (!isReady) {
+                                isReady = true;
+                                readyResolve();
+                            }
+                            break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
+                            break;
+                        case "theme_change":
+                            reply(msg, {});
+                            themeListeners.forEach((fn) => {
+                                try {
+                                    fn(data.name === "dark" ? "dark" : "light");
+                                } catch (_) {}
+                            });
+                            break;
+                        case "send_event":
+                            reply(msg, {});
+                            eventListeners.forEach((fn) => {
+                                try {
+                                    fn(data);
+                                } catch (_) {}
+                            });
+                            break;
+                        default:
+                            reply(msg, {});
+                    }
+                }
+                window.addEventListener("message", (ev) => {
+                    if (ev.source !== window.parent) return;
+                    const msg = ev.data;
+                    if (
+                        !msg ||
+                        typeof msg !== "object" ||
+                        msg.widgetId !== widgetId
+                    )
+                        return;
+                    if (msg.api === "fromWidget" && "response" in msg) {
+                        const p = pending.get(msg.requestId);
+                        if (!p) return;
+                        pending.delete(msg.requestId);
+                        const r = msg.response;
+                        if (r && r.error)
+                            p.reject(
+                                new Error(
+                                    (r.error && r.error.message) || "Zam error",
+                                ),
+                            );
+                        else p.resolve(r || {});
+                    } else if (msg.api === "toWidget") {
+                        handleToWidget(msg);
+                    }
+                });
+                request("content_loaded", {}).catch(() => {});
+
+                return {
+                    widgetId,
+                    manifest,
+                    ready,
+                    roomId: params.get("roomId") || "",
+                    userId: params.get("userId") || "",
+                    theme: params.get("theme") === "dark" ? "dark" : "light",
+                    lang: params.get("lang") || "en",
+                    hasCapability(cap) {
+                        return approved.indexOf(cap) !== -1;
+                    },
+                    async sendEvent(type, content) {
+                        await ready;
+                        return request("send_event", { type, content });
+                    },
+                    async readEvents(type, limit, msgtype) {
+                        await ready;
+                        const data = { type, limit: limit || 50 };
+                        if (msgtype) data.msgtype = msgtype;
+                        const r = await request(
+                            "org.matrix.msc2876.read_events",
+                            data,
+                        );
+                        return Array.isArray(r.events) ? r.events : [];
+                    },
+                    onEvent(fn) {
+                        eventListeners.add(fn);
+                        return () => eventListeners.delete(fn);
+                    },
+                    onTheme(fn) {
+                        themeListeners.add(fn);
+                        return () => themeListeners.delete(fn);
+                    },
+                };
+            })();
+            /* ============================ END ZAM WIDGET API CLIENT ==================== */
+
+            /* ---------------------------------------------------------------------------
+             * Mahjong
+             *
+             * Hong Kong style, 136 tiles, four seats. One to four people play; the seats
+             * nobody takes are played by computer players whose every choice is worked
+             * out from the game state alone, so every device plays them the same way
+             * and they send no events.
+             *
+             * The wall is shuffled the Triad Clash way: the creator commits to a random
+             * seed in "new" (its hash, plus the seed sealed for their own other
+             * devices), every player who joins sends a seed of their own in "join",
+             * and the creator reveals theirs in "start". The shuffle seed is SHA-256 of
+             * all of them, so nobody alone decides the wall. Hands are "secret" only
+             * in that no device draws anyone else's: every device can work them out.
+             *
+             * A person's move is a room event that names n, the move number it was
+             * made on, so a stale move is dropped the same way everywhere. Draws happen
+             * by themselves (the wall is known), so a turn is one "discard" (or "kong",
+             * or "tsumo"). After a discard, only people who could claim it are asked;
+             * each answers "claim" or "pass", and the claims are settled once all are in.
+             * Every value in an event is an integer or a string: unencrypted rooms
+             * refuse floats.
+             * ------------------------------------------------------------------------- */
+            const EVENT_TYPE = "moe.crafty.mahjong";
+            const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
+            const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
+            const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
+            const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+            const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
+            const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
+            const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
+            const LAUNCH_KEY = "moe.crafty.widget_launch";
+            const WIDGET_BUNDLE_ID = "com.zam.mahjong";
+            const STORE = "mahjong.";
+            const GAME = "Mahjong";
+
+            const MIN_PLAYERS = 1;
+            const MAX_PLAYERS = 4;
+            const DEAD_WALL = 14;
+            const MAX_FAN = 13;
+            const HEX32 = /^[0-9a-f]{32}$/;
+            const HEX64 = /^[0-9a-f]{64}$/;
+
+            // ---- SHA-256 (synchronous; crypto.subtle is not always there in a sandbox) ----
+            const sha256 = (() => {
+                const K = new Uint32Array(64);
+                const H0 = new Uint32Array(8);
+                const primes = [];
+                for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+                const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;
+                for (let i = 0; i < 64; i++) K[i] = frac(Math.cbrt(primes[i]));
+                for (let i = 0; i < 8; i++) H0[i] = frac(Math.sqrt(primes[i]));
+                const W = new Uint32Array(64);
+                const rot = (x, n) => (x >>> n) | (x << (32 - n));
+                return function (text) {
+                    const msg = new TextEncoder().encode(String(text));
+                    const len = msg.length;
+                    const n = ((len + 9 + 63) >> 6) << 6;
+                    const buf = new Uint8Array(n);
+                    buf.set(msg);
+                    buf[len] = 0x80;
+                    const dv = new DataView(buf.buffer);
+                    dv.setUint32(n - 4, (len * 8) >>> 0);
+                    dv.setUint32(n - 8, Math.floor(len / 0x20000000));
+                    const H = H0.slice();
+                    for (let off = 0; off < n; off += 64) {
+                        for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4);
+                        for (let i = 16; i < 64; i++) {
+                            const x = W[i - 15],
+                                y = W[i - 2];
+                            W[i] = (W[i - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + W[i - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10))) | 0;
+                        }
+                        let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+                        for (let i = 0; i < 64; i++) {
+                            const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+                            const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                            h = g;
+                            g = f;
+                            f = e;
+                            e = (d + t1) | 0;
+                            d = c;
+                            c = b;
+                            b = a;
+                            a = (t1 + t2) | 0;
+                        }
+                        H[0] += a;
+                        H[1] += b;
+                        H[2] += c;
+                        H[3] += d;
+                        H[4] += e;
+                        H[5] += f;
+                        H[6] += g;
+                        H[7] += h;
+                    }
+                    return Array.from(H, (x) => x.toString(16).padStart(8, "0")).join("");
+                };
+            })();
+            function randomHex(bytes) {
+                const a = new Uint8Array(bytes);
+                if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+                else for (let i = 0; i < bytes; i++) a[i] = (Math.random() * 256) | 0;
+                return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+            }
+
+            // ---- Sealing secrets in your own events -----------------------------------------
+            function keystream(keyText, len) {
+                let hex = "";
+                for (let i = 0; hex.length < len * 2; i++) hex += sha256("mahjong-seal:" + keyText + ":" + i);
+                const out = new Uint8Array(len);
+                for (let i = 0; i < len; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+                return out;
+            }
+            function seal(text, keyText) {
+                const bytes = new TextEncoder().encode(text);
+                const ks = keystream(keyText, bytes.length);
+                let bin = "";
+                for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ^ ks[i]);
+                return btoa(bin);
+            }
+            function unseal(sealed, keyText) {
+                try {
+                    const bin = atob(sealed);
+                    const ks = keystream(keyText, bin.length);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ ks[i];
+                    return new TextDecoder().decode(bytes);
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            // ---- Tiles ---------------------------------------------------------------------------
+            // A tile id is 0 to 135; its type is id >> 2: 0-8 Characters, 9-17 Dots,
+            // 18-26 Bamboo, 27-30 the winds East South West North, 31-33 the Red,
+            // Green and White dragons.
+            const SUITS = ["Characters", "Dots", "Bamboo"];
+            const WINDS = ["East", "South", "West", "North"];
+            const WIND_CH = ["東", "南", "西", "北"];
+            const DRAGONS = ["Red", "Green", "White"];
+            const NUMS = "一二三四五六七八九";
+            const ORPHANS = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+            function tileName(t) {
+                if (t < 27) return (t % 9) + 1 + " " + SUITS[Math.floor(t / 9)];
+                if (t < 31) return WINDS[t - 27] + " Wind";
+                return DRAGONS[t - 31] + " Dragon";
+            }
+            function countsOf(ids) {
+                const c = new Array(34).fill(0);
+                for (const id of ids) c[id >> 2]++;
+                return c;
+            }
+            /** A small integer generator (sfc32) seeded from 32 hex digits. */
+            function rng(hex) {
+                let a = parseInt(hex.slice(0, 8), 16) | 0,
+                    b = parseInt(hex.slice(8, 16), 16) | 0,
+                    c = parseInt(hex.slice(16, 24), 16) | 0,
+                    d = parseInt(hex.slice(24, 32), 16) | 0;
+                const next = () => {
+                    const t = (((a + b) | 0) + d) | 0;
+                    d = (d + 1) | 0;
+                    a = b ^ (b >>> 9);
+                    b = (c + (c << 3)) | 0;
+                    c = (c << 21) | (c >>> 11);
+                    c = (c + t) | 0;
+                    return t >>> 0;
+                };
+                for (let i = 0; i < 12; i++) next();
+                return next;
+            }
+            function shuffle(list, hex) {
+                const r = rng(hex);
+                const a = list.slice();
+                for (let i = a.length - 1; i > 0; i--) {
+                    const j = r() % (i + 1);
+                    const t = a[i];
+                    a[i] = a[j];
+                    a[j] = t;
+                }
+                return a;
+            }
+
+            // ---- Winning hands and fan ----------------------------------------------------------
+            /** Every way to split counts c into sets (pungs and chows), into acc. */
+            function splitSets(c, sets, acc) {
+                let i = 0;
+                while (i < 34 && !c[i]) i++;
+                if (i === 34) {
+                    acc.push(sets.slice());
+                    return;
+                }
+                if (c[i] >= 3) {
+                    c[i] -= 3;
+                    sets.push({ k: "pung", t: i });
+                    splitSets(c, sets, acc);
+                    sets.pop();
+                    c[i] += 3;
+                }
+                if (i < 27 && i % 9 <= 6 && c[i + 1] && c[i + 2]) {
+                    c[i]--;
+                    c[i + 1]--;
+                    c[i + 2]--;
+                    sets.push({ k: "chow", t: i });
+                    splitSets(c, sets, acc);
+                    sets.pop();
+                    c[i]++;
+                    c[i + 1]++;
+                    c[i + 2]++;
+                }
+            }
+            /** The ways concealed tiles (counts c) make sets and one pair. */
+            function shapes(c) {
+                const total = c.reduce((a, b) => a + b, 0);
+                const out = [];
+                if (total % 3 !== 2) return out;
+                for (let t = 0; t < 34; t++) {
+                    if (c[t] < 2) continue;
+                    c[t] -= 2;
+                    const acc = [];
+                    splitSets(c, [], acc);
+                    for (const sets of acc) out.push({ pair: t, sets });
+                    c[t] += 2;
+                }
+                return out;
+            }
+            function isSevenPairs(c) {
+                return c.filter((x) => x).length === 7 && c.every((x) => x === 0 || x === 2);
+            }
+            function isOrphans(c) {
+                return ORPHANS.every((t) => c[t] >= 1) && ORPHANS.reduce((a, t) => a + c[t], 0) === 14;
+            }
+            /**
+             * The best score of seat s holding `tiles` (concealed, with the winning
+             * tile) plus their melds, as { fan, items: [[name, fan]] }, or null when
+             * it is not a winning hand. how: { self, kong, last }.
+             */
+            function scoreHand(g, s, tiles, how) {
+                const c = countsOf(tiles);
+                const melds = g.melds[s];
+                const open = melds.some((m) => m.open);
+                const base = [];
+                if (how.self) base.push(["Self-drawn", 1]);
+                if (!open) base.push(["Concealed hand", 1]);
+                if (how.kong) base.push(["Win on a kong tile", 1]);
+                if (how.last) base.push(["Last tile", 1]);
+                const cap = (items) => {
+                    const all = base.concat(items);
+                    return { fan: Math.min(MAX_FAN, all.reduce((a, x) => a + x[1], 0)), items: all };
+                };
+                if (!melds.length && isOrphans(c)) return { fan: MAX_FAN, items: [["Thirteen orphans", MAX_FAN]] };
+                const types = tiles.map((id) => id >> 2);
+                for (const m of melds) for (const id of m.tiles) types.push(id >> 2);
+                const suits = new Set(types.filter((t) => t < 27).map((t) => Math.floor(t / 9)));
+                const honours = types.some((t) => t >= 27);
+                const flush = [];
+                if (!suits.size) flush.push(["All honours", 10]);
+                else if (suits.size === 1) flush.push(honours ? ["Half flush", 3] : ["Full flush", 7]);
+                const options = [];
+                if (!melds.length && isSevenPairs(c)) options.push([["Seven pairs", 4]].concat(flush));
+                for (const sh of shapes(c)) {
+                    const sets = sh.sets.concat(melds.map((m) => ({ k: m.k === "chow" ? "chow" : "pung", t: Math.min(...m.tiles.map((id) => id >> 2)) })));
+                    const items = flush.slice();
+                    const pungs = sets.filter((x) => x.k === "pung").map((x) => x.t);
+                    const valuePair = sh.pair >= 31 || sh.pair === 27 || sh.pair === 27 + s;
+                    if (pungs.length === sets.length) items.push(["All pungs", 3]);
+                    else if (!pungs.length && !valuePair) items.push(["All chows", 1]);
+                    const dragons = pungs.filter((t) => t >= 31);
+                    if (dragons.length === 3) items.push(["Big three dragons", 8]);
+                    else {
+                        if (dragons.length === 2 && sh.pair >= 31) items.push(["Small three dragons", 3]);
+                        for (const t of dragons) items.push([DRAGONS[t - 31] + " dragon pung", 1]);
+                    }
+                    for (const t of pungs) {
+                        if (t === 27 + s) items.push(["Seat wind (" + WINDS[s] + ")", 1]);
+                        if (t === 27) items.push(["Round wind (East)", 1]);
+                    }
+                    options.push(items);
+                }
+                if (!options.length) return null;
+                let best = null;
+                for (const items of options) {
+                    const sc = cap(items);
+                    if (!best || sc.fan > best.fan) best = sc;
+                }
+                if (best.fan === 0) best.items.push(["Chicken hand", 0]);
+                return best;
+            }
+
+            // ---- Small helpers ----------------------------------------------------------------
+            const $ = (id) => document.getElementById(id);
+            function el(tag, attrs, text) {
+                const node = document.createElement(tag);
+                if (attrs)
+                    for (const k of Object.keys(attrs)) {
+                        if (k === "className") node.className = attrs[k];
+                        else node.setAttribute(k, attrs[k]);
+                    }
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+            function storeGet(key) {
+                try {
+                    return window.localStorage.getItem(key);
+                } catch (_) {
+                    return null;
+                }
+            }
+            function storeSet(key, value) {
+                try {
+                    window.localStorage.setItem(key, value);
+                } catch (_) {}
+            }
+            function localpart(userId) {
+                return (
+                    String(userId || "")
+                        .replace(/^@/, "")
+                        .split(":")[0] || "someone"
+                );
+            }
+            const displayNames = new Map();
+            function nameOf(userId) {
+                return displayNames.get(userId) || localpart(userId);
+            }
+            const avatarMxc = new Map();
+            function takeMember(ev) {
+                if (!ev || ev.type !== "m.room.member" || typeof ev.state_key !== "string") return false;
+                const c = ev.content || {};
+                const u = ev.state_key;
+                const dn = typeof c.displayname === "string" ? c.displayname.trim().slice(0, 64) : "";
+                const av = typeof c.avatar_url === "string" && c.avatar_url.startsWith("mxc://") ? c.avatar_url : "";
+                const before = displayNames.get(u) + "\n" + avatarMxc.get(u);
+                if (dn) displayNames.set(u, dn);
+                else displayNames.delete(u);
+                if (av) avatarMxc.set(u, av);
+                else avatarMxc.delete(u);
+                return before !== displayNames.get(u) + "\n" + avatarMxc.get(u);
+            }
+            const avatarImg = new Map();
+            function loadAvatar(mxc) {
+                if (avatarImg.has(mxc) || !ZamWidget.hasCapability(CAP_DOWNLOAD)) return;
+                avatarImg.set(mxc, null);
+                hostRequest("org.matrix.msc4039.download_file", { content_uri: mxc })
+                    .then((r) => {
+                        const f = r && r.file;
+                        if (!f) return;
+                        const blob = f instanceof Blob ? f : new Blob([f]);
+                        if (blob.size > 8 * 1024 * 1024) return;
+                        avatarImg.set(mxc, URL.createObjectURL(blob));
+                        renderLobby();
+                        if (view.gid) renderGameUi();
+                    })
+                    .catch(() => {});
+            }
+            function avatarEl(userId) {
+                const name = nameOf(userId);
+                let h = 0;
+                for (const ch of String(userId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+                const a = el("span", { className: "avatar", "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
+                a.style.background = "hsl(" + (h % 360) + " 45% 42%)";
+                const mxc = avatarMxc.get(userId);
+                if (mxc) {
+                    loadAvatar(mxc);
+                    const src = avatarImg.get(mxc);
+                    if (src) {
+                        const img = el("img", { src, alt: "" });
+                        img.addEventListener("error", () => img.remove());
+                        a.appendChild(img);
+                    }
+                }
+                return a;
+            }
+            const me = ZamWidget.userId;
+
+            // ---- Room state ------------------------------------------------------------------
+            const games = new Map();
+            const seenEvents = new Set();
+            const gameEvents = new Map();
+            const newEventGame = new Map();
+            const deleted = new Set();
+            const mySeeds = new Map(); // gid -> my seed, for games I created
+            function recordEvent(gid, id, sender, kind) {
+                if (!id) return;
+                let list = gameEvents.get(gid);
+                if (!list) gameEvents.set(gid, (list = []));
+                if (!list.some((e) => e.id === id)) list.push({ id, sender, kind });
+                if (kind === "new") newEventGame.set(id, gid);
+            }
+            function freshGame(gid, creator, ts) {
+                return {
+                    gid,
+                    creator,
+                    players: [creator], // joined people, before the start
+                    seeds: new Map(),
+                    seedHash: null,
+                    ts,
+                    rematchOf: null,
+                    invited: [],
+                    started: false,
+                    seed: null,
+                    seats: null, // user id per seat, null for a computer player
+                    bot: null, // whether the seat is played by the computer
+                    wall: null,
+                    wp: 0, // next tile of the live wall
+                    dp: 0, // next replacement tile, from the far end
+                    hands: null,
+                    melds: null, // per seat: [{ k: "chow" | "pung" | "kong", tiles, open, from }]
+                    ponds: null,
+                    turn: 0,
+                    phase: "", // "act": turn's player draws and discards; "claim": others answer a discard
+                    n: 0,
+                    drawn: -1,
+                    kongDraw: false,
+                    disc: null, // { seat, tile } in the claim phase
+                    elig: null, // per seat: what they could claim, or null
+                    resp: null, // per seat: their answer, null while still waiting
+                    result: null, // { kind: "win", seat, from, tile, fan, items } or { kind: "drawn" }
+                    cancelled: false,
+                    msg: "",
+                    seq: 0,
+                    log: [],
+                };
+            }
+            /** A person's seat: their join order before the start, their seat after it. */
+            function seatOf(g, user) {
+                return g.started ? g.seats.indexOf(user) : g.players.indexOf(user);
+            }
+            function ended(g) {
+                return !!g.result || g.cancelled;
+            }
+            function wallLeft(g) {
+                return Math.max(0, g.dp - DEAD_WALL - g.wp + 1);
+            }
+            function lowest(hand, t) {
+                let best = -1;
+                for (const id of hand) if (id >> 2 === t && (best === -1 || id < best)) best = id;
+                return best;
+            }
+            function take(hand, id) {
+                const i = hand.indexOf(id);
+                if (i !== -1) hand.splice(i, 1);
+            }
+
+            function deal(g, seedA) {
+                g.seed = sha256(seedA + ":" + g.players.slice(1).map((u) => g.seeds.get(u)).join(":"));
+                g.seats = [0, 1, 2, 3].map((i) => g.players[i] || null);
+                g.bot = g.seats.map((u) => !u);
+                g.wall = shuffle(
+                    Array.from({ length: 136 }, (_, i) => i),
+                    sha256(g.seed + ":wall"),
+                );
+                g.wp = 0;
+                g.dp = 135;
+                g.hands = [[], [], [], []];
+                for (let r = 0; r < 13; r++) for (const h of g.hands) h.push(g.wall[g.wp++]);
+                g.melds = [[], [], [], []];
+                g.ponds = [[], [], [], []];
+                g.started = true;
+                g.n = 1;
+                drawLive(g, 0);
+                settle(g);
+            }
+            /** Seat s draws from the live wall; when it is used up, the hand is a draw. */
+            function drawLive(g, s) {
+                g.turn = s;
+                g.phase = "act";
+                g.kongDraw = false;
+                g.drawn = -1;
+                if (wallLeft(g) <= 0) {
+                    g.result = { kind: "drawn" };
+                    g.log.push({ kind: "drawn" });
+                    return false;
+                }
+                const id = g.wall[g.wp++];
+                g.hands[s].push(id);
+                g.drawn = id;
+                return true;
+            }
+            /** A replacement tile after a kong, from the far end of the wall. */
+            function drawDead(g, s) {
+                g.turn = s;
+                g.phase = "act";
+                const id = g.wall[g.dp--];
+                g.hands[s].push(id);
+                g.drawn = id;
+                g.kongDraw = true;
+            }
+            /** What seat o could do with discard id from seat d, or null for nothing. */
+            function optionsFor(g, o, id, d) {
+                const t = id >> 2;
+                const h = g.hands[o];
+                const c = countsOf(h);
+                const r = { win: false, pung: c[t] >= 2, kong: c[t] >= 3, chows: [] };
+                r.win = !!scoreHand(g, o, h.concat([id]), { self: false, last: wallLeft(g) <= 0 });
+                if (o === (d + 1) % 4 && t < 27) {
+                    const k = t % 9;
+                    for (const [a, b] of [
+                        [-2, -1],
+                        [-1, 1],
+                        [1, 2],
+                    ]) {
+                        if (k + a < 0 || k + b > 8 || !c[t + a] || !c[t + b]) continue;
+                        r.chows.push([lowest(h, t + a), lowest(h, t + b)]);
+                    }
+                }
+                return r.win || r.pung || r.kong || r.chows.length ? r : null;
+            }
+            function discard(g, s, id) {
+                take(g.hands[s], id);
+                g.ponds[s].push(id);
+                g.drawn = -1;
+                g.kongDraw = false;
+                g.disc = { seat: s, tile: id };
+                g.phase = "claim";
+                g.elig = [0, 1, 2, 3].map((o) => (o === s ? null : optionsFor(g, o, id, s)));
+                g.resp = g.elig.map((e) => (e ? null : { k: "pass" }));
+                g.log.push({ kind: "discard", seat: s, tile: id });
+            }
+            function win(g, s, how, tile, from) {
+                const sc = scoreHand(g, s, g.hands[s], how);
+                g.result = { kind: "win", seat: s, from, tile, self: !!how.self, fan: sc.fan, items: sc.items };
+                g.log.push({ kind: "win", seat: s, from, tile });
+            }
+            /** Settles a discard once every answer is in: a win, then a pung or kong, then a chow. */
+            function resolve(g) {
+                const d = g.disc.seat;
+                const id = g.disc.tile;
+                const t = id >> 2;
+                let best = -1;
+                let bestP = 0;
+                for (let i = 1; i <= 3; i++) {
+                    const o = (d + i) % 4;
+                    const r = g.resp[o];
+                    if (!r || r.k === "pass") continue;
+                    const p = r.k === "win" ? 3 : r.k === "chow" ? 1 : 2;
+                    if (p > bestP) {
+                        best = o;
+                        bestP = p;
+                    }
+                }
+                g.n++;
+                g.disc = null;
+                g.elig = null;
+                if (best === -1) {
+                    g.resp = null;
+                    drawLive(g, (d + 1) % 4);
+                    return;
+                }
+                const r = g.resp[best];
+                g.resp = null;
+                g.ponds[d].pop();
+                const h = g.hands[best];
+                if (r.k === "win") {
+                    h.push(id);
+                    win(g, best, { self: false, last: wallLeft(g) <= 0 }, id, d);
+                    return;
+                }
+                let tiles;
+                if (r.k === "chow") {
+                    tiles = r.tiles.slice();
+                    tiles.forEach((x) => take(h, x));
+                    tiles.push(id);
+                    tiles.sort((a, b) => a - b);
+                } else {
+                    tiles = [];
+                    for (let i = 0; i < (r.k === "kong" ? 3 : 2); i++) {
+                        const x = lowest(h, t);
+                        take(h, x);
+                        tiles.push(x);
+                    }
+                    tiles.push(id);
+                }
+                g.melds[best].push({ k: r.k, tiles, open: true, from: d, claimed: id });
+                g.log.push({ kind: "claim", seat: best, k: r.k, from: d, tile: id });
+                if (r.k === "kong") drawDead(g, best);
+                else {
+                    g.turn = best;
+                    g.phase = "act";
+                    g.drawn = -1;
+                    g.kongDraw = false;
+                }
+            }
+            /** Declares a kong with tile id: four in hand, or the fourth to an open pung. */
+            function kong(g, s, id) {
+                const h = g.hands[s];
+                const t = id >> 2;
+                if (h.indexOf(id) === -1) return false;
+                if (countsOf(h)[t] === 4) {
+                    const tiles = h.filter((x) => x >> 2 === t);
+                    tiles.forEach((x) => take(h, x));
+                    g.melds[s].push({ k: "kong", tiles, open: false, from: s });
+                } else {
+                    const m = g.melds[s].find((x) => x.k === "pung" && x.tiles[0] >> 2 === t);
+                    if (!m) return false;
+                    take(h, id);
+                    m.k = "kong";
+                    m.tiles.push(id);
+                }
+                g.log.push({ kind: "kong", seat: s, tile: id });
+                drawDead(g, s);
+                return true;
+            }
+            /** The kongs seat s could declare now, as tile ids. */
+            function kongOptions(g, s) {
+                const h = g.hands[s];
+                const c = countsOf(h);
+                const out = [];
+                for (let t = 0; t < 34; t++) {
+                    if (c[t] === 4) out.push(lowest(h, t));
+                    else if (c[t] && g.melds[s].some((m) => m.k === "pung" && m.tiles[0] >> 2 === t)) out.push(lowest(h, t));
+                }
+                return g.dp - g.wp > DEAD_WALL ? out : [];
+            }
+            function selfWin(g, s) {
+                if (g.drawn === -1) return null;
+                return scoreHand(g, s, g.hands[s], { self: true, kong: g.kongDraw, last: wallLeft(g) <= 0 });
+            }
+
+            // ---- Computer players -------------------------------------------------------------
+            // Simple and the same on every device: win when they can, pung honours (or
+            // anything once their hand is open), never chow, and throw the tile that
+            // helps their hand least.
+            function tileValue(t, c, s) {
+                let v = c[t] >= 3 ? 40 : c[t] === 2 ? 18 : 0;
+                if (t < 27) {
+                    const k = t % 9;
+                    const at = (d) => (k + d >= 0 && k + d <= 8 ? c[t + d] : 0);
+                    v += (at(-1) + at(1)) * 7 + (at(-2) + at(2)) * 3;
+                    if (k >= 2 && k <= 6) v += 2;
+                    else if (k === 1 || k === 7) v += 1;
+                } else if (t >= 31 || t === 27 || t === 27 + s) v += 3;
+                return v;
+            }
+            function botDiscard(g, s) {
+                const h = g.hands[s];
+                const c = countsOf(h);
+                let pick = -1;
+                let low = Infinity;
+                for (let t = 33; t >= 0; t--) {
+                    if (!c[t]) continue;
+                    const v = tileValue(t, c, s);
+                    if (v < low) {
+                        low = v;
+                        pick = t;
+                    }
+                }
+                let id = -1;
+                for (const x of h) if (x >> 2 === pick && x > id) id = x;
+                return id;
+            }
+            function botAnswer(g, o) {
+                const e = g.elig[o];
+                if (e.win) return { k: "win" };
+                const t = g.disc.tile >> 2;
+                if (e.pung && (t >= 27 || g.melds[o].some((m) => m.open))) return { k: "pung" };
+                return { k: "pass" };
+            }
+            /** Plays the computer seats until a person has to act (or the hand is over). */
+            function settle(g) {
+                for (let guard = 0; guard < 600 && !ended(g); guard++) {
+                    if (g.phase === "act") {
+                        const s = g.turn;
+                        if (!g.bot[s]) return;
+                        if (selfWin(g, s)) {
+                            win(g, s, { self: true, kong: g.kongDraw, last: wallLeft(g) <= 0 }, g.drawn, s);
+                            return;
+                        }
+                        discard(g, s, botDiscard(g, s));
+                        g.n++;
+                    } else if (g.phase === "claim") {
+                        for (let o = 0; o < 4; o++) if (g.resp[o] === null && g.bot[o]) g.resp[o] = botAnswer(g, o);
+                        if (g.resp.some((r) => r === null)) return;
+                        resolve(g);
+                    } else return;
+                }
+            }
+
+            /** Applies a person's move. Returns false, changing nothing, when it is not legal now. */
+            function applyMove(g, s, c) {
+                if (!g.started || ended(g) || s === -1 || g.bot[s] || c.n !== g.n) return false;
+                const okId = (x) => Number.isInteger(x) && x >= 0 && x < 136;
+                if (c.kind === "discard" || c.kind === "kong" || c.kind === "tsumo") {
+                    if (g.phase !== "act" || g.turn !== s) return false;
+                    if (c.kind === "discard") {
+                        if (!okId(c.tile) || g.hands[s].indexOf(c.tile) === -1) return false;
+                        discard(g, s, c.tile);
+                        g.n++;
+                    } else if (c.kind === "kong") {
+                        if (!okId(c.tile) || kongOptions(g, s).every((x) => x >> 2 !== c.tile >> 2)) return false;
+                        if (!kong(g, s, c.tile)) return false;
+                        g.n++;
+                    } else {
+                        if (!selfWin(g, s)) return false;
+                        win(g, s, { self: true, kong: g.kongDraw, last: wallLeft(g) <= 0 }, g.drawn, s);
+                    }
+                } else if (c.kind === "pass" || c.kind === "claim") {
+                    if (g.phase !== "claim" || !g.elig[s] || g.resp[s] !== null) return false;
+                    const e = g.elig[s];
+                    if (c.kind === "pass") g.resp[s] = { k: "pass" };
+                    else if (c.k === "win" && e.win) g.resp[s] = { k: "win" };
+                    else if (c.k === "pung" && e.pung) g.resp[s] = { k: "pung" };
+                    else if (c.k === "kong" && e.kong) g.resp[s] = { k: "kong" };
+                    else if (c.k === "chow" && Array.isArray(c.tiles) && c.tiles.length === 2 && c.tiles.every(okId)) {
+                        const a = c.tiles[0],
+                            b = c.tiles[1];
+                        const want = e.chows.find((p) => (p[0] >> 2 === a >> 2 && p[1] >> 2 === b >> 2) || (p[0] >> 2 === b >> 2 && p[1] >> 2 === a >> 2));
+                        if (!want || a === b || g.hands[s].indexOf(a) === -1 || g.hands[s].indexOf(b) === -1) return false;
+                        g.resp[s] = { k: "chow", tiles: [a, b] };
+                    } else return false;
+                } else return false;
+                settle(g);
+                return true;
+            }
+
+            /** Takes one room event into the games map. Returns the game it changed. */
+            function ingest(ev) {
+                if (!ev || ev.type !== EVENT_TYPE) return null;
+                const c = ev.content || {};
+                if (c.v !== 1 || typeof c.game !== "string") return null;
+                const sender = ev.sender;
+                const id = ev.event_id || c.game + ":" + c.kind + ":" + c.n + ":" + sender;
+                if (seenEvents.has(id)) return null;
+                seenEvents.add(id);
+                recordEvent(c.game, ev.event_id, sender, c.kind);
+                if (deleted.has(c.game)) return null;
+                const ts = Number(ev.origin_server_ts) || Date.now();
+                let g = games.get(c.game);
+
+                if (c.kind === "new") {
+                    if (g || typeof c.seed_hash !== "string" || !HEX64.test(c.seed_hash)) return null;
+                    g = freshGame(c.game, sender, ts);
+                    g.seedHash = c.seed_hash;
+                    g.rematchOf = typeof c.rematch === "string" ? c.rematch : null;
+                    if (Array.isArray(c.invited))
+                        g.invited = c.invited.filter((u, i, a) => typeof u === "string" && u !== sender && a.indexOf(u) === i).slice(0, MAX_PLAYERS - 1);
+                    if (sender === me && typeof c.sealed === "string") {
+                        const s = unseal(c.sealed, me + ":" + c.game + ":seed");
+                        if (s && HEX32.test(s) && sha256(s) === g.seedHash) mySeeds.set(c.game, s);
+                    }
+                    g.seq++;
+                    games.set(c.game, g);
+                    return g;
+                }
+                if (!g) return null;
+                const seat = seatOf(g, sender);
+                if (c.kind === "join") {
+                    if (g.started || ended(g) || seat !== -1 || g.players.length >= MAX_PLAYERS) return null;
+                    if (typeof c.seed !== "string" || !HEX32.test(c.seed)) return null;
+                    g.players.push(sender);
+                    g.seeds.set(sender, c.seed);
+                    g.log.push({ kind: "join" });
+                } else if (c.kind === "start") {
+                    if (g.started || ended(g) || sender !== g.creator) return null;
+                    if (typeof c.seed !== "string" || !HEX32.test(c.seed) || !Array.isArray(c.players)) return null;
+                    const list = c.players;
+                    if (list.length < MIN_PLAYERS || list.length > MAX_PLAYERS || list[0] !== g.creator) return null;
+                    if (list.some((u, i) => typeof u !== "string" || list.indexOf(u) !== i || (i > 0 && !g.seeds.has(u)))) return null;
+                    if (sha256(c.seed) !== g.seedHash) {
+                        g.cancelled = true;
+                        g.msg = nameOf(sender) + "'s wall seed did not match, so the game is off.";
+                    } else {
+                        g.players = list.slice();
+                        g.log.push({ kind: "start" });
+                        deal(g, c.seed);
+                    }
+                } else if (c.kind === "resign") {
+                    if (ended(g) || seat === -1) return null;
+                    if (!g.started) {
+                        if (seat === 0) {
+                            g.cancelled = true;
+                            g.msg = "Game cancelled.";
+                        } else {
+                            g.players.splice(seat, 1);
+                            g.seeds.delete(sender);
+                        }
+                    } else {
+                        if (g.bot[seat]) return null;
+                        g.bot[seat] = true;
+                        g.log.push({ kind: "left", seat });
+                        if (g.bot.every((b) => b)) {
+                            g.cancelled = true;
+                            g.msg = "Everyone left the table.";
+                        } else settle(g);
+                    }
+                } else if (!applyMove(g, seat, c)) return null;
+                g.seq++;
+                g.ts = Math.max(g.ts, ts);
+                return g;
+            }
+
+            /** The people a game now waits on. */
+            function waitingOn(g) {
+                if (!g.started || ended(g)) return [];
+                if (g.phase === "act") return g.bot[g.turn] ? [] : [g.seats[g.turn]];
+                return g.resp ? g.seats.filter((u, o) => u && !g.bot[o] && g.resp[o] === null) : [];
+            }
+            function seatName(g, s) {
+                const u = g.seats[s];
+                if (!u) return "Computer " + WINDS[s];
+                return nameOf(u) + (g.bot[s] ? " (computer)" : "");
+            }
+            function who(g, s) {
+                return g.seats[s] === me && !g.bot[s] ? "You" : seatName(g, s);
+            }
+
+            function gameStatus(g) {
+                const s = seatOf(g, me);
+                if (g.cancelled) return { text: "Cancelled", go: false, done: true };
+                if (g.result) {
+                    if (g.result.kind === "drawn") return { text: "Draw", go: false, done: true };
+                    return { text: g.result.seat === s ? "You won" : seatName(g, g.result.seat) + " won", go: false, done: true };
+                }
+                if (!g.started) {
+                    const n = g.players.length;
+                    if (s === 0) return { text: "Start (" + n + ")", go: true, done: false };
+                    if (s !== -1) return { text: "Waiting to start", go: false, done: false };
+                    if (g.invited.indexOf(me) !== -1) return { text: "Rematch", go: true, done: false };
+                    return { text: n >= MAX_PLAYERS ? "Full" : "Join (" + n + "/" + MAX_PLAYERS + ")", go: n < MAX_PLAYERS, done: false };
+                }
+                if (waitingOn(g).indexOf(me) !== -1) return { text: g.phase === "act" ? "Your turn" : "Claim?", go: true, done: false };
+                return { text: "Playing", go: false, done: false };
+            }
+
+            // ---- Lobby -------------------------------------------------------------------------
+            function people(g) {
+                return g.started ? g.seats.filter((u) => u) : g.players;
+            }
+            function renderLobby() {
+                const mine = [];
+                const open = [];
+                const done = [];
+                const list = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
+                for (const g of list) {
+                    const st = gameStatus(g);
+                    const inIt = people(g).indexOf(me) !== -1;
+                    const invited = !g.started && g.invited.indexOf(me) !== -1;
+                    if (st.done) {
+                        if (inIt && !g.cancelled) done.push(g);
+                    } else if (inIt || invited) mine.push(g);
+                    else if (!g.started && g.players.length < MAX_PLAYERS) open.push(g);
+                }
+                fillList($("my-games"), $("my-empty"), mine);
+                fillList($("open-games"), $("open-empty"), open);
+                fillList($("done-games"), $("done-empty"), done.slice(0, 10));
+            }
+            function playersText(g) {
+                const all = people(g);
+                const others = all.filter((u) => u !== me).map(nameOf);
+                const bots = g.started ? 4 - all.length : 0;
+                if (bots) others.push(bots + " computer" + (bots > 1 ? "s" : ""));
+                if (all.indexOf(me) === -1) return others.join(", ");
+                return others.length ? "with " + others.join(", ") : "Just you so far";
+            }
+            function fillList(ul, empty, items) {
+                ul.textContent = "";
+                empty.hidden = items.length > 0;
+                for (const g of items) {
+                    const st = gameStatus(g);
+                    const li = el("li");
+                    const b = el("button", { type: "button" });
+                    const face = people(g).find((u) => u !== me) || g.creator;
+                    b.appendChild(avatarEl(face));
+                    b.appendChild(el("span", { className: "vs" }, playersText(g)));
+                    b.appendChild(el("span", { className: "tag" + (st.go ? " go" : "") }, st.text));
+                    b.addEventListener("click", () => openGame(g.gid, true));
+                    li.appendChild(b);
+                    ul.appendChild(li);
+                }
+            }
+            function showLobbyNote(text, isError) {
+                const n = $("lobby-note");
+                n.textContent = text || "";
+                n.hidden = !text;
+                n.className = "note" + (isError ? " err" : "");
+            }
+
+            // ---- Tile art ------------------------------------------------------------------------
+            const CJK = "'Noto Serif CJK SC','Noto Sans CJK SC','Songti SC','SimSun','Microsoft YaHei','PingFang SC','Hiragino Sans GB',serif";
+            const INK = { blue: "#1e4fa0", green: "#1b7a43", red: "#bf2a20", black: "#1d1b18" };
+            const DOT_AT = {
+                1: [[15, 20, 9.5]],
+                2: [[15, 11, 5.4], [15, 29, 5.4]],
+                3: [[8, 9, 4.6], [15, 20, 4.6], [22, 31, 4.6]],
+                4: [[9.5, 11, 5], [20.5, 11, 5], [9.5, 29, 5], [20.5, 29, 5]],
+                5: [[8.5, 9.5, 4.3], [21.5, 9.5, 4.3], [15, 20, 4.3], [8.5, 30.5, 4.3], [21.5, 30.5, 4.3]],
+                6: [[9.5, 8, 4.2], [20.5, 8, 4.2], [9.5, 20, 4.2], [20.5, 20, 4.2], [9.5, 32, 4.2], [20.5, 32, 4.2]],
+                7: [[7, 6.5, 3.4], [15, 10.5, 3.4], [23, 14.5, 3.4], [9.5, 23.5, 3.8], [20.5, 23.5, 3.8], [9.5, 33, 3.8], [20.5, 33, 3.8]],
+                8: [[9.5, 6, 3.5], [20.5, 6, 3.5], [9.5, 15.3, 3.5], [20.5, 15.3, 3.5], [9.5, 24.7, 3.5], [20.5, 24.7, 3.5], [9.5, 34, 3.5], [20.5, 34, 3.5]],
+                9: [7, 15, 23].flatMap((y) => [7, 15, 23].map((x) => [x, y + 2.5 + (y - 15) * 0.45, 3.7])),
+            };
+            const DOT_INK = [INK.blue, INK.green, INK.red];
+            const STICK_AT = {
+                2: [[15, 4, 14], [15, 22, 14]],
+                3: [[15, 4, 14], [8.5, 22, 14], [21.5, 22, 14]],
+                4: [[8.5, 4, 14], [21.5, 4, 14], [8.5, 22, 14], [21.5, 22, 14]],
+                5: [[7.5, 4, 14], [22.5, 4, 14], [15, 13, 14, 1], [7.5, 22, 14], [22.5, 22, 14]],
+                6: [[7, 4, 14], [15, 4, 14], [23, 4, 14], [7, 22, 14], [15, 22, 14], [23, 22, 14]],
+                7: [[15, 2, 10, 1], [7, 14, 10], [15, 14, 10], [23, 14, 10], [7, 27, 10], [15, 27, 10], [23, 27, 10]],
+                8: [[6, 4, 14], [12, 4, 14], [18, 4, 14], [24, 4, 14], [6, 22, 14], [12, 22, 14], [18, 22, 14], [24, 22, 14]],
+                9: [2, 14, 26].flatMap((y) => [7, 15, 23].map((x) => [x, y, 10, x === 15 ? 1 : 0])),
+            };
+            function dot(x, y, r, col) {
+                return (
+                    '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + col + '"/>' +
+                    '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.64).toFixed(2) + '" fill="#fbf6e6"/>' +
+                    '<circle cx="' + x + '" cy="' + y + '" r="' + (r * 0.32).toFixed(2) + '" fill="' + col + '"/>'
+                );
+            }
+            function stick(x, y, h, red) {
+                const col = red ? INK.red : INK.green;
+                return (
+                    '<rect x="' + (x - 1.9) + '" y="' + y + '" width="3.8" height="' + h + '" rx="1.9" fill="' + col + '"/>' +
+                    '<rect x="' + (x - 2.5) + '" y="' + (y + h / 2 - 0.7) + '" width="5" height="1.4" rx=".7" fill="' + col + '"/>' +
+                    '<rect x="' + (x - 0.5) + '" y="' + (y + 1.2) + '" width="1" height="' + (h - 2.4) + '" fill="#fff" opacity=".35"/>'
+                );
+            }
+            function glyph(x, y, size, col, ch, font) {
+                return (
+                    '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + col + '" text-anchor="middle" font-family="' + (font || CJK) +
+                    '" font-weight="700">' + ch + "</text>"
+                );
+            }
+            function corner(text) {
+                return '<text x="3" y="8" font-size="7" font-weight="800" fill="#6a6252" font-family="Segoe UI,system-ui,sans-serif">' + text + "</text>";
+            }
+            const faceCache = [];
+            function tileFace(t) {
+                if (faceCache[t]) return faceCache[t];
+                let body = "";
+                const k = (t % 9) + 1;
+                if (t < 9) body = corner(k) + glyph(15, 18, 14, INK.blue, NUMS[k - 1]) + glyph(15, 35, 15, INK.red, "萬");
+                else if (t < 18) {
+                    const at = DOT_AT[k];
+                    at.forEach((p, i) => (body += dot(p[0], p[1], p[2], k === 1 ? INK.red : DOT_INK[(i + k) % 3])));
+                    if (k === 1) body += '<circle cx="15" cy="20" r="12" fill="none" stroke="' + INK.blue + '" stroke-width="1.2" stroke-dasharray="2 1.4"/>';
+                } else if (t < 27) {
+                    if (k === 1) {
+                        body =
+                            stick(15, 9, 26) +
+                            '<path d="M15 10c-6-4-9-1-10 2 4 0 7 0 10-2zm0 0c6-4 9-1 10 2-4 0-7 0-10-2z" fill="' + INK.red + '"/>' +
+                            '<circle cx="15" cy="7" r="3" fill="' + INK.red + '"/><circle cx="16" cy="6.4" r=".8" fill="#fff"/>';
+                    } else for (const p of STICK_AT[k]) body += stick(p[0], p[1], p[2], p[3]);
+                } else if (t < 31) body = corner("ESWN"[t - 27]) + glyph(15, 30, 22, INK.black, WIND_CH[t - 27]);
+                else if (t === 31) body = corner("R") + glyph(15, 30, 22, INK.red, "中");
+                else if (t === 32) body = corner("G") + glyph(15, 30, 22, INK.green, "發");
+                else
+                    body =
+                        corner("Wh") +
+                        '<rect x="6" y="8" width="18" height="26" rx="2" fill="none" stroke="' + INK.blue + '" stroke-width="2.4"/>' +
+                        '<rect x="9" y="11" width="12" height="20" rx="1" fill="none" stroke="' + INK.blue + '" stroke-width="1"/>';
+                faceCache[t] = '<svg viewBox="0 0 30 40" aria-hidden="true">' + body + "</svg>";
+                return faceCache[t];
+            }
+            function tileEl(id, tag) {
+                const d = document.createElement(tag || "div");
+                d.className = "tile";
+                if (tag === "button") d.type = "button";
+                d.innerHTML = tileFace(id >> 2);
+                d.dataset.id = String(id);
+                d.setAttribute("aria-label", tileName(id >> 2));
+                if (tag !== "button") d.setAttribute("role", "img");
+                return d;
+            }
+            function backEl() {
+                const d = el("div", { className: "tile back", "aria-hidden": "true" });
+                return d;
+            }
+            function meldEl(m, hideConcealed) {
+                const box = el("div", { className: "meld", role: "group", "aria-label": (m.open ? "" : "concealed ") + m.k + " of " + tileName(m.tiles[0] >> 2) });
+                m.tiles.forEach((id, i) => {
+                    if (!m.open && hideConcealed && (i === 0 || i === 3)) box.appendChild(backEl());
+                    else {
+                        const t = tileEl(id);
+                        if (m.open && id === m.claimed) t.classList.add("side");
+                        box.appendChild(t);
+                    }
+                });
+                return box;
+            }
+            function sortHand(h) {
+                return h.slice().sort((a, b) => a - b);
+            }
+
+            // ---- Game view ---------------------------------------------------------------------
+            const view = {
+                gid: null,
+                busy: false,
+                sel: -1,
+                resignArmed: false,
+                deleteArmed: false,
+                shownLog: 0,
+                lastGid: null,
+            };
+            function current() {
+                return view.gid ? games.get(view.gid) : null;
+            }
+            function openGame(gid) {
+                const g = games.get(gid);
+                if (!g) return;
+                view.gid = gid;
+                view.busy = false;
+                view.sel = -1;
+                view.resignArmed = false;
+                view.deleteArmed = false;
+                view.shownLog = g.log.length;
+                $("lobby").hidden = true;
+                $("game").hidden = false;
+                renderGameUi();
+            }
+            function closeGame() {
+                Sfx.cancel();
+                view.gid = null;
+                $("game").hidden = true;
+                $("lobby").hidden = false;
+                renderLobby();
+            }
+            function mySeat(g) {
+                const s = seatOf(g, me);
+                return g.started && s !== -1 && !g.bot[s] ? s : -1;
+            }
+            function myAct(g) {
+                const s = mySeat(g);
+                return s !== -1 && !ended(g) && g.phase === "act" && g.turn === s && !view.busy;
+            }
+            function myClaim(g) {
+                const s = mySeat(g);
+                return s !== -1 && !ended(g) && g.phase === "claim" && g.elig[s] && g.resp[s] === null && !view.busy ? g.elig[s] : null;
+            }
+            function statusOf(g) {
+                const s = mySeat(g);
+                if (g.cancelled) return [g.msg || "This game was cancelled.", false];
+                if (g.result) {
+                    if (g.result.kind === "drawn") return ["The wall ran out. This hand is a draw.", true];
+                    const r = g.result;
+                    const how = r.self ? "self-drawn " + tileName(r.tile >> 2) : tileName(r.tile >> 2) + " from " + who(g, r.from);
+                    return [who(g, r.seat) + (r.seat === s ? " win" : " wins") + " with " + r.fan + " fan, on " + how + ".", true];
+                }
+                if (!g.started) {
+                    const n = g.players.length;
+                    const seatIx = seatOf(g, me);
+                    if (seatIx === 0)
+                        return [
+                            n < MAX_PLAYERS
+                                ? "Start now and computer players take the " + (MAX_PLAYERS - n) + " empty seat" + (MAX_PLAYERS - n > 1 ? "s" : "") + ", or wait for more people."
+                                : "The table is full. Start when ready.",
+                            false,
+                        ];
+                    if (seatIx !== -1) return ["Waiting for " + nameOf(g.creator) + " to start.", false];
+                    if (n >= MAX_PLAYERS) return ["This game is full.", false];
+                    return [g.invited.indexOf(me) !== -1 ? nameOf(g.creator) + " wants a rematch." : "Join to play.", false];
+                }
+                if (view.busy) return ["Sending...", false];
+                const opt = myClaim(g);
+                if (opt) return [who(g, g.disc.seat) + " discarded " + tileName(g.disc.tile >> 2) + ". " + (opt.win ? "You can win with it!" : "Claim it or pass."), true];
+                if (myAct(g)) {
+                    if (selfWin(g, s)) return ["You can win! Declare it, or discard to play on.", true];
+                    if (g.drawn === -1) return ["Discard a tile to finish your " + (g.melds[s].length ? "claim" : "turn") + ".", true];
+                    return ["You drew " + tileName(g.drawn >> 2) + ". Discard a tile.", true];
+                }
+                const w = waitingOn(g);
+                if (g.phase === "claim" && w.length)
+                    return ["Waiting for " + w.map((u) => nameOf(u)).join(" and ") + " to decide on " + tileName(g.disc.tile >> 2) + ".", false];
+                return ["Waiting for " + who(g, g.turn) + " to discard.", false];
+            }
+
+            function renderGameUi() {
+                const g = current();
+                if (!g) return;
+                $("game-title").textContent = g.started ? GAME : GAME + ": waiting room";
+                const [text, mine] = statusOf(g);
+                const st = $("status");
+                st.textContent = text;
+                st.className = "status" + (mine ? " mine" : "");
+                renderTable(g);
+                renderHand(g);
+                renderActions(g);
+                const s = seatOf(g, me);
+                const playing = g.started ? mySeat(g) !== -1 : s !== -1;
+                $("resign").hidden = ended(g) || !playing;
+                $("resign").textContent = view.resignArmed ? "Confirm" : !g.started && s === 0 ? "Cancel" : "Leave";
+                $("resign").title = g.started ? "A computer player takes your seat" : "";
+                $("delete").hidden = people(g).indexOf(me) === -1 || !ZamWidget.hasCapability(CAP_REDACT);
+                $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
+                if (g.log.length > view.shownLog) {
+                    const fresh = g.log.slice(view.shownLog);
+                    view.shownLog = g.log.length;
+                    animate(g, fresh);
+                }
+            }
+
+            /** Seat shown at each place: you at the bottom, the next seat on the right. */
+            function placeOf(g) {
+                const base = Math.max(0, seatOf(g, me));
+                return { bot: base, right: (base + 1) % 4, top: (base + 2) % 4, left: (base + 3) % 4 };
+            }
+            function renderTable(g) {
+                const t = $("table");
+                t.textContent = "";
+                if (!g.started) {
+                    t.className = "wait";
+                    t.appendChild(seatsPanel(g));
+                    return;
+                }
+                t.className = "";
+                const w = t.clientWidth || 360;
+                t.style.setProperty("--pw", Math.max(15, Math.min(26, Math.floor(w / 19))) + "px");
+                t.style.setProperty("--mw", Math.max(14, Math.min(22, Math.floor(w / 24))) + "px");
+                const pl = placeOf(g);
+                const showAll = ended(g);
+                for (const [area, s] of [
+                    ["a-top", pl.top],
+                    ["a-left", pl.left],
+                    ["a-right", pl.right],
+                ])
+                    t.appendChild(seatPanel(g, s, area, showAll));
+                const mid = el("div", { className: "a-mid mid" });
+                const wall = el("div", { className: "wall" });
+                wall.appendChild(el("span", null, wallLeft(g) + " tiles left in the wall"));
+                mid.appendChild(wall);
+                mid.appendChild(el("div", { className: "callout", id: "callout" }, ""));
+                if (g.result && g.result.kind === "win") mid.appendChild(resultBox(g));
+                t.appendChild(mid);
+                const bot = el("div", { className: "a-bot sp" });
+                bot.appendChild(whoEl(g, pl.bot));
+                if (showAll) bot.appendChild(revealEl(g, pl.bot));
+                bot.appendChild(pondEl(g, pl.bot));
+                t.appendChild(bot);
+            }
+            function whoEl(g, s) {
+                const box = el("div", { className: "who" + (!ended(g) && g.phase === "act" && g.turn === s ? " turn" : "") });
+                if (g.seats[s]) box.appendChild(avatarEl(g.seats[s]));
+                const wind = el("span", { className: "wind" + (s === 0 ? " east" : ""), title: WINDS[s] + " seat" }, "ESWN"[s]);
+                box.appendChild(wind);
+                box.appendChild(el("span", { className: "nm" }, g.seats[s] === me && !g.bot[s] ? "You" : seatName(g, s)));
+                if (!ended(g)) box.appendChild(el("span", { className: "cnt", title: "Tiles in hand" }, String(g.hands[s].length)));
+                if (!ended(g) && g.phase === "claim" && g.resp && g.resp[s] === null) box.appendChild(el("span", { className: "think", title: "Deciding" }, "?"));
+                return box;
+            }
+            function pondEl(g, s) {
+                const p = el("div", { className: "pond", role: "group", "aria-label": seatName(g, s) + "'s discards" });
+                const last = g.phase === "claim" && g.disc && g.disc.seat === s ? g.disc.tile : -1;
+                for (const id of g.ponds[s]) {
+                    const t = tileEl(id);
+                    if (id === last) t.classList.add("newest");
+                    p.appendChild(t);
+                }
+                return p;
+            }
+            function revealEl(g, s) {
+                const r = el("div", { className: "row reveal", role: "group", "aria-label": seatName(g, s) + "'s hand" });
+                for (const id of sortHand(g.hands[s])) r.appendChild(tileEl(id));
+                return r;
+            }
+            function seatPanel(g, s, area, showAll) {
+                const sp = el("div", { className: "sp " + area });
+                sp.dataset.seat = String(s);
+                sp.appendChild(whoEl(g, s));
+                if (g.melds[s].length) {
+                    const ms = el("div", { className: "melds" });
+                    for (const m of g.melds[s]) ms.appendChild(meldEl(m, !showAll));
+                    sp.appendChild(ms);
+                }
+                if (showAll) sp.appendChild(revealEl(g, s));
+                sp.appendChild(pondEl(g, s));
+                return sp;
+            }
+            function resultBox(g) {
+                const r = g.result;
+                const box = el("div", { className: "result" });
+                box.appendChild(el("h3", null, who(g, r.seat) + (r.seat === mySeat(g) ? " win!" : " wins!")));
+                const ul = el("ul");
+                for (const [name, fan] of r.items) ul.appendChild(el("li", null, name + (fan ? ": " + fan : "")));
+                box.appendChild(ul);
+                box.appendChild(el("div", { className: "total" }, r.fan + " fan" + (r.fan >= MAX_FAN ? " (limit)" : "")));
+                return box;
+            }
+            function seatsPanel(g) {
+                const box = el("div", { className: "seats" });
+                box.appendChild(el("h3", null, g.cancelled ? "Cancelled" : "Players (" + g.players.length + " of 4)"));
+                const ul = el("ul");
+                g.players.forEach((u, i) => {
+                    const li = el("li");
+                    li.appendChild(avatarEl(u));
+                    li.appendChild(el("span", null, (u === me ? "You" : nameOf(u)) + " (" + WINDS[i] + (i === 0 ? ", dealer" : "") + ")"));
+                    ul.appendChild(li);
+                });
+                for (const u of g.invited)
+                    if (g.players.indexOf(u) === -1) {
+                        const li = el("li", { className: "empty-seat" });
+                        li.appendChild(avatarEl(u));
+                        li.appendChild(el("span", null, nameOf(u) + " (invited)"));
+                        ul.appendChild(li);
+                    }
+                for (let i = g.players.length; i < 4; i++) ul.appendChild(el("li", { className: "empty-seat" }, WINDS[i] + ": open seat"));
+                box.appendChild(ul);
+                if (!g.cancelled) box.appendChild(el("p", { className: "hint" }, "Seats still open at the start go to computer players."));
+                return box;
+            }
+            function renderHand(g) {
+                const box = $("hand");
+                box.textContent = "";
+                const s = mySeat(g);
+                const off = s === -1 || ended(g);
+                $("hand-wrap").hidden = off;
+                if (off) return;
+                const w = $("hand-wrap").clientWidth - 8;
+                const nTiles = g.hands[s].length + g.melds[s].length * 2.9 + 1.2;
+                box.style.setProperty("--hw", Math.max(20, Math.min(44, Math.floor(w / nTiles) - 3)) + "px");
+                if (g.melds[s].length) {
+                    const ms = el("div", { className: "my-melds" });
+                    for (const m of g.melds[s]) ms.appendChild(meldEl(m, false));
+                    box.appendChild(ms);
+                }
+                const act = myAct(g);
+                const hand = sortHand(g.hands[s].filter((id) => id !== g.drawn));
+                if (g.drawn !== -1) hand.push(g.drawn);
+                const claim = myClaim(g);
+                const hintT = claim ? g.disc.tile >> 2 : -1;
+                for (const id of hand) {
+                    const b = tileEl(id, "button");
+                    if (id === g.drawn) b.classList.add("drawn");
+                    if (id === view.sel && act) b.classList.add("sel");
+                    if (hintT !== -1 && (id >> 2 === hintT || (claim.chows || []).some((p) => p.indexOf(id) !== -1))) b.classList.add("hint");
+                    b.addEventListener("click", () => tapTile(id));
+                    box.appendChild(b);
+                }
+            }
+            function callBtn(label, tiles, cls, fn) {
+                const b = el("button", { className: "btn call " + (cls || ""), type: "button" });
+                b.appendChild(el("span", null, label));
+                for (const id of tiles || []) b.appendChild(tileEl(id));
+                b.addEventListener("click", fn);
+                return b;
+            }
+            function renderActions(g) {
+                const box = $("actions");
+                box.textContent = "";
+                const s = seatOf(g, me);
+                if (!g.started) {
+                    if (ended(g)) return;
+                    if (s === 0) {
+                        const b = el("button", { className: "btn primary", type: "button" }, "Start (" + g.players.length + (g.players.length < 4 ? " + " + (4 - g.players.length) + " computer" : "") + ")");
+                        b.disabled = view.busy;
+                        b.addEventListener("click", startGame);
+                        box.appendChild(b);
+                    } else if (s === -1 && g.players.length < MAX_PLAYERS) {
+                        const b = el("button", { className: "btn primary", type: "button" }, g.invited.indexOf(me) !== -1 ? "Join the rematch" : "Join this game");
+                        b.addEventListener("click", joinGame);
+                        box.appendChild(b);
+                    }
+                    return;
+                }
+                if (ended(g)) {
+                    if (!g.cancelled && people(g).indexOf(me) !== -1) {
+                        const b = el("button", { className: "btn primary", type: "button" }, "Next hand");
+                        b.addEventListener("click", rematch);
+                        box.appendChild(b);
+                    }
+                    return;
+                }
+                const opt = myClaim(g);
+                if (opt) {
+                    const d = g.disc.tile;
+                    if (opt.win) box.appendChild(callBtn("Win", [d], "win", () => answer({ kind: "claim", k: "win" })));
+                    if (opt.kong) box.appendChild(callBtn("Kong", [d], "", () => answer({ kind: "claim", k: "kong" })));
+                    if (opt.pung) box.appendChild(callBtn("Pung", [d], "", () => answer({ kind: "claim", k: "pung" })));
+                    for (const p of opt.chows) {
+                        const tiles = p.concat([d]).sort((a, b) => a - b);
+                        box.appendChild(callBtn("Chow", tiles, "", () => answer({ kind: "claim", k: "chow", tiles: p })));
+                    }
+                    const pass = el("button", { className: "btn", type: "button" }, "Pass");
+                    pass.addEventListener("click", () => answer({ kind: "pass" }));
+                    box.appendChild(pass);
+                    return;
+                }
+                if (myAct(g)) {
+                    const me_ = mySeat(g);
+                    if (selfWin(g, me_)) box.appendChild(callBtn("Win", [], "win", () => answer({ kind: "tsumo" })));
+                    for (const id of kongOptions(g, me_)) box.appendChild(callBtn("Kong", [id], "", () => answer({ kind: "kong", tile: id })));
+                    if (view.sel !== -1 && g.hands[me_].indexOf(view.sel) !== -1)
+                        box.appendChild(callBtn("Discard", [view.sel], "", () => answer({ kind: "discard", tile: view.sel })));
+                    else box.appendChild(el("span", { className: "note" }, "Tap a tile, then tap it again to discard."));
+                }
+            }
+
+            // ---- Animations and sound ---------------------------------------------------------
+            Sfx.define({
+                clack(o) {
+                    Sfx.noise({ f: 2600, q: 5, d: 0.045, v: 0.28 * o.v });
+                    Sfx.tone({ f: 1900, f2: 1500, type: "triangle", d: 0.04, v: 0.06 * o.v });
+                },
+                call(o) {
+                    Sfx.notes([[587, 0, 0.12], [880, 0.09, 0.22]], { type: "square", v: 0.06 * o.v });
+                    Sfx.noise({ f: 2600, q: 5, d: 0.05, at: 0.05, v: 0.24 * o.v });
+                },
+                kong(o) {
+                    for (let i = 0; i < 4; i++) Sfx.noise({ f: 2400 + i * 100, q: 5, d: 0.04, at: i * 0.06, v: 0.24 * o.v });
+                    Sfx.tone({ f: 196, f2: 147, type: "triangle", d: 0.3, at: 0.24, v: 0.15 * o.v });
+                },
+                gong(o) {
+                    Sfx.tone({ f: 110, f2: 104, type: "sine", d: 1.6, v: 0.32 * o.v });
+                    Sfx.tone({ f: 233, f2: 228, type: "sine", d: 1.2, v: 0.12 * o.v });
+                    Sfx.tone({ f: 351, type: "sine", d: 0.9, v: 0.06 * o.v });
+                },
+            });
+            const STEP = 380; // ms between the moves shown one after another
+            function callout(text, delay) {
+                setTimeout(() => {
+                    const c = $("callout");
+                    if (!c) return;
+                    c.textContent = text;
+                    c.animate([{ transform: "scale(1.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 260, easing: "ease-out" });
+                    setTimeout(() => {
+                        if ($("callout") === c && c.textContent === text) c.textContent = "";
+                    }, 1300);
+                }, delay);
+            }
+            /** Shows the moves since the last redraw one after another. */
+            function animate(g, fresh) {
+                const sMe = mySeat(g);
+                let k = 0;
+                const pop = (node, delay) => {
+                    if (node)
+                        node.animate(
+                            [
+                                { transform: "translateY(-14px) scale(1.25)", opacity: 0 },
+                                { transform: "none", opacity: 1 },
+                            ],
+                            { duration: 260, delay, easing: "cubic-bezier(.2,.8,.25,1)", fill: "backwards" },
+                        );
+                };
+                for (const h of fresh.slice(-12)) {
+                    const delay = k * STEP;
+                    if (h.kind === "discard") {
+                        pop(document.querySelector('#table .pond .tile[data-id="' + h.tile + '"]'), delay);
+                        Sfx.later(delay, "clack");
+                        k++;
+                    } else if (h.kind === "claim") {
+                        callout(h.k.charAt(0).toUpperCase() + h.k.slice(1) + "!", delay);
+                        Sfx.later(delay, h.k === "kong" ? "kong" : "call");
+                        k += 2;
+                    } else if (h.kind === "kong") {
+                        callout("Kong!", delay);
+                        Sfx.later(delay, "kong");
+                        k += 2;
+                    } else if (h.kind === "win") {
+                        callout(h.seat === h.from ? "Self-drawn!" : "Win!", delay);
+                        Sfx.later(delay, "gong");
+                        Sfx.later(delay + 500, sMe === -1 ? "notify" : h.seat === sMe ? "win" : "lose");
+                    } else if (h.kind === "drawn") Sfx.later(delay, "draw");
+                    else if (h.kind === "start") Sfx.play("shuffle");
+                    else if (h.kind === "join") Sfx.play("join");
+                }
+                if (!ended(g) && waitingOn(g).indexOf(me) !== -1 && (!fresh.length || fresh[fresh.length - 1].seat !== sMe)) Sfx.later(k * STEP, "notify");
+            }
+            Sfx.define({
+                shuffle(o) {
+                    for (let i = 0; i < 9; i++) Sfx.noise({ f: 2300 + (i % 3) * 300, q: 4, d: 0.04, at: i * 0.06, v: 0.18 * o.v });
+                },
+            });
+
+            // ---- Input and sending ------------------------------------------------------------
+            let flashTimer = 0;
+            function flashStatus(text) {
+                const st = $("status");
+                st.textContent = text;
+                st.className = "status warn";
+                clearTimeout(flashTimer);
+                flashTimer = setTimeout(() => {
+                    if (current()) renderGameUi();
+                }, 2600);
+            }
+            // Matrix notifies a user named in m.mentions of any event type. Events that
+            // should not notify anyone say so with an empty m.mentions.
+            function addMention(content, users, body) {
+                const list = (Array.isArray(users) ? users : [users]).filter((u, i, a) => u && u !== me && a.indexOf(u) === i);
+                if (list.length) {
+                    content["m.mentions"] = { user_ids: list };
+                    if (body) content.body = body;
+                } else content["m.mentions"] = {};
+                return content;
+            }
+            async function sendGameEvent(content) {
+                return ZamWidget.sendEvent(EVENT_TYPE, content);
+            }
+            async function sendAndTake(content) {
+                const r = await sendGameEvent(content);
+                const g = ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() });
+                if (g) changed(g);
+                return g;
+            }
+            function tapTile(id) {
+                const g = current();
+                if (!g) return;
+                if (!myAct(g)) {
+                    if (myClaim(g)) flashStatus("Claim the discard or pass first.");
+                    return;
+                }
+                if (view.sel === id) {
+                    answer({ kind: "discard", tile: id });
+                    return;
+                }
+                view.sel = id;
+                Sfx.play("select");
+                renderHand(g);
+                renderActions(g);
+            }
+            /** Sends one of my moves, naming the people it hands the game to. */
+            async function answer(content) {
+                const g = current();
+                if (!g || view.busy) return;
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    flashStatus("Zam did not allow this widget to send moves.");
+                    return;
+                }
+                content.v = 1;
+                content.game = g.gid;
+                content.n = g.n;
+                const sim = structuredClone(g);
+                if (!applyMove(sim, mySeat(g), content)) {
+                    Sfx.play("error");
+                    flashStatus("That move is not possible right now.");
+                    return;
+                }
+                const next = sim.result ? people(g) : waitingOn(sim);
+                addMention(content, next, sim.result ? GAME + ": the hand is over." : nameOf(me) + " made a move. Your turn in " + GAME + ".");
+                view.busy = true;
+                view.sel = -1;
+                if (content.kind === "discard") Sfx.play("clack");
+                renderGameUi();
+                try {
+                    await sendAndTake(content);
+                } catch (e) {
+                    Sfx.play("error");
+                    view.busy = false;
+                    flashStatus("Could not send your move. Try again.");
+                    return;
+                }
+                view.busy = false;
+                if (current()) renderGameUi();
+            }
+            $("hand-wrap").addEventListener("keydown", (e) => {
+                if (e.key !== "Escape") return;
+                view.sel = -1;
+                const g = current();
+                if (g) {
+                    renderHand(g);
+                    renderActions(g);
+                }
+            });
+
+            /** After a game changed: redraw. */
+            function changed(g) {
+                if (view.gid === g.gid) renderGameUi();
+                else if (!view.gid) renderLobby();
+            }
+
+            async function newGame(rematchOf, invited) {
+                if (!ZamWidget.hasCapability(CAP_SEND)) {
+                    showLobbyNote("Zam did not allow this widget to send moves.", true);
+                    return null;
+                }
+                const gid = randomHex(8);
+                const seedA = randomHex(16);
+                mySeeds.set(gid, seedA);
+                const content = { v: 1, kind: "new", game: gid, seed_hash: sha256(seedA), sealed: seal(seedA, me + ":" + gid + ":seed") };
+                if (rematchOf) content.rematch = rematchOf;
+                if (invited && invited.length) content.invited = invited;
+                const postIt = $("post-invite").checked;
+                addMention(content, postIt ? null : invited, nameOf(me) + " wants to play another hand of " + GAME + ".");
+                const ev = { type: EVENT_TYPE, sender: me, content, origin_server_ts: Date.now() };
+                try {
+                    const r = await sendGameEvent(content);
+                    ev.event_id = r && r.event_id;
+                } catch (e) {
+                    showLobbyNote("Could not start a game in this room.", true);
+                    return null;
+                }
+                ingest(ev);
+                if (postIt) postInvite(gid, invited || []).catch(() => {});
+                return gid;
+            }
+
+            $("new-game").addEventListener("click", async () => {
+                $("new-game").disabled = true;
+                const gid = await newGame(null, null);
+                $("new-game").disabled = false;
+                if (gid) openGame(gid);
+            });
+            $("post-invite").checked = storeGet(STORE + "invite") !== "0";
+            $("post-invite").addEventListener("change", () => storeSet(STORE + "invite", $("post-invite").checked ? "1" : "0"));
+            $("back").addEventListener("click", closeGame);
+            async function sendSimple(content, mentionUsers, body, failText) {
+                addMention(content, mentionUsers, body);
+                view.busy = true;
+                try {
+                    await sendAndTake(content);
+                } catch (e) {
+                    view.busy = false;
+                    flashStatus(failText);
+                    return;
+                }
+                view.busy = false;
+                if (current()) renderGameUi();
+            }
+            $("resign").addEventListener("click", () => {
+                const g = current();
+                if (!g) return;
+                if (!view.resignArmed) {
+                    view.resignArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.resignArmed = false;
+                        if (current()) renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.resignArmed = false;
+                const content = { v: 1, kind: "resign", game: g.gid };
+                let next = g.started ? [] : g.players;
+                if (g.started) {
+                    const sim = structuredClone(g);
+                    sim.bot[seatOf(g, me)] = true;
+                    settle(sim);
+                    next = waitingOn(sim);
+                }
+                sendSimple(content, next, nameOf(me) + " left the " + GAME + " table.", "Could not reach the room.");
+            });
+            function joinGame() {
+                const g = current();
+                if (!g) return;
+                sendSimple(
+                    { v: 1, kind: "join", game: g.gid, seed: randomHex(16) },
+                    g.creator,
+                    nameOf(me) + " joined your " + GAME + " table.",
+                    "Could not join this game.",
+                );
+            }
+            function startGame() {
+                const g = current();
+                if (!g || g.started || seatOf(g, me) !== 0) return;
+                const seedA = mySeeds.get(g.gid);
+                if (!seedA) {
+                    flashStatus("Starting needs the device you made this game on.");
+                    return;
+                }
+                const players = g.players.slice();
+                const content = { v: 1, kind: "start", game: g.gid, seed: seedA, players };
+                const sim = structuredClone(g);
+                sim.players = players;
+                deal(sim, seedA);
+                sendSimple(content, waitingOn(sim).length ? players : [], nameOf(me) + " dealt " + GAME + ".", "Could not start the game.");
+            }
+            async function rematch() {
+                const g = current();
+                if (!g) return;
+                const twin = Array.from(games.values())
+                    .filter((o) => o.rematchOf === g.gid && !ended(o))
+                    .sort((a, b) => a.ts - b.ts)[0];
+                if (twin) {
+                    openGame(twin.gid);
+                    return;
+                }
+                const gid = await newGame(
+                    g.gid,
+                    people(g).filter((u) => u !== me),
+                );
+                if (gid && view.gid === g.gid) openGame(gid);
+            }
+
+            // ---- Deleting a game ------------------------------------------------------------------
+            // A player deletes a game by redacting their own events of it (and their
+            // invite card), each with a reason naming the game. Every device drops a
+            // game once one of its players redacts with that reason, or redacts its
+            // "new" event; the other players' devices then redact their own events too.
+            const DELETE_RE = /^Deleted Mahjong game ([0-9a-f]{8,32})$/;
+            function deleteReason(gid) {
+                return "Deleted Mahjong game " + gid;
+            }
+            function dropGame(gid) {
+                deleted.add(gid);
+                games.delete(gid);
+            }
+            async function redactMine(gid, ensureOne) {
+                const ids = (gameEvents.get(gid) || []).filter((e) => e.sender === me).map((e) => e.id);
+                const card = storeGet(cardKey(gid));
+                if (card) ids.push(card);
+                if (!ids.length && ensureOne) {
+                    const content = addMention({ v: 1, kind: "delete", game: gid }, null);
+                    const r = await sendGameEvent(content);
+                    if (r && r.event_id) {
+                        seenEvents.add(r.event_id);
+                        ids.push(r.event_id);
+                    }
+                }
+                let failed = 0;
+                for (const id of ids) {
+                    try {
+                        await ZamWidget.sendEvent("m.room.redaction", { redacts: id, reason: deleteReason(gid) });
+                    } catch (e) {
+                        failed++;
+                    }
+                }
+                if (card && failed === 0) storeSet(cardKey(gid), "");
+                return { sent: ids.length - failed, failed };
+            }
+            function ingestRedaction(ev) {
+                if (!ev || ev.type !== "m.room.redaction") return;
+                const c = ev.content || {};
+                const target = typeof ev.redacts === "string" ? ev.redacts : c.redacts;
+                const m = typeof c.reason === "string" ? DELETE_RE.exec(c.reason) : null;
+                const gid = m ? m[1] : newEventGame.get(target);
+                if (!gid || deleted.has(gid)) return;
+                const g = games.get(gid);
+                if (g && seatOf(g, ev.sender) === -1) return;
+                const wasMine = ev.sender !== me && (g ? seatOf(g, me) !== -1 : (gameEvents.get(gid) || []).some((e) => e.sender === me));
+                dropGame(gid);
+                if (view.gid === gid) {
+                    closeGame();
+                    showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
+                } else if (!view.gid) renderLobby();
+                if (wasMine && ZamWidget.hasCapability(CAP_REDACT)) redactMine(gid, false).catch(() => {});
+            }
+            $("delete").addEventListener("click", async () => {
+                const g = current();
+                if (!g || seatOf(g, me) === -1) return;
+                if (!view.deleteArmed) {
+                    view.deleteArmed = true;
+                    renderGameUi();
+                    setTimeout(() => {
+                        view.deleteArmed = false;
+                        if (current()) renderGameUi();
+                    }, 3000);
+                    return;
+                }
+                view.deleteArmed = false;
+                dropGame(g.gid);
+                closeGame();
+                showLobbyNote("Deleting the game...", false);
+                let failed = 0;
+                try {
+                    failed = (await redactMine(g.gid, true)).failed;
+                } catch (e) {
+                    failed = 1;
+                }
+                showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
+            });
+
+            // ---- Invite card --------------------------------------------------------------------
+            // Raw widget API request, for actions the shared client block does not wrap.
+            function hostRequest(action, data) {
+                return new Promise((resolve, reject) => {
+                    let origin = null;
+                    try {
+                        origin = new URL(new URLSearchParams(location.search).get("parentUrl") || "").origin;
+                    } catch (_) {}
+                    if (!origin || origin === "null" || window.parent === window) {
+                        reject(new Error("no host"));
+                        return;
+                    }
+                    const requestId = "fr-" + randomHex(8);
+                    const timer = setTimeout(() => {
+                        window.removeEventListener("message", onMsg);
+                        reject(new Error("timeout"));
+                    }, 30000);
+                    function onMsg(ev) {
+                        if (ev.source !== window.parent) return;
+                        const m = ev.data;
+                        if (!m || m.api !== "fromWidget" || m.requestId !== requestId || !("response" in m)) return;
+                        clearTimeout(timer);
+                        window.removeEventListener("message", onMsg);
+                        if (m.response && m.response.error) reject(new Error(m.response.error.message || "error"));
+                        else resolve(m.response || {});
+                    }
+                    window.addEventListener("message", onMsg);
+                    window.parent.postMessage({ api: "fromWidget", widgetId: ZamWidget.widgetId, requestId, action, data }, origin);
+                });
+            }
+
+            // ---- Invite card image --------------------------------------------------------------
+            // One WebP, drawn once and shipped in this file, so everyone who posts an
+            // invite has the very same bytes. A card already posted in this room, by
+            // anyone, is reused instead of uploaded again: it is downloaded and
+            // compared byte for byte first, so a look-alike posted by someone else is
+            // never picked up. The mxc:// it settles on is kept for the room.
+            //
+            // Zam reads the timeline only as far as it has loaded it, so uploading a
+            // card also sends a pointer to it: a CARD_EVENT, which no client shows,
+            // relating to the room's creation event. The server lists an event's
+            // relations however far back they are, so a card posted long ago is
+            // still found; the loaded timeline is the fallback. The card message
+            // itself must not carry that relation: matrix-js-sdk (Zam, Element)
+            // puts a relation to an event it has not loaded in no timeline at all,
+            // so the invite would never show.
+            const INVITE_CARD = { name: "mahjong.webp", w: 600, h: 320, data: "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" };
+            const CAP_READ_IMAGES = "org.matrix.msc2762.receive.event:m.room.message#m.image";
+            const CAP_FETCH = "org.matrix.msc4039.download_file";
+            function inviteFile() {
+                const bin = atob(INVITE_CARD.data);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                // Zam uploads only a File, not a bare Blob.
+                return new File([bytes], INVITE_CARD.name, { type: "image/webp" });
+            }
+            const CARD_REL = "moe.crafty.invite_card";
+            const CARD_EVENT = "moe.crafty.invite_card";
+            const CAP_CREATE = "org.matrix.msc2762.receive.state_event:m.room.create";
+            const CAP_CARD_SEND = "org.matrix.msc2762.send.event:" + CARD_EVENT;
+            const CAP_CARD_READ = "org.matrix.msc2762.receive.event:" + CARD_EVENT;
+            let createId = null;
+            /** The id of the room's m.room.create event, which Zam reads from the server. */
+            async function roomCreateId() {
+                if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
+                try {
+                    const r = await hostRequest("org.matrix.msc2876.read_events", { type: "m.room.create", state_key: "" });
+                    const ev = r && Array.isArray(r.events) ? r.events.find((e) => e && e.type === "m.room.create") : null;
+                    if (ev && typeof ev.event_id === "string") createId = ev.event_id;
+                } catch (_) {
+                    /* no pointers then */
+                }
+                return createId;
+            }
+            /** Leaves a pointer to a freshly uploaded card for later invites. */
+            async function pointToCard(url, size) {
+                if (!ZamWidget.hasCapability(CAP_CARD_SEND)) return;
+                const root = await roomCreateId();
+                if (!root) return;
+                try {
+                    await ZamWidget.sendEvent(CARD_EVENT, {
+                        bundle: WIDGET_BUNDLE_ID,
+                        url,
+                        size,
+                        "m.relates_to": { rel_type: CARD_REL, event_id: root },
+                    });
+                } catch (_) {
+                    /* the next upload tries again */
+                }
+            }
+            /**
+             * Cards posted in this room, newest first, as { url, size, bundle }: the
+             * pointers the server lists, then the invite images in the loaded timeline.
+             */
+            async function* cardCandidates() {
+                const root = ZamWidget.hasCapability(CAP_CARD_READ) ? await roomCreateId() : null;
+                if (root) {
+                    let from;
+                    for (let page = 0; page < 4; page++) {
+                        let r;
+                        try {
+                            const q = { event_id: root, rel_type: CARD_REL, event_type: CARD_EVENT, limit: 50, direction: "b" };
+                            if (from) q.from = from;
+                            r = await hostRequest("org.matrix.msc3869.read_relations", q);
+                        } catch (_) {
+                            break;
+                        }
+                        for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) {
+                            const c = (ev && ev.type === CARD_EVENT && ev.content) || {};
+                            yield { url: c.url, size: c.size, bundle: c.bundle };
+                        }
+                        if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+                        from = r.next_batch;
+                    }
+                }
+                if (!ZamWidget.hasCapability(CAP_READ_IMAGES)) return;
+                let loaded = [];
+                try {
+                    loaded = await ZamWidget.readEvents("m.room.message", 200, "m.image");
+                } catch (_) {}
+                for (const ev of loaded.slice().reverse()) {
+                    const c = (ev && ev.content) || {};
+                    const launch = c[LAUNCH_KEY];
+                    yield { url: c.url, size: c.info && c.info.size, bundle: launch && launch.bundle };
+                }
+            }
+            /** A card posted to the room before, checked to be this very image. */
+            async function postedCard(file) {
+                if (!ZamWidget.hasCapability(CAP_FETCH)) return null;
+                const mine = new Uint8Array(await file.arrayBuffer());
+                const tried = new Set();
+                for await (const k of cardCandidates()) {
+                    if (k.bundle !== WIDGET_BUNDLE_ID || k.size !== file.size) continue;
+                    if (typeof k.url !== "string" || !k.url.startsWith("mxc://") || tried.has(k.url)) continue;
+                    if (tried.size >= 3) break;
+                    tried.add(k.url);
+                    try {
+                        const r = await hostRequest(CAP_FETCH, { content_uri: k.url });
+                        const f = r && r.file;
+                        if (!f) continue;
+                        const got = new Uint8Array(await (f instanceof Blob ? f : new Blob([f])).arrayBuffer());
+                        if (got.length === mine.length && got.every((v, i) => v === mine[i])) return k.url;
+                    } catch (_) {
+                        /* try the next one */
+                    }
+                }
+                return null;
+            }
+            /** The card's mxc:// in this room: the one kept, one already posted, or a fresh upload. */
+            async function inviteCardUrl(file) {
+                const key = STORE + "card." + INVITE_CARD.name + "." + file.size;
+                const kept = storeGet(key);
+                if (kept && kept.startsWith("mxc://")) return kept;
+                let url = await postedCard(file);
+                if (!url) {
+                    const up = await hostRequest(CAP_UPLOAD, { file });
+                    if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                    url = up.content_uri;
+                    await pointToCard(url, file.size);
+                }
+                storeSet(key, url);
+                return url;
+            }
+
+            // The invite card is an m.room.message this widget cannot read back, so
+            // its id is kept on this device for deleting the game later.
+            function cardKey(gid) {
+                return STORE + "card." + me + "." + gid;
+            }
+            function rememberCard(gid, r) {
+                if (r && typeof r.event_id === "string") storeSet(cardKey(gid), r.event_id);
+            }
+            function escapeHtml(s) {
+                return String(s).replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+            }
+            function userPill(userId) {
+                return '<a href="https://matrix.to/#/' + escapeHtml(userId) + '">' + escapeHtml(nameOf(userId)) + "</a>";
+            }
+
+            async function postInvite(gid, invited) {
+                const who = nameOf(me);
+                const names = invited.map(nameOf).join(", ");
+                const body = invited.length
+                    ? who + " wants a rematch at " + GAME + " with " + names + ". Open the " + GAME + " widget to join."
+                    : who + " started a game of " + GAME + ". Open the " + GAME + " widget to join.";
+                const html = invited.length
+                    ? userPill(me) + " wants a rematch at " + GAME + " with " + invited.map(userPill).join(", ") + ". Open the " + GAME + " widget to join."
+                    : userPill(me) + " started a game of " + GAME + ". Open the " + GAME + " widget to join.";
+                const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
+                if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
+                    try {
+                        const file = inviteFile();
+                        const url = await inviteCardUrl(file);
+                        const content = {
+                            msgtype: "m.image",
+                            body,
+                            format: "org.matrix.custom.html",
+                            formatted_body: html,
+                            filename: INVITE_CARD.name,
+                            url,
+                            info: { mimetype: "image/webp", w: INVITE_CARD.w, h: INVITE_CARD.h, size: file.size },
+                        };
+                        content[LAUNCH_KEY] = launch;
+                        content["m.mentions"] = invited.length ? { user_ids: invited } : {};
+                        rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                        return;
+                    } catch (e) {
+                        /* fall back to text */
+                    }
+                }
+                if (ZamWidget.hasCapability(CAP_TEXT)) {
+                    const content = { msgtype: "m.text", body, format: "org.matrix.custom.html", formatted_body: html };
+                    content[LAUNCH_KEY] = launch;
+                    content["m.mentions"] = invited.length ? { user_ids: invited } : {};
+                    rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+                }
+            }
+
+            // ---- Launch from a message ------------------------------------------------------
+            let pendingLaunch = null;
+            function parseLaunch(raw) {
+                if (!raw) return null;
+                if (typeof raw === "object") return typeof raw.game === "string" ? raw.game : null;
+                try {
+                    const o = JSON.parse(raw);
+                    if (o && typeof o.game === "string") return o.game;
+                } catch (_) {}
+                return /^[0-9a-f]{8,32}$/.test(raw) ? raw : null;
+            }
+            function launch(gid) {
+                if (!gid) return;
+                if (games.has(gid)) {
+                    pendingLaunch = null;
+                    openGame(gid, true);
+                } else pendingLaunch = gid;
+            }
+            window.addEventListener("message", (ev) => {
+                if (ev.source !== window.parent) return;
+                const m = ev.data;
+                if (!m || m.api !== "toWidget" || m.action !== LAUNCH_KEY) return;
+                if (m.widgetId !== ZamWidget.widgetId) return;
+                const d = m.data || {};
+                launch(parseLaunch(d.data || d));
+            });
+
+            // ---- Theme and start ---------------------------------------------------------------
+            function applyTheme(name) {
+                document.documentElement.setAttribute("data-theme", name === "dark" ? "dark" : "light");
+            }
+            applyTheme(ZamWidget.theme);
+            ZamWidget.onTheme(applyTheme);
+            let resizeTimer = 0;
+            window.addEventListener("resize", () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    if (current()) renderGameUi();
+                }, 80);
+            });
+
+            ZamWidget.onEvent((ev) => {
+                if (ev && ev.type === "m.room.member") {
+                    if (takeMember(ev)) {
+                        renderLobby();
+                        if (view.gid) renderGameUi();
+                    }
+                    return;
+                }
+                if (ev && ev.type === "m.room.redaction") {
+                    ingestRedaction(ev);
+                    return;
+                }
+                const g = ingest(ev);
+                if (!g) return;
+                if (pendingLaunch === g.gid) launch(g.gid);
+                changed(g);
+            });
+
+            renderLobby();
+            const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
+            ZamWidget.ready.then(async () => {
+                if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+                if (ZamWidget.hasCapability(CAP_MEMBERS)) {
+                    const members = hostRequest("org.matrix.msc2876.read_events", { type: "m.room.member", state_key: true })
+                        .then((r) => {
+                            if (!r || !Array.isArray(r.events)) return;
+                            r.events.forEach(takeMember);
+                            renderLobby();
+                            if (view.gid) renderGameUi();
+                        })
+                        .catch(() => {});
+                    await Promise.race([members, new Promise((ok) => setTimeout(ok, 2000))]);
+                }
+                try {
+                    const events = await ZamWidget.readEvents(EVENT_TYPE, 2000);
+                    events
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach((ev) => ingest(ev));
+                } catch (e) {
+                    showLobbyNote("Could not load the games in this room.", true);
+                }
+                try {
+                    const reds = await ZamWidget.readEvents("m.room.redaction", 400);
+                    reds
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach(ingestRedaction);
+                } catch (e) {}
+                renderLobby();
+                if (startLaunch) launch(startLaunch);
+                else if (view.gid) renderGameUi();
+            });
+        </script>
+    </body>
+</html>

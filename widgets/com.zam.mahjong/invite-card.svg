@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" width="600" height="320">
+  <defs>
+    <linearGradient id="felt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f7055"/><stop offset="1" stop-color="#0c3326"/></linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.4" r="0.7"><stop offset="0" stop-color="#fff" stop-opacity="0.14"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf5"/><stop offset="1" stop-color="#ece2c6"/></linearGradient>
+  </defs>
+  <rect width="600" height="320" fill="url(#felt)"/><rect width="600" height="320" fill="url(#glow)"/>
+  <g transform="translate(70 170) rotate(-14) scale(1.0)">
+  <rect x="-33" y="-40" width="66" height="92" rx="9" fill="#1f6e50"/>
+  <rect x="-33" y="-46" width="66" height="88" rx="9" fill="url(#ivory)" stroke="#d8ccaa" stroke-width="1.5"/>
+  <circle cx="-17" cy="-26" r="9" fill="#1e4fa0"/><circle cx="-17" cy="-26" r="5.8" fill="#fbf6e6"/><circle cx="-17" cy="-26" r="2.9" fill="#1e4fa0"/><circle cx="17" cy="-26" r="9" fill="#1b7a43"/><circle cx="17" cy="-26" r="5.8" fill="#fbf6e6"/><circle cx="17" cy="-26" r="2.9" fill="#1b7a43"/><circle cx="0" cy="-2" r="9" fill="#bf2a20"/><circle cx="0" cy="-2" r="5.8" fill="#fbf6e6"/><circle cx="0" cy="-2" r="2.9" fill="#bf2a20"/><circle cx="-17" cy="22" r="9" fill="#1b7a43"/><circle cx="-17" cy="22" r="5.8" fill="#fbf6e6"/><circle cx="-17" cy="22" r="2.9" fill="#1b7a43"/><circle cx="17" cy="22" r="9" fill="#1e4fa0"/><circle cx="17" cy="22" r="5.8" fill="#fbf6e6"/><circle cx="17" cy="22" r="2.9" fill="#1e4fa0"/></g><g transform="translate(140 158) rotate(-5) scale(1.0)">
+  <rect x="-33" y="-40" width="66" height="92" rx="9" fill="#1f6e50"/>
+  <rect x="-33" y="-46" width="66" height="88" rx="9" fill="url(#ivory)" stroke="#d8ccaa" stroke-width="1.5"/>
+  <rect x="-18" y="-38" width="8" height="30" rx="4" fill="#1b7a43"/><rect x="-19.5" y="-24.5" width="11" height="3" rx="1.5" fill="#1b7a43"/><rect x="10" y="-38" width="8" height="30" rx="4" fill="#1b7a43"/><rect x="8.5" y="-24.5" width="11" height="3" rx="1.5" fill="#1b7a43"/><rect x="-4" y="-23" width="8" height="30" rx="4" fill="#bf2a20"/><rect x="-5.5" y="-9.5" width="11" height="3" rx="1.5" fill="#bf2a20"/><rect x="-18" y="4" width="8" height="30" rx="4" fill="#1b7a43"/><rect x="-19.5" y="17.5" width="11" height="3" rx="1.5" fill="#1b7a43"/><rect x="10" y="4" width="8" height="30" rx="4" fill="#1b7a43"/><rect x="8.5" y="17.5" width="11" height="3" rx="1.5" fill="#1b7a43"/></g><g transform="translate(212 154) rotate(4) scale(1.0)">
+  <rect x="-33" y="-40" width="66" height="92" rx="9" fill="#1f6e50"/>
+  <rect x="-33" y="-46" width="66" height="88" rx="9" fill="url(#ivory)" stroke="#d8ccaa" stroke-width="1.5"/>
+  <text x="0" y="17" font-size="48" font-weight="700" fill="#1d1b18" text-anchor="middle" font-family="Microsoft YaHei, SimSun, Noto Sans CJK SC, sans-serif">東</text></g><g transform="translate(284 162) rotate(13) scale(1.0)">
+  <rect x="-33" y="-40" width="66" height="92" rx="9" fill="#1f6e50"/>
+  <rect x="-33" y="-46" width="66" height="88" rx="9" fill="url(#ivory)" stroke="#d8ccaa" stroke-width="1.5"/>
+  <text x="0" y="17" font-size="50" font-weight="700" fill="#bf2a20" text-anchor="middle" font-family="Microsoft YaHei, SimSun, Noto Sans CJK SC, sans-serif">中</text></g>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#fff">
+    <text x="350" y="134" font-size="50" font-weight="800">Mahjong</text>
+    <text x="352" y="172" font-size="19" fill="#cfe8dc">Four seats. Bring friends,</text>
+    <text x="352" y="198" font-size="19" fill="#cfe8dc">or play the computer.</text>
+    <rect x="352" y="220" width="150" height="40" rx="20" fill="#ffd45c"/>
+    <text x="427" y="247" font-size="19" font-weight="800" fill="#2a1f00" text-anchor="middle">Take a seat</text>
+  </g>
+</svg>

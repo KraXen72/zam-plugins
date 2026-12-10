@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="felt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#227657"/><stop offset="1" stop-color="#0d3324"/></linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.4" r="0.7"><stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#c8317a"/><stop offset="1" stop-color="#7a1547"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#eaa30e"/><stop offset="1" stop-color="#9a5d00"/></linearGradient>
+    <linearGradient id="l" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#2f9d5c"/><stop offset="1" stop-color="#11552d"/></linearGradient>
+    <linearGradient id="k" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#2c7cd6"/><stop offset="1" stop-color="#123c76"/></linearGradient>
+    <linearGradient id="w" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#2a2540"/><stop offset="1" stop-color="#110e1e"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#felt)"/>
+  <g transform="translate(128 392) scale(0.95)"><g transform="rotate(-14) translate(-52.0 -330)">
+      <rect width="104" height="150" rx="14" fill="url(#b)" stroke="#fbfaf4" stroke-width="6"/>
+      <path d="M0 40 L104 -10 L104 40 L0 92Z" fill="#fff" opacity="0.14"/><text x="13" y="30" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="24" fill="#fff">7</text>
+      <text x="52" y="104" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="76" fill="#fff" text-anchor="middle">7</text>
+    </g><g transform="rotate(0) translate(-52.0 -330)">
+      <rect width="104" height="150" rx="14" fill="url(#s)" stroke="#fbfaf4" stroke-width="6"/>
+      <path d="M0 40 L104 -10 L104 40 L0 92Z" fill="#fff" opacity="0.14"/>
+      <circle cx="52" cy="78" r="26" fill="none" stroke="#fff" stroke-width="10"/><path d="M34 96 70 60" stroke="#fff" stroke-width="10"/>
+    </g>
+    <g transform="rotate(14) translate(-52 -330)"><rect width="104" height="150" rx="14" fill="url(#w)" stroke="#fbfaf4" stroke-width="6"/><g transform="translate(52 78)" stroke="#fff" stroke-width="3" stroke-linejoin="round">
+        <path d="M0 -36 0 0 -36 0Z" fill="#c8317a"/><path d="M0 -36 36 0 0 0Z" fill="#eaa30e"/>
+        <path d="M36 0 0 36 0 0Z" fill="#2f9d5c"/><path d="M-36 0 0 0 0 36Z" fill="#2c7cd6"/>
+        <path d="M0 -36 36 0 0 36 -36 0Z" fill="none" stroke-width="5"/></g></g>
+  </g>
+</svg>
