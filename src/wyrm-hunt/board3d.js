@@ -840,7 +840,24 @@ class Board {
         const rest = {};
         for (const [name, bone] of Object.entries(bones))
             rest[name] = bone.quaternion.clone();
+        // the netted pose: wings pulled down and in, under the net
+        model.updateWorldMatrix(true, true);
+        for (const [side, s] of [
+            ["L", 1],
+            ["R", -1],
+        ]) {
+            rotateWorld(bones["Arm" + side], AXIS_Z, -s * 0.7);
+            rotateWorld(bones["Forearm" + side], AXIS_Z, s * 1.5);
+            rotateWorld(bones["Forearm" + side], AXIS_Y, s * 0.5);
+        }
+        const netted = {};
+        for (const [name, bone] of Object.entries(bones)) {
+            netted[name] = bone.quaternion.clone();
+            bone.quaternion.copy(rest[name]);
+        }
         this.dragon = {
+            netted,
+            netBlend: 0,
             figure,
             model,
             bones,
@@ -861,22 +878,25 @@ class Board {
         figure.visible = false;
     }
 
+    /** A rope net draped over a figure: an uneven dome with sagging, jittered knots. */
     makeNet() {
-        const geo = new THREE.SphereGeometry(
-            1.05,
-            12,
-            7,
-            0,
-            Math.PI * 2,
-            0,
-            Math.PI / 2,
-        );
+        const geo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+        const pos = geo.attributes.position;
+        const v = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i);
+            // sag between the high points, and shift every knot a little
+            const sag = 0.82 + 0.18 * Math.sin(Math.atan2(v.z, v.x) * 3 + 0.7);
+            const jitter = () => (Math.random() - 0.5) * 0.09;
+            pos.setXYZ(i, v.x * (1 + jitter()) + jitter(), v.y * sag + jitter(), v.z * (1 + jitter()) + jitter());
+        }
         const net = new THREE.LineSegments(
             new THREE.WireframeGeometry(geo),
-            new THREE.LineBasicMaterial({ color: "#d9c08a" }),
+            new THREE.LineBasicMaterial({ color: "#cdb27a" }),
         );
-        net.scale.set(1, 1.35, 1);
-        net.position.y = 0.08;
+        net.scale.set(1.0, 1.15, 1.05);
+        net.rotation.z = 0.08;
+        net.position.y = 0.06;
         net.visible = false;
         net.name = "net";
         return net;
@@ -1333,8 +1353,11 @@ class Board {
         if (!D.figure.visible) return;
         const t = this.time;
         const B = D.bones;
+        // ease the wings between their raised rest pose and the netted pose
+        const wantNet = this.view && this.view.dragon && this.view.dragon.netted ? 1 : 0;
+        D.netBlend += (wantNet - D.netBlend) * Math.min(1, dt * 3);
         for (const [name, q] of Object.entries(D.rest))
-            B[name].quaternion.copy(q);
+            B[name].quaternion.copy(q).slerp(D.netted[name], D.netBlend);
 
         // walking or flying between hexes
         let flap = 0;
