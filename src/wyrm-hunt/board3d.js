@@ -95,7 +95,53 @@ async function loadModels() {
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);
+    weather(scenery.scene);
     return { dragon, barbarian, knight, rogue, pieces };
+}
+
+/**
+ * Breaks up the flat colours of the hexagon pack: world-space noise darkens and lightens
+ * every surface in patches, and upward-facing ground gets blotches of dry earth and stone.
+ */
+function weather(scene) {
+    const done = new Set();
+    scene.traverse((o) => {
+        if (!o.isMesh || done.has(o.material)) return;
+        done.add(o.material);
+        o.material.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+                .replace("#include <common>", "#include <common>\nvarying vec3 vWeatherPos;\nvarying vec3 vWeatherNormal;")
+                .replace(
+                    "#include <worldpos_vertex>",
+                    "#include <worldpos_vertex>\nvWeatherPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWeatherNormal = normalize(mat3(modelMatrix) * objectNormal);",
+                );
+            shader.fragmentShader = shader.fragmentShader
+                .replace(
+                    "#include <common>",
+                    `#include <common>
+varying vec3 vWeatherPos;
+varying vec3 vWeatherNormal;
+float wHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float wNoise(vec3 p) {
+    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(wHash(i + vec3(0,0,1)), wHash(i + vec3(1,0,1)), f.x), mix(wHash(i + vec3(0,1,1)), wHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float wFbm(vec3 p) { return 0.55 * wNoise(p) + 0.3 * wNoise(p * 2.7) + 0.15 * wNoise(p * 7.3); }`,
+                )
+                .replace(
+                    "#include <map_fragment>",
+                    `#include <map_fragment>
+float wGrain = wFbm(vWeatherPos * 2.2);
+diffuseColor.rgb *= mix(0.72, 1.12, wGrain);
+float wUp = smoothstep(0.75, 0.95, vWeatherNormal.y) * step(-0.1, vWeatherPos.y); // the pond surface sits lower and stays clear
+float wPatch = smoothstep(0.58, 0.72, wFbm(vWeatherPos * 0.9 + 3.1));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.22) * mix(0.8, 1.1, wGrain), wUp * wPatch * 0.75);
+float wSpeck = step(0.86, wNoise(vWeatherPos * 9.0));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.38), wUp * wSpeck * 0.3);`,
+                );
+        };
+    });
 }
 
 /**
@@ -127,9 +173,9 @@ function mossify(scene) {
         const px = data.data;
         for (let i = 0; i < px.length; i += 4) {
             const lum = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
-            px[i] = lum * 0.5;
-            px[i + 1] = lum * 0.78;
-            px[i + 2] = lum * 0.36;
+            px[i] = lum * 0.56;
+            px[i + 1] = lum * 0.7;
+            px[i + 2] = lum * 0.4;
         }
         g.putImageData(data, col * sw, row * sh);
     }
