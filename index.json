@@ -45,6 +45,21 @@
     ],
     "widgets": [
         {
+            "id": "com.zam.bumper-links",
+            "name": "Bumper Links",
+            "version": "1.1.0",
+            "description": "Top-down mini golf for up to eight players at once: everyone putts the same hole live, and balls knock each other around.",
+            "author": "Zam",
+            "path": "widgets/com.zam.bumper-links/widget.html",
+            "sha256": "40dab000394fd11fb58cef4fc8ccaed383168f4c231aacc43369d065e47232e8",
+            "size": 721752,
+            "icon": {
+                "path": "widgets/com.zam.bumper-links/icon.png",
+                "sha256": "329fe138cc65f8e95801c7824943406251142843be989a237e12c7c52c60aead",
+                "size": 23007
+            }
+        },
+        {
             "id": "com.zam.daily-word",
             "name": "Daily Word",
             "version": "1.4.2",

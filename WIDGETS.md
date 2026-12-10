@@ -2,7 +2,8 @@
 
 A bundle widget is a Matrix room widget shipped as **one self-contained HTML file**.
 All JavaScript and CSS is inline, images and fonts are `data:` URIs, and the file makes
-no network requests. There is no build step: a `.html` file is the whole widget.
+no network requests (the one exception is a LiveKit connection, see Live updates below).
+There is no build step: a `.html` file is the whole widget.
 
 Zam loads a bundle widget in a sandboxed iframe (`allow-scripts allow-forms allow-modals`),
 so it runs on an opaque origin. That means:
@@ -92,3 +93,41 @@ Capability strings look like `org.matrix.msc2762.send.event:<type>` and
 The examples show the client block in use: `widgets/com.zam.daily-word/widget.html`
 keeps a shared five-letter word game in a custom event type (guesses are checked against the public-domain ENABLE word list), and
 `widgets/com.zam.dice-roller/widget.html` posts rolls to the room as text messages.
+
+## Live updates
+
+Turn-based widgets send each move as a room event. A real-time game (several players
+at once) needs something faster; `widgets/com.zam.bumper-links/widget.html` uses three
+paths, best first, and picks one per recipient:
+
+1. **LiveKit data channel (MatrixRTC).** Ask for `org.matrix.msc4515.rtc_transports`
+   and `org.matrix.msc4533.rtc_livekit_get_token`. List the homeserver's transports
+   with the `org.matrix.msc4515.get_rtc_transports` action and take an `m.livekit` one
+   (its `url` is the SFU; an older `livekit` focus names a JWT service and does not
+   work here). Ask for a token with `org.matrix.msc4533.rtc_livekit_get_token`, data
+   `{ server_name, url, room_id, slot_id, member_id }`. Zam passes this to the
+   homeserver's MSC4195 `/rtc/livekit/get_token` endpoint unchanged and returns its
+   body, `{ jwt }`; the homeserver checks that the user is in the room and that the SFU
+   is its own (or asks the SFU's homeserver over federation). `member_id` is a fresh
+   random string per connection. Connect a bundled `livekit-client` to the same `url`
+   with that `jwt` and use `publishData`. Use a slot of the widget's own (for example
+   `<event type>#<round id>`), never the room's call slot, and send no `m.rtc.member`
+   event, so no call shows in the room. Players on different homeservers only meet if
+   they use one SFU: name it in the round's first event (`sfu`, `sfu_server`) and have
+   everyone ask for a token for it. A participant's identity is unpadded base64 of
+   SHA-256 over `["<userId>","<member_id>"]`, so a message that carries its sender's
+   user id and member id can be checked against the participant who sent it. A Zam or
+   homeserver without MSC4533 / MSC4195 refuses the request (a `matrix_api_error`),
+   so always fall back.
+2. **To-device messages (MSC3819).** Ask for
+   `org.matrix.msc3819.send.to_device:<type>` and `org.matrix.msc3819.receive.to_device:<type>`.
+   Send with the `send_to_device` action (`{ type, encrypted: false, messages: { userId:
+   { "*": content } } }`); incoming ones arrive as the `send_to_device` toWidget action,
+   which the client block answers, so add your own `message` listener to read them. A
+   bundle widget does not know other users' device ids, so it sends to `*` unencrypted.
+   Delivery goes through `/sync`: a few hundred milliseconds.
+3. **Room events** of a type of their own, as the last resort: slow, rate limited and
+   stored for good, so send as little as possible.
+
+Whatever the path, every number must be an integer: unencrypted rooms reject an event
+with a float (`M_BAD_JSON`), and keeping all three paths alike avoids surprises.
