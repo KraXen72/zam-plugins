@@ -1,0 +1,3350 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Wyrm Hunt</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.wyrm-hunt",
+                "name": "Wyrm Hunt",
+                "version": "1.0.0",
+                "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves, with an invite card you can post to the chat.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.wyrmhunt",
+                    "org.matrix.msc2762.receive.event:moe.crafty.wyrmhunt",
+                    "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.state_event:m.room.create",
+                    "org.matrix.msc2762.send.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.receive.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc4039.upload_file",
+                    "org.matrix.msc2762.send.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.state_event:m.room.member",
+                    "org.matrix.msc4039.download_file"
+                ]
+            }
+        </script>
+        <style>
+            :root {
+                --bg: #eef2f6;
+                --ink: #18222d;
+                --muted: #5a6878;
+                --card: #ffffff;
+                --line: #d2dae3;
+                --accent: #b8432c;
+                --accent-ink: #ffffff;
+                --chip: #e2e8ef;
+                --warn: #a5460b;
+                --bad: #b42318;
+                --focus: #1a5fd0;
+                --dragon: #b8432c;
+                --dwarf: #2f7a4f;
+            }
+            :root[data-theme="dark"] {
+                --bg: #10161d;
+                --ink: #e9eef4;
+                --muted: #9aa8b8;
+                --card: #18212b;
+                --line: #2f3c4a;
+                --accent: #f27a63;
+                --accent-ink: #2a0a04;
+                --chip: #222d39;
+                --warn: #f2a15a;
+                --bad: #ff8a80;
+                --focus: #7fb0ff;
+                --dragon: #f27a63;
+                --dwarf: #7fd19b;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: var(--bg);
+                color: var(--ink);
+            }
+            body {
+                font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+                font-size: 14px;
+                overflow: hidden;
+                -webkit-tap-highlight-color: transparent;
+            }
+            button {
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+            }
+            button:focus-visible,
+            [tabindex]:focus-visible {
+                outline: 2px solid var(--focus);
+                outline-offset: 2px;
+            }
+            .btn {
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 8px;
+                padding: 7px 12px;
+            }
+            .btn.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .btn[aria-pressed="true"] {
+                border-color: var(--focus);
+                box-shadow: inset 0 0 0 1px var(--focus);
+            }
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            select.btn {
+                font: inherit;
+                color: inherit;
+            }
+            .view {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .view[hidden] {
+                display: none;
+            }
+            #lobby {
+                overflow-y: auto;
+                padding: 14px;
+                gap: 12px;
+            }
+            .lobby-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            .lobby-head h1 {
+                font-size: 20px;
+                margin: 0;
+                flex: 1;
+            }
+            .lobby-opts {
+                display: flex;
+                gap: 16px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            .opt {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            .section h2 {
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+                color: var(--muted);
+                margin: 6px 0;
+            }
+            .games {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .games li button {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-align: left;
+                border: 1px solid var(--line);
+                background: var(--card);
+                border-radius: 10px;
+                padding: 9px 12px;
+            }
+            .games .vs {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .avatar {
+                position: relative;
+                flex-shrink: 0;
+                width: 26px;
+                height: 26px;
+                border-radius: 50%;
+                overflow: hidden;
+                display: inline-grid;
+                place-items: center;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 1;
+            }
+            .avatar img {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+            }
+            .player .avatar {
+                width: 22px;
+                height: 22px;
+                font-size: 11px;
+            }
+            .tag {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--chip);
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .tag.go {
+                background: var(--accent);
+                color: var(--accent-ink);
+                font-weight: 600;
+            }
+            .empty {
+                color: var(--muted);
+                margin: 4px 0;
+            }
+            .note {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+            }
+            .note.err {
+                color: var(--bad);
+            }
+            .rules {
+                color: var(--muted);
+                font-size: 13px;
+                margin: 0;
+                line-height: 1.45;
+            }
+            #game {
+                padding: 8px;
+                gap: 6px;
+                overflow-y: auto;
+            }
+            .bar {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-height: 34px;
+                flex-wrap: wrap;
+            }
+            .bar .back {
+                padding: 5px 10px;
+            }
+            .players {
+                flex: 1;
+                display: flex;
+                gap: 6px;
+                min-width: 0;
+            }
+            .player {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 8px;
+                border-radius: 8px;
+                border: 2px solid transparent;
+                background: var(--chip);
+            }
+            .player.active {
+                border-color: var(--accent);
+            }
+            .player .name {
+                flex: 1;
+                min-width: 0;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .side-tag {
+                font-size: 11px;
+                color: var(--muted);
+                white-space: nowrap;
+            }
+            .status {
+                min-height: 20px;
+                text-align: center;
+                font-size: 13px;
+                color: var(--muted);
+            }
+            .status.mine {
+                color: var(--ink);
+                font-weight: 600;
+            }
+            .status.warn {
+                color: var(--warn);
+            }
+            #stage {
+                flex: 1 0 300px;
+                position: relative;
+                min-height: 300px;
+            }
+            #board {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                touch-action: manipulation;
+                display: block;
+            }
+            .turnline {
+                display: flex;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+                font-size: 13px;
+                color: var(--muted);
+            }
+            .turnline #counter {
+                color: var(--ink);
+                font-weight: 600;
+            }
+            .mat-row {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            .mat,
+            .dwarves {
+                flex: 1 1 260px;
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 6px 10px;
+                font-size: 13px;
+            }
+            .mat h3 {
+                margin: 0 0 4px;
+                font-size: 13px;
+            }
+            .area {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 3px 0;
+            }
+            .area.lost .area-name {
+                color: var(--bad);
+                text-decoration: line-through;
+            }
+            .area-name {
+                width: 92px;
+            }
+            .boxes .box {
+                display: inline-block;
+                width: 14px;
+                height: 14px;
+                margin-right: 4px;
+                border: 1px solid var(--muted);
+                border-radius: 3px;
+                vertical-align: middle;
+            }
+            .boxes .box.on {
+                background: var(--dragon);
+                border-color: var(--dragon);
+            }
+            .dwarf {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 4px 0;
+            }
+            .dwarf.down {
+                opacity: 0.5;
+            }
+            .dname {
+                width: 70px;
+            }
+            .hpbar {
+                flex: 1;
+                height: 10px;
+                background: var(--chip);
+                border-radius: 5px;
+                overflow: hidden;
+            }
+            .hpbar i {
+                display: block;
+                height: 100%;
+                background: var(--dwarf);
+            }
+            .hpnum {
+                width: 44px;
+                text-align: right;
+                color: var(--muted);
+            }
+            .actions {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+            .actions[hidden],
+            .panel[hidden],
+            .after[hidden],
+            .rules-box[hidden] {
+                display: none;
+            }
+            .panel {
+                background: var(--card);
+                border: 1px solid var(--accent);
+                border-radius: 10px;
+                padding: 8px 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .panel .row {
+                display: flex;
+                gap: 6px;
+                flex-wrap: wrap;
+                align-items: center;
+            }
+            .hand {
+                display: flex;
+                gap: 8px;
+                overflow-x: auto;
+                padding: 4px 2px 6px;
+            }
+            .hand .empty {
+                margin: 8px;
+            }
+            .card {
+                flex: 0 0 116px;
+                min-height: 84px;
+                text-align: left;
+                border-radius: 10px;
+                padding: 8px;
+                border: 2px solid var(--line);
+                background: var(--card);
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .card.side0 {
+                border-left: 6px solid var(--dragon);
+            }
+            .card.side1 {
+                border-left: 6px solid var(--dwarf);
+            }
+            .card.reaction {
+                border-style: dashed;
+            }
+            .card.sel {
+                border-color: var(--focus);
+                box-shadow: 0 0 0 2px var(--focus);
+            }
+            .card-name {
+                font-weight: 700;
+                font-size: 13px;
+            }
+            .card-name .ic {
+                display: inline-block;
+                width: 14px;
+                height: 14px;
+                vertical-align: -2px;
+                margin-right: 2px;
+            }
+            .card-name .ic svg {
+                width: 14px;
+                height: 14px;
+                display: block;
+            }
+            .card-note {
+                font-size: 11px;
+                color: var(--muted);
+            }
+            .after {
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            .log {
+                margin: 0;
+                padding-left: 20px;
+                font-size: 12px;
+                color: var(--muted);
+                max-height: 96px;
+                overflow-y: auto;
+            }
+            .rules-box {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 10px 12px;
+                font-size: 13px;
+                line-height: 1.45;
+            }
+            .sfx-toggle {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex: none;
+                line-height: 0;
+            }
+        </style>
+    </head>
+    <body>
+        <script>
+            /* ============================================================================
+             * SOUND EFFECTS - identical in every game widget. Synthesised with Web Audio,
+             * so there are no sound files. Sfx.play(name, opts) plays a sound now,
+             * Sfx.later(ms, name, opts) after a delay, Sfx.cancel() drops the delayed ones.
+             * Every <button data-sfx-toggle> becomes a mute toggle; the choice is kept.
+             * ========================================================================== */
+            const Sfx = (() => {
+                const KEY = "zam.sfx.muted";
+                let muted = false;
+                try {
+                    muted = localStorage.getItem(KEY) === "1";
+                } catch (e) {}
+                let ac = null;
+                let bus = null;
+                let noiseBuf = null;
+                let primed = false; // a user gesture has asked the audio to start
+                const timers = new Set();
+                const lastAt = new Map();
+                const sounds = {};
+
+                function ensure() {
+                    if (ac) return ac;
+                    const C = window.AudioContext || window.webkitAudioContext;
+                    if (!C) return null;
+                    try {
+                        ac = new C();
+                    } catch (e) {
+                        return null;
+                    }
+                    const comp = ac.createDynamicsCompressor();
+                    comp.connect(ac.destination);
+                    bus = ac.createGain();
+                    bus.gain.value = 0.55;
+                    bus.connect(comp);
+                    return ac;
+                }
+                // Browsers only start audio from a user gesture: start it on the first one.
+                function unlock() {
+                    if (muted) return;
+                    const c = ensure();
+                    if (!c) return;
+                    primed = true;
+                    if (c.state === "suspended") c.resume().catch(() => {});
+                }
+                for (const t of ["pointerdown", "keydown", "touchstart"])
+                    window.addEventListener(t, unlock, { capture: true, passive: true });
+
+                /** The context, when a sound can be heard now. Sounds before any gesture are dropped. */
+                function live() {
+                    if (muted || !ac || !primed) return null;
+                    if (ac.state === "suspended") ac.resume().catch(() => {});
+                    return ac.state === "closed" ? null : ac;
+                }
+                function env(c, g, t, v, a, d) {
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                }
+                /** One oscillator: f (Hz), f2 (glide to), type, d (s), v (volume), at (s from now), a (attack s). */
+                function tone(o) {
+                    const c = live();
+                    if (!c) return;
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.12;
+                    const osc = c.createOscillator();
+                    osc.type = o.type || "sine";
+                    osc.frequency.setValueAtTime(o.f, t);
+                    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.005, d);
+                    osc.connect(g);
+                    g.connect(bus);
+                    osc.start(t);
+                    osc.stop(t + d + 0.03);
+                }
+                /** Filtered noise: f, f2 (filter sweep), ft (filter type), q, d, v, at, a. */
+                function noise(o) {
+                    const c = live();
+                    if (!c) return;
+                    if (!noiseBuf) {
+                        noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+                        const ch = noiseBuf.getChannelData(0);
+                        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+                    }
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.15;
+                    const src = c.createBufferSource();
+                    src.buffer = noiseBuf;
+                    src.loop = true;
+                    const bf = c.createBiquadFilter();
+                    bf.type = o.ft || "bandpass";
+                    bf.frequency.setValueAtTime(o.f || 1200, t);
+                    if (o.f2) bf.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    bf.Q.value = o.q == null ? 1 : o.q;
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.004, d);
+                    src.connect(bf);
+                    bf.connect(g);
+                    g.connect(bus);
+                    src.start(t, Math.random() * 0.5);
+                    src.stop(t + d + 0.03);
+                }
+                /** Notes in a row: list of [f, at, d], all with the options in o. */
+                function notes(list, o) {
+                    for (const [f, at, d] of list) tone(Object.assign({}, o, { f, at, d }));
+                }
+
+                // Sounds every game can use. o.v scales the volume (0 to 1).
+                Object.assign(sounds, {
+                    click(o) {
+                        tone({ f: 1100, f2: 700, type: "triangle", d: 0.05, v: 0.14 * o.v });
+                    },
+                    select(o) {
+                        tone({ f: 620, f2: 820, type: "sine", d: 0.07, v: 0.16 * o.v });
+                    },
+                    error(o) {
+                        notes([[180, 0, 0.1], [140, 0.1, 0.16]], { type: "square", v: 0.07 * o.v });
+                    },
+                    notify(o) {
+                        notes([[660, 0, 0.14], [990, 0.1, 0.24]], { type: "sine", v: 0.16 * o.v });
+                    },
+                    join(o) {
+                        notes([[520, 0, 0.1], [780, 0.08, 0.18]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    win(o) {
+                        notes([[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.5]], { type: "triangle", v: 0.2 * o.v });
+                        notes([[1568, 0.3, 0.4]], { type: "sine", v: 0.05 * o.v });
+                    },
+                    lose(o) {
+                        notes([[392, 0, 0.22], [330, 0.2, 0.22], [262, 0.4, 0.55]], { type: "triangle", v: 0.18 * o.v });
+                    },
+                    draw(o) {
+                        notes([[440, 0, 0.18], [440, 0.18, 0.35]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    whoosh(o) {
+                        noise({ f: 300, f2: 2400, ft: "bandpass", q: 0.8, d: 0.25, a: 0.08, v: 0.18 * o.v });
+                    },
+                });
+
+                function play(name, o) {
+                    if (muted) return;
+                    const fn = sounds[name];
+                    if (!fn || !live()) return;
+                    o = Object.assign({ v: 1 }, o);
+                    // a burst of the same sound in one moment is one sound
+                    const now = performance.now();
+                    const gap = o.gap == null ? 25 : o.gap;
+                    if (now - (lastAt.get(name) || -1e9) < gap) return;
+                    lastAt.set(name, now);
+                    try {
+                        fn(o);
+                    } catch (e) {}
+                }
+                function later(ms, name, o) {
+                    if (muted) return;
+                    if (ms <= 0) return play(name, o);
+                    const id = setTimeout(() => {
+                        timers.delete(id);
+                        play(name, o);
+                    }, ms);
+                    timers.add(id);
+                }
+                function cancel() {
+                    for (const id of timers) clearTimeout(id);
+                    timers.clear();
+                }
+
+                const ICON_ON =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+                const ICON_OFF =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
+                function paint() {
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.innerHTML = muted ? ICON_OFF : ICON_ON;
+                        b.setAttribute("aria-pressed", muted ? "true" : "false");
+                        b.setAttribute("aria-label", "Mute sound effects");
+                        b.title = muted ? "Sound off" : "Sound on";
+                    }
+                }
+                function setMuted(m) {
+                    muted = !!m;
+                    try {
+                        localStorage.setItem(KEY, muted ? "1" : "0");
+                    } catch (e) {}
+                    if (muted) cancel();
+                    else {
+                        unlock();
+                        play("select");
+                    }
+                    paint();
+                }
+                function mount() {
+                    const st = document.createElement("style");
+                    st.textContent =
+                        ".sfx-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0}" +
+                        ".sfx-toggle svg{width:18px;height:18px;display:block}" +
+                        '.sfx-toggle[aria-pressed="true"]{opacity:.65}' +
+                        "button.sfx-toggle.btn{padding-left:8px;padding-right:8px}";
+                    document.head.prepend(st);
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.classList.add("sfx-toggle");
+                        if (!b.type) b.type = "button";
+                        b.addEventListener("click", () => setMuted(!muted));
+                    }
+                    paint();
+                }
+                if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+                else mount();
+
+                return {
+                    play,
+                    later,
+                    cancel,
+                    tone,
+                    noise,
+                    notes,
+                    /** Adds game sounds: { name(o) { Sfx.tone(...) } }. */
+                    define(map) {
+                        Object.assign(sounds, map);
+                    },
+                    get muted() {
+                        return muted;
+                    },
+                    setMuted,
+                };
+            })();
+        </script>
+        <section class="view" id="lobby">
+            <div class="lobby-head">
+                <h1>Wyrm Hunt</h1>
+                <button class="btn primary" id="new-game" type="button">New game</button>
+                <button class="btn" data-sfx-toggle type="button"></button>
+            </div>
+            <div class="lobby-opts">
+                <label class="opt"><input type="checkbox" id="post-invite" checked /> Post an invite to the chat</label>
+                <label class="opt"
+                    >Play as
+                    <select class="btn" id="side">
+                        <option value="0">Dragon</option>
+                        <option value="1">Dwarves</option>
+                    </select>
+                </label>
+            </div>
+            <p class="note" id="lobby-note" hidden></p>
+            <div class="section">
+                <h2>Your games</h2>
+                <ul class="games" id="my-games"></ul>
+                <p class="empty" id="my-empty">No games yet.</p>
+            </div>
+            <div class="section">
+                <h2>Open games</h2>
+                <ul class="games" id="open-games"></ul>
+                <p class="empty" id="open-empty">Nobody is waiting for a player.</p>
+            </div>
+            <div class="section">
+                <h2>Finished</h2>
+                <ul class="games" id="done-games"></ul>
+                <p class="empty" id="done-empty">No finished games.</p>
+            </div>
+            <div class="section">
+                <h2>How to play</h2>
+                <p class="rules">
+                    One player is the dragon, the other leads three dwarves (Archer, Warden, Netter). The
+                    dragon wins by surviving: the dwarves run out of cards or are all slain. The dwarves win by
+                    filling all eleven wound boxes on the dragon mat. Open the Rules button in a game for
+                    the details.
+                </p>
+            </div>
+        </section>
+
+        <section class="view" id="game" hidden>
+            <div class="bar">
+                <button class="btn back" id="back" type="button">&#8592; Games</button>
+                <div class="players" id="players"></div>
+                <button class="btn back" id="rules-btn" type="button">Rules</button>
+                <button class="btn back" id="resign" type="button">Resign</button>
+                <button class="btn back" id="delete" type="button" hidden>Delete</button>
+                <button class="btn back" data-sfx-toggle type="button"></button>
+            </div>
+            <div class="status" id="status" aria-live="polite"></div>
+            <div id="stage">
+                <canvas id="board" tabindex="0" aria-label="Wyrm Hunt board. Pick a card, then a highlighted hex or dwarf."></canvas>
+            </div>
+            <div class="turnline"><span id="counter"></span><span id="decks"></span></div>
+            <div class="actions" id="actions" hidden></div>
+            <div class="panel" id="panel" hidden></div>
+            <div class="mat-row">
+                <div class="mat" id="mat"></div>
+                <div class="dwarves" id="dwarves"></div>
+            </div>
+            <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+            <div class="after" id="after" hidden>
+                <button class="btn" id="cancel-plan" type="button" hidden>Cancel</button>
+                <button class="btn primary" id="play" type="button" hidden>Play</button>
+                <button class="btn primary" id="join" type="button" hidden>Join this game</button>
+                <button class="btn primary" id="rematch" type="button" hidden>Rematch</button>
+            </div>
+            <ol class="log" id="log" aria-live="polite"></ol>
+            <section class="rules-box" id="rules" hidden>
+                <p><b>Setup.</b> Hexes of radius 2 (19 hexes). The dragon starts in the middle; the Archer, Warden and Netter start at the edge of the board. Each side has a 38 card deck and starts with 4 cards. Hands are limited to 6.</p>
+                <p><b>Turns.</b> The dragon goes first with one action; every other turn has two. An action is drawing two cards or playing one card with one of its options. The dragon passes when it has nothing legal to do. The dwarves are on a clock: if they have no legal action on their turn, the dragon wins.</p>
+                <p><b>Cards.</b> Move and Step move up to N hexes through empty hexes. March moves one or two dwarves. Flight jumps to any empty hex. Bite hits an adjacent dwarf. Fire hits every dwarf on one straight line. Strike and Rally hit the dragon from adjacent hexes. Crossbow needs the Archer on a straight line with nothing between. Net pins the dragon until it breaks free with a whole turn.</p>
+                <p><b>Reactions.</b> Guard (dragon) and Shield (dwarves) are not actions. When a hit comes in, the defender may spend one such card per hit to block it. A card with two options can be a reaction or an action, not both.</p>
+                <p><b>Dragon mat.</b> Eleven wounds: four armour first, then flight, fire and move. A full area loses that ability. Dwarves choose where the wounds past armour go when they attack. Fury (Warden, once per game) gives the dwarves a third action that turn.</p>
+            </section>
+        </section>
+
+        <script>
+            /* ============================================================================
+             * ZAM WIDGET API CLIENT - identical in every example. Copy this block as is.
+             * Talks the Matrix Widget API over postMessage to the parent (Zam).
+             * ========================================================================== */
+            const ZamWidget = (() => {
+                const params = new URLSearchParams(location.search);
+                const widgetId = params.get("widgetId") || "";
+                let parentOrigin = null;
+                try {
+                    parentOrigin = new URL(params.get("parentUrl") || "")
+                        .origin;
+                } catch (_) {
+                    parentOrigin = null;
+                }
+                if (parentOrigin === "null") parentOrigin = null;
+
+                let manifest = {};
+                try {
+                    manifest =
+                        JSON.parse(
+                            document.getElementById("zam-widget").textContent,
+                        ) || {};
+                } catch (_) {
+                    manifest = {};
+                }
+
+                const pending = new Map();
+                const eventListeners = new Set();
+                const themeListeners = new Set();
+                let approved = [];
+                let seq = 0;
+                let isReady = false;
+                let readyResolve;
+                const ready = new Promise((resolve) => {
+                    readyResolve = resolve;
+                });
+
+                function post(msg) {
+                    if (!parentOrigin || window.parent === window) return;
+                    window.parent.postMessage(msg, parentOrigin);
+                }
+                function newId(prefix) {
+                    seq += 1;
+                    return (
+                        prefix +
+                        "-" +
+                        Date.now().toString(36) +
+                        "-" +
+                        seq +
+                        "-" +
+                        Math.random().toString(36).slice(2, 8)
+                    );
+                }
+                function request(action, data) {
+                    return new Promise((resolve, reject) => {
+                        const requestId = newId("req");
+                        const timer = setTimeout(() => {
+                            if (pending.delete(requestId))
+                                reject(
+                                    new Error("Zam did not answer " + action),
+                                );
+                        }, 15000);
+                        pending.set(requestId, {
+                            resolve(v) {
+                                clearTimeout(timer);
+                                resolve(v);
+                            },
+                            reject(e) {
+                                clearTimeout(timer);
+                                reject(e);
+                            },
+                        });
+                        post({
+                            api: "fromWidget",
+                            widgetId,
+                            requestId,
+                            action,
+                            data: data || {},
+                        });
+                    });
+                }
+                function reply(msg, response) {
+                    post(Object.assign({}, msg, { response: response || {} }));
+                }
+                function handleToWidget(msg) {
+                    const data = msg.data || {};
+                    switch (msg.action) {
+                        case "capabilities":
+                            reply(msg, {
+                                capabilities: Array.isArray(
+                                    manifest.capabilities,
+                                )
+                                    ? manifest.capabilities
+                                    : [],
+                            });
+                            break;
+                        case "notify_capabilities":
+                            approved = Array.isArray(data.approved)
+                                ? data.approved
+                                : [];
+                            reply(msg, {});
+                            if (!isReady) {
+                                isReady = true;
+                                readyResolve();
+                            }
+                            break;
+                        // The host asks this before answering some requests (read_events).
+                        // Without a supported_versions list matrix-widget-api throws and never
+                        // answers them. update_state is left out on purpose: with it the host
+                        // answers read_events from a timeline window instead of reading.
+                        case "supported_api_versions":
+                            reply(msg, {
+                                supported_versions: [
+                                    "0.0.1",
+                                    "0.0.2",
+                                    "org.matrix.msc2762",
+                                    "org.matrix.msc2871",
+                                    "org.matrix.msc2873",
+                                    "org.matrix.msc2876",
+                                ],
+                            });
+                            break;
+                        case "theme_change":
+                            reply(msg, {});
+                            themeListeners.forEach((fn) => {
+                                try {
+                                    fn(data.name === "dark" ? "dark" : "light");
+                                } catch (_) {}
+                            });
+                            break;
+                        case "send_event":
+                            reply(msg, {});
+                            eventListeners.forEach((fn) => {
+                                try {
+                                    fn(data);
+                                } catch (_) {}
+                            });
+                            break;
+                        default:
+                            reply(msg, {});
+                    }
+                }
+                window.addEventListener("message", (ev) => {
+                    if (ev.source !== window.parent) return;
+                    const msg = ev.data;
+                    if (
+                        !msg ||
+                        typeof msg !== "object" ||
+                        msg.widgetId !== widgetId
+                    )
+                        return;
+                    if (msg.api === "fromWidget" && "response" in msg) {
+                        const p = pending.get(msg.requestId);
+                        if (!p) return;
+                        pending.delete(msg.requestId);
+                        const r = msg.response;
+                        if (r && r.error)
+                            p.reject(
+                                new Error(
+                                    (r.error && r.error.message) || "Zam error",
+                                ),
+                            );
+                        else p.resolve(r || {});
+                    } else if (msg.api === "toWidget") {
+                        handleToWidget(msg);
+                    }
+                });
+                request("content_loaded", {}).catch(() => {});
+
+                return {
+                    widgetId,
+                    manifest,
+                    ready,
+                    roomId: params.get("roomId") || "",
+                    userId: params.get("userId") || "",
+                    theme: params.get("theme") === "dark" ? "dark" : "light",
+                    lang: params.get("lang") || "en",
+                    hasCapability(cap) {
+                        return approved.indexOf(cap) !== -1;
+                    },
+                    async sendEvent(type, content) {
+                        await ready;
+                        return request("send_event", { type, content });
+                    },
+                    async readEvents(type, limit, msgtype) {
+                        await ready;
+                        const data = { type, limit: limit || 50 };
+                        if (msgtype) data.msgtype = msgtype;
+                        const r = await request(
+                            "org.matrix.msc2876.read_events",
+                            data,
+                        );
+                        return Array.isArray(r.events) ? r.events : [];
+                    },
+                    onEvent(fn) {
+                        eventListeners.add(fn);
+                        return () => eventListeners.delete(fn);
+                    },
+                    onTheme(fn) {
+                        themeListeners.add(fn);
+                        return () => themeListeners.delete(fn);
+                    },
+                };
+            })();
+            /* ============================ END ZAM WIDGET API CLIENT ==================== */
+
+// ==RULES-START
+/* ----------------------------------------------------------------------------
+ * Wyrm Hunt rules. Pure functions only: no DOM, no network, no clock. Every device
+ * replays the same moves and so gets the same board, hands and decks.
+ *
+ * Board: hexes of radius 2, axial coordinates (q, r). Side 0 is the dragon, side 1
+ * the dwarves. A card carries one or two options. Playing a card as an action uses
+ * one option (chosen by the player); a Guard or Shield option is a reaction and is
+ * spent to block a hit instead.
+ * ------------------------------------------------------------------------- */
+            // ---- SHA-256 (synchronous; crypto.subtle is not always there in a sandbox) ----
+            const sha256 = (() => {
+                const K = new Uint32Array(64);
+                const H0 = new Uint32Array(8);
+                const primes = [];
+                for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p)) primes.push(n);
+                const frac = (x) => ((x - Math.floor(x)) * 4294967296) >>> 0;
+                for (let i = 0; i < 64; i++) K[i] = frac(Math.cbrt(primes[i]));
+                for (let i = 0; i < 8; i++) H0[i] = frac(Math.sqrt(primes[i]));
+                const W = new Uint32Array(64);
+                const rot = (x, n) => (x >>> n) | (x << (32 - n));
+                return function (text) {
+                    const msg = new TextEncoder().encode(String(text));
+                    const len = msg.length;
+                    const n = ((len + 9 + 63) >> 6) << 6;
+                    const buf = new Uint8Array(n);
+                    buf.set(msg);
+                    buf[len] = 0x80;
+                    const dv = new DataView(buf.buffer);
+                    dv.setUint32(n - 4, (len * 8) >>> 0);
+                    dv.setUint32(n - 8, Math.floor(len / 0x20000000));
+                    const H = H0.slice();
+                    for (let off = 0; off < n; off += 64) {
+                        for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4);
+                        for (let i = 16; i < 64; i++) {
+                            const x = W[i - 15],
+                                y = W[i - 2];
+                            W[i] = (W[i - 16] + (rot(x, 7) ^ rot(x, 18) ^ (x >>> 3)) + W[i - 7] + (rot(y, 17) ^ rot(y, 19) ^ (y >>> 10))) | 0;
+                        }
+                        let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+                        for (let i = 0; i < 64; i++) {
+                            const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+                            const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+                            h = g;
+                            g = f;
+                            f = e;
+                            e = (d + t1) | 0;
+                            d = c;
+                            c = b;
+                            b = a;
+                            a = (t1 + t2) | 0;
+                        }
+                        H[0] += a;
+                        H[1] += b;
+                        H[2] += c;
+                        H[3] += d;
+                        H[4] += e;
+                        H[5] += f;
+                        H[6] += g;
+                        H[7] += h;
+                    }
+                    return Array.from(H, (x) => x.toString(16).padStart(8, "0")).join("");
+                };
+            })();
+            function randomHex(bytes) {
+                const a = new Uint8Array(bytes);
+                if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+                else for (let i = 0; i < bytes; i++) a[i] = (Math.random() * 256) | 0;
+                return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+            }
+            /** A small integer generator (sfc32) seeded from 32 hex digits. */
+            function rng(hex) {
+                let a = parseInt(hex.slice(0, 8), 16) | 0,
+                    b = parseInt(hex.slice(8, 16), 16) | 0,
+                    c = parseInt(hex.slice(16, 24), 16) | 0,
+                    d = parseInt(hex.slice(24, 32), 16) | 0;
+                const next = () => {
+                    const t = (((a + b) | 0) + d) | 0;
+                    d = (d + 1) | 0;
+                    a = b ^ (b >>> 9);
+                    b = (c + (c << 3)) | 0;
+                    c = (c << 21) | (c >>> 11);
+                    c = (c + t) | 0;
+                    return t >>> 0;
+                };
+                for (let i = 0; i < 12; i++) next();
+                return next;
+            }
+            function shuffle(list, hex) {
+                const r = rng(hex);
+                const a = list.slice();
+                for (let i = a.length - 1; i > 0; i--) {
+                    const j = r() % (i + 1);
+                    const t = a[i];
+                    a[i] = a[j];
+                    a[j] = t;
+                }
+                return a;
+            }
+
+const RADIUS = 2;
+const DIRS = [
+    [1, 0],
+    [1, -1],
+    [0, -1],
+    [-1, 0],
+    [-1, 1],
+    [0, 1],
+];
+const SIDE_DRAGON = 0;
+const SIDE_DWARVES = 1;
+const WOUNDS = 11;
+const HAND_MAX = 6;
+const AREAS = [
+    { name: "Armor", cap: 4 },
+    { name: "Flight", cap: 2 },
+    { name: "Fire", cap: 2 },
+    { name: "Move", cap: 3 },
+];
+const DWARVES = [
+    { name: "Archer", hp: 4, start: [2, -2] },
+    { name: "Warden", hp: 6, start: [-2, 0] },
+    { name: "Netter", hp: 4, start: [0, 2] },
+];
+const KIND_NAME = {
+    move: "Move",
+    flight: "Flight",
+    bite: "Bite",
+    fire: "Fire",
+    guard: "Guard",
+    step: "Step",
+    march: "March",
+    strike: "Strike",
+    rally: "Rally",
+    crossbow: "Crossbow",
+    net: "Net",
+    shield: "Shield",
+};
+// [side, options as [kind, n] pairs, copies]
+const CARD_SPEC = [
+    [SIDE_DRAGON, [["flight", 0]], 5],
+    [SIDE_DRAGON, [["move", 2]], 3],
+    [SIDE_DRAGON, [["guard", 0]], 5],
+    [SIDE_DRAGON, [["move", 1], ["guard", 0]], 3],
+    [SIDE_DRAGON, [["bite", 2], ["move", 2]], 14],
+    [SIDE_DRAGON, [["fire", 1]], 3],
+    [SIDE_DRAGON, [["fire", 2]], 2],
+    [SIDE_DRAGON, [["bite", 3]], 3],
+    [SIDE_DWARVES, [["march", 1]], 2],
+    [SIDE_DWARVES, [["strike", 1], ["step", 1]], 6],
+    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 11],
+    [SIDE_DWARVES, [["strike", 2]], 3],
+    [SIDE_DWARVES, [["crossbow", 1]], 2],
+    [SIDE_DWARVES, [["crossbow", 1], ["step", 1]], 2],
+    [SIDE_DWARVES, [["rally", 1]], 4],
+    [SIDE_DWARVES, [["shield", 0]], 4],
+    [SIDE_DWARVES, [["net", 0]], 2],
+    [SIDE_DWARVES, [["net", 0], ["shield", 0]], 1],
+    [SIDE_DWARVES, [["net", 0], ["step", 1]], 1],
+];
+// Card id = index here. Dragon cards come first (ids 0 to 37), then the dwarves'.
+const CARDS = [];
+for (const [side, opts, copies] of CARD_SPEC)
+    for (let i = 0; i < copies; i++) CARDS.push({ side, opts: opts.map(([k, n]) => ({ k, n })) });
+
+function cardIds(side) {
+    const out = [];
+    CARDS.forEach((c, i) => {
+        if (c.side === side) out.push(i);
+    });
+    return out;
+}
+function optName(o) {
+    return KIND_NAME[o.k] + (o.n ? " " + o.n : "");
+}
+function cardName(id) {
+    return CARDS[id].opts.map(optName).join(" / ");
+}
+/** The defensive kind a side answers with: the dragon blocks with Guard, the dwarves with Shield. */
+function defenceKind(side) {
+    return side === SIDE_DWARVES ? "shield" : "guard";
+}
+function hasDefence(id, side) {
+    return CARDS[id].opts.some((o) => o.k === defenceKind(side));
+}
+function onBoard(q, r) {
+    return Math.abs(q) <= RADIUS && Math.abs(r) <= RADIUS && Math.abs(q + r) <= RADIUS;
+}
+function hk(q, r) {
+    return (q + RADIUS) * 9 + (r + RADIUS);
+}
+const ALL_HEXES = [];
+for (let q = -RADIUS; q <= RADIUS; q++) for (let r = -RADIUS; r <= RADIUS; r++) if (onBoard(q, r)) ALL_HEXES.push([q, r]);
+
+function adjacent(a, b) {
+    const dq = a[0] - b[0],
+        dr = a[1] - b[1];
+    return DIRS.some(([x, y]) => x === dq && y === dr);
+}
+/** Positions of every piece: P.d the dragon, P.w[i] dwarf i or null once slain. */
+function layout(st) {
+    return { d: st.dragon.pos, w: st.dwarves.map((x) => (x.alive ? x.pos : null)) };
+}
+function occupied(P, q, r) {
+    if (P.d[0] === q && P.d[1] === r) return true;
+    for (const p of P.w) if (p && p[0] === q && p[1] === r) return true;
+    return false;
+}
+/** Hexes a piece at `from` can end on in up to n steps through empty hexes (from itself included). */
+function reach(P, from, n) {
+    const seen = new Set([hk(from[0], from[1])]);
+    let frontier = [from];
+    const out = [[from[0], from[1]]];
+    for (let step = 0; step < n; step++) {
+        const next = [];
+        for (const [q, r] of frontier)
+            for (const [dq, dr] of DIRS) {
+                const nq = q + dq,
+                    nr = r + dr;
+                if (!onBoard(nq, nr) || seen.has(hk(nq, nr)) || occupied(P, nq, nr)) continue;
+                seen.add(hk(nq, nr));
+                next.push([nq, nr]);
+                out.push([nq, nr]);
+            }
+        frontier = next;
+    }
+    return out;
+}
+function totalWounds(st) {
+    return st.dragon.w.reduce((s, x) => s + x, 0);
+}
+function actorOf(st) {
+    return st.pending ? st.pending.defender : st.turn;
+}
+/** Both players' seeds in seat order (dragon, dwarves) give the one deal seed. */
+function dealSeed(seedDragon, seedDwarves) {
+    return sha256(seedDragon + ":" + seedDwarves);
+}
+
+function initialState(seed) {
+    const decks = [];
+    const hands = [];
+    for (const side of [SIDE_DRAGON, SIDE_DWARVES]) {
+        const d = shuffle(cardIds(side), sha256(seed + ":deck:" + side));
+        hands.push(d.splice(0, 4));
+        decks.push(d);
+    }
+    return {
+        n: 0,
+        decks,
+        hands,
+        dragon: { pos: [0, 0], w: [0, 0, 0, 0], netted: false },
+        dwarves: DWARVES.map((d) => ({ pos: d.start.slice(), hp: d.hp, alive: true })),
+        turn: SIDE_DRAGON,
+        actionsUsed: 0,
+        actionsMax: 1, // the dragon's very first turn has one action
+        dragonFirstDone: false,
+        furyUsed: false,
+        needDiscard: 0,
+        pending: null,
+        reason: null, // why the game ended, when the rules say so
+        winner: -1, // -1 playing, 0 dragon, 1 dwarves
+        fx: [],
+    };
+}
+
+/** Dwarves on the straight line from the dragon in direction dir, nearest first. */
+function rayDwarves(st, dir) {
+    const out = [];
+    let q = st.dragon.pos[0],
+        r = st.dragon.pos[1];
+    for (;;) {
+        q += DIRS[dir][0];
+        r += DIRS[dir][1];
+        if (!onBoard(q, r)) break;
+        st.dwarves.forEach((d, i) => {
+            if (d.alive && d.pos[0] === q && d.pos[1] === r) out.push(i);
+        });
+    }
+    return out;
+}
+/** Dwarf i is on a straight line from the dragon with no other piece between. */
+function inLine(st, i) {
+    const target = st.dwarves[i].pos;
+    const P = layout(st);
+    for (const [dq, dr] of DIRS) {
+        let q = P.d[0] + dq,
+            r = P.d[1] + dr;
+        while (onBoard(q, r)) {
+            if (q === target[0] && r === target[1]) return true;
+            if (occupied(P, q, r)) break;
+            q += dq;
+            r += dr;
+        }
+    }
+    return false;
+}
+function dragonDamage(o) {
+    return (o.hits || []).filter((h) => h.target === -1).reduce((s, h) => s + h.dmg, 0);
+}
+/** The canonical key of an action, ignoring hits and alloc (which the rules derive). */
+function keyOf(a) {
+    const f = (v) => (v === undefined ? null : v);
+    return JSON.stringify([f(a.t), f(a.card), f(a.opt), f(a.to), f(a.target), f(a.dir), f(a.moves), f(a.dwarves)]);
+}
+
+/**
+ * Every way to play one card as an action: one entry per option and target.
+ * Each entry carries its hits (attacks) so applying it needs no second look.
+ */
+function playOptions(st, side, id) {
+    const card = CARDS[id];
+    const out = [];
+    if (card.side !== side) return out;
+    const D = st.dragon;
+    const P = layout(st);
+    card.opts.forEach((opt, oi) => {
+        const k = opt.k,
+            n = opt.n;
+        const add = (fields) => out.push(Object.assign({ t: "play", card: id, opt: oi, k, n }, fields));
+        switch (k) {
+            case "move":
+                if (side !== SIDE_DRAGON || D.netted || D.w[3] >= AREAS[3].cap) break;
+                for (const to of reach(P, D.pos, n)) add({ to });
+                break;
+            case "flight":
+                if (side !== SIDE_DRAGON || D.netted || D.w[1] >= AREAS[1].cap) break;
+                for (const [q, r] of ALL_HEXES) if (!occupied(P, q, r)) add({ to: [q, r] });
+                break;
+            case "bite":
+                if (side !== SIDE_DRAGON) break;
+                st.dwarves.forEach((d, i) => {
+                    if (d.alive && adjacent(D.pos, d.pos)) add({ target: i, hits: [{ target: i, dmg: n }] });
+                });
+                break;
+            case "fire":
+                if (side !== SIDE_DRAGON || D.w[2] >= AREAS[2].cap) break;
+                for (let dir = 0; dir < 6; dir++) {
+                    const hits = rayDwarves(st, dir).map((i) => ({ target: i, dmg: n }));
+                    if (hits.length) add({ dir, hits });
+                }
+                break;
+            case "step":
+                if (side !== SIDE_DWARVES) break;
+                st.dwarves.forEach((d, i) => {
+                    if (!d.alive) return;
+                    for (const to of reach(P, d.pos, n)) add({ moves: [[i, to[0], to[1]]] });
+                });
+                break;
+            case "march": {
+                if (side !== SIDE_DWARVES) break;
+                const alive = [];
+                st.dwarves.forEach((d, i) => {
+                    if (d.alive) alive.push(i);
+                });
+                for (const i of alive) {
+                    for (const a of reach(P, st.dwarves[i].pos, n)) {
+                        add({ moves: [[i, a[0], a[1]]] });
+                        const P2 = { d: P.d, w: P.w.slice() };
+                        P2.w[i] = a;
+                        for (const j of alive) {
+                            if (j === i) continue;
+                            for (const b of reach(P2, st.dwarves[j].pos, n))
+                                add({ moves: [[i, a[0], a[1]], [j, b[0], b[1]]] });
+                        }
+                    }
+                }
+                break;
+            }
+            case "strike":
+                if (side !== SIDE_DWARVES) break;
+                st.dwarves.forEach((d, i) => {
+                    if (d.alive && adjacent(D.pos, d.pos)) add({ dwarves: [i], hits: [{ target: -1, dmg: n }] });
+                });
+                break;
+            case "rally": {
+                if (side !== SIDE_DWARVES) break;
+                const adj = [];
+                st.dwarves.forEach((d, i) => {
+                    if (d.alive && adjacent(D.pos, d.pos)) adj.push(i);
+                });
+                for (const i of adj) add({ dwarves: [i], hits: [{ target: -1, dmg: 1 }] });
+                for (const i of adj)
+                    for (const j of adj)
+                        if (j > i) add({ dwarves: [i, j], hits: [{ target: -1, dmg: 1 }, { target: -1, dmg: 1 }] });
+                break;
+            }
+            case "crossbow":
+                if (side !== SIDE_DWARVES || !st.dwarves[0].alive || !inLine(st, 0)) break;
+                add({ dwarves: [0], hits: [{ target: -1, dmg: n }] });
+                break;
+            case "net":
+                if (side !== SIDE_DWARVES || D.netted || !st.dwarves[2].alive) break;
+                add({});
+                break;
+            default:
+                break; // guard and shield are reactions only
+        }
+    });
+    return out;
+}
+
+function combos(arr, k) {
+    const out = [];
+    const rec = (start, cur) => {
+        if (cur.length === k) {
+            out.push(cur.slice());
+            return;
+        }
+        for (let i = start; i < arr.length; i++) {
+            cur.push(arr[i]);
+            rec(i + 1, cur);
+            cur.pop();
+        }
+    };
+    rec(0, []);
+    return out;
+}
+
+/** Every legal action for the side that has to act now (the dragon or dwarves, or the defender). */
+function legalActions(st) {
+    if (st.winner !== -1) return [];
+    if (st.pending) {
+        const P = st.pending;
+        const avail = st.hands[P.defender].filter((id) => hasDefence(id, P.defender)).length;
+        const out = [];
+        const n = P.hits.length;
+        for (let mask = 0; mask < 1 << n; mask++) {
+            const block = [];
+            for (let i = 0; i < n; i++) if (mask & (1 << i)) block.push(i);
+            if (block.length <= avail) out.push({ t: "respond", block });
+        }
+        return out;
+    }
+    const side = st.turn;
+    if (st.needDiscard) return combos(st.hands[side], st.needDiscard).map((cards) => ({ t: "discard", cards }));
+    if (st.actionsUsed >= st.actionsMax) return [];
+    const out = [];
+    if (st.decks[side].length) out.push({ t: "draw" });
+    if (side === SIDE_DRAGON && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2) out.push({ t: "breakfree" });
+    if (side === SIDE_DWARVES && canFury(st)) out.push({ t: "fury" });
+    for (const id of st.hands[side]) for (const o of playOptions(st, side, id)) out.push(o);
+    return out;
+}
+function canFury(st) {
+    const W = st.dwarves[1];
+    return !st.furyUsed && W.alive && W.hp > 1 && st.actionsUsed < st.actionsMax;
+}
+
+/** Applies hits. blocked lists the hit indices that were blocked; alloc gives the area for each dragon wound point. */
+function resolveHits(st, hits, blocked, alloc) {
+    let idx = 0;
+    hits.forEach((h, i) => {
+        if (blocked.indexOf(i) !== -1) {
+            st.fx.push({ t: "block", target: h.target });
+            return;
+        }
+        if (h.target === -1) {
+            for (let p = 0; p < h.dmg; p++, idx++) {
+                if (totalWounds(st) >= WOUNDS) break;
+                const w = st.dragon.w;
+                if (w[0] < AREAS[0].cap) {
+                    w[0]++;
+                    st.fx.push({ t: "wound", area: 0 });
+                    continue;
+                }
+                let a = alloc[idx];
+                if (!(a >= 1 && a <= 3) || w[a] >= AREAS[a].cap) a = [1, 2, 3].find((x) => w[x] < AREAS[x].cap);
+                if (a === undefined) break;
+                w[a]++;
+                st.fx.push({ t: "wound", area: a });
+            }
+        } else {
+            const d = st.dwarves[h.target];
+            if (!d.alive) return;
+            d.hp = Math.max(0, d.hp - h.dmg);
+            st.fx.push({ t: "hit", target: h.target, dmg: h.dmg });
+            if (d.hp === 0) {
+                d.alive = false;
+                st.fx.push({ t: "dead", target: h.target });
+            }
+        }
+    });
+}
+function startAttack(st, side, hits, alloc) {
+    const defender = 1 - side;
+    const avail = st.hands[defender].filter((id) => hasDefence(id, defender)).length;
+    if (hits.length && avail > 0) st.pending = { attacker: side, defender, hits: hits.map((h) => ({ target: h.target, dmg: h.dmg })), alloc };
+    else resolveHits(st, hits, [], alloc);
+}
+
+function doDraw(st, side) {
+    if (st.pending || st.needDiscard || st.actionsUsed >= st.actionsMax || st.decks[side].length === 0) return false;
+    const k = Math.min(2, st.decks[side].length);
+    for (let i = 0; i < k; i++) st.hands[side].push(st.decks[side].shift());
+    st.actionsUsed++;
+    if (st.hands[side].length > HAND_MAX) st.needDiscard = st.hands[side].length - HAND_MAX;
+    st.fx.push({ t: "draw", side, k });
+    return true;
+}
+function doDiscard(st, side, cards) {
+    if (!st.needDiscard || side !== st.turn || !Array.isArray(cards) || cards.length !== st.needDiscard) return false;
+    const hand = st.hands[side];
+    const set = new Set(cards);
+    if (set.size !== cards.length || !cards.every((id) => hand.includes(id))) return false;
+    st.hands[side] = hand.filter((id) => !set.has(id));
+    st.needDiscard = 0;
+    return true;
+}
+function doRespond(st, side, block) {
+    const P = st.pending;
+    if (!P || side !== P.defender || !Array.isArray(block)) return false;
+    const seen = new Set();
+    for (const i of block) {
+        if (!Number.isInteger(i) || i < 0 || i >= P.hits.length || seen.has(i)) return false;
+        seen.add(i);
+    }
+    const avail = st.hands[side].filter((id) => hasDefence(id, side));
+    if (block.length > avail.length) return false;
+    const used = avail.slice(0, block.length);
+    st.hands[side] = st.hands[side].filter((id) => used.indexOf(id) === -1);
+    st.pending = null;
+    resolveHits(st, P.hits, block.slice(), P.alloc);
+    return true;
+}
+function doBreakfree(st, side) {
+    if (side !== SIDE_DRAGON || st.pending || st.needDiscard || !st.dragon.netted || st.actionsUsed !== 0 || st.actionsMax !== 2) return false;
+    st.dragon.netted = false;
+    st.actionsUsed = st.actionsMax;
+    st.fx.push({ t: "free" });
+    return true;
+}
+function doFury(st, side) {
+    if (side !== SIDE_DWARVES || st.pending || st.needDiscard || !canFury(st) || st.dwarves[1].hp <= 1) return false;
+    st.furyUsed = true;
+    st.dwarves[1].hp -= 1;
+    st.actionsMax = 3;
+    st.fx.push({ t: "fury" });
+    return true;
+}
+function doPlay(st, side, act) {
+    if (st.pending || st.needDiscard || st.actionsUsed >= st.actionsMax) return false;
+    if (!Number.isInteger(act.card) || !Number.isInteger(act.opt) || !st.hands[side].includes(act.card)) return false;
+    const want = keyOf(act);
+    const o = playOptions(st, side, act.card).find((x) => keyOf(x) === want);
+    if (!o) return false;
+    const need = dragonDamage(o);
+    let alloc = [];
+    if (need) {
+        if (!Array.isArray(act.alloc) || act.alloc.length !== need || !act.alloc.every((a) => a === 1 || a === 2 || a === 3)) return false;
+        alloc = act.alloc.slice();
+    }
+    st.hands[side] = st.hands[side].filter((x) => x !== act.card); // played cards leave the game
+    st.actionsUsed++;
+    if (o.k === "move" || o.k === "flight") {
+        st.dragon.pos = o.to.slice();
+        st.fx.push({ t: "dragon", to: o.to.slice() });
+    } else if (o.k === "step" || o.k === "march") {
+        for (const [i, q, r] of o.moves) st.dwarves[i].pos = [q, r];
+        st.fx.push({ t: "dwarves" });
+    } else if (o.k === "net") {
+        st.dragon.netted = true;
+        st.fx.push({ t: "net" });
+    } else {
+        if (o.k === "fire") st.fx.push({ t: "fire", dir: o.dir });
+        startAttack(st, side, o.hits, alloc);
+    }
+    return true;
+}
+
+function checkWin(st) {
+    if (st.winner !== -1) return;
+    if (totalWounds(st) >= WOUNDS) st.winner = SIDE_DWARVES;
+    else if (st.dwarves.every((d) => !d.alive)) st.winner = SIDE_DRAGON;
+    else if (st.decks[SIDE_DWARVES].length + st.hands[SIDE_DWARVES].length === 0) {
+        st.winner = SIDE_DRAGON;
+        st.reason = "time";
+    }
+}
+function hasRealAction(st) {
+    const side = st.turn;
+    if (st.decks[side].length) return true;
+    if (side === SIDE_DRAGON && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2) return true;
+    for (const id of st.hands[side]) if (playOptions(st, side, id).length) return true;
+    return false;
+}
+/**
+ * Ends turns that are used up or have nothing legal to do. The dragon passes when it has
+ * nothing to do. The dwarves are on a clock: a dwarf turn with no legal action means the
+ * dwarves ran out of time, and the dragon wins at once. So a game never ends in a draw.
+ */
+function advance(st) {
+    for (let guard = 0; guard < 6; guard++) {
+        if (st.winner !== -1 || st.pending || st.needDiscard) return;
+        const side = st.turn;
+        if (st.actionsUsed < st.actionsMax && hasRealAction(st)) return;
+        if (side === SIDE_DWARVES && st.actionsUsed < st.actionsMax) {
+            st.winner = SIDE_DRAGON;
+            st.reason = "time";
+            return;
+        }
+        if (side === SIDE_DRAGON) st.dragonFirstDone = true;
+        st.turn = 1 - side;
+        st.actionsUsed = 0;
+        st.actionsMax = st.turn === SIDE_DRAGON ? (st.dragonFirstDone ? 2 : 1) : 2;
+        st.fx.push({ t: "turn", side: st.turn });
+    }
+}
+/** The state after `act` by the side that must act now, or null when the act is not legal. */
+function applyAct(st0, act) {
+    if (!st0 || st0.winner !== -1 || !act || typeof act !== "object") return null;
+    const side = actorOf(st0);
+    const st = JSON.parse(JSON.stringify(st0));
+    st.fx = [];
+    let ok = false;
+    switch (act.t) {
+        case "draw":
+            ok = doDraw(st, side);
+            break;
+        case "discard":
+            ok = doDiscard(st, side, act.cards);
+            break;
+        case "respond":
+            ok = doRespond(st, side, act.block);
+            break;
+        case "breakfree":
+            ok = doBreakfree(st, side);
+            break;
+        case "fury":
+            ok = doFury(st, side);
+            break;
+        case "play":
+            ok = doPlay(st, side, act);
+            break;
+    }
+    if (!ok) return null;
+    st.n = st0.n + 1;
+    checkWin(st);
+    advance(st);
+    return st;
+}
+/** How many dragon wound points an attack needs an area for, and which of them are a real choice. */
+function woundPlan(st, o) {
+    const total = dragonDamage(o);
+    if (!total) return null;
+    const armorLeft = Math.min(AREAS[0].cap - st.dragon.w[0], total);
+    return { total, armorLeft, choose: total > armorLeft };
+}
+// ==RULES-END
+
+
+/* ---------------------------------------------------------------------------
+ * Wyrm Hunt
+ *
+ * Two players in a room. The dragon's player and the dwarves' player each commit
+ * to a random seed: the creator commits to a hash in "new" (and seals the seed for
+ * its own devices), the joiner sends its seed in "join", and the creator reveals its
+ * seed in "start". The deal seed hashes both, so nobody alone decides the decks.
+ * Every move is a room event, and every device replays them with the rules above.
+ *
+ * Hands are not drawn from a dealer: every device can work out every hand from the
+ * seeds, which is the same trust model as Last Card. Event values are integers or
+ * strings only (unencrypted rooms refuse floats).
+ * ------------------------------------------------------------------------- */
+const EVENT_TYPE = "moe.crafty.wyrmhunt";
+const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
+const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
+const CAP_READ_IMAGES = "org.matrix.msc2762.receive.event:m.room.message#m.image";
+const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
+const CAP_UPLOAD = "org.matrix.msc4039.upload_file";
+const CAP_REDACT = "org.matrix.msc2762.send.event:m.room.redaction";
+const CAP_MEMBERS = "org.matrix.msc2762.receive.state_event:m.room.member";
+const CAP_DOWNLOAD = "org.matrix.msc4039.download_file";
+const CAP_CREATE = "org.matrix.msc2762.receive.state_event:m.room.create";
+const CARD_EVENT = "moe.crafty.invite_card";
+const CARD_REL = "moe.crafty.invite_card";
+const CAP_CARD_SEND = "org.matrix.msc2762.send.event:" + CARD_EVENT;
+const CAP_CARD_READ = "org.matrix.msc2762.receive.event:" + CARD_EVENT;
+const CAP_FETCH = "org.matrix.msc4039.download_file";
+const LAUNCH_KEY = "moe.crafty.widget_launch";
+const WIDGET_BUNDLE_ID = "com.zam.wyrm-hunt";
+const HEX32 = /^[0-9a-f]{32}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+// Small glyphs drawn in SVG (24 x 24, currentColor), one per option kind.
+const KIND_ICON = {
+    move: '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="8" rx="3" ry="5" fill="currentColor"/><ellipse cx="16" cy="16" rx="3" ry="5" fill="currentColor"/></svg>',
+    step: '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="8" rx="3" ry="5" fill="currentColor"/><ellipse cx="16" cy="16" rx="3" ry="5" fill="currentColor"/></svg>',
+    march: '<svg viewBox="0 0 24 24"><ellipse cx="5" cy="7" rx="2.5" ry="4" fill="currentColor"/><ellipse cx="11" cy="14" rx="2.5" ry="4" fill="currentColor"/><ellipse cx="18" cy="7" rx="2.5" ry="4" fill="currentColor"/></svg>',
+    flight: '<svg viewBox="0 0 24 24"><path d="M2 14c4-1 6-5 8-8 1 4 3 6 4 7 2-3 4-4 8-4-2 4-4 7-8 8-1-2-3-3-5-3-2 1-4 1-7 0z" fill="currentColor"/></svg>',
+    bite: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 3l3 12M10 2l3 13M15 3l3 12"/></svg>',
+    fire: '<svg viewBox="0 0 24 24"><path d="M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 4 4 0-3 0-5 0-8z" fill="currentColor"/></svg>',
+    guard: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="currentColor"/></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="currentColor"/></svg>',
+    strike: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9M13 3l8 4-2 6-6-2z" fill="currentColor"/></svg>',
+    rally: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9M13 3l8 4-2 6-6-2z" fill="currentColor"/></svg>',
+    crossbow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9q9-7 18 0M12 6v14M7 16h10"/></svg>',
+    net: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
+};
+const SIDE_NAME = ["Dragon", "Dwarves"];
+const HEX_SIZE = 44; // world units per hex radius
+const DWARF_COLOUR = ["#3f8f5a", "#c9a227", "#3d6fb0"];
+const DWARF_LETTER = ["A", "W", "N"];
+const FX_SOUND = { dragon: "whoosh", dwarves: "whoosh", fire: "fire", net: "net", hit: "strike", wound: "strike", dead: "strike", block: "select", fury: "notify", draw: "select" };
+
+// ---- Small helpers --------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, text) {
+    const node = document.createElement(tag);
+    if (attrs)
+        for (const k of Object.keys(attrs)) {
+            if (k === "className") node.className = attrs[k];
+            else node.setAttribute(k, attrs[k]);
+        }
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+function storeGet(key) {
+    try {
+        return window.localStorage.getItem(key);
+    } catch (_) {
+        return null;
+    }
+}
+function storeSet(key, value) {
+    try {
+        window.localStorage.setItem(key, value);
+    } catch (_) {}
+}
+function localpart(userId) {
+    return String(userId || "").replace(/^@/, "").split(":")[0] || "someone";
+}
+const displayNames = new Map();
+function nameOf(userId) {
+    return displayNames.get(userId) || localpart(userId);
+}
+const avatarMxc = new Map();
+function takeMember(ev) {
+    if (!ev || ev.type !== "m.room.member" || typeof ev.state_key !== "string") return false;
+    const c = ev.content || {};
+    const u = ev.state_key;
+    const dn = typeof c.displayname === "string" ? c.displayname.trim().slice(0, 64) : "";
+    const av = typeof c.avatar_url === "string" && c.avatar_url.startsWith("mxc://") ? c.avatar_url : "";
+    const before = displayNames.get(u) + "\n" + avatarMxc.get(u);
+    if (dn) displayNames.set(u, dn);
+    else displayNames.delete(u);
+    if (av) avatarMxc.set(u, av);
+    else avatarMxc.delete(u);
+    return before !== displayNames.get(u) + "\n" + avatarMxc.get(u);
+}
+const avatarImg = new Map();
+function loadAvatar(mxc) {
+    if (avatarImg.has(mxc) || !ZamWidget.hasCapability(CAP_DOWNLOAD)) return;
+    avatarImg.set(mxc, null);
+    hostRequest("org.matrix.msc4039.download_file", { content_uri: mxc })
+        .then((r) => {
+            const f = r && r.file;
+            if (!f) return;
+            const blob = f instanceof Blob ? f : new Blob([f]);
+            if (blob.size > 8 * 1024 * 1024) return;
+            avatarImg.set(mxc, URL.createObjectURL(blob));
+            renderLobby();
+            if (view.gid) renderGame();
+        })
+        .catch(() => {});
+}
+function avatarEl(userId) {
+    const name = nameOf(userId);
+    let h = 0;
+    for (const ch of String(userId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const a = el("span", { className: "avatar", "aria-hidden": "true" }, Array.from(name)[0].toUpperCase());
+    a.style.background = "hsl(" + (h % 360) + " 45% 42%)";
+    const mxc = avatarMxc.get(userId);
+    if (mxc) {
+        loadAvatar(mxc);
+        const src = avatarImg.get(mxc);
+        if (src) {
+            const img = el("img", { src, alt: "" });
+            img.addEventListener("error", () => img.remove());
+            a.appendChild(img);
+        }
+    }
+    return a;
+}
+function newGameId() {
+    return randomHex(8);
+}
+const me = ZamWidget.userId;
+
+// Raw widget API request, for actions the shared client block does not wrap.
+function hostRequest(action, data) {
+    return new Promise((resolve, reject) => {
+        let origin = null;
+        try {
+            origin = new URL(new URLSearchParams(location.search).get("parentUrl") || "").origin;
+        } catch (_) {}
+        if (!origin || origin === "null" || window.parent === window) {
+            reject(new Error("no host"));
+            return;
+        }
+        const requestId = "wh-" + newGameId();
+        const timer = setTimeout(() => {
+            window.removeEventListener("message", onMsg);
+            reject(new Error("timeout"));
+        }, 30000);
+        function onMsg(ev) {
+            if (ev.source !== window.parent) return;
+            const m = ev.data;
+            if (!m || m.api !== "fromWidget" || m.requestId !== requestId || !("response" in m)) return;
+            clearTimeout(timer);
+            window.removeEventListener("message", onMsg);
+            if (m.response && m.response.error) reject(new Error(m.response.error.message || "error"));
+            else resolve(m.response || {});
+        }
+        window.addEventListener("message", onMsg);
+        window.parent.postMessage({ api: "fromWidget", widgetId: ZamWidget.widgetId, requestId, action, data }, origin);
+    });
+}
+function seal(text, keyText) {
+    const bytes = new TextEncoder().encode(text);
+    let hex = "";
+    for (let i = 0; hex.length < bytes.length * 2; i++) hex += sha256("wyrmhunt-seal:" + keyText + ":" + i);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ^ parseInt(hex.substr(i * 2, 2), 16));
+    return btoa(bin);
+}
+function unseal(sealed, keyText) {
+    try {
+        const bin = atob(sealed);
+        let hex = "";
+        for (let i = 0; hex.length < bin.length * 2; i++) hex += sha256("wyrmhunt-seal:" + keyText + ":" + i);
+        let out = "";
+        for (let i = 0; i < bin.length; i++) out += String.fromCharCode(bin.charCodeAt(i) ^ parseInt(hex.substr(i * 2, 2), 16));
+        return out; // the seed is ASCII hex
+    } catch (_) {
+        return null;
+    }
+}
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+}
+function userPill(userId) {
+    return '<a href="https://matrix.to/#/' + escapeHtml(userId) + '">' + escapeHtml(nameOf(userId)) + "</a>";
+}
+// Matrix notifies a user named in m.mentions. Events that should not notify anyone say so
+// with an empty m.mentions.
+function addMention(content, userId, body) {
+    if (userId && userId !== me) {
+        content["m.mentions"] = { user_ids: [userId] };
+        if (body) content.body = body;
+    } else content["m.mentions"] = {};
+    return content;
+}
+function flash(text) {
+    const st = $("status");
+    st.textContent = text;
+    st.className = "status warn";
+    clearTimeout(flash.timer);
+    flash.timer = setTimeout(refresh, 2600);
+}
+
+// ---- Room state -----------------------------------------------------------------------
+// gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
+//          creatorSeed, joinSeed, state (rules state or null), n, last, cancelled, log,
+//          buffer (move number -> event), rematchOf, merged, ts }
+const games = new Map();
+const seenEvents = new Set();
+const gameEvents = new Map();
+const newEventGame = new Map();
+const deleted = new Set();
+const mySeeds = new Map(); // gid -> my seed, for games I created
+
+function recordEvent(gid, id, sender, kind) {
+    if (!id) return;
+    let list = gameEvents.get(gid);
+    if (!list) gameEvents.set(gid, (list = []));
+    if (!list.some((e) => e.id === id)) list.push({ id, sender, kind });
+    if (kind === "new") newEventGame.set(id, gid);
+}
+function seatOf(g, user) {
+    return g.players[0] === user ? 0 : g.players[1] === user ? 1 : -1;
+}
+function seedOf(g, user) {
+    return user === g.creator ? g.creatorSeed : g.joinSeed;
+}
+function maybeDeal(g) {
+    if (g.state || !g.creatorSeed || !g.joinSeed || !g.players[0] || !g.players[1]) return;
+    g.state = initialState(dealSeed(seedOf(g, g.players[0]), seedOf(g, g.players[1])));
+    flushBuffer(g);
+}
+function pushLog(g, text) {
+    g.log = (g.log || []).concat([text]).slice(-8);
+}
+function describeMove(sender, act, fx) {
+    const who = nameOf(sender);
+    let s;
+    if (act.t === "draw") s = who + " drew two cards";
+    else if (act.t === "discard") s = who + " discarded to the hand limit";
+    else if (act.t === "respond") s = who + (act.block && act.block.length ? " blocked " + act.block.length + " hit(s)" : " took the hits");
+    else if (act.t === "breakfree") s = who + " broke free of the net";
+    else if (act.t === "fury") s = who + " used Fury";
+    else s = who + " played " + cardName(act.card) + " (" + optName(CARDS[act.card].opts[act.opt]) + ")";
+    const bits = [];
+    for (const f of fx || []) {
+        if (f.t === "hit") bits.push(DWARVES[f.target].name + " takes " + f.dmg);
+        else if (f.t === "dead") bits.push(DWARVES[f.target].name + " is slain");
+        else if (f.t === "wound") bits.push("dragon wounded (" + AREAS[f.area].name + ")");
+        else if (f.t === "block") bits.push("hit blocked");
+        else if (f.t === "net") bits.push("dragon netted");
+    }
+    return bits.length ? s + ": " + bits.join(", ") + "." : s + ".";
+}
+/** Applies one move event of the game. Returns whether it was taken. */
+function applyRoomMove(g, c, sender, ts, live) {
+    const actor = actorOf(g.state);
+    if (g.players[actor] !== sender) return false;
+    const st = applyAct(g.state, c.act);
+    if (!st) return false;
+    g.state = st;
+    g.n = c.n;
+    g.ts = Math.max(g.ts, ts);
+    g.last = { n: c.n, sender, act: c.act, fx: st.fx, live: !!live, shown: false };
+    pushLog(g, describeMove(sender, c.act, st.fx));
+    return true;
+}
+function flushBuffer(g) {
+    let next;
+    while (g.state && (next = g.buffer.get(g.n + 1))) {
+        g.buffer.delete(g.n + 1);
+        if (!applyRoomMove(g, next.c, next.sender, next.ts, next.live)) break;
+    }
+    for (const k of Array.from(g.buffer.keys())) if (k <= g.n) g.buffer.delete(k);
+}
+let reloadTimer = 0;
+/** Takes one room event into the games map. Returns the game it changed. */
+function ingest(ev, live) {
+    if (!ev || ev.type !== EVENT_TYPE) return null;
+    const c = ev.content || {};
+    if (c.v !== 1 || typeof c.game !== "string") return null;
+    const id = ev.event_id || c.game + ":" + c.kind + ":" + c.n;
+    if (seenEvents.has(id)) return null;
+    seenEvents.add(id);
+    recordEvent(c.game, ev.event_id, ev.sender, c.kind);
+    if (deleted.has(c.game)) return null;
+    const sender = ev.sender;
+    const ts = Number(ev.origin_server_ts) || Date.now();
+    let g = games.get(c.game);
+
+    if (c.kind === "new") {
+        if (g || (c.side !== 0 && c.side !== 1) || typeof c.seed_hash !== "string" || !HEX64.test(c.seed_hash)) return null;
+        g = {
+            gid: c.game,
+            creator: sender,
+            players: [null, null],
+            seedHash: c.seed_hash,
+            sealed: typeof c.sealed === "string" ? c.sealed : null,
+            creatorSeed: null,
+            joinSeed: null,
+            state: null,
+            buffer: new Map(),
+            n: 0,
+            last: null,
+            log: [],
+            cancelled: false,
+            resignedBy: -1,
+            rematchOf: typeof c.rematch === "string" ? c.rematch : null,
+            merged: null,
+            ts,
+        };
+        g.players[c.side] = sender;
+        if (typeof c.opponent === "string" && c.opponent !== sender) g.players[1 - c.side] = c.opponent;
+        games.set(c.game, g);
+        if (g.rematchOf) mergeRematches(g.rematchOf);
+        return g;
+    }
+    if (!g) return null;
+    if (c.kind === "join") {
+        if (g.joinSeed || sender === g.creator || typeof c.seed !== "string" || !HEX32.test(c.seed)) return null;
+        if (g.players.indexOf(sender) === -1) {
+            const free = g.players.indexOf(null);
+            if (free === -1) return null;
+            g.players[free] = sender;
+        }
+        g.joinSeed = c.seed;
+        g.ts = Math.max(g.ts, ts);
+        maybeDeal(g);
+        return g;
+    }
+    if (c.kind === "start") {
+        if (g.creatorSeed || sender !== g.creator || typeof c.seed !== "string" || !HEX32.test(c.seed) || sha256(c.seed) !== g.seedHash) return null;
+        g.creatorSeed = c.seed;
+        maybeDeal(g);
+        return g;
+    }
+    if (c.kind === "resign") {
+        if (g.cancelled || (g.state && g.state.winner !== -1)) return null;
+        const slot = seatOf(g, sender);
+        if (slot === -1) return null;
+        g.resignedBy = slot;
+        if (!g.state) g.cancelled = true;
+        else g.state = Object.assign({}, g.state, { winner: 1 - slot });
+        g.ts = Math.max(g.ts, ts);
+        return g;
+    }
+    if (c.kind === "move") {
+        if (!g.state || !Number.isInteger(c.n) || typeof c.act !== "object" || c.act === null) return null;
+        if (c.n <= g.n) return null;
+        if (c.n > g.n + 1) {
+            if (!g.buffer.has(c.n)) g.buffer.set(c.n, { c, sender, ts, live: !!live });
+            clearTimeout(reloadTimer);
+            reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
+            return null;
+        }
+        if (!applyRoomMove(g, c, sender, ts, live)) return null;
+        flushBuffer(g);
+        return g;
+    }
+    return null;
+}
+// Both players can press Rematch before either sees the other's game: fold the rematches
+// of one game between the same two players into one, and pick the same one on every device.
+function mergeRematches(prevGid) {
+    const pair = (o) => [o.players[0], o.players[1]].sort().join(" ");
+    const byId = (a, b) => (a.gid < b.gid ? -1 : a.gid > b.gid ? 1 : 0);
+    const twins = Array.from(games.values()).filter((o) => o.rematchOf === prevGid && o.players[0] && o.players[1] && !o.cancelled);
+    const started = (o) => o.n > 0 || (o.state && o.state.winner !== -1);
+    const played = twins.filter(started).sort(byId);
+    const empty = twins.filter((o) => !started(o)).sort(byId);
+    const keep = played[0] || empty[0];
+    if (!keep) return;
+    for (const o of played) o.merged = null;
+    for (const o of empty) o.merged = o !== keep && pair(o) === pair(keep) ? keep.gid : null;
+}
+function resolveGame(gid) {
+    let g = games.get(gid);
+    for (let i = 0; g && g.merged && i < 4; i++) g = games.get(g.merged);
+    return g || null;
+}
+function isDone(g) {
+    return g.cancelled || (g.state && g.state.winner !== -1);
+}
+function resultText(g) {
+    const st = g.state;
+    const slot = seatOf(g, me);
+    let base;
+    if (g.cancelled) return "This game was cancelled.";
+    if (g.resignedBy !== -1 && g.resignedBy !== undefined) base = nameOf(g.players[g.resignedBy]) + " resigned.";
+    else if (st.winner === 0) base = st.reason === "time" ? "The dragon wins: the dwarves ran out of time." : "The dragon wins.";
+    else base = "The dwarves slay the dragon.";
+    if (slot === -1 || g.cancelled) return base;
+    return (st.winner === slot ? "You win. " : "You lose. ") + base;
+}
+function gameStatus(g) {
+    const slot = seatOf(g, me);
+    if (isDone(g)) return { text: g.cancelled ? "Cancelled" : slot === -1 ? SIDE_NAME[g.state.winner] + " won" : g.state.winner === slot ? "You won" : "You lost", go: false, done: true };
+    if (!g.state) {
+        if (slot === -1 && g.creator !== me && g.players.indexOf(null) !== -1) return { text: "Join", go: true, done: false };
+        return { text: "Waiting for a player", go: false, done: false };
+    }
+    const actor = actorOf(g.state);
+    if (g.players[actor] === me) return { text: "Your turn", go: true, done: false };
+    return { text: nameOf(g.players[actor]) + "'s turn", go: false, done: false };
+}
+
+// ---- Lobby ----------------------------------------------------------------------------
+function renderLobby() {
+    const mine = [];
+    const open = [];
+    const done = [];
+    const list = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
+    for (const g of list) {
+        if (g.merged) continue;
+        const slot = seatOf(g, me);
+        if (isDone(g)) {
+            if (slot !== -1 && !g.cancelled) done.push(g);
+        } else if (slot !== -1) mine.push(g);
+        else if (g.players.indexOf(null) !== -1 && g.creator !== me) open.push(g);
+    }
+    fillList($("my-games"), $("my-empty"), mine);
+    fillList($("open-games"), $("open-empty"), open);
+    fillList($("done-games"), $("done-empty"), done.slice(0, 10));
+}
+function fillList(ul, empty, items) {
+    ul.textContent = "";
+    empty.hidden = items.length > 0;
+    for (const g of items) {
+        const st = gameStatus(g);
+        const slot = seatOf(g, me);
+        let vs;
+        if (slot === -1) vs = (g.players[0] ? nameOf(g.players[0]) : "Open seat") + " vs " + (g.players[1] ? nameOf(g.players[1]) : "Open seat");
+        else {
+            const other = g.players[1 - slot];
+            vs = (slot === 0 ? "Dragon" : "Dwarves") + ", " + (other ? "vs " + nameOf(other) : "waiting for an opponent");
+        }
+        const li = el("li");
+        const b = el("button", { type: "button" });
+        const face = slot === -1 ? g.players[0] || g.players[1] : g.players[1 - slot];
+        if (face) b.appendChild(avatarEl(face));
+        b.appendChild(el("span", { className: "vs" }, vs));
+        b.appendChild(el("span", { className: "tag" + (st.go ? " go" : "") }, st.text));
+        b.addEventListener("click", () => openGame(g.gid));
+        li.appendChild(b);
+        ul.appendChild(li);
+    }
+}
+function showLobbyNote(text, isError) {
+    const n = $("lobby-note");
+    n.textContent = text || "";
+    n.hidden = !text;
+    n.className = "note" + (isError ? " err" : "");
+}
+
+// ---- Game view ------------------------------------------------------------------------
+const view = {
+    gid: null,
+    card: -1,
+    all: [], // every play of the selected card
+    opt: -1, // option chosen for the selected card
+    cands: [], // plays with that option
+    picks: [], // rally: dwarves picked so far
+    seq: [], // step and march: moves picked so far, [dwarf, q, r]
+    cur: -1, // march and step: dwarf picked, waiting for its hex
+    chosen: null, // a complete play, waiting for Play
+    alloc: [], // area for each dragon wound point of the chosen play
+    hover: -1,
+    discard: new Set(),
+    blocks: new Set(),
+    keyed: -1, // the state move number the discard and block picks belong to
+    busy: false,
+    resignArmed: false,
+    deleteArmed: false,
+};
+function curGame() {
+    return view.gid ? games.get(view.gid) : null;
+}
+function clearSel() {
+    view.card = -1;
+    view.all = [];
+    view.opt = -1;
+    view.cands = [];
+    view.picks = [];
+    view.seq = [];
+    view.cur = -1;
+    view.chosen = null;
+    view.alloc = [];
+}
+function seenKey(gid) {
+    return "wyrmhunt.seen." + gid;
+}
+function openGame(gid) {
+    const g = resolveGame(gid);
+    if (!g) return;
+    view.gid = g.gid;
+    clearSel();
+    view.resignArmed = false;
+    view.deleteArmed = false;
+    view.hover = -1;
+    $("lobby").hidden = true;
+    $("game").hidden = false;
+    resize();
+    storeSet(seenKey(g.gid), String(g.n));
+    // A seat already held by this player (a rematch) is joined by this device, so the game can start.
+    if (!g.state && seatOf(g, me) !== -1 && g.creator !== me && !g.joinSent) {
+        g.joinSent = true;
+        joinGame(g).catch(() => {});
+    }
+    refresh();
+}
+function closeGame() {
+    Sfx.cancel();
+    view.gid = null;
+    clearSel();
+    $("game").hidden = true;
+    $("lobby").hidden = false;
+    renderLobby();
+}
+function refresh() {
+    renderGame();
+    draw();
+}
+function statusText(g) {
+    const slot = seatOf(g, me);
+    const st = g.state;
+    if (g.cancelled) return ["This game was cancelled.", ""];
+    if (!st) return [slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.", ""];
+    if (st.winner !== -1) return [resultText(g), "mine"];
+    const actor = actorOf(st);
+    if (st.pending) return actor === slot ? ["Choose which hits to block.", "mine"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
+    if (st.needDiscard) return actor === slot ? ["Your hand is over six: discard down to six.", "mine"] : [nameOf(g.players[actor]) + " is discarding.", ""];
+    if (actor === slot) return ["Your move.", "mine"];
+    return [nameOf(g.players[actor]) + " to move.", ""];
+}
+function renderGame() {
+    const g = curGame();
+    if (!g) return;
+    const st = g.state;
+    const slot = seatOf(g, me);
+    const box = $("players");
+    box.textContent = "";
+    for (const s of [0, 1]) {
+        const u = g.players[s];
+        const p = el("div", { className: "player" + (st && st.winner === -1 && actorOf(st) === s ? " active" : "") });
+        if (u) p.appendChild(avatarEl(u));
+        p.appendChild(el("span", { className: "name" }, u ? (s === slot ? "You" : nameOf(u)) : "Open seat"));
+        p.appendChild(el("span", { className: "side-tag" }, SIDE_NAME[s]));
+        box.appendChild(p);
+    }
+    const [text, cls] = statusText(g);
+    $("status").textContent = text;
+    $("status").className = "status" + (cls ? " " + cls : "");
+
+    const finished = isDone(g);
+    $("counter").textContent = "";
+    $("decks").textContent = "";
+    if (st && !finished) {
+        const actor = actorOf(st);
+        if (st.pending) $("counter").textContent = "Waiting for a block";
+        else if (st.needDiscard) $("counter").textContent = "Hand limit";
+        else $("counter").textContent = SIDE_NAME[actor] + ": action " + Math.min(st.actionsUsed + 1, st.actionsMax) + " of " + st.actionsMax + (st.dragon.netted ? ", dragon netted" : "");
+    }
+    if (st) $("decks").textContent = "Dragon deck " + st.decks[0].length + ", hand " + st.hands[0].length + " | Dwarves deck " + st.decks[1].length + ", hand " + st.hands[1].length;
+
+    renderMat(st);
+    renderHand(g);
+    renderActions(g);
+    renderPanel(g);
+
+    const joinable = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
+    $("join").hidden = !joinable;
+    $("rematch").hidden = !(finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled);
+    $("resign").hidden = finished || slot === -1;
+    $("resign").textContent = view.resignArmed ? "Confirm" : g.players[1] ? "Resign" : "Cancel";
+    $("delete").hidden = slot === -1 || !ZamWidget.hasCapability(CAP_REDACT);
+    $("delete").textContent = view.deleteArmed ? "Confirm delete" : "Delete";
+    $("play").hidden = !view.chosen || finished;
+    $("cancel-plan").hidden = view.card < 0 || finished;
+    $("after").hidden = $("join").hidden && $("rematch").hidden && $("play").hidden && $("cancel-plan").hidden;
+    $("log").textContent = "";
+    for (const line of (g.log || []).slice().reverse()) $("log").appendChild(el("li", {}, line));
+}
+function renderMat(st) {
+    const mat = $("mat");
+    mat.textContent = "";
+    mat.appendChild(el("h3", {}, "Dragon mat: " + (st ? WOUNDS - totalWounds(st) : WOUNDS) + " of 11 wounds left" + (st && st.dragon.netted ? ", netted" : "")));
+    AREAS.forEach((A, a) => {
+        const w = st ? st.dragon.w[a] : 0;
+        const row = el("div", { className: "area" + (w >= A.cap ? " lost" : "") });
+        row.appendChild(el("span", { className: "area-name" }, A.name + (w >= A.cap ? " (lost)" : "")));
+        const boxes = el("span", { className: "boxes" });
+        for (let i = 0; i < A.cap; i++) boxes.appendChild(el("i", { className: "box" + (i < w ? " on" : "") }));
+        row.appendChild(boxes);
+        mat.appendChild(row);
+    });
+    const dw = $("dwarves");
+    dw.textContent = "";
+    dw.appendChild(el("h3", {}, "Dwarves" + (st && st.furyUsed ? " (Fury used)" : "")));
+    DWARVES.forEach((info, i) => {
+        const d = st ? st.dwarves[i] : { hp: info.hp, alive: true };
+        const row = el("div", { className: "dwarf" + (d.alive ? "" : " down") });
+        row.appendChild(el("span", { className: "dname" }, info.name));
+        const bar = el("span", { className: "hpbar" });
+        const fill = el("i", {});
+        fill.style.width = (100 * d.hp) / info.hp + "%";
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.appendChild(el("span", { className: "hpnum" }, d.alive ? d.hp + "/" + info.hp : "slain"));
+        dw.appendChild(row);
+    });
+}
+function renderHand(g) {
+    const hand = $("hand");
+    hand.textContent = "";
+    const st = g.state;
+    const slot = seatOf(g, me);
+    if (!st || slot === -1) {
+        hand.appendChild(el("p", { className: "empty" }, slot === -1 ? "Watching: hands are only shown to their players." : "Hands are dealt once both players have joined."));
+        return;
+    }
+    const discarding = st.needDiscard && st.turn === slot && actorOf(st) === slot;
+    for (const id of st.hands[slot]) {
+        const card = CARDS[id];
+        const reaction = card.opts.every((o) => o.k === "guard" || o.k === "shield");
+        const sel = (view.card === id) || (discarding && view.discard.has(id));
+        const btn = el("button", {
+            type: "button",
+            className: "card side" + card.side + (reaction ? " reaction" : "") + (sel ? " sel" : ""),
+            "data-id": String(id),
+            "aria-pressed": sel ? "true" : "false",
+        });
+        const nameRow = el("span", { className: "card-name" });
+        card.opts.forEach((o, oi) => {
+            if (oi) nameRow.appendChild(document.createTextNode(" / "));
+            const ic = el("span", { className: "ic", "aria-hidden": "true" });
+            ic.innerHTML = KIND_ICON[o.k] || "";
+            nameRow.appendChild(ic);
+            nameRow.appendChild(document.createTextNode(optName(o)));
+        });
+        btn.appendChild(nameRow);
+        btn.appendChild(el("span", { className: "card-note" }, reaction ? "Reaction: block a hit with it" : card.opts.length > 1 ? "Two options: pick one" : ""));
+        btn.addEventListener("click", () => cardClick(id));
+        hand.appendChild(btn);
+    }
+    if (!st.hands[slot].length) hand.appendChild(el("p", { className: "empty" }, "No cards in hand."));
+}
+function renderActions(g) {
+    const bar = $("actions");
+    bar.textContent = "";
+    const st = g.state;
+    const slot = seatOf(g, me);
+    if (!st || st.winner !== -1 || slot === -1 || actorOf(st) !== slot || st.pending || st.needDiscard) {
+        bar.hidden = true;
+        return;
+    }
+    const acts = [];
+    if (st.decks[slot].length && st.actionsUsed < st.actionsMax) acts.push([{ t: "draw" }, "Draw two cards"]);
+    if (slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2) acts.push([{ t: "breakfree" }, "Break free (uses the whole turn)"]);
+    if (slot === 1 && canFury(st)) acts.push([{ t: "fury" }, "Fury: Warden takes 1, dwarves get a third action"]);
+    bar.hidden = !acts.length;
+    for (const [act, label] of acts) {
+        const b = el("button", { type: "button", className: "btn" }, label);
+        b.addEventListener("click", () => sendAct(act));
+        bar.appendChild(b);
+    }
+}
+function renderPanel(g) {
+    const panel = $("panel");
+    const st = g.state;
+    const slot = seatOf(g, me);
+    panel.textContent = "";
+    panel.hidden = true;
+    if (!st || st.winner !== -1) return;
+    if (view.keyed !== st.n) {
+        view.keyed = st.n;
+        view.blocks = new Set();
+        view.discard = new Set();
+    }
+    const actor = actorOf(st);
+    if (st.pending) {
+        panel.hidden = false;
+        const P = st.pending;
+        if (actor !== slot) {
+            panel.appendChild(el("p", { className: "note" }, "Waiting for " + nameOf(g.players[actor]) + " to decide on blocks."));
+            return;
+        }
+        const kind = defenceKind(slot);
+        const avail = st.hands[slot].filter((id) => hasDefence(id, slot)).length;
+        panel.appendChild(el("p", { className: "note" }, "Incoming attack. Block hits with your " + (slot === 1 ? "Shields" : "Guards") + " (" + avail + " available, one per hit)."));
+        const row = el("div", { className: "row" });
+        P.hits.forEach((h, i) => {
+            const on = view.blocks.has(i);
+            const who = h.target === -1 ? "dragon" : DWARVES[h.target].name;
+            const b = el("button", { type: "button", className: "btn", "aria-pressed": on ? "true" : "false" }, (on ? "Blocking" : "Block") + " hit " + (i + 1) + ": " + who + " takes " + h.dmg);
+            b.disabled = !on && view.blocks.size >= avail;
+            b.addEventListener("click", () => {
+                if (on) view.blocks.delete(i);
+                else view.blocks.add(i);
+                refresh();
+            });
+            row.appendChild(b);
+        });
+        panel.appendChild(row);
+        const ok = el("button", { type: "button", className: "btn primary" }, view.blocks.size ? "Confirm blocks" : "Take the hits");
+        ok.addEventListener("click", () => sendAct({ t: "respond", block: Array.from(view.blocks).sort((a, b) => a - b) }));
+        panel.appendChild(ok);
+        void kind;
+        return;
+    }
+    if (st.needDiscard && actor === slot) {
+        panel.hidden = false;
+        panel.appendChild(el("p", { className: "note" }, "Choose " + st.needDiscard + " card(s) to discard from your hand (tap them in the hand below)."));
+        const ok = el("button", { type: "button", className: "btn primary" }, "Discard");
+        ok.disabled = view.discard.size !== st.needDiscard;
+        ok.addEventListener("click", () => sendAct({ t: "discard", cards: Array.from(view.discard) }));
+        panel.appendChild(ok);
+        return;
+    }
+    if (view.card >= 0 && actor === slot) {
+        const opts = [];
+        for (const o of view.all) if (opts.indexOf(o.opt) === -1) opts.push(o.opt);
+        if (opts.length > 1 && view.opt === -1) {
+            panel.hidden = false;
+            panel.appendChild(el("p", { className: "note" }, "Which option do you want to use?"));
+            const row = el("div", { className: "row" });
+            for (const oi of opts) {
+                const b = el("button", { type: "button", className: "btn" }, optName(CARDS[view.card].opts[oi]));
+                b.addEventListener("click", () => setOpt(oi));
+                row.appendChild(b);
+            }
+            panel.appendChild(row);
+        }
+        if (view.chosen) {
+            const plan = woundPlan(st, view.chosen);
+            if (plan && plan.choose) {
+                panel.hidden = false;
+                panel.appendChild(el("p", { className: "note" }, "Dwarves choose where the wounds past armour go:"));
+                for (let k = plan.armorLeft; k < plan.total; k++) {
+                    const row = el("div", { className: "row" });
+                    row.appendChild(el("span", { className: "note" }, "Wound " + (k - plan.armorLeft + 1) + ":"));
+                    const sel = el("select", { className: "btn", "aria-label": "Wound " + (k + 1) + " area" });
+                    for (let a = 1; a <= 3; a++) {
+                        const o = el("option", { value: String(a) }, AREAS[a].name + (st.dragon.w[a] >= AREAS[a].cap ? " (full)" : ""));
+                        if (st.dragon.w[a] >= AREAS[a].cap) o.disabled = true;
+                        if (view.alloc[k] === a) o.selected = true;
+                        sel.appendChild(o);
+                    }
+                    sel.addEventListener("change", () => {
+                        view.alloc[k] = Number(sel.value);
+                    });
+                    row.appendChild(sel);
+                    panel.appendChild(row);
+                }
+            }
+        }
+    }
+}
+
+// ---- Card and board choices -----------------------------------------------------------
+function needsTarget(o) {
+    return o.to !== undefined || o.target !== undefined || o.dir !== undefined || o.moves !== undefined || o.dwarves !== undefined;
+}
+function wireAct(o, alloc) {
+    const a = { t: "play", card: o.card, opt: o.opt };
+    for (const k of ["to", "target", "dir", "moves", "dwarves"]) if (o[k] !== undefined) a[k] = o[k];
+    if (dragonDamage(o) > 0) a.alloc = alloc && alloc.length === dragonDamage(o) ? alloc.slice() : Array(dragonDamage(o)).fill(1);
+    return a;
+}
+function cardClick(id) {
+    const g = curGame();
+    if (!g || !g.state || view.busy || g.state.winner !== -1) return;
+    const st = g.state;
+    const slot = seatOf(g, me);
+    if (st.needDiscard && st.turn === slot && actorOf(st) === slot) {
+        if (view.discard.has(id)) view.discard.delete(id);
+        else if (view.discard.size < st.needDiscard) view.discard.add(id);
+        refresh();
+        return;
+    }
+    if (st.pending || actorOf(st) !== slot) return;
+    if (view.card === id) {
+        clearSel();
+        refresh();
+        return;
+    }
+    clearSel();
+    const all = playOptions(st, slot, id);
+    if (!all.length) {
+        flash("No legal use for that card now.");
+        refresh();
+        return;
+    }
+    view.card = id;
+    view.all = all;
+    const opts = [];
+    for (const o of all) if (opts.indexOf(o.opt) === -1) opts.push(o.opt);
+    if (opts.length === 1) setOpt(opts[0]);
+    else refresh();
+}
+function setOpt(oi) {
+    view.opt = oi;
+    view.cands = view.all.filter((o) => o.opt === oi);
+    view.picks = [];
+    view.seq = [];
+    view.cur = -1;
+    view.chosen = null;
+    view.alloc = [];
+    if (view.cands.length === 1 && !needsTarget(view.cands[0])) choose(view.cands[0]);
+    else refresh();
+}
+/** A complete play was picked. Sends it at once unless the player still has to choose (or confirm). */
+function choose(o, forceManual) {
+    const g = curGame();
+    view.chosen = o;
+    const plan = woundPlan(g.state, o);
+    view.alloc = plan ? Array(plan.total).fill(1) : [];
+    const manual = forceManual || o.k === "rally" || o.k === "march" || (plan && plan.choose);
+    if (!manual) {
+        sendAct(wireAct(o, view.alloc));
+        return;
+    }
+    refresh();
+}
+function seqPrefix(moves, seq) {
+    return seq.every((m, i) => moves[i][0] === m[0] && moves[i][1] === m[1] && moves[i][2] === m[2]);
+}
+function targetsNow(st) {
+    const t = { hexes: new Set(), dwarves: new Set() };
+    const cs = view.cands;
+    if (!cs.length) return t;
+    const k = cs[0].k;
+    if (k === "move" || k === "flight") cs.forEach((c) => t.hexes.add(hk(c.to[0], c.to[1])));
+    else if (k === "fire")
+        cs.forEach((c) => {
+            const d = DIRS[c.dir];
+            t.hexes.add(hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]));
+        });
+    else if (k === "bite" || k === "strike" || k === "crossbow") cs.forEach((c) => t.dwarves.add(c.target !== undefined ? c.target : c.dwarves[0]));
+    else if (k === "rally")
+        cs.forEach((c) => {
+            if (view.picks.every((x) => c.dwarves.indexOf(x) !== -1)) c.dwarves.forEach((x) => t.dwarves.add(x));
+        });
+    else if (k === "step" || k === "march")
+        cs.forEach((c) => {
+            if (c.moves.length <= view.seq.length || !seqPrefix(c.moves, view.seq)) return;
+            const m = c.moves[view.seq.length];
+            if (view.cur === -1) t.dwarves.add(m[0]);
+            else if (m[0] === view.cur) t.hexes.add(hk(m[1], m[2]));
+        });
+    return t;
+}
+function pickHex(q, r) {
+    const g = curGame();
+    const st = g.state;
+    const k = view.cands[0].k;
+    const key = hk(q, r);
+    if (k === "move" || k === "flight") {
+        const o = view.cands.find((c) => hk(c.to[0], c.to[1]) === key);
+        if (o) choose(o);
+    } else if (k === "fire") {
+        const o = view.cands.find((c) => {
+            const d = DIRS[c.dir];
+            return hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]) === key;
+        });
+        if (o) choose(o);
+    } else if (k === "step" || k === "march") {
+        if (view.cur === -1) return;
+        const m = [view.cur, q, r];
+        const ok = view.cands.some((c) => c.moves.length > view.seq.length && seqPrefix(c.moves, view.seq) && c.moves[view.seq.length].join() === m.join());
+        if (!ok) return;
+        view.seq = view.seq.concat([m]);
+        view.cur = -1;
+        const exact = view.cands.filter((c) => c.moves.length === view.seq.length && seqPrefix(c.moves, view.seq));
+        const ext = view.cands.some((c) => c.moves.length > view.seq.length && seqPrefix(c.moves, view.seq));
+        if (exact.length && !ext) choose(exact[0], false);
+        else if (exact.length) {
+            view.chosen = exact[0];
+            refresh();
+        } else refresh();
+    }
+}
+function pickDwarf(i) {
+    const k = view.cands[0].k;
+    if (k === "bite" || k === "strike" || k === "crossbow") {
+        const o = view.cands.find((c) => (c.target !== undefined ? c.target : c.dwarves[0]) === i);
+        if (o) choose(o);
+    } else if (k === "rally") {
+        let picks = view.picks.slice();
+        if (picks.indexOf(i) !== -1) picks = picks.filter((x) => x !== i);
+        else picks.push(i);
+        picks.sort((a, b) => a - b);
+        if (picks.length > 2) return;
+        if (picks.length && !view.cands.some((c) => picks.every((x) => c.dwarves.indexOf(x) !== -1))) return;
+        view.picks = picks;
+        view.chosen = null;
+        const o = view.cands.find((c) => c.dwarves.length === picks.length && picks.every((x) => c.dwarves.indexOf(x) !== -1));
+        if (o) choose(o, true);
+        else refresh();
+    } else if (k === "step" || k === "march") {
+        if (view.cur === i) view.cur = -1;
+        else if (view.cands.some((c) => c.moves.length > view.seq.length && seqPrefix(c.moves, view.seq) && c.moves[view.seq.length][0] === i)) view.cur = i;
+        refresh();
+    }
+}
+function boardPick(clientX, clientY) {
+    const g = curGame();
+    if (!g || !g.state || view.busy || view.card < 0 || !view.cands.length) return;
+    const st = g.state;
+    if (st.pending || actorOf(st) !== seatOf(g, me)) return;
+    const h = worldHex(clientX, clientY);
+    if (!h) return;
+    const dw = st.dwarves.findIndex((d) => d.alive && d.pos[0] === h[0] && d.pos[1] === h[1]);
+    if (dw !== -1) pickDwarf(dw);
+    else pickHex(h[0], h[1]);
+}
+function sendChosen() {
+    const g = curGame();
+    if (!g || !view.chosen) return;
+    sendAct(wireAct(view.chosen, view.alloc));
+}
+
+// ---- Sending moves --------------------------------------------------------------------
+function sendGameEvent(content) {
+    return ZamWidget.sendEvent(EVENT_TYPE, content);
+}
+async function sendAct(act) {
+    const g = curGame();
+    if (!g || !g.state || view.busy) return;
+    const slot = seatOf(g, me);
+    const st = g.state;
+    if (actorOf(st) !== slot) {
+        flash("It is not your turn.");
+        return;
+    }
+    if (!ZamWidget.hasCapability(CAP_SEND)) {
+        flash("Zam did not allow this widget to send moves.");
+        return;
+    }
+    const next = applyAct(st, act);
+    if (!next) {
+        flash("That move is not legal.");
+        return;
+    }
+    const content = { v: 1, kind: "move", game: g.gid, n: g.n + 1, act, players: g.players.slice() };
+    const who = next.winner !== -1 ? g.players[1 - slot] : g.players[actorOf(next)];
+    addMention(content, who, nameOf(me) + " moved in Wyrm Hunt. Your turn.");
+    const saved = { state: g.state, n: g.n, last: g.last, ts: g.ts, log: (g.log || []).slice() };
+    g.state = next;
+    g.n = g.n + 1;
+    g.last = { n: g.n, sender: me, act, fx: next.fx, live: false, shown: true };
+    pushLog(g, describeMove(me, act, next.fx));
+    g.ts = Date.now();
+    storeSet(seenKey(g.gid), String(g.n));
+    clearSel();
+    view.busy = true;
+    playFx(next.fx, next.winner);
+    try {
+        const r = await sendGameEvent(content);
+        if (r && r.event_id) {
+            seenEvents.add(r.event_id);
+            recordEvent(g.gid, r.event_id, me, "move");
+        }
+    } catch (e) {
+        Object.assign(g, saved); // the room never saw this move
+        Sfx.cancel();
+        Sfx.play("error");
+        flash("Could not send your move. Try again.");
+    } finally {
+        view.busy = false;
+        refresh();
+    }
+}
+async function newGame(opponent, rematchOf, side) {
+    if (!ZamWidget.hasCapability(CAP_SEND)) {
+        showLobbyNote("Zam did not allow this widget to send moves.", true);
+        return null;
+    }
+    const gid = newGameId();
+    const seed = randomHex(16);
+    const content = { v: 1, kind: "new", game: gid, side, seed_hash: sha256(seed), sealed: seal(seed, me + ":" + gid + ":seed") };
+    if (opponent) content.opponent = opponent;
+    if (rematchOf) content.rematch = rematchOf;
+    const invite = $("post-invite").checked;
+    addMention(content, invite ? null : opponent, nameOf(me) + " wants a rematch at Wyrm Hunt.");
+    const ev = { type: EVENT_TYPE, sender: me, content, origin_server_ts: Date.now() };
+    mySeeds.set(gid, seed);
+    try {
+        const r = await sendGameEvent(content);
+        ev.event_id = r && r.event_id;
+    } catch (e) {
+        mySeeds.delete(gid);
+        showLobbyNote("Could not start a game in this room.", true);
+        return null;
+    }
+    ingest(ev, false);
+    if (invite) postInvite(gid, opponent, side).catch(() => {});
+    return gid;
+}
+async function joinGame(g) {
+    const seed = randomHex(16);
+    const content = { v: 1, kind: "join", game: g.gid, seed };
+    addMention(content, g.creator, nameOf(me) + " joined your Wyrm Hunt game.");
+    const r = await sendGameEvent(content);
+    ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, false);
+    // the join seed is needed only once: the creator reveals its own seed, which is what deals
+    refresh();
+}
+/** The creator's client reveals the creator's seed once a player has joined. */
+function revealDue() {
+    for (const g of games.values()) {
+        if (g.creator !== me || !g.joinSeed || g.creatorSeed || g.revealing) continue;
+        let seed = mySeeds.get(g.gid);
+        if (!seed && g.sealed) {
+            const s = unseal(g.sealed, me + ":" + g.gid + ":seed");
+            if (s && HEX32.test(s) && sha256(s) === g.seedHash) seed = s;
+        }
+        if (!seed) continue;
+        g.revealing = true;
+        const content = { v: 1, kind: "start", game: g.gid, seed };
+        sendGameEvent(content)
+            .then((r) => {
+                ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, false);
+                renderLobby();
+                if (view.gid === g.gid) refresh();
+            })
+            .catch(() => {
+                g.revealing = false;
+            });
+    }
+}
+
+// ---- Sound ----------------------------------------------------------------------------
+Sfx.define({
+    fire(o) {
+        Sfx.noise({ f: 520, f2: 160, ft: "lowpass", q: 0.7, d: 0.35, a: 0.02, v: 0.2 * o.v });
+        Sfx.tone({ f: 180, f2: 90, type: "sawtooth", d: 0.3, v: 0.05 * o.v });
+    },
+    net(o) {
+        Sfx.noise({ f: 2000, f2: 900, q: 3, d: 0.3, a: 0.01, v: 0.14 * o.v });
+    },
+    strike(o) {
+        Sfx.tone({ f: 260, f2: 140, type: "triangle", d: 0.1, v: 0.25 * o.v });
+        Sfx.noise({ f: 2200, q: 2, d: 0.05, v: 0.1 * o.v });
+    },
+});
+function playFx(fx, winner) {
+    const seen = new Set();
+    for (const f of fx || []) {
+        const name = FX_SOUND[f.t];
+        if (name && !seen.has(name)) {
+            seen.add(name);
+            Sfx.play(name);
+        }
+    }
+    if (winner !== undefined && winner !== null && winner !== -1) {
+        const mine = seatOf(curGame() || { players: [] }, me);
+        Sfx.later(250, mine === -1 || winner === mine ? "win" : "lose");
+    }
+}
+
+// ---- Board ----------------------------------------------------------------------------
+const SQRT3 = Math.sqrt(3);
+const canvas = $("board");
+const ctx = canvas.getContext("2d");
+const tf = { scale: 1, cw: 1, ch: 1, dpr: 1 };
+function hexCentre(q, r) {
+    return [1.5 * HEX_SIZE * q, SQRT3 * HEX_SIZE * (r + q / 2)];
+}
+function hexRound(qf, rf) {
+    const x = qf,
+        z = rf,
+        y = -x - z;
+    let rx = Math.round(x),
+        ry = Math.round(y),
+        rz = Math.round(z);
+    const dx = Math.abs(rx - x),
+        dy = Math.abs(ry - y),
+        dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    return [rx, rz];
+}
+/** The on-board hex under a pointer, or null. */
+function worldHex(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left - tf.cw / 2) / tf.scale;
+    const y = (clientY - rect.top - tf.ch / 2) / tf.scale;
+    const q = ((2 / 3) * x) / HEX_SIZE;
+    const r = ((-1 / 3) * x + (SQRT3 / 3) * y) / HEX_SIZE;
+    const h = hexRound(q, r);
+    return onBoard(h[0], h[1]) ? h : null;
+}
+function resize() {
+    const stage = $("stage");
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (!w || !h) return;
+    tf.dpr = window.devicePixelRatio || 1;
+    tf.cw = w;
+    tf.ch = h;
+    // the board spans about 8.2 x 9 hex sizes
+    tf.scale = Math.min(w / (8.2 * HEX_SIZE), h / (9 * HEX_SIZE));
+    canvas.width = Math.round(w * tf.dpr);
+    canvas.height = Math.round(h * tf.dpr);
+    draw();
+}
+function palette() {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    return dark
+        ? { hex: "#1d2833", line: "#3a4a5b", target: "rgba(127,176,255,0.45)", hover: "rgba(255,255,255,0.12)", dragon: "#e0573d", wing: "#7d2b1e", eye: "#fff2c4", net: "rgba(230,230,230,0.7)", ink: "#e9eef4" }
+        : { hex: "#f4ecd8", line: "#b9ab88", target: "rgba(26,95,208,0.25)", hover: "rgba(0,0,0,0.08)", dragon: "#b8432c", wing: "#7d2b1e", eye: "#fff7e0", net: "rgba(60,60,60,0.7)", ink: "#18222d" };
+}
+function hexPath(cx, cy, s) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 180) * 60 * k;
+        const x = cx + s * Math.cos(a),
+            y = cy + s * Math.sin(a);
+        if (k) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+}
+function paintDragon(pal, cx, cy, s, left) {
+    const S = HEX_SIZE;
+    ctx.fillStyle = pal.wing;
+    for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx * 4, cy - 4);
+        ctx.lineTo(cx + sx * S * 0.95, cy - S * 0.7);
+        ctx.lineTo(cx + sx * S * 0.55, cy + S * 0.35);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.fillStyle = pal.dragon;
+    ctx.strokeStyle = pal.wing;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + S * 0.08, S * 0.42, S * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy - S * 0.42, S * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = pal.eye;
+    ctx.beginPath();
+    ctx.arc(cx - S * 0.09, cy - S * 0.46, S * 0.05, 0, Math.PI * 2);
+    ctx.arc(cx + S * 0.09, cy - S * 0.46, S * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.ink;
+    ctx.font = "700 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(left), cx, cy + S * 0.12);
+}
+function paintDwarf(pal, cx, cy, i, hp) {
+    const S = HEX_SIZE;
+    ctx.fillStyle = DWARF_COLOUR[i];
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, S * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 16px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(DWARF_LETTER[i], cx, cy);
+    ctx.fillStyle = pal.ink;
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(String(hp), cx, cy + S * 0.52);
+}
+function draw() {
+    const g = curGame();
+    const pal = palette();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!g) return;
+    const k = tf.dpr * tf.scale;
+    ctx.setTransform(k, 0, 0, k, (tf.dpr * tf.cw) / 2, (tf.dpr * tf.ch) / 2);
+    const st = g.state;
+    const T = st ? targetsNow(st) : { hexes: new Set(), dwarves: new Set() };
+    ctx.lineWidth = 1.5;
+    for (const [q, r] of ALL_HEXES) {
+        const [cx, cy] = hexCentre(q, r);
+        const key = hk(q, r);
+        hexPath(cx, cy, HEX_SIZE * 0.95);
+        ctx.fillStyle = T.hexes.has(key) ? pal.target : view.hover === key ? pal.hover : pal.hex;
+        ctx.fill();
+        ctx.strokeStyle = pal.line;
+        ctx.stroke();
+    }
+    if (!st) return;
+    // the dragon
+    const [dx, dy] = hexCentre(st.dragon.pos[0], st.dragon.pos[1]);
+    if (st.dragon.netted) {
+        ctx.strokeStyle = pal.net;
+        ctx.lineWidth = 2;
+        for (let a = 0; a < 6; a++) {
+            const ang = (Math.PI / 3) * a + 0.3;
+            ctx.beginPath();
+            ctx.moveTo(dx + Math.cos(ang) * HEX_SIZE * 0.2, dy + Math.sin(ang) * HEX_SIZE * 0.2);
+            ctx.lineTo(dx + Math.cos(ang + 0.9) * HEX_SIZE * 0.9, dy + Math.sin(ang + 0.9) * HEX_SIZE * 0.9);
+            ctx.stroke();
+        }
+    }
+    paintDragon(pal, dx, dy, HEX_SIZE, WOUNDS - totalWounds(st));
+    st.dwarves.forEach((d, i) => {
+        if (!d.alive) return;
+        const [x, y] = hexCentre(d.pos[0], d.pos[1]);
+        if (T.dwarves.has(i)) {
+            ctx.strokeStyle = pal.target.replace(/0\.\d+\)/, "0.9)");
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(x, y, HEX_SIZE * 0.5, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        paintDwarf(pal, x, y, i, d.hp);
+    });
+}
+canvas.addEventListener("pointermove", (e) => {
+    const g = curGame();
+    const h = g && view.cands.length && g.state ? worldHex(e.clientX, e.clientY) : null;
+    const key = h ? hk(h[0], h[1]) : -1;
+    if (key !== view.hover) {
+        view.hover = key;
+        draw();
+    }
+    canvas.style.cursor = h ? "pointer" : "default";
+});
+canvas.addEventListener("pointerleave", () => {
+    view.hover = -1;
+    draw();
+});
+canvas.addEventListener("pointerdown", (e) => boardPick(e.clientX, e.clientY));
+
+// ---- Resign, rematch, delete, join ------------------------------------------------------
+$("back").addEventListener("click", closeGame);
+$("rules-btn").addEventListener("click", () => {
+    $("rules").hidden = !$("rules").hidden;
+});
+$("new-game").addEventListener("click", async () => {
+    $("new-game").disabled = true;
+    const gid = await newGame(null, null, Number($("side").value) === 1 ? 1 : 0);
+    $("new-game").disabled = false;
+    if (gid) openGame(gid);
+});
+$("post-invite").checked = storeGet("wyrmhunt.invite") !== "0";
+$("post-invite").addEventListener("change", () => storeSet("wyrmhunt.invite", $("post-invite").checked ? "1" : "0"));
+$("side").value = storeGet("wyrmhunt.side") === "1" ? "1" : "0";
+$("side").addEventListener("change", () => storeSet("wyrmhunt.side", $("side").value));
+$("join").addEventListener("click", async () => {
+    const g = curGame();
+    if (!g) return;
+    try {
+        await joinGame(g);
+    } catch (e) {
+        flash("Could not join this game.");
+    }
+});
+$("play").addEventListener("click", sendChosen);
+$("cancel-plan").addEventListener("click", () => {
+    clearSel();
+    refresh();
+});
+$("resign").addEventListener("click", async () => {
+    const g = curGame();
+    if (!g) return;
+    if (!view.resignArmed) {
+        view.resignArmed = true;
+        refresh();
+        setTimeout(() => {
+            view.resignArmed = false;
+            if (curGame()) refresh();
+        }, 3000);
+        return;
+    }
+    view.resignArmed = false;
+    const other = g.players[1 - seatOf(g, me)];
+    const content = { v: 1, kind: "resign", game: g.gid };
+    addMention(content, other, nameOf(me) + " resigned your Wyrm Hunt game.");
+    try {
+        const r = await sendGameEvent(content);
+        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, false);
+        refresh();
+    } catch (e) {
+        flash("Could not reach the room.");
+    }
+});
+$("rematch").addEventListener("click", async () => {
+    const g = curGame();
+    if (!g) return;
+    const other = g.players[1 - seatOf(g, me)];
+    mergeRematches(g.gid);
+    const twin = Array.from(games.values()).find((o) => o.rematchOf === g.gid && !o.merged && seatOf(o, me) !== -1 && seatOf(o, other) !== -1);
+    if (twin) {
+        openGame(twin.gid);
+        return;
+    }
+    $("rematch").disabled = true;
+    const gid = await newGame(other, g.gid, Number($("side").value) === 1 ? 1 : 0);
+    $("rematch").disabled = false;
+    if (gid && view.gid === g.gid) openGame(gid);
+});
+
+const DELETE_RE = /^Deleted Wyrm Hunt game ([0-9a-f]{8,32})$/;
+function deleteReason(gid) {
+    return "Deleted Wyrm Hunt game " + gid;
+}
+function deleteGroup(gid) {
+    const out = [gid];
+    for (const o of games.values()) if (o.merged === gid) out.push(o.gid);
+    return out;
+}
+function dropGame(gid) {
+    deleted.add(gid);
+    const g = games.get(gid);
+    games.delete(gid);
+    if (g && g.rematchOf) mergeRematches(g.rematchOf);
+}
+function cardKey(gid) {
+    return "wyrmhunt.card." + me + "." + gid;
+}
+async function redactMine(gid, ensureOne) {
+    const ids = (gameEvents.get(gid) || []).filter((e) => e.sender === me).map((e) => e.id);
+    const card = storeGet(cardKey(gid));
+    if (card) ids.push(card);
+    if (!ids.length && ensureOne) {
+        const content = addMention({ v: 1, kind: "delete", game: gid }, null);
+        const r = await sendGameEvent(content);
+        if (r && r.event_id) {
+            seenEvents.add(r.event_id);
+            ids.push(r.event_id);
+        }
+    }
+    let failed = 0;
+    for (const id of ids) {
+        try {
+            await ZamWidget.sendEvent("m.room.redaction", { redacts: id, reason: deleteReason(gid) });
+        } catch (e) {
+            failed++;
+        }
+    }
+    if (card && failed === 0) storeSet(cardKey(gid), "");
+    return { sent: ids.length - failed, failed };
+}
+function ingestRedaction(ev) {
+    if (!ev || ev.type !== "m.room.redaction") return;
+    const c = ev.content || {};
+    const target = typeof ev.redacts === "string" ? ev.redacts : c.redacts;
+    const m = typeof c.reason === "string" ? DELETE_RE.exec(c.reason) : null;
+    const gid = m ? m[1] : newEventGame.get(target);
+    if (!gid || deleted.has(gid)) return;
+    const g = games.get(gid);
+    if (g && seatOf(g, ev.sender) === -1) return;
+    const wasMine = ev.sender !== me && (g ? seatOf(g, me) !== -1 : (gameEvents.get(gid) || []).some((e) => e.sender === me));
+    const group = deleteGroup(gid);
+    const shown = view.gid;
+    group.forEach(dropGame);
+    if (shown && group.indexOf(shown) !== -1) {
+        closeGame();
+        showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
+    } else if (!view.gid) renderLobby();
+    if (wasMine && ZamWidget.hasCapability(CAP_REDACT)) group.forEach((id) => redactMine(id, false).catch(() => {}));
+}
+$("delete").addEventListener("click", async () => {
+    const g = curGame();
+    if (!g || seatOf(g, me) === -1) return;
+    if (!view.deleteArmed) {
+        view.deleteArmed = true;
+        refresh();
+        setTimeout(() => {
+            view.deleteArmed = false;
+            if (curGame()) refresh();
+        }, 3000);
+        return;
+    }
+    view.deleteArmed = false;
+    const group = deleteGroup(g.gid);
+    group.forEach(dropGame);
+    closeGame();
+    showLobbyNote("Deleting the game...", false);
+    let failed = 0;
+    for (let i = 0; i < group.length; i++) {
+        try {
+            failed += (await redactMine(group[i], i === 0)).failed;
+        } catch (e) {
+            failed++;
+        }
+    }
+    showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
+});
+
+// ---- Invite card ----------------------------------------------------------------------
+// The card is drawn here, so there is no image to ship. A card already posted in this room is
+// reused when its bytes match; otherwise one is uploaded and pointed at, as Four in a Row does.
+function drawInviteCard() {
+    const cv = document.createElement("canvas");
+    cv.width = 600;
+    cv.height = 320;
+    const c = cv.getContext("2d");
+    const grad = c.createLinearGradient(0, 0, 600, 320);
+    grad.addColorStop(0, "#1c2a22");
+    grad.addColorStop(1, "#3b2418");
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 600, 320);
+    c.fillStyle = "#b8432c";
+    c.beginPath();
+    c.ellipse(150, 170, 80, 96, 0, 0, Math.PI * 2);
+    c.fill();
+    c.beginPath();
+    c.moveTo(130, 110);
+    c.lineTo(20, 40);
+    c.lineTo(110, 160);
+    c.fill();
+    c.beginPath();
+    c.moveTo(170, 110);
+    c.lineTo(280, 40);
+    c.lineTo(190, 160);
+    c.fill();
+    c.fillStyle = "#f4e7c5";
+    c.font = "700 52px sans-serif";
+    c.fillText("Wyrm Hunt", 300, 150);
+    c.font = "24px sans-serif";
+    c.fillText("One dragon against three dwarves", 300, 196);
+    return new Promise((resolve) => cv.toBlob(resolve, "image/png"));
+}
+async function inviteFile() {
+    const blob = await drawInviteCard();
+    if (!blob) throw new Error("no image");
+    return new File([await blob.arrayBuffer()], "wyrm-hunt.png", { type: "image/png" });
+}
+let createId = null;
+async function roomCreateId() {
+    if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
+    try {
+        const r = await hostRequest("org.matrix.msc2876.read_events", { type: "m.room.create", state_key: "" });
+        const ev = r && Array.isArray(r.events) ? r.events.find((e) => e && e.type === "m.room.create") : null;
+        if (ev && typeof ev.event_id === "string") createId = ev.event_id;
+    } catch (_) {}
+    return createId;
+}
+async function pointToCard(url, size) {
+    if (!ZamWidget.hasCapability(CAP_CARD_SEND)) return;
+    const root = await roomCreateId();
+    if (!root) return;
+    try {
+        await ZamWidget.sendEvent(CARD_EVENT, { bundle: WIDGET_BUNDLE_ID, url, size, "m.relates_to": { rel_type: CARD_REL, event_id: root } });
+    } catch (_) {}
+}
+async function* cardCandidates() {
+    const root = ZamWidget.hasCapability(CAP_CARD_READ) ? await roomCreateId() : null;
+    if (root) {
+        let from;
+        for (let page = 0; page < 4; page++) {
+            let r;
+            try {
+                const q = { event_id: root, rel_type: CARD_REL, event_type: CARD_EVENT, limit: 50, direction: "b" };
+                if (from) q.from = from;
+                r = await hostRequest("org.matrix.msc3869.read_relations", q);
+            } catch (_) {
+                break;
+            }
+            for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) {
+                const c = (ev && ev.type === CARD_EVENT && ev.content) || {};
+                yield { url: c.url, size: c.size, bundle: c.bundle };
+            }
+            if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+            from = r.next_batch;
+        }
+    }
+    if (!ZamWidget.hasCapability(CAP_READ_IMAGES)) return;
+    let loaded = [];
+    try {
+        loaded = await ZamWidget.readEvents("m.room.message", 200, "m.image");
+    } catch (_) {}
+    for (const ev of loaded.slice().reverse()) {
+        const c = (ev && ev.content) || {};
+        const launch = c[LAUNCH_KEY];
+        yield { url: c.url, size: c.info && c.info.size, bundle: launch && launch.bundle };
+    }
+}
+async function postedCard(file) {
+    if (!ZamWidget.hasCapability(CAP_FETCH)) return null;
+    const mine = new Uint8Array(await file.arrayBuffer());
+    const tried = new Set();
+    for await (const k of cardCandidates()) {
+        if (k.bundle !== WIDGET_BUNDLE_ID || k.size !== file.size) continue;
+        if (typeof k.url !== "string" || !k.url.startsWith("mxc://") || tried.has(k.url)) continue;
+        if (tried.size >= 3) break;
+        tried.add(k.url);
+        try {
+            const r = await hostRequest(CAP_FETCH, { content_uri: k.url });
+            const f = r && r.file;
+            if (!f) continue;
+            const got = new Uint8Array(await (f instanceof Blob ? f : new Blob([f])).arrayBuffer());
+            if (got.length === mine.length && got.every((v, i) => v === mine[i])) return k.url;
+        } catch (_) {}
+    }
+    return null;
+}
+async function inviteCardUrl(file) {
+    const key = "wyrmhunt.card." + file.size;
+    const kept = storeGet(key);
+    if (kept && kept.startsWith("mxc://")) return kept;
+    let url = await postedCard(file);
+    if (!url) {
+        const up = await hostRequest(CAP_UPLOAD, { file });
+        if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+        url = up.content_uri;
+        await pointToCard(url, file.size);
+    }
+    storeSet(key, url);
+    return url;
+}
+function rememberCard(gid, r) {
+    if (r && typeof r.event_id === "string") storeSet(cardKey(gid), r.event_id);
+}
+async function postInvite(gid, opponent, side) {
+    const who = nameOf(me);
+    const role = side === 1 ? "the dwarves" : "the dragon";
+    const body = opponent
+        ? who + " wants a rematch at Wyrm Hunt. Open the Wyrm Hunt widget to play."
+        : who + " started a game of Wyrm Hunt as " + role + ". Open the Wyrm Hunt widget to join.";
+    const html = opponent
+        ? userPill(me) + " wants a rematch with " + userPill(opponent) + " at Wyrm Hunt. Open the Wyrm Hunt widget to play."
+        : userPill(me) + " started a game of Wyrm Hunt as " + role + ". Open the Wyrm Hunt widget to join.";
+    const launch = { v: 1, widget_id: ZamWidget.widgetId, bundle: WIDGET_BUNDLE_ID, data: { game: gid } };
+    if (ZamWidget.hasCapability(CAP_UPLOAD) && ZamWidget.hasCapability(CAP_IMAGE)) {
+        try {
+            const file = await inviteFile();
+            const url = await inviteCardUrl(file);
+            const content = {
+                msgtype: "m.image",
+                body,
+                format: "org.matrix.custom.html",
+                formatted_body: html,
+                filename: "wyrm-hunt.png",
+                url,
+                info: { mimetype: "image/png", w: 600, h: 320, size: file.size },
+            };
+            content[LAUNCH_KEY] = launch;
+            content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+            rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+            return;
+        } catch (e) {
+            /* fall back to text */
+        }
+    }
+    if (ZamWidget.hasCapability(CAP_TEXT)) {
+        const content = { msgtype: "m.text", body, format: "org.matrix.custom.html", formatted_body: html };
+        content[LAUNCH_KEY] = launch;
+        content["m.mentions"] = opponent ? { user_ids: [opponent] } : {};
+        rememberCard(gid, await ZamWidget.sendEvent("m.room.message", content));
+    }
+}
+
+// ---- Launch from a message ------------------------------------------------------------
+let pendingLaunch = null;
+function parseLaunch(raw) {
+    if (!raw) return null;
+    if (typeof raw === "object") return typeof raw.game === "string" ? raw.game : null;
+    try {
+        const o = JSON.parse(raw);
+        if (o && typeof o.game === "string") return o.game;
+    } catch (_) {}
+    return /^[0-9a-f]{8,32}$/.test(raw) ? raw : null;
+}
+function launch(gid) {
+    if (!gid) return;
+    if (games.has(gid)) {
+        pendingLaunch = null;
+        openGame(gid);
+    } else pendingLaunch = gid;
+}
+window.addEventListener("message", (ev) => {
+    if (ev.source !== window.parent) return;
+    const m = ev.data;
+    if (!m || m.api !== "toWidget" || m.action !== LAUNCH_KEY) return;
+    if (m.widgetId !== ZamWidget.widgetId) return;
+    const d = m.data || {};
+    launch(parseLaunch(d.data || d));
+});
+
+// ---- Room sync, theme, start ----------------------------------------------------------
+function applyTheme(name) {
+    document.documentElement.setAttribute("data-theme", name === "dark" ? "dark" : "light");
+    draw();
+}
+applyTheme(ZamWidget.theme);
+ZamWidget.onTheme(applyTheme);
+new ResizeObserver(resize).observe($("stage"));
+window.addEventListener("resize", resize);
+
+async function loadRoom() {
+    try {
+        const events = await ZamWidget.readEvents(EVENT_TYPE, 600);
+        events
+            .slice()
+            .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+            .forEach((ev) => ingest(ev, false));
+    } catch (e) {
+        showLobbyNote("Could not load the games in this room.", true);
+    }
+    try {
+        const reds = await ZamWidget.readEvents("m.room.redaction", 400);
+        reds.slice()
+            .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+            .forEach(ingestRedaction);
+    } catch (e) {
+        /* no redactions to read */
+    }
+    revealDue();
+    renderLobby();
+}
+
+ZamWidget.onEvent((ev) => {
+    if (ev && ev.type === "m.room.member") {
+        if (takeMember(ev)) {
+            renderLobby();
+            if (view.gid) refresh();
+        }
+        return;
+    }
+    if (ev && ev.type === "m.room.redaction") {
+        ingestRedaction(ev);
+        return;
+    }
+    const g = ingest(ev, true);
+    if (!g) return;
+    revealDue();
+    if (pendingLaunch === g.gid) launch(g.gid);
+    if (view.gid === g.gid) {
+        if (g.last && g.last.live && !g.last.shown) {
+            g.last.shown = true;
+            playFx(g.last.fx, g.state ? g.state.winner : undefined);
+        }
+        refresh();
+    } else renderLobby();
+});
+
+renderLobby();
+const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
+ZamWidget.ready.then(async () => {
+    if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+    if (ZamWidget.hasCapability(CAP_MEMBERS)) {
+        const members = hostRequest("org.matrix.msc2876.read_events", { type: "m.room.member", state_key: true })
+            .then((r) => {
+                if (!r || !Array.isArray(r.events)) return;
+                r.events.forEach(takeMember);
+                renderLobby();
+                if (view.gid) refresh();
+            })
+            .catch(() => {});
+        await Promise.race([members, new Promise((ok) => setTimeout(ok, 2000))]);
+    }
+    await loadRoom();
+    if (startLaunch) launch(startLaunch);
+    else if (view.gid) refresh();
+});
+
+        </script>
+    </body>
+</html>
