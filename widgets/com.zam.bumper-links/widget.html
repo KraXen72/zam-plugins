@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.bumper-links",
                 "name": "Bumper Links",
-                "version": "1.1.0",
+                "version": "1.2.0",
                 "description": "Top-down mini golf for up to eight players at once: everyone putts the same hole live, and balls knock each other around.",
                 "author": "Zam",
                 "capabilities": [
@@ -374,12 +374,241 @@
         </style>
     </head>
     <body>
+        <script>
+            /* ============================================================================
+             * SOUND EFFECTS - identical in every game widget. Synthesised with Web Audio,
+             * so there are no sound files. Sfx.play(name, opts) plays a sound now,
+             * Sfx.later(ms, name, opts) after a delay, Sfx.cancel() drops the delayed ones.
+             * Every <button data-sfx-toggle> becomes a mute toggle; the choice is kept.
+             * ========================================================================== */
+            const Sfx = (() => {
+                const KEY = "zam.sfx.muted";
+                let muted = false;
+                try {
+                    muted = localStorage.getItem(KEY) === "1";
+                } catch (e) {}
+                let ac = null;
+                let bus = null;
+                let noiseBuf = null;
+                let primed = false; // a user gesture has asked the audio to start
+                const timers = new Set();
+                const lastAt = new Map();
+                const sounds = {};
+
+                function ensure() {
+                    if (ac) return ac;
+                    const C = window.AudioContext || window.webkitAudioContext;
+                    if (!C) return null;
+                    try {
+                        ac = new C();
+                    } catch (e) {
+                        return null;
+                    }
+                    const comp = ac.createDynamicsCompressor();
+                    comp.connect(ac.destination);
+                    bus = ac.createGain();
+                    bus.gain.value = 0.55;
+                    bus.connect(comp);
+                    return ac;
+                }
+                // Browsers only start audio from a user gesture: start it on the first one.
+                function unlock() {
+                    if (muted) return;
+                    const c = ensure();
+                    if (!c) return;
+                    primed = true;
+                    if (c.state === "suspended") c.resume().catch(() => {});
+                }
+                for (const t of ["pointerdown", "keydown", "touchstart"])
+                    window.addEventListener(t, unlock, { capture: true, passive: true });
+
+                /** The context, when a sound can be heard now. Sounds before any gesture are dropped. */
+                function live() {
+                    if (muted || !ac || !primed) return null;
+                    if (ac.state === "suspended") ac.resume().catch(() => {});
+                    return ac.state === "closed" ? null : ac;
+                }
+                function env(c, g, t, v, a, d) {
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                }
+                /** One oscillator: f (Hz), f2 (glide to), type, d (s), v (volume), at (s from now), a (attack s). */
+                function tone(o) {
+                    const c = live();
+                    if (!c) return;
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.12;
+                    const osc = c.createOscillator();
+                    osc.type = o.type || "sine";
+                    osc.frequency.setValueAtTime(o.f, t);
+                    if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.005, d);
+                    osc.connect(g);
+                    g.connect(bus);
+                    osc.start(t);
+                    osc.stop(t + d + 0.03);
+                }
+                /** Filtered noise: f, f2 (filter sweep), ft (filter type), q, d, v, at, a. */
+                function noise(o) {
+                    const c = live();
+                    if (!c) return;
+                    if (!noiseBuf) {
+                        noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+                        const ch = noiseBuf.getChannelData(0);
+                        for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+                    }
+                    const t = c.currentTime + (o.at || 0);
+                    const d = o.d || 0.15;
+                    const src = c.createBufferSource();
+                    src.buffer = noiseBuf;
+                    src.loop = true;
+                    const bf = c.createBiquadFilter();
+                    bf.type = o.ft || "bandpass";
+                    bf.frequency.setValueAtTime(o.f || 1200, t);
+                    if (o.f2) bf.frequency.exponentialRampToValueAtTime(o.f2, t + d);
+                    bf.Q.value = o.q == null ? 1 : o.q;
+                    const g = c.createGain();
+                    env(c, g, t, o.v == null ? 0.25 : o.v, o.a || 0.004, d);
+                    src.connect(bf);
+                    bf.connect(g);
+                    g.connect(bus);
+                    src.start(t, Math.random() * 0.5);
+                    src.stop(t + d + 0.03);
+                }
+                /** Notes in a row: list of [f, at, d], all with the options in o. */
+                function notes(list, o) {
+                    for (const [f, at, d] of list) tone(Object.assign({}, o, { f, at, d }));
+                }
+
+                // Sounds every game can use. o.v scales the volume (0 to 1).
+                Object.assign(sounds, {
+                    click(o) {
+                        tone({ f: 1100, f2: 700, type: "triangle", d: 0.05, v: 0.14 * o.v });
+                    },
+                    select(o) {
+                        tone({ f: 620, f2: 820, type: "sine", d: 0.07, v: 0.16 * o.v });
+                    },
+                    error(o) {
+                        notes([[180, 0, 0.1], [140, 0.1, 0.16]], { type: "square", v: 0.07 * o.v });
+                    },
+                    notify(o) {
+                        notes([[660, 0, 0.14], [990, 0.1, 0.24]], { type: "sine", v: 0.16 * o.v });
+                    },
+                    join(o) {
+                        notes([[520, 0, 0.1], [780, 0.08, 0.18]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    win(o) {
+                        notes([[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.5]], { type: "triangle", v: 0.2 * o.v });
+                        notes([[1568, 0.3, 0.4]], { type: "sine", v: 0.05 * o.v });
+                    },
+                    lose(o) {
+                        notes([[392, 0, 0.22], [330, 0.2, 0.22], [262, 0.4, 0.55]], { type: "triangle", v: 0.18 * o.v });
+                    },
+                    draw(o) {
+                        notes([[440, 0, 0.18], [440, 0.18, 0.35]], { type: "triangle", v: 0.15 * o.v });
+                    },
+                    whoosh(o) {
+                        noise({ f: 300, f2: 2400, ft: "bandpass", q: 0.8, d: 0.25, a: 0.08, v: 0.18 * o.v });
+                    },
+                });
+
+                function play(name, o) {
+                    if (muted) return;
+                    const fn = sounds[name];
+                    if (!fn || !live()) return;
+                    o = Object.assign({ v: 1 }, o);
+                    // a burst of the same sound in one moment is one sound
+                    const now = performance.now();
+                    const gap = o.gap == null ? 25 : o.gap;
+                    if (now - (lastAt.get(name) || -1e9) < gap) return;
+                    lastAt.set(name, now);
+                    try {
+                        fn(o);
+                    } catch (e) {}
+                }
+                function later(ms, name, o) {
+                    if (muted) return;
+                    if (ms <= 0) return play(name, o);
+                    const id = setTimeout(() => {
+                        timers.delete(id);
+                        play(name, o);
+                    }, ms);
+                    timers.add(id);
+                }
+                function cancel() {
+                    for (const id of timers) clearTimeout(id);
+                    timers.clear();
+                }
+
+                const ICON_ON =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+                const ICON_OFF =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
+                function paint() {
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.innerHTML = muted ? ICON_OFF : ICON_ON;
+                        b.setAttribute("aria-pressed", muted ? "true" : "false");
+                        b.setAttribute("aria-label", "Mute sound effects");
+                        b.title = muted ? "Sound off" : "Sound on";
+                    }
+                }
+                function setMuted(m) {
+                    muted = !!m;
+                    try {
+                        localStorage.setItem(KEY, muted ? "1" : "0");
+                    } catch (e) {}
+                    if (muted) cancel();
+                    else {
+                        unlock();
+                        play("select");
+                    }
+                    paint();
+                }
+                function mount() {
+                    const st = document.createElement("style");
+                    st.textContent =
+                        ".sfx-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:0}" +
+                        ".sfx-toggle svg{width:18px;height:18px;display:block}" +
+                        '.sfx-toggle[aria-pressed="true"]{opacity:.65}' +
+                        "button.sfx-toggle.btn{padding-left:8px;padding-right:8px}";
+                    document.head.prepend(st);
+                    for (const b of document.querySelectorAll("[data-sfx-toggle]")) {
+                        b.classList.add("sfx-toggle");
+                        if (!b.type) b.type = "button";
+                        b.addEventListener("click", () => setMuted(!muted));
+                    }
+                    paint();
+                }
+                if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+                else mount();
+
+                return {
+                    play,
+                    later,
+                    cancel,
+                    tone,
+                    noise,
+                    notes,
+                    /** Adds game sounds: { name(o) { Sfx.tone(...) } }. */
+                    define(map) {
+                        Object.assign(sounds, map);
+                    },
+                    get muted() {
+                        return muted;
+                    },
+                    setMuted,
+                };
+            })();
+        </script>
         <section class="view" id="lobby">
             <div class="lobby-head">
                 <h1>Bumper Links</h1>
                 <button class="btn primary" id="new-game" type="button">
                     New round
                 </button>
+                <button class="btn" data-sfx-toggle type="button"></button>
             </div>
             <label class="opt"
                 ><input type="checkbox" id="post-invite" checked /> Post an
@@ -425,6 +654,7 @@
                 <button class="btn" id="card-btn" type="button">Scorecard</button>
                 <button class="btn" id="leave" type="button" hidden>Leave</button>
                 <button class="btn" id="delete" type="button" hidden>Delete</button>
+                <button class="btn back" data-sfx-toggle type="button"></button>
             </div>
             <div class="status" id="status" aria-live="polite"></div>
             <div id="stage">
@@ -1819,13 +2049,162 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const C = COURSES[net.S.h];
                 const ins = inputsNow();
                 let steps = 0;
+                // a long catch-up (a hidden tab, a late state) plays silently
+                const audible = target - net.S.tk <= 12;
                 while (net.S.tk < target && steps++ < 4000) {
                     const before = net.S.b.slice();
                     step(net.S, C, ins);
                     for (let s = 0; s * BF < before.length; s++)
                         if (before[s * BF + 4] === 0 && net.S.b[s * BF + 4] === 1) net.fx.push({ s, t: performance.now() });
+                    if (audible) tickSounds(before, net.S, C);
                 }
                 if (net.pred && performance.now() - net.predAt > 6000) net.pred = null;
+            }
+            // ---- Sounds ---------------------------------------------------------------------------
+            Sfx.define({
+                putt(o) {
+                    Sfx.tone({ f: 1300, f2: 700, type: "triangle", d: 0.06, v: 0.25 * o.v });
+                    Sfx.noise({ f: 2600, q: 2, d: 0.04, v: 0.2 * o.v });
+                },
+                wall(o) {
+                    Sfx.tone({ f: 220, f2: 140, type: "sine", d: 0.08, v: 0.3 * o.v });
+                    Sfx.noise({ f: 900, q: 1.2, d: 0.05, v: 0.1 * o.v });
+                },
+                knock(o) {
+                    Sfx.tone({ f: 1900, f2: 1500, type: "sine", d: 0.05, v: 0.25 * o.v });
+                    Sfx.noise({ f: 3800, q: 2, d: 0.03, v: 0.14 * o.v });
+                },
+                bumper(o) {
+                    Sfx.tone({ f: 380, f2: 760, type: "square", d: 0.12, v: 0.07 * o.v });
+                    Sfx.tone({ f: 760, f2: 1140, type: "sine", d: 0.14, v: 0.14 * o.v });
+                },
+                cup(o) {
+                    Sfx.tone({ f: 330, f2: 200, type: "triangle", d: 0.1, v: 0.3 * o.v });
+                    Sfx.notes([[1047, 0.12, 0.12], [1319, 0.2, 0.12], [1568, 0.28, 0.3]], { type: "sine", v: 0.12 * o.v });
+                },
+                splash(o) {
+                    Sfx.noise({ f: 1800, f2: 300, ft: "lowpass", q: 0.7, d: 0.45, v: 0.35 * o.v });
+                    Sfx.tone({ f: 600, f2: 180, type: "sine", d: 0.18, v: 0.12 * o.v });
+                },
+                warp(o) {
+                    Sfx.tone({ f: 300, f2: 1400, type: "sine", d: 0.22, v: 0.14 * o.v });
+                    Sfx.tone({ f: 450, f2: 2100, type: "triangle", d: 0.22, at: 0.03, v: 0.05 * o.v });
+                },
+            });
+            const sndSeen = { h: -1, tk: -1 }; // the last tick with sounds, so a replay is silent
+            /** Plays what happened to the balls in one simulation tick. */
+            function tickSounds(before, S, C) {
+                if (S.h !== sndSeen.h) {
+                    sndSeen.h = S.h;
+                    sndSeen.tk = -1;
+                }
+                if (S.tk <= sndSeen.tk) return;
+                sndSeen.tk = S.tk;
+                const b = S.b;
+                const bumped = [];
+                for (let s = 0; s * BF < b.length; s++) {
+                    const o = s * BF;
+                    if (before[o + 4] !== 0) continue;
+                    const vx0 = before[o + 2],
+                        vy0 = before[o + 3];
+                    const sp0 = Math.hypot(vx0, vy0);
+                    if (b[o + 4] === 1) {
+                        Sfx.play("cup", { gap: 0 });
+                        continue;
+                    }
+                    if (b[o + 5] > before[o + 5]) {
+                        // a stroke more: a putt from rest, or water
+                        if (sp0 === 0) Sfx.play("putt", { v: Math.min(1, 0.25 + Math.hypot(b[o + 2], b[o + 3]) / MAXV) });
+                        else Sfx.play("splash");
+                        continue;
+                    }
+                    if (b[o + 8] === 1 && before[o + 8] === 0) {
+                        Sfx.play("warp");
+                        continue;
+                    }
+                    if (sp0 === 0) {
+                        // knocked from rest by another ball
+                        if (b[o + 2] !== 0 || b[o + 3] !== 0) bumped.push([s, 0.6]);
+                        continue;
+                    }
+                    // the lip of the cup pulls the ball about: not a hit
+                    const cx = C.cup[0] - b[o],
+                        cy = C.cup[1] - b[o + 1];
+                    if (cx * cx + cy * cy < CUP_R * CUP_R * 2) continue;
+                    const dv = Math.hypot(b[o + 2] - vx0, b[o + 3] - vy0);
+                    if (dv < Math.max(160, sp0 * 0.22)) continue;
+                    const sp1 = Math.hypot(b[o + 2], b[o + 3]);
+                    const v = Math.min(1, 0.2 + dv / MAXV);
+                    if (sp1 > sp0 * 1.05 && sp1 >= 600) Sfx.play("bumper", { v: 1, gap: 60 });
+                    else bumped.push([s, v]);
+                }
+                // a hit is ball on ball when another ball close by was hit in the same tick
+                for (const [s, v] of bumped) {
+                    let near = false;
+                    for (let t = 0; t * BF < b.length; t++) {
+                        if (t === s || b[t * BF + 4] !== 0) continue;
+                        const dx = b[t * BF] - b[s * BF],
+                            dy = b[t * BF + 1] - b[s * BF + 1];
+                        if (dx * dx + dy * dy < (BALL_D + 3 * P) * (BALL_D + 3 * P)) near = true;
+                    }
+                    Sfx.play(near ? "knock" : "wall", { v, gap: 40 });
+                }
+            }
+
+            // ---- Correction smoothing (drawing only, never fed back into the simulation) ----
+            // A host state can carry a putt this device learns of late, so the simulation
+            // jumps the affected balls ahead (or back). Instead of drawing that jump, the
+            // ball is drawn where it was shown and the gap closes over a few frames.
+            const SMOOTH_MS = 110; // time constant of the decay
+            const SNAP_PX = 140; // a gap wider than this is a real teleport: no smoothing
+            /** Where each ball is drawn now (world px), or null for balls off the course. */
+            function shownPositions() {
+                if (!net || !net.S) return null;
+                const b = net.S.b;
+                const out = [];
+                for (let s = 0; s * BF < b.length; s++) {
+                    const o = s * BF;
+                    if (b[o + 4] !== 0) out.push(null);
+                    else {
+                        const d = net.vis && net.vis[s];
+                        out.push([b[o] / P + (d ? d[0] : 0), b[o + 1] / P + (d ? d[1] : 0)]);
+                    }
+                }
+                return { h: net.S.h, pos: out };
+            }
+            function smoothFrom(shown) {
+                const vis = [];
+                if (shown && net.S && shown.h === net.S.h) {
+                    const b = net.S.b;
+                    for (let s = 0; s * BF < b.length; s++) {
+                        const o = s * BF;
+                        const was = shown.pos[s];
+                        if (!was || b[o + 4] !== 0) continue;
+                        const dx = was[0] - b[o] / P,
+                            dy = was[1] - b[o + 1] / P;
+                        if (dx * dx + dy * dy < SNAP_PX * SNAP_PX) vis[s] = [dx, dy];
+                    }
+                }
+                net.vis = vis;
+                net.visAt = performance.now();
+            }
+            /** Decays the drawn offsets; called once per frame. */
+            function decayVis(now) {
+                if (!net || !net.vis) return;
+                const k = Math.exp(-(now - (net.visAt || now)) / SMOOTH_MS);
+                net.visAt = now;
+                for (let s = 0; s < net.vis.length; s++) {
+                    const d = net.vis[s];
+                    if (!d) continue;
+                    d[0] *= k;
+                    d[1] *= k;
+                    if (d[0] * d[0] + d[1] * d[1] < 0.01) net.vis[s] = null;
+                }
+            }
+            function ballXY(b, s) {
+                const o = s * BF;
+                const d = net && net.vis && net.vis[s];
+                return [b[o] / P + (d ? d[0] : 0), b[o + 1] / P + (d ? d[1] : 0)];
             }
             /** After an authoritative state: drop my predicted putt once the host has it. */
             function reconcilePred() {
@@ -2062,10 +2441,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         net.lastHost = now;
                         if (isInt(msg.al)) net.al = msg.al;
                         if (net.isHost) return;
+                        advance();
+                        const shown = shownPositions();
                         if (!loadAuth(msg)) return;
                         syncClock(msg, via);
                         reconcilePred();
                         advance();
+                        smoothFrom(shown);
                         renderHud();
                         return;
                     }
@@ -2102,8 +2484,10 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             function inputDelay() {
                 const host = net.g.players[net.hs];
                 const p = pathTo(host);
-                if (p === "lk") return 6;
                 if (p === "room") return 45;
+                // The putt must reach the host before its tick, or the host moves it later and
+                // the putter's ball jumps back: half the round trip plus a margin for jitter.
+                if (p === "lk") return net.rtt ? Math.max(5, Math.min(40, Math.ceil(net.rtt / 2 / TICK_MS) + 4)) : 12;
                 const rttT = net.rtt ? Math.ceil(net.rtt / TICK_MS) : 30;
                 return Math.max(8, Math.min(40, (rttT >> 1) + 4));
             }
@@ -2454,11 +2838,11 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }
                 const b = net.S.b;
                 const now = performance.now();
+                decayVis(now);
                 // other players aiming (LiveKit only)
                 for (const [s, a] of net.aims) {
                     if (now - a.at > 1200 || a.a < 0 || b[s * BF + 4] !== 0) continue;
-                    const x = b[s * BF] / P,
-                        y = b[s * BF + 1] / P;
+                    const [x, y] = ballXY(b, s);
                     const ang = (a.a / 65536) * Math.PI * 2;
                     const len = 14 + a.p * 0.09;
                     c.strokeStyle = BALL_COLORS[s];
@@ -2475,8 +2859,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 for (let s = 0; s * BF < b.length; s++) {
                     const o = s * BF;
                     if (b[o + 4] !== 0) continue;
-                    const x = b[o] / P,
-                        y = b[o + 1] / P;
+                    const [x, y] = ballXY(b, s);
                     if (s === net.mySlot) {
                         const pulse = canPutt() ? 0.5 + 0.5 * Math.sin(now / 220) : 0.35;
                         c.strokeStyle = "rgba(255,255,255," + (0.35 + 0.5 * pulse).toFixed(2) + ")";
@@ -2495,10 +2878,11 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     const o = s * BF;
                     if (b[o + 4] !== 0 || !net.g.players[s]) continue;
                     const label = s === net.mySlot ? "you" : nameOf(net.g.players[s]).slice(0, 10);
+                    const [lx, ly] = ballXY(b, s);
                     c.fillStyle = "rgba(0,0,0,0.45)";
-                    c.fillText(label, b[o] / P + 0.6, b[o + 1] / P + 10.6);
+                    c.fillText(label, lx + 0.6, ly + 10.6);
                     c.fillStyle = "#ffffff";
-                    c.fillText(label, b[o] / P, b[o + 1] / P + 10);
+                    c.fillText(label, lx, ly + 10);
                 }
                 // holed: a ring that grows from the cup
                 net.fx = net.fx.filter((f) => now - f.t < 900);
@@ -2515,9 +2899,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 // my aim
                 const shot = currentAim();
                 if (shot && canPutt()) {
-                    const o = myBall();
-                    const x = b[o] / P,
-                        y = b[o + 1] / P;
+                    const [x, y] = ballXY(b, net.mySlot);
                     const ang = (shot.a / 65536) * Math.PI * 2;
                     const len = 18 + shot.p * 0.14;
                     c.strokeStyle = "#ffffff";
@@ -2637,6 +3019,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 renderAll();
             }
             function closeGame() {
+                Sfx.cancel();
                 closeNet();
                 view.gid = null;
                 $("game").hidden = true;
@@ -2785,6 +3168,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 $("card-table").appendChild(tbl);
                 $("again").hidden = !over;
             }
+            function roundEndSound(g) {
+                const s = g.players.indexOf(me);
+                if (s === -1) return Sfx.later(600, "win");
+                const t = totals(g);
+                const best = Math.min(...t);
+                const winners = t.filter((x) => x === best).length;
+                Sfx.later(600, t[s] !== best ? "lose" : winners > 1 ? "draw" : "win");
+            }
             function renderAll() {
                 renderLobby();
                 const g = current();
@@ -2792,6 +3183,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 // the scorecard pops up after each hole
                 const n = holesDone(g);
                 if (n !== view.cardAuto) {
+                    if (view.cardAuto !== -1 && n === HOLES.length) roundEndSound(g);
                     view.cardAuto = n;
                     if (n > 0) {
                         view.cardOpen = true;

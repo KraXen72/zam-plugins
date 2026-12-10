@@ -94,6 +94,20 @@ The examples show the client block in use: `widgets/com.zam.daily-word/widget.ht
 keeps a shared five-letter word game in a custom event type (guesses are checked against the public-domain ENABLE word list), and
 `widgets/com.zam.dice-roller/widget.html` posts rolls to the room as text messages.
 
+## Sound effects
+
+The game widgets share a second block, marked `SOUND EFFECTS`, placed right after `<body>`.
+It synthesises every sound with Web Audio, so there are no audio files to inline. Copy it unchanged, then:
+
+- Add `<button data-sfx-toggle></button>` in the top right of each view: it becomes the mute toggle.
+  The choice is kept in `localStorage` (`zam.sfx.muted`) and applies to every game.
+- `Sfx.define({ name(o) { Sfx.tone({...}); Sfx.noise({...}); } })` adds the widget's own sounds.
+- `Sfx.play(name, opts)` plays one now; `Sfx.later(ms, name, opts)` times one to an animation,
+  and `Sfx.cancel()` drops the pending ones (call it when leaving a game).
+- Built in: `click`, `select`, `error`, `notify`, `join`, `win`, `lose`, `draw`, `whoosh`.
+
+Browsers start audio only after a user gesture, so sounds before the first click or key press are skipped.
+
 ## Live updates
 
 Turn-based widgets send each move as a room event. A real-time game (several players
