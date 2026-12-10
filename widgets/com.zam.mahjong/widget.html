@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.mahjong",
                 "name": "Mahjong",
-                "version": "1.1.0",
+                "version": "1.1.1",
                 "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
                 "author": "Zam",
                 "capabilities": [
@@ -2924,7 +2924,7 @@
                 return content;
             }
             async function sendGameEvent(content) {
-                return ZamWidget.sendEvent(EVENT_TYPE, content);
+                return ZamWidget.sendEvent(EVENT_TYPE, await withLogRelation(content));
             }
             async function sendAndTake(content) {
                 const r = await sendGameEvent(content);
@@ -3251,6 +3251,57 @@
             const CAP_CARD_SEND = "org.matrix.msc2762.send.event:" + CARD_EVENT;
             const CAP_CARD_READ = "org.matrix.msc2762.receive.event:" + CARD_EVENT;
             let createId = null;
+            /*
+             * GAME LOG. read_events only sees the timeline Zam has loaded, so games
+             * further back vanish. Every game event also relates to the room's
+             * m.room.create event (rel_type LOG_REL), and read_relations pages
+             * through those on the server, however old they are.
+             */
+            const LOG_REL = EVENT_TYPE + ".log";
+            const LOG_PAGE = 100;
+            const LOG_MAX = 3000;
+            /** Adds the game-log relation to content, when the room's create event is known. */
+            async function withLogRelation(content) {
+                // Never hold a move up long for it: without the id the event just goes unlogged.
+                const root = await Promise.race([roomCreateId(), new Promise((ok) => setTimeout(() => ok(null), 2000))]);
+                if (root && !content["m.relates_to"]) content["m.relates_to"] = { rel_type: LOG_REL, event_id: root };
+                return content;
+            }
+            /** Every logged game event the server has, newest first, up to LOG_MAX. */
+            async function readGameLog() {
+                const root = await roomCreateId();
+                if (!root || !ZamWidget.hasCapability("org.matrix.msc2762.receive.event:" + EVENT_TYPE)) return [];
+                const out = [];
+                let from;
+                while (out.length < LOG_MAX) {
+                    let r;
+                    try {
+                        const q = { event_id: root, rel_type: LOG_REL, limit: LOG_PAGE, direction: "b" };
+                        if (from) q.from = from;
+                        r = await hostRequest("org.matrix.msc3869.read_relations", q);
+                    } catch (_) {
+                        break;
+                    }
+                    for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) {
+                        if (ev && ev.type === EVENT_TYPE) out.push(ev);
+                    }
+                    if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+                    from = r.next_batch;
+                }
+                return out;
+            }
+            /** Game events from the loaded timeline and the server's log, oldest first, each once. */
+            async function readGameEvents(timelineLimit) {
+                const [timeline, log] = await Promise.all([
+                    ZamWidget.readEvents(EVENT_TYPE, timelineLimit),
+                    readGameLog().catch(() => []),
+                ]);
+                const byId = new Map();
+                for (const ev of log.concat(timeline)) {
+                    if (ev && typeof ev.event_id === "string") byId.set(ev.event_id, ev);
+                }
+                return [...byId.values()].sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0));
+            }
             /** The id of the room's m.room.create event, which Zam reads from the server. */
             async function roomCreateId() {
                 if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
@@ -3482,7 +3533,7 @@
                     await Promise.race([members, new Promise((ok) => setTimeout(ok, 2000))]);
                 }
                 try {
-                    const events = await ZamWidget.readEvents(EVENT_TYPE, 2000);
+                    const events = await readGameEvents(2000);
                     events
                         .slice()
                         .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))

@@ -9,13 +9,14 @@
                 "format": 1,
                 "id": "com.zam.daily-word",
                 "name": "Daily Word",
-                "version": "1.5.0",
+                "version": "1.5.1",
                 "description": "A five-letter word game with a shared room view and a share button.",
                 "author": "Zam",
                 "capabilities": [
                     "org.matrix.msc2762.send.event:moe.crafty.example.dailyword",
                     "org.matrix.msc2762.receive.event:moe.crafty.example.dailyword",
-                    "org.matrix.msc2762.send.event:m.room.message#m.text"
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc2762.receive.state_event:m.room.create"
                 ]
             }
         </script>
@@ -1042,6 +1043,104 @@
             const CAP_RECV = "org.matrix.msc2762.receive.event:" + EVENT_TYPE;
             const CAP_MSG =
                 "org.matrix.msc2762.send.event:m.room.message#m.text";
+            const CAP_CREATE = "org.matrix.msc2762.receive.state_event:m.room.create";
+            let createId = null;
+            function hostRequest(action, data) {
+                return new Promise((resolve, reject) => {
+                    let origin = null;
+                    try {
+                        origin = new URL(new URLSearchParams(location.search).get("parentUrl") || "").origin;
+                    } catch (_) {}
+                    if (!origin || origin === "null" || window.parent === window) {
+                        reject(new Error("no host"));
+                        return;
+                    }
+                    const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+                    const timer = setTimeout(() => {
+                        window.removeEventListener("message", onMsg);
+                        reject(new Error("timeout"));
+                    }, 30000);
+                    function onMsg(ev) {
+                        if (ev.source !== window.parent) return;
+                        const m = ev.data;
+                        if (!m || m.api !== "fromWidget" || m.requestId !== requestId || !("response" in m)) return;
+                        clearTimeout(timer);
+                        window.removeEventListener("message", onMsg);
+                        if (m.response && m.response.error) reject(new Error(m.response.error.message || "error"));
+                        else resolve(m.response || {});
+                    }
+                    window.addEventListener("message", onMsg);
+                    window.parent.postMessage(
+                        { api: "fromWidget", widgetId: ZamWidget.widgetId, requestId, action, data },
+                        origin,
+                    );
+                });
+            }
+
+            /** The id of the room's m.room.create event, which Zam reads from the server. */
+            async function roomCreateId() {
+                if (createId || !ZamWidget.hasCapability(CAP_CREATE)) return createId;
+                try {
+                    const r = await hostRequest("org.matrix.msc2876.read_events", { type: "m.room.create", state_key: "" });
+                    const ev = r && Array.isArray(r.events) ? r.events.find((e) => e && e.type === "m.room.create") : null;
+                    if (ev && typeof ev.event_id === "string") createId = ev.event_id;
+                } catch (_) {
+                    /* no pointers then */
+                }
+                return createId;
+            }
+
+            /*
+             * GAME LOG. read_events only sees the timeline Zam has loaded, so games
+             * further back vanish. Every game event also relates to the room's
+             * m.room.create event (rel_type LOG_REL), and read_relations pages
+             * through those on the server, however old they are.
+             */
+            const LOG_REL = EVENT_TYPE + ".log";
+            const LOG_PAGE = 100;
+            const LOG_MAX = 300; // only today's progress matters
+            /** Adds the game-log relation to content, when the room's create event is known. */
+            async function withLogRelation(content) {
+                // Never hold a move up long for it: without the id the event just goes unlogged.
+                const root = await Promise.race([roomCreateId(), new Promise((ok) => setTimeout(() => ok(null), 2000))]);
+                if (root && !content["m.relates_to"]) content["m.relates_to"] = { rel_type: LOG_REL, event_id: root };
+                return content;
+            }
+            /** Every logged game event the server has, newest first, up to LOG_MAX. */
+            async function readGameLog() {
+                const root = await roomCreateId();
+                if (!root || !ZamWidget.hasCapability("org.matrix.msc2762.receive.event:" + EVENT_TYPE)) return [];
+                const out = [];
+                let from;
+                while (out.length < LOG_MAX) {
+                    let r;
+                    try {
+                        const q = { event_id: root, rel_type: LOG_REL, limit: LOG_PAGE, direction: "b" };
+                        if (from) q.from = from;
+                        r = await hostRequest("org.matrix.msc3869.read_relations", q);
+                    } catch (_) {
+                        break;
+                    }
+                    for (const ev of (r && Array.isArray(r.chunk) && r.chunk) || []) {
+                        if (ev && ev.type === EVENT_TYPE) out.push(ev);
+                    }
+                    if (!r || typeof r.next_batch !== "string" || !r.next_batch) break;
+                    from = r.next_batch;
+                }
+                return out;
+            }
+            /** Game events from the loaded timeline and the server's log, oldest first, each once. */
+            async function readGameEvents(timelineLimit) {
+                const [timeline, log] = await Promise.all([
+                    ZamWidget.readEvents(EVENT_TYPE, timelineLimit),
+                    readGameLog().catch(() => []),
+                ]);
+                const byId = new Map();
+                for (const ev of log.concat(timeline)) {
+                    if (ev && typeof ev.event_id === "string") byId.set(ev.event_id, ev);
+                }
+                return [...byId.values()].sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0));
+            }
             // Day 0 is ANSWERS[0]; chosen so that 2026-12-03 (UTC) is "radar", ANSWERS[1196].
             const EPOCH = Date.UTC(2026, 11, 3) - 1196 * 86400000;
             const DAY_MS = 86400000;
@@ -1813,7 +1912,7 @@ roger rival untie refit aorta adult judge rower artsy rural shave
                     );
                 if (!roomCanSend()) return;
                 try {
-                    await ZamWidget.sendEvent(EVENT_TYPE, content);
+                    await ZamWidget.sendEvent(EVENT_TYPE, await withLogRelation(content));
                 } catch (e) {
                     showNote(
                         "Could not share your progress with the room. Your game still works.",
@@ -2098,7 +2197,7 @@ roger rival untie refit aorta adult judge rower artsy rural shave
                     showNote("Room sharing is off, so you are playing solo.");
                 }
                 try {
-                    const events = await ZamWidget.readEvents(EVENT_TYPE, 200);
+                    const events = await readGameEvents(200);
                     events.forEach(ingestEvent);
                     // Oldest first, so the furthest own game is the one kept.
                     let restored = false;
