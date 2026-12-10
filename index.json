@@ -122,12 +122,12 @@
         {
             "id": "com.zam.last-card",
             "name": "Last Card",
-            "version": "1.0.0",
+            "version": "1.0.1",
             "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
             "author": "Zam",
             "path": "widgets/com.zam.last-card/widget.html",
-            "sha256": "91cec162c06fca0ac47d63a374bbfde2f5a0f020afd736ac290472b13fdb8292",
-            "size": 159330,
+            "sha256": "7f63a125e7733f2c2ec812c30536ed2bbd89d28fcc6c6c62a3e80833725550c4",
+            "size": 159312,
             "icon": {
                 "path": "widgets/com.zam.last-card/icon.png",
                 "sha256": "fbc73269aa89e20fda539c73815d42b4e52c1d3b6b01f5ebcbe9817123f16f02",

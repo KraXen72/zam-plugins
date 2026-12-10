@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.last-card",
                 "name": "Last Card",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
                 "author": "Zam",
                 "capabilities": [
@@ -2028,7 +2028,7 @@
                 $("rematch").hidden = !(finished && !g.cancelled && s !== -1 && g.started);
                 const myHand = g.started && s !== -1 ? g.hands[s] : [];
                 const callNow = g.exposed === s && s !== -1;
-                $("call").hidden = !(callNow || (canAct(g) && myHand.length === 2 && g.drawn === -1));
+                $("call").hidden = !(callNow || (canAct(g) && myHand.length === 2));
                 $("call").setAttribute("aria-pressed", view.callArmed && !callNow ? "true" : "false");
                 $("call").textContent = callNow ? "Last card! (call it now)" : view.callArmed ? "Last card! (on)" : "Last card!";
                 $("pass").hidden = !(canAct(g) && g.drawn !== -1);
