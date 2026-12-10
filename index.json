@@ -12,8 +12,8 @@
         {
             "id": "com.zam.emoji-stealer",
             "name": "Emoji Stealer",
-            "version": "1.0.1",
-            "description": "Right-click or long-press a custom emoji to copy it into your personal pack or a room/space pack you can edit.",
+            "version": "1.1.0",
+            "description": "Right-click or long-press a custom emoji or sticker, including stickers dropped on messages, to copy it into your personal pack or a room/space pack you can edit.",
             "author": "az4521",
             "path": "plugins/com.zam.emoji-stealer"
         },
