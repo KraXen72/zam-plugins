@@ -841,16 +841,23 @@ function cardEl(id, { sel, dim, discard }) {
         type: "button",
         className: "card side" + card.side + (card.opts.length > 1 ? " two" : "") + (sel ? " sel" : "") + (dim ? " dim" : "") + (discard ? " discard" : ""),
         "aria-pressed": sel ? "true" : "false",
+        "data-id": String(id),
         title: card.opts.map(optName).join(" or ") + (reaction ? " (reaction, no action)" : " (one action)"),
     });
     if (reaction) btn.appendChild(el("span", { className: "badge" }, "Reaction"));
     else btn.appendChild(el("span", { className: "cost" }, "1"));
+    // like the original cards: one picture, with a medallion per option (icon and value)
     const art = el("span", { className: "art" });
-    card.opts.forEach((o) => art.appendChild(cardArt(o.k)));
+    art.appendChild(cardArt(card.opts[0].k));
     btn.appendChild(art);
-    card.opts.forEach((o, oi) => {
-        if (o.n) btn.appendChild(el("span", { className: "num " + (oi ? "b" : "a") }, String(o.n)));
-    });
+    const medals = el("span", { className: "opt-medals" });
+    for (const o of card.opts) {
+        const m = el("span", { className: "opt-medal" });
+        m.appendChild(icon(o.k));
+        if (o.n) m.appendChild(el("b", {}, String(o.n)));
+        medals.appendChild(m);
+    }
+    btn.appendChild(medals);
     const names = el("span", { className: "names" });
     card.opts.forEach((o, oi) => {
         if (oi) names.appendChild(el("small", {}, "or"));
@@ -866,29 +873,106 @@ function cardArt(kind) {
     if (!url) return icon(kind);
     return el("img", { src: url, alt: "" });
 }
+// The hand keeps one element per card, so cards can glide between places: a drawn card
+// flies in from the deck, and the others ease aside to make room for it.
+const handCards = new Map(); // card id -> its element
+let handGame = null;
+let handHover = -1;
 function renderHand(g) {
     const hand = $("hand");
-    hand.textContent = "";
     const st = g.state;
     const slot = seatOf(g, me);
+    if (handGame !== g.gid) {
+        handGame = g.gid;
+        handCards.clear();
+        hand.textContent = "";
+    }
+    const note = hand.querySelector(".empty");
+    if (note) note.remove();
     if (!st || slot === -1) {
         hand.appendChild(el("p", { className: "empty" }, slot === -1 ? "Watching: hands are only shown to their players." : "Hands are dealt once both players have joined."));
         return;
     }
+    const ids = st.hands[slot];
+    for (const [id, node] of handCards) {
+        if (ids.includes(id)) continue;
+        node.remove();
+        handCards.delete(id);
+    }
     const discarding = st.needDiscard && st.turn === slot && actorOf(st) === slot;
     const myTurn = st.winner === -1 && actorOf(st) === slot && !st.pending && !discarding && st.phase !== "setup";
-    for (const id of st.hands[slot]) {
-        const playable = myTurn && playOptions(st, slot, id).length > 0;
-        hand.appendChild(
-            cardEl(id, {
-                sel: view.card === id,
-                discard: discarding && view.discard.has(id),
-                dim: myTurn && !playable,
-            }),
-        );
+    const artReady = board3d ? "1" : "0";
+    for (const id of ids) {
+        const flags = {
+            sel: view.card === id,
+            discard: discarding && view.discard.has(id),
+            dim: myTurn && playOptions(st, slot, id).length === 0,
+        };
+        const old = handCards.get(id);
+        if (old && old.dataset.art === artReady) {
+            old.classList.toggle("sel", flags.sel);
+            old.classList.toggle("discard", flags.discard);
+            old.classList.toggle("dim", flags.dim);
+            old.setAttribute("aria-pressed", flags.sel ? "true" : "false");
+            hand.appendChild(old); // keeps the hand order
+            continue;
+        }
+        const node = cardEl(id, flags);
+        node.dataset.art = artReady;
+        node.addEventListener("pointerenter", () => layoutHand(id));
+        node.addEventListener("pointerleave", () => layoutHand(-1));
+        if (old) node.style.transform = old.style.transform;
+        else {
+            node.style.transform = deckTransform();
+            node.classList.add("arriving");
+            setTimeout(() => node.classList.remove("arriving"), 900);
+        }
+        if (old) old.replaceWith(node);
+        hand.appendChild(node);
+        handCards.set(id, node);
     }
-    if (!st.hands[slot].length) hand.appendChild(el("p", { className: "empty" }, "No cards in hand."));
+    if (!ids.length) hand.appendChild(el("p", { className: "empty" }, "No cards in hand."));
+    void hand.offsetWidth; // new cards start at the deck before they move
+    layoutHand(handHover);
 }
+/** Where the deck is, as a card transform in the hand's coordinates. */
+function deckTransform() {
+    const hand = $("hand").getBoundingClientRect();
+    const deck = $("deck").getBoundingClientRect();
+    if (!deck.width) return "translate(0, 120%)";
+    const cardH = hand.height;
+    const dx = deck.left + deck.width / 2 - (hand.left + hand.width / 2);
+    const dy = deck.top + deck.height / 2 - (hand.bottom - cardH / 2);
+    return `translate(${dx}px, ${dy}px) rotate(12deg) scale(0.8)`;
+}
+/**
+ * Lays the cards out side by side on a shallow arc. The hovered card rises outward from the
+ * arc's centre and pushes its neighbours aside; the CSS transition eases every move.
+ */
+function layoutHand(hoverId) {
+    handHover = hoverId;
+    const hand = $("hand");
+    const cards = Array.from(hand.querySelectorAll(".card"));
+    const n = cards.length;
+    if (!n) return;
+    const w = cards[0].offsetWidth;
+    const step = n > 1 ? Math.min(w * 1.1, (hand.clientWidth - w) / (n - 1)) : 0;
+    const radius = w * 18;
+    const hi = cards.findIndex((c) => Number(c.dataset.id) === hoverId);
+    cards.forEach((c, i) => {
+        let x = (i - (n - 1) / 2) * step;
+        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.35) / Math.abs(i - hi);
+        const angle = x / radius;
+        const y = radius * (1 - Math.cos(angle));
+        let lift = i === hi ? w * 0.3 : 0;
+        if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.24);
+        const tx = x + Math.sin(angle) * lift;
+        const ty = y - Math.cos(angle) * lift;
+        c.style.transform = `translate(${tx}px, ${ty}px) rotate(${angle}rad)`;
+        c.style.zIndex = String(i === hi ? 50 : i + 1);
+    });
+}
+window.addEventListener("resize", () => layoutHand(handHover));
 /** The action orbs, the deck, and the actions that are not cards (break free, fury). */
 function renderActions(g) {
     const st = g.state;

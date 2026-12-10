@@ -765,26 +765,31 @@ select {
 
 .hand {
     position: absolute;
-    left: 0;
-    right: calc(var(--card-w) * 0.8 + 16px);
+    left: 8px;
+    right: calc(var(--card-w) * 0.8 + 24px);
     bottom: 10px;
     height: var(--card-h);
-    display: flex;
-    justify-content: center;
-    padding: 0 8px;
+    pointer-events: none;
 }
 .hand .empty {
-    align-self: center;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 40%;
+    margin: 0;
+    text-align: center;
     text-shadow: 0 1px 2px #000;
 }
 
-/* a card: iron frame, painted picture, cost orb top left, name scroll at the bottom */
+/* a card: iron frame, painted picture, cost orb top left, name scroll at the bottom.
+   game.js places each card on the arc with a transform; the transition eases every move */
 .card {
-    position: relative;
-    flex: none;
+    position: absolute;
+    left: 50%;
+    bottom: 0;
     width: var(--card-w);
     height: var(--card-h);
-    margin: 0 calc(var(--card-w) * -0.06);
+    margin-left: calc(var(--card-w) / -2);
     padding: 0;
     border: 2px solid #6d5d4c;
     border-radius: 7px;
@@ -794,23 +799,25 @@ select {
         0 6px 16px rgba(0, 0, 0, 0.6);
     overflow: hidden;
     cursor: pointer;
+    pointer-events: auto;
+    transform-origin: 50% 100%;
     transition:
-        transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+        transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
         box-shadow 0.18s,
-        border-color 0.18s;
+        border-color 0.18s,
+        filter 0.2s;
 }
-.card:hover {
-    transform: translateY(-10px);
-    z-index: 2;
+.card.arriving {
+    transition:
+        transform 0.7s cubic-bezier(0.22, 0.9, 0.25, 1),
+        box-shadow 0.18s;
 }
 .card.sel {
-    transform: translateY(-22px);
     border-color: var(--gold);
     box-shadow:
         0 0 0 1px var(--gold),
         0 0 20px rgba(226, 180, 82, 0.55),
         0 10px 22px rgba(0, 0, 0, 0.7);
-    z-index: 3;
 }
 .card.side0 {
     border-color: #7a3a2a;
@@ -1076,4 +1083,47 @@ select {
 }
 .side-art {
     object-fit: contain;
+}
+
+/* one medallion per option down the card's left edge: the option's icon and its value */
+.opt-medals {
+    position: absolute;
+    top: 32px;
+    left: 4px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.opt-medal {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid #c9a86a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #4a3626, #1a120c);
+    color: var(--parchment);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.opt-medal .icon {
+    width: 16px;
+    height: 16px;
+}
+.opt-medal b {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: #e9dcc0;
+    color: #2a1d10;
+    font: 700 11px/15px Georgia, serif;
+    text-align: center;
+}
+.hand {
+    bottom: 16px;
 }
