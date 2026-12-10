@@ -1,6 +1,6 @@
 import { ZamWidget } from "./widget-api.js";
 import { Sfx } from "./sfx.js";
-import { sha256, randomHex, DIRS, SIDE_DWARVES, WOUNDS, AREAS, DWARVES, CARDS, KIND_NAME, optName, cardName, defenceKind, hasDefence, onBoard, hk, ALL_HEXES, setupHexOk, reach, totalWounds, actorOf, dealSeed, initialState, playOptions, canFury, applyAct, woundPlan, wireAct } from "./rules.js";
+import { sha256, randomHex, DIRS, SIDE_DWARVES, WOUNDS, AREAS, DWARVES, CARDS, KIND_NAME, optName, cardName, defenceKind, hasDefence, onBoard, hk, ALL_HEXES, setupHexOk, totalWounds, actorOf, dealSeed, initialState, playOptions, canFury, applyAct, woundPlan, wireAct } from "./rules.js";
 import { icon, mountIcons } from "./icons.js";
 import { botChoose } from "./ai.js";
 import { create as createBoard3d } from "./board3d.js";
@@ -37,22 +37,6 @@ const LAUNCH_KEY = "moe.crafty.widget_launch";
 const WIDGET_BUNDLE_ID = "com.zam.wyrm-hunt";
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
-// Small glyphs drawn in SVG (24 x 24, currentColor), one per option kind.
-const KIND_ICON = {
-    move: '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="8" rx="3" ry="5" fill="currentColor"/><ellipse cx="16" cy="16" rx="3" ry="5" fill="currentColor"/></svg>',
-    step: '<svg viewBox="0 0 24 24"><ellipse cx="8" cy="8" rx="3" ry="5" fill="currentColor"/><ellipse cx="16" cy="16" rx="3" ry="5" fill="currentColor"/></svg>',
-    march: '<svg viewBox="0 0 24 24"><ellipse cx="5" cy="7" rx="2.5" ry="4" fill="currentColor"/><ellipse cx="11" cy="14" rx="2.5" ry="4" fill="currentColor"/><ellipse cx="18" cy="7" rx="2.5" ry="4" fill="currentColor"/></svg>',
-    flight: '<svg viewBox="0 0 24 24"><path d="M2 14c4-1 6-5 8-8 1 4 3 6 4 7 2-3 4-4 8-4-2 4-4 7-8 8-1-2-3-3-5-3-2 1-4 1-7 0z" fill="currentColor"/></svg>',
-    bite: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 3l3 12M10 2l3 13M15 3l3 12"/></svg>',
-    fire: '<svg viewBox="0 0 24 24"><path d="M12 2c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 4 4 0-3 0-5 0-8z" fill="currentColor"/></svg>',
-    guard: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="currentColor"/></svg>',
-    shield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z" fill="currentColor"/></svg>',
-    strike: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9M13 3l8 4-2 6-6-2z" fill="currentColor"/></svg>',
-    rally: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9M13 3l8 4-2 6-6-2z" fill="currentColor"/></svg>',
-    crossbow:
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9q9-7 18 0M12 6v14M7 16h10"/></svg>',
-    net: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></svg>',
-};
 const SIDE_NAME = ["Dragon", "Dwarves"];
 const DWARF_COLOUR = ["#3f8f5a", "#c9a227", "#3d6fb0"];
 const DWARF_LETTER = ["A", "W", "N"];

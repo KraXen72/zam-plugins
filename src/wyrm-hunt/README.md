@@ -1,0 +1,44 @@
+# Wyrm Hunt
+
+A two-player hex card game for Zam: one player is a dragon trapped in a valley, the other leads three dwarf hunters. Players in a room play each other, or anyone can practise against the computer.
+
+Zam runs a widget as one self-contained HTML file. This folder is the game's source; the build bundles it into `widgets/com.zam.wyrm-hunt/widget.html`.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `npm run build:wyrm-hunt` | Builds `widgets/com.zam.wyrm-hunt/widget.html` from this folder. |
+| `npm run build:wyrm-hunt -- --watch` | Rebuilds on every change to the scripts. Changes to `style.css` or `index.html` need a plain rebuild. |
+| `npm run build:widgets` | Updates `index.json` with the widget's hash and size. Run it before committing. |
+| `npm test` | Runs the repo's tests. |
+
+To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
+
+The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them. Later builds reuse that cache until `build.mjs` changes.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `index.html` | The page: launch screen, game HUD and rules. |
+| `style.css` | All styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
+| `game.js` | Entry point: room events, lobby, HUD, hand, practice games. |
+| `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
+| `ai.js` | The computer player for practice games. |
+| `board3d.js` | The 3D board: valley, figures, animations, camera, effects, and the card pictures. |
+| `icons.js`, `icons/` | Icons used in the HUD and on cards. |
+| `sfx.js`, `widget-api.js` | Sound effects and the Matrix widget API client shared by Zam's widgets. |
+| `build.mjs` | Downloads, trims and compresses the models, then bundles everything into the widget. |
+
+## Credits
+
+| Asset | Author | Licence |
+| --- | --- | --- |
+| Dwarves (Adventurers Character Pack), valley tiles and scenery (Medieval Hexagon Pack) | Kay Lousberg, [kaylousberg.com](https://kaylousberg.com) | CC0 |
+| Dragon ("Dragon Rigged", recoloured and reposed) | na3ee1, [poly.pizza/m/WIOTISRjeX](https://poly.pizza/m/WIOTISRjeX) | CC BY 3.0 |
+| Icons | Lorc, Delapouite, Skoll, Carl Olsen, faithtoken ([game-icons.net](https://game-icons.net)) | CC BY 3.0 |
+| Almendra font | Ana Sanfelippo | SIL Open Font License 1.1 |
+| three.js, postprocessing, n8ao | their authors | MIT |
+
+The rules follow a published board game about a dragon and three dwarves. The widget uses none of that game's art or names.
