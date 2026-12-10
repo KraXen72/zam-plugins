@@ -850,10 +850,6 @@ select {
     height: auto;
     color: rgba(255, 230, 190, 0.7);
 }
-.card.two .art {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-}
 .card .names {
     position: absolute;
     left: 3px;
@@ -1078,11 +1074,7 @@ select {
 }
 
 .card .art img {
-    object-fit: contain;
-    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
-}
-.side-art {
-    object-fit: contain;
+    object-fit: cover;
 }
 
 /* one medallion per option down the card's left edge: the option's icon and its value */

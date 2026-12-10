@@ -692,7 +692,7 @@ function statusText(g) {
     if (st.phase === "setup")
         return actorOf(st) === slot
             ? [
-                  "Place your dwarves: the Archer, then the Warden, then the Netter.",
+                  "Place your dwarves.",
                   "mine",
               ]
             : ["Waiting for the dwarves to take position.", ""];
@@ -1002,31 +1002,12 @@ function renderPanel(g) {
     panel.hidden = true;
     if (!st || st.winner !== -1) return;
     if (st.phase === "setup") {
-        if (actorOf(st) !== slot) return;
+        // the hint line says what to do; the panel only holds the confirm button
+        if (actorOf(st) !== slot || view.place.indexOf(null) !== -1) return;
         panel.hidden = false;
-        const next = view.place.indexOf(null);
-        panel.appendChild(
-            el(
-                "p",
-                { className: "note" },
-                next === -1
-                    ? "All three are placed. Click a placed dwarf to pick it up, or confirm."
-                    : "Next: " +
-                          DWARVES[next].name +
-                          ". Click a highlighted hex to place it. Click a placed dwarf to pick it up.",
-            ),
-        );
-        if (next === -1) {
-            const ok = el(
-                "button",
-                { type: "button", className: "btn primary" },
-                "Confirm placement",
-            );
-            ok.addEventListener("click", () =>
-                sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }),
-            );
-            panel.appendChild(ok);
-        }
+        const ok = el("button", { type: "button", className: "btn primary" }, "Confirm placement");
+        ok.addEventListener("click", () => sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }));
+        panel.appendChild(ok);
         return;
     }
     if (view.keyed !== st.n) {

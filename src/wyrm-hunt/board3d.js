@@ -645,11 +645,11 @@ class Board {
             bite: [() => [dragon(0.8, 0)], [0.25, 0.15, 1], 0.55, [0, 1.1, 0.8]],
             fire: [() => [dragon(0.7, 0), flames()], [0.7, 0.2, 1], 1.05],
             guard: [() => [dragon(0, 0.25)], [0, 0.1, -1], 0.95],
-            step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.0],
+            step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.15],
             march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1], 1.0],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.42)], [0.7, 0.25, 1], 0.95],
             rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Chop", 0.45, 0.9, -0.3)], [0.3, 0.2, 1], 1.0],
-            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [1, 0.2, 0.6], 0.95],
+            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [0.5, 0.2, 1], 1.15],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
             side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
@@ -674,13 +674,70 @@ class Board {
             cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
             cam.lookAt(centre);
             cam.updateProjectionMatrix();
+            // first the figures alone, to outline them; then the backdrop behind them
             r.render(scene, cam);
-            out[kind] = r.domElement.toDataURL("image/png");
+            const figures = document.createElement("canvas");
+            figures.width = w;
+            figures.height = h;
+            figures.getContext("2d").drawImage(r.domElement, 0, 0);
             scene.remove(group);
+            const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
+            const backdrop = this.artBackdrop(m, box, cam, dragonSide);
+            scene.add(backdrop);
+            scene.background = backdrop.userData.sky;
+            r.render(scene, cam);
+            scene.remove(backdrop);
+            scene.background = null;
+            const out2d = document.createElement("canvas");
+            out2d.width = w;
+            out2d.height = h;
+            const g = out2d.getContext("2d");
+            g.drawImage(r.domElement, 0, 0);
+            g.filter = "drop-shadow(0 0 1.5px #140b06) drop-shadow(0 0 1px #140b06)";
+            g.drawImage(figures, 0, 0);
+            out[kind] = out2d.toDataURL("image/jpeg", 0.9);
         }
         r.dispose();
         r.forceContextLoss();
         return out;
+    }
+
+    /** A ground tile, a mountain and a coloured sky behind a card's figures. */
+    artBackdrop(m, box, cam, dragonSide) {
+        const group = new THREE.Group();
+        const size = box.getSize(new THREE.Vector3());
+        const span = Math.max(size.x, size.z, size.y * 0.8);
+        const centre = box.getCenter(new THREE.Vector3());
+        const ground = m.pieces.hex_grass.clone();
+        ground.scale.setScalar(span * 1.6);
+        ground.position.set(centre.x, box.min.y, centre.z);
+        group.add(ground);
+        // the mountain sits behind the figures, seen from the camera
+        const away = centre.clone().sub(cam.position).setY(0).normalize();
+        const mountain = m.pieces[dragonSide ? "mountain_B" : "mountain_A_grass_trees"].clone();
+        mountain.scale.setScalar(span * 1.3);
+        mountain.position.copy(centre).addScaledVector(away, span * 4.5).setY(box.min.y - span * 0.35);
+        group.add(mountain);
+        const c = document.createElement("canvas");
+        c.width = 4;
+        c.height = 128;
+        const g = c.getContext("2d");
+        const grad = g.createLinearGradient(0, 0, 0, 128);
+        if (dragonSide) {
+            grad.addColorStop(0, "#2a0b07");
+            grad.addColorStop(0.55, "#8a2a10");
+            grad.addColorStop(1, "#e08a3a");
+        } else {
+            grad.addColorStop(0, "#0c1622");
+            grad.addColorStop(0.55, "#2c4c62");
+            grad.addColorStop(1, "#a7b9a0");
+        }
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 4, 128);
+        const sky = new THREE.CanvasTexture(c);
+        sky.colorSpace = THREE.SRGBColorSpace;
+        group.userData.sky = sky;
+        return group;
     }
 
     addLights() {
