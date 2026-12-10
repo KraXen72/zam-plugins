@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" width="600" height="320">
+  <defs>
+    <clipPath id="c"><path d="M250 70h300v180H250z"/></clipPath>
+    <radialGradient id="r" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#ff5a4e"/><stop offset="1" stop-color="#9e372f"/></radialGradient>
+    <radialGradient id="b" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#3d9bff"/><stop offset="1" stop-color="#26609e"/></radialGradient>
+    <radialGradient id="y" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#ffc43a"/><stop offset="1" stop-color="#9e7a24"/></radialGradient>
+    <radialGradient id="g" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#2fd08a"/><stop offset="1" stop-color="#1d8156"/></radialGradient>
+    <radialGradient id="m" cx="0.35" cy="0.35" r="0.65"><stop offset="0" stop-color="#ff8f8f"/><stop offset="1" stop-color="#d8354a"/></radialGradient>
+  </defs>
+  <rect width="600" height="320" fill="#2c5a3b"/>
+  <g fill="#ffffff" fill-opacity="0.07">
+    <circle cx="30" cy="40" r="2"/><circle cx="90" cy="290" r="3"/><circle cx="200" cy="30" r="2"/><circle cx="580" cy="20" r="2"/><circle cx="560" cy="300" r="3"/><circle cx="150" cy="150" r="2"/><circle cx="420" cy="290" r="2"/><circle cx="240" cy="280" r="2"/>
+  </g>
+  <text x="34" y="128" font-family="Segoe UI, system-ui, sans-serif" font-weight="800" font-size="46" fill="#f4ead6">Bumper</text>
+  <text x="34" y="176" font-family="Segoe UI, system-ui, sans-serif" font-weight="800" font-size="46" fill="#ffd447">Links</text>
+  <text x="36" y="212" font-family="Segoe UI, system-ui, sans-serif" font-size="17" fill="#d7ead9">Mini golf for up to 8,</text>
+  <text x="36" y="234" font-family="Segoe UI, system-ui, sans-serif" font-size="17" fill="#d7ead9">everyone at once.</text>
+  <path d="M254 76h300v180H254z" fill="#000" fill-opacity="0.28"/>
+  <path d="M250 70h300v180H250z" fill="#73c255"/>
+  <g clip-path="url(#c)" fill="#68b74b">
+    <path d="M190 70h28l180 180h-28z"/><path d="M246 70h28l180 180h-28z"/><path d="M302 70h28l180 180h-28z"/><path d="M358 70h28l180 180h-28z"/><path d="M414 70h28l180 180h-28z"/><path d="M470 70h28l180 180h-28z"/>
+  </g>
+  <path d="M250 70h300v180H250z" fill="none" stroke="#7b4a2b" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M250 70h300v180H250z" fill="none" stroke="#f4ead6" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="400" cy="168" r="19" fill="#000" fill-opacity="0.25"/>
+  <circle cx="398" cy="165" r="19" fill="url(#m)" stroke="#7a1424" stroke-width="2"/>
+  <g fill="#fff6ea"><circle cx="392" cy="156" r="3.4"/><circle cx="407" cy="162" r="3"/><circle cx="395" cy="174" r="3.2"/></g>
+  <circle cx="500" cy="118" r="13" fill="#e7f5dc"/>
+  <circle cx="500" cy="118" r="10" fill="#13210f"/>
+  <path d="M500 118V78" stroke="#f7f7f7" stroke-width="3" stroke-linecap="round"/>
+  <path d="M501 78l28 8-28 8z" fill="#ffd447"/>
+  <g stroke="#ffffff" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 7">
+    <path d="M292 214L350 186"/><path d="M300 110L352 126"/>
+  </g>
+  <circle cx="362" cy="180" r="11" fill="url(#b)" stroke="#000" stroke-opacity="0.45"/>
+  <circle cx="380" cy="198" r="11" fill="url(#r)" stroke="#000" stroke-opacity="0.45"/>
+  <g stroke="#fff3b0" stroke-width="3.5" stroke-linecap="round"><path d="M366 196l-8 6"/><path d="M372 204l-3 10"/><path d="M360 192l-12 0"/></g>
+  <circle cx="364" cy="130" r="11" fill="url(#y)" stroke="#000" stroke-opacity="0.45"/>
+  <circle cx="470" cy="210" r="11" fill="url(#g)" stroke="#000" stroke-opacity="0.45"/>
+  <g stroke="#ffffff" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 7"><path d="M424 230L458 214"/></g>
+</svg>

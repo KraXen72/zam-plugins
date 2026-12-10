@@ -2,7 +2,8 @@
 
 A bundle widget is a Matrix room widget shipped as **one self-contained HTML file**.
 All JavaScript and CSS is inline, images and fonts are `data:` URIs, and the file makes
-no network requests. There is no build step: a `.html` file is the whole widget.
+no network requests (the one exception is a LiveKit connection, see Live updates below).
+There is no build step: a `.html` file is the whole widget.
 
 Zam loads a bundle widget in a sandboxed iframe (`allow-scripts allow-forms allow-modals`),
 so it runs on an opaque origin. That means:
@@ -92,3 +93,32 @@ Capability strings look like `org.matrix.msc2762.send.event:<type>` and
 The examples show the client block in use: `widgets/com.zam.daily-word/widget.html`
 keeps a shared five-letter word game in a custom event type (guesses are checked against the public-domain ENABLE word list), and
 `widgets/com.zam.dice-roller/widget.html` posts rolls to the room as text messages.
+
+## Live updates
+
+Turn-based widgets send each move as a room event. A real-time game (several players
+at once) needs something faster; `widgets/com.zam.bumper-links/widget.html` uses three
+paths, best first, and picks one per recipient:
+
+1. **LiveKit data channel (MatrixRTC).** Ask for `org.matrix.msc4515.rtc_transports`
+   and `org.matrix.msc4533.rtc_livekit_get_token`. Get the homeserver's foci with the
+   `org.matrix.msc4515.get_rtc_transports` action, then a token with
+   `org.matrix.msc4533.rtc_livekit_get_token` (`{ server_name, url, room_id, slot_id,
+   member_id }`, where `member_id` is `<userId>:<deviceId>` and `deviceId` is a query
+   parameter). Zam answers `{ jwt, url }`; connect a bundled `livekit-client` to that
+   `url` and use `publishData`. Use a slot of the widget's own (for example
+   `<event type>#<round id>`), never the room's call slot, and send no `m.rtc.member`
+   event, so no call shows in the room. Connect only to the URL Zam returns. Needs a
+   Zam that grants MSC4533 to widgets; older ones refuse it, so always fall back.
+2. **To-device messages (MSC3819).** Ask for
+   `org.matrix.msc3819.send.to_device:<type>` and `org.matrix.msc3819.receive.to_device:<type>`.
+   Send with the `send_to_device` action (`{ type, encrypted: false, messages: { userId:
+   { "*": content } } }`); incoming ones arrive as the `send_to_device` toWidget action,
+   which the client block answers, so add your own `message` listener to read them. A
+   bundle widget does not know other users' device ids, so it sends to `*` unencrypted.
+   Delivery goes through `/sync`: a few hundred milliseconds.
+3. **Room events** of a type of their own, as the last resort: slow, rate limited and
+   stored for good, so send as little as possible.
+
+Whatever the path, every number must be an integer: unencrypted rooms reject an event
+with a float (`M_BAD_JSON`), and keeping all three paths alike avoids surprises.
