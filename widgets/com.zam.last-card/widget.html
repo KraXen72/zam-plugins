@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.last-card",
                 "name": "Last Card",
-                "version": "1.0.1",
+                "version": "1.0.2",
                 "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
                 "author": "Zam",
                 "capabilities": [
@@ -1983,7 +1983,7 @@
                 }
                 if (h.kind === "draw" && !h.kept && g.players[h.seat] !== me) return who(h.seat) + " drew a card.";
                 if (h.kind === "catch") return who(h.seat) + " caught " + (g.players[h.target] === me ? "you" : nameOf(g.players[h.target])) + ": +2.";
-                if (h.kind === "call") return who(h.seat) + " called their last card.";
+                if (h.kind === "call") return who(h.seat) + " called " + (g.players[h.seat] === me ? "your" : "their") + " last card.";
                 if (h.kind === "resign") return who(h.seat) + " left the game.";
                 return "";
             }
