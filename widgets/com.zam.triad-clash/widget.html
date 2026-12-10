@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.triad-clash",
                 "name": "Triad Clash",
-                "version": "1.1.0",
+                "version": "1.2.0",
                 "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -549,6 +549,347 @@
                 };
             })();
         </script>
+        <script>
+            /* ============================================================================
+             * BACKGROUND MUSIC - Triad Clash only. An original 1970s kung-fu disco cue in
+             * E minor: four-on-the-floor drums, an octave-jumping bass, string pads, brass
+             * stabs, a string lead, and the public-domain "oriental riff" (1847) as its
+             * hook, doubled at the fourth. 16 bars on a loop, built up to a tense B major
+             * turnaround. Synthesised with Web Audio and scheduled slightly ahead.
+             * It plays while a game is open, the tab is visible, sound is on (the shared
+             * Sfx mute) and the music toggle (#music-toggle, kept per widget) is on.
+             * ========================================================================== */
+            const Music = (() => {
+                const KEY = "zam.triad-clash.music";
+                let enabled = true;
+                try {
+                    enabled = localStorage.getItem(KEY) !== "0";
+                } catch (e) {}
+                const BPM = 118;
+                const S16 = 60 / BPM / 4; // one sixteenth, in seconds
+                const LEVEL = 0.22;
+
+                const PC = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
+                function hz(name) {
+                    const m = /^([A-G]#?)(\d)$/.exec(name);
+                    return 440 * Math.pow(2, (PC[m[1]] + (+m[2] + 1) * 12 - 69) / 12);
+                }
+                const CHORD = {
+                    Em: ["E3", "G3", "B3", "E4"],
+                    C: ["C3", "E3", "G3", "C4"],
+                    D: ["D3", "F#3", "A3", "D4"],
+                    B: ["B2", "D#3", "F#3", "B3"],
+                    Am: ["A2", "C3", "E3", "A3"],
+                };
+                const ROOT = { Em: "E2", C: "C2", D: "D2", B: "B1", Am: "A1" };
+                const BARS = ["Em", "Em", "C", "D", "Em", "Em", "C", "B", "Am", "Em", "C", "D", "C", "D", "B", "B"];
+                // the riff at double time, one bar long and played twice: [step, note, sixteenths]
+                const RIFF = [[0, "E5", 1], [1, "E5", 1], [2, "E5", 1], [3, "E5", 1], [4, "D5", 2], [6, "D5", 2], [8, "B4", 2], [10, "B4", 2], [12, "D5", 4]];
+                // the string lead, per bar: [step, note, sixteenths]
+                const LEAD = {
+                    2: [[0, "G5", 2], [2, "A5", 2], [4, "B5", 4], [8, "A5", 2], [10, "G5", 2], [12, "E5", 4]],
+                    3: [[0, "F#5", 4], [4, "A5", 4], [8, "D5", 8]],
+                    4: [[0, "E5", 2], [3, "G5", 1], [4, "A5", 2], [6, "G5", 2], [8, "E5", 4], [14, "D5", 2]],
+                    5: [[0, "E5", 3], [3, "G5", 3], [6, "B5", 2], [8, "A5", 4], [12, "G5", 2], [14, "A5", 2]],
+                    6: [[0, "G5", 2], [2, "E5", 2], [4, "D5", 4], [8, "E5", 2], [10, "G5", 2], [12, "E5", 4]],
+                    7: [[0, "D#5", 4], [4, "F#5", 4], [8, "B5", 8]],
+                    10: [[0, "C6", 4], [4, "B5", 2], [6, "A5", 2], [8, "G5", 4], [12, "A5", 4]],
+                    11: [[0, "B5", 6], [6, "A5", 2], [8, "F#5", 4], [12, "D5", 4]],
+                    12: [[0, "E6", 6], [6, "D6", 2], [8, "B5", 8]],
+                    13: [[0, "C6", 6], [6, "B5", 2], [8, "A5", 8]],
+                    14: [[0, "B5", 16]],
+                    15: [[0, "B5", 4], [4, "D#6", 4], [8, "F#6", 8]],
+                };
+                function stabSteps(bar) {
+                    if (bar === 15) return [0, 2, 4, 6, 8, 10, 12, 14];
+                    if (bar >= 12) return [0, 3, 6, 10, 12];
+                    if (bar % 4 === 3) return [10, 12, 14];
+                    return [];
+                }
+
+                const events = [];
+                BARS.forEach((ch, bar) => {
+                    const at = bar * 16;
+                    for (let s = 0; s < 16; s++) {
+                        if (s % 4 === 0) events.push({ step: at + s, kind: "kick" });
+                        if (s === 4 || s === 12) events.push({ step: at + s, kind: "clap" });
+                        if (s % 4 === 2) events.push({ step: at + s, kind: "hat", open: true });
+                        else if (s % 2 === 1) events.push({ step: at + s, kind: "hat", open: false });
+                        if (s % 2 === 0) events.push({ step: at + s, kind: "bass", note: ROOT[ch], up: s % 4 === 2 });
+                    }
+                    events.push({ step: at + 15, kind: "bass", note: ROOT[ch], up: true, ghost: true });
+                    events.push({ step: at, kind: "pad", chord: ch });
+                    for (const s of stabSteps(bar)) events.push({ step: at + s, kind: "stab", chord: ch, accent: s === 0 });
+                    for (const [s, note, n] of LEAD[bar] || []) events.push({ step: at + s, kind: "lead", note, n });
+                    if (bar === 0 || bar === 8) {
+                        events.push({ step: at, kind: "crash" });
+                        for (const rep of [0, 16]) for (const [s, note, n] of RIFF) events.push({ step: at + rep + s, kind: "riff", note, n });
+                    }
+                    if (bar === 15) events.push({ step: at + 8, kind: "rip" });
+                });
+                const LEN = BARS.length * 16;
+                events.sort((x, y) => x.step - y.step);
+
+                let ac = null;
+                let master = null;
+                let verb = null;
+                let noise = null;
+                let primed = false;
+                let playing = false;
+                let idx = 0;
+                let loopStart = 0;
+
+                function ensure() {
+                    if (ac) return ac;
+                    const C = window.AudioContext || window.webkitAudioContext;
+                    if (!C) return null;
+                    try {
+                        ac = new C();
+                    } catch (e) {
+                        return null;
+                    }
+                    const comp = ac.createDynamicsCompressor();
+                    comp.threshold.value = -16;
+                    comp.ratio.value = 3;
+                    comp.connect(ac.destination);
+                    master = ac.createGain();
+                    master.gain.value = 0.0001;
+                    master.connect(comp);
+                    // a short hall for the strings and brass
+                    const n = Math.floor(ac.sampleRate * 1.8);
+                    const ir = ac.createBuffer(2, n, ac.sampleRate);
+                    for (let ch = 0; ch < 2; ch++) {
+                        const d = ir.getChannelData(ch);
+                        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+                    }
+                    const conv = ac.createConvolver();
+                    conv.buffer = ir;
+                    verb = ac.createGain();
+                    verb.gain.value = 0.3;
+                    verb.connect(conv);
+                    conv.connect(master);
+                    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+                    const nd = noise.getChannelData(0);
+                    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+                    return ac;
+                }
+                function unlock() {
+                    if (!ensure()) return;
+                    primed = true;
+                    update();
+                }
+                for (const t of ["pointerdown", "keydown", "touchstart"])
+                    window.addEventListener(t, unlock, { capture: true, passive: true });
+
+                function env(g, t, v, a, d) {
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + a);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                }
+                function out(node, wet) {
+                    node.connect(master);
+                    if (wet) {
+                        const s = ac.createGain();
+                        s.gain.value = wet;
+                        node.connect(s);
+                        s.connect(verb);
+                    }
+                }
+                function noiseHit(t, type, f, q, v, d, a) {
+                    const src = ac.createBufferSource();
+                    src.buffer = noise;
+                    const bf = ac.createBiquadFilter();
+                    bf.type = type;
+                    bf.frequency.value = f;
+                    bf.Q.value = q;
+                    const g = ac.createGain();
+                    env(g, t, v, a || 0.001, d);
+                    src.connect(bf);
+                    bf.connect(g);
+                    src.start(t, Math.random() * 0.5);
+                    src.stop(t + d + 0.05);
+                    return g;
+                }
+                /** Detuned sawtooths through a low-pass: the strings, brass and bass voice. */
+                function saws(t, f, d, v, o) {
+                    const lp = ac.createBiquadFilter();
+                    lp.type = "lowpass";
+                    lp.Q.value = o.q || 0.8;
+                    lp.frequency.setValueAtTime(o.f0, t);
+                    if (o.f1) lp.frequency.exponentialRampToValueAtTime(o.f1, t + (o.ft || 0.05));
+                    if (o.f2) lp.frequency.exponentialRampToValueAtTime(o.f2, t + (o.ft || 0.05) + (o.ft2 || 0.2));
+                    const g = ac.createGain();
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.exponentialRampToValueAtTime(v, t + o.a);
+                    if (o.hold) g.gain.setValueAtTime(v, t + Math.max(o.a, d - o.r));
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+                    lp.connect(g);
+                    for (const cents of o.det || [-7, 7]) {
+                        const osc = ac.createOscillator();
+                        osc.type = "sawtooth";
+                        osc.frequency.value = f;
+                        osc.detune.value = cents;
+                        if (o.vib) {
+                            const lfo = ac.createOscillator();
+                            const la = ac.createGain();
+                            lfo.frequency.value = 5.5;
+                            la.gain.setValueAtTime(0, t);
+                            la.gain.linearRampToValueAtTime(12, t + 0.35);
+                            lfo.connect(la);
+                            la.connect(osc.detune);
+                            lfo.start(t);
+                            lfo.stop(t + d + 0.05);
+                        }
+                        osc.connect(lp);
+                        osc.start(t);
+                        osc.stop(t + d + 0.05);
+                    }
+                    return g;
+                }
+
+                function play(e, t) {
+                    switch (e.kind) {
+                        case "kick": {
+                            const o = ac.createOscillator();
+                            o.frequency.setValueAtTime(160, t);
+                            o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+                            const g = ac.createGain();
+                            env(g, t, 0.9, 0.002, 0.35);
+                            o.connect(g);
+                            out(g);
+                            o.start(t);
+                            o.stop(t + 0.4);
+                            out(noiseHit(t, "highpass", 3000, 0.7, 0.08, 0.015));
+                            break;
+                        }
+                        case "clap":
+                            for (const dt of [0, 0.011, 0.023]) out(noiseHit(t + dt, "bandpass", 1500, 0.9, 0.35, dt === 0.023 ? 0.18 : 0.02), dt === 0.023 ? 0.25 : 0);
+                            break;
+                        case "hat":
+                            out(noiseHit(t, "highpass", 7500, 0.8, e.open ? 0.12 : 0.05, e.open ? 0.15 : 0.035));
+                            break;
+                        case "bass": {
+                            const f = hz(e.note) * (e.up ? 2 : 1);
+                            out(saws(t, f, S16 * 1.7, e.ghost ? 0.08 : 0.2, { det: [0, 5], f0: 1400, f1: 300, ft: 0.12, a: 0.004, q: 2 }));
+                            break;
+                        }
+                        case "pad":
+                            for (const n of CHORD[e.chord]) out(saws(t, hz(n), S16 * 16, 0.035, { det: [-9, 0, 9], f0: 1800, a: 0.12, r: 0.25, hold: true }), 0.5);
+                            break;
+                        case "stab":
+                            for (const n of CHORD[e.chord]) out(saws(t, hz(n) * 2, 0.24, e.accent ? 0.075 : 0.055, { det: [-5, 5], f0: 500, f1: 4200, ft: 0.03, f2: 900, ft2: 0.15, a: 0.008, q: 1.5 }), 0.35);
+                            break;
+                        case "lead":
+                            out(saws(t, hz(e.note), e.n * S16 + 0.12, 0.085, { det: [-6, 6], f0: 3200, a: 0.03, r: 0.12, hold: true, vib: e.n >= 4 }), 0.45);
+                            out(saws(t, hz(e.note) / 2, e.n * S16 + 0.12, 0.04, { det: [0], f0: 2000, a: 0.03, r: 0.12, hold: true }), 0.3);
+                            break;
+                        case "riff":
+                            for (const f of [hz(e.note), hz(e.note) * 0.75])
+                                out(saws(t, f, e.n * S16 * 0.8 + 0.06, 0.09, { det: [-6, 6], f0: 600, f1: 3800, ft: 0.02, f2: 1500, ft2: 0.2, a: 0.006, r: 0.06, hold: true, q: 1.2 }), 0.4);
+                            break;
+                        case "crash":
+                            out(noiseHit(t, "highpass", 4500, 0.6, 0.16, 1.8), 0.3);
+                            break;
+                        case "rip": {
+                            // strings rushing up into the top of the loop
+                            for (const det of [-8, 8]) {
+                                const o = ac.createOscillator();
+                                o.type = "sawtooth";
+                                o.detune.value = det;
+                                o.frequency.setValueAtTime(hz("B3"), t);
+                                o.frequency.exponentialRampToValueAtTime(hz("B5"), t + S16 * 8);
+                                const lp = ac.createBiquadFilter();
+                                lp.type = "lowpass";
+                                lp.frequency.value = 3000;
+                                const g = ac.createGain();
+                                g.gain.setValueAtTime(0.0001, t);
+                                g.gain.exponentialRampToValueAtTime(0.06, t + S16 * 7.5);
+                                g.gain.exponentialRampToValueAtTime(0.0001, t + S16 * 8.4);
+                                o.connect(lp);
+                                lp.connect(g);
+                                out(g, 0.5);
+                                o.start(t);
+                                o.stop(t + S16 * 8.5);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                function tick() {
+                    if (!playing) return;
+                    const horizon = ac.currentTime + 0.35;
+                    while (true) {
+                        const e = events[idx];
+                        const t = loopStart + e.step * S16;
+                        if (t > horizon) break;
+                        if (t >= ac.currentTime - 0.05) play(e, Math.max(t, ac.currentTime + 0.01));
+                        idx++;
+                        if (idx >= events.length) {
+                            idx = 0;
+                            loopStart += LEN * S16;
+                        }
+                    }
+                }
+                setInterval(tick, 90);
+
+                function wanted() {
+                    const game = document.getElementById("game");
+                    return enabled && primed && !Sfx.muted && !!game && !game.hidden && document.visibilityState === "visible";
+                }
+                function update() {
+                    const want = wanted();
+                    if (want === playing || !ac) return paint();
+                    playing = want;
+                    const now = ac.currentTime;
+                    master.gain.cancelScheduledValues(now);
+                    master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
+                    if (playing) {
+                        if (ac.state === "suspended") ac.resume().catch(() => {});
+                        master.gain.exponentialRampToValueAtTime(LEVEL, now + 1);
+                        idx = 0;
+                        loopStart = now + 0.3;
+                        tick();
+                    } else master.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+                    paint();
+                }
+
+                const ICON =
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;display:block"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3" fill="currentColor"/><circle cx="17" cy="16" r="3" fill="currentColor"/></svg>';
+                function paint() {
+                    const b = document.getElementById("music-toggle");
+                    if (!b) return;
+                    if (!b.innerHTML.trim()) b.innerHTML = ICON;
+                    b.setAttribute("aria-pressed", enabled ? "false" : "true");
+                    b.setAttribute("aria-label", "Mute music");
+                    b.title = enabled ? (Sfx.muted ? "Music on (sound is off)" : "Music on") : "Music off";
+                    b.style.opacity = enabled && !Sfx.muted ? "" : "0.45";
+                }
+                function mount() {
+                    const b = document.getElementById("music-toggle");
+                    if (b)
+                        b.addEventListener("click", () => {
+                            enabled = !enabled;
+                            try {
+                                localStorage.setItem(KEY, enabled ? "1" : "0");
+                            } catch (e) {}
+                            update();
+                        });
+                    // follow the sound toggle, and the game view opening and closing
+                    document.addEventListener("click", (e) => {
+                        if (e.target.closest && e.target.closest("[data-sfx-toggle]")) setTimeout(update, 0);
+                    });
+                    const game = document.getElementById("game");
+                    if (game && window.MutationObserver) new MutationObserver(update).observe(game, { attributes: true, attributeFilter: ["hidden"] });
+                    document.addEventListener("visibilitychange", update);
+                    paint();
+                }
+                if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+                else mount();
+
+                return { update };
+            })();
+        </script>
         <section class="view" id="lobby">
             <div class="lobby-head">
                 <h1>Triad Clash</h1>
@@ -622,6 +963,7 @@
                 <button class="btn back" id="delete" type="button" hidden>
                     Delete
                 </button>
+                <button class="btn back" id="music-toggle" type="button"></button>
                 <button class="btn back" data-sfx-toggle type="button"></button>
             </div>
             <div class="status" id="status" aria-live="polite"></div>
