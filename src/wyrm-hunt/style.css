@@ -571,7 +571,7 @@ select {
 .hud {
     position: absolute;
     top: 118px;
-    width: 284px;
+    width: 300px;
     padding: 10px 12px;
     font-size: 16px;
 }
@@ -628,18 +628,61 @@ select {
 .hud-row.lost .label {
     text-decoration: line-through;
 }
-.drops {
+/* round wound spaces with a faint drop; a wound is a red token stamped on top */
+.slots {
     display: flex;
-    gap: 1px;
+    gap: 3px;
 }
-.drops .icon {
-    width: 17px;
-    height: 17px;
-    color: rgba(255, 230, 190, 0.18);
+.slot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1.5px solid rgba(255, 230, 190, 0.35);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
 }
-.drops .icon.on {
-    color: #d0222c;
-    filter: drop-shadow(0 0 3px rgba(220, 30, 40, 0.7));
+.slot > .icon {
+    width: 12px;
+    height: 12px;
+    color: rgba(255, 230, 190, 0.22);
+}
+.token {
+    position: absolute;
+    inset: -2px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #e8434a, #8e0f16 70%);
+    box-shadow:
+        inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+        0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.token .icon {
+    width: 12px;
+    height: 12px;
+    color: #ffd6cf;
+}
+.token.new {
+    animation: token-stamp 0.55s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+@keyframes token-stamp {
+    0% {
+        transform: scale(2.6) translateY(-10px);
+        opacity: 0;
+    }
+    55% {
+        transform: scale(1.5) translateY(-4px);
+        opacity: 1;
+        box-shadow: 0 10px 14px rgba(0, 0, 0, 0.5);
+    }
+    80% {
+        transform: scale(0.88);
+    }
+    100% {
+        transform: scale(1);
+    }
 }
 .medal {
     display: inline-grid;
@@ -1083,7 +1126,7 @@ select {
     top: 116px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(460px, calc(100% - 600px));
+    width: min(460px, calc(100% - 630px));
     min-width: 220px;
     display: flex;
     align-items: center;
@@ -1225,9 +1268,14 @@ select {
     .hud .label {
         display: none;
     }
-    .drops .icon {
-        width: 13px;
-        height: 13px;
+    .slot {
+        width: 15px;
+        height: 15px;
+    }
+    .slot > .icon,
+    .token .icon {
+        width: 9px;
+        height: 9px;
     }
     .banner {
         height: 50px;
@@ -1398,4 +1446,115 @@ select {
     text-decoration-color: var(--blood);
     text-decoration-thickness: 2px;
     opacity: 0.6;
+}
+
+/* ---- Ending: grey picture, result in the middle ----------------------------------------- */
+#game canvas {
+    transition: filter 2.6s ease-in;
+}
+#game.ended canvas {
+    filter: grayscale(1) brightness(0.7);
+}
+.ending {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: radial-gradient(ellipse at 50% 48%, rgba(10, 7, 5, 0.25), rgba(10, 7, 5, 0.75));
+    animation: ending-fade 0.6s both;
+}
+.ending[hidden] {
+    display: none;
+}
+.ending-title {
+    margin: 0;
+    font: 400 clamp(54px, 13vw, 120px) / 1 "Almendra SC", serif;
+    color: #9a8f86;
+    text-shadow:
+        0 0 24px rgba(0, 0, 0, 0.9),
+        0 4px 0 #1a120c;
+    animation: ending-grow 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.ending.won .ending-title {
+    color: var(--gold);
+    text-shadow:
+        0 0 30px rgba(255, 190, 90, 0.65),
+        0 4px 0 #3a2410;
+}
+.ending-sub {
+    margin: 0;
+    max-width: 90%;
+    text-align: center;
+    font-size: 20px;
+    color: var(--parchment);
+    text-shadow: 0 2px 4px #000;
+    animation: ending-fade 0.6s 0.5s both;
+}
+.ending-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 14px;
+    animation: ending-rise 0.5s 0.9s both;
+}
+.ending-buttons .btn {
+    min-width: 130px;
+    min-height: 46px;
+    font-size: 18px;
+}
+.ending-burst {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    pointer-events: none;
+}
+.ember {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+    border-radius: 50%;
+    background: #b9b0a6;
+    box-shadow: 0 0 6px 2px rgba(200, 190, 180, 0.5);
+    animation: ember-fly 1.6s ease-out both;
+}
+.ending.won .ember {
+    background: #ffd27a;
+    box-shadow: 0 0 8px 3px rgba(255, 160, 60, 0.85);
+}
+@keyframes ember-fly {
+    from {
+        transform: translate(0, 0) scale(1.4);
+        opacity: 1;
+    }
+    to {
+        transform: translate(var(--x), var(--y)) scale(0.2);
+        opacity: 0;
+    }
+}
+@keyframes ending-grow {
+    from {
+        transform: scale(0.2);
+        opacity: 0;
+        letter-spacing: -0.1em;
+    }
+}
+@keyframes ending-fade {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes ending-rise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+}
+#game:has(#ending:not([hidden])) .tray {
+    visibility: hidden;
 }

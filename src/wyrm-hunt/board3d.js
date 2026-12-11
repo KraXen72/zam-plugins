@@ -1416,7 +1416,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /** Animates the effects of a move. `winner` is the side that just won, if any. */
-    play(fx, winner) {
+    play(fx, winner, reason) {
         const list = fx || [];
         // A bite plays out once its outcome is known. When the defender may still block,
         // the outcome arrives with their answer, so the dragon rears up and waits.
@@ -1476,15 +1476,59 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.later(delay, () => this.dragonFlinch(1));
             else if (f.t === "free" || f.t === "fury") this.dragonRoar();
         }
-        if (winner === DWARVES_SIDE)
-            this.later(1.2, () =>
-                this.dwarves.forEach((d, i) =>
-                    d.dead
-                        ? null
-                        : this.playDwarf(i, "Cheer", { then: DWARF_IDLE[i] }),
-                ),
-            );
-        if (winner === DRAGON_SIDE) this.later(1.0, () => this.dragonRoar());
+        if (winner === DWARVES_SIDE) this.later(1.6, () => this.celebrate());
+        if (winner === DRAGON_SIDE) {
+            this.later(1.0, () => this.dragonRoar());
+            // with every card spent, the hunt is over: the dragon leaves the valley
+            if (reason === "time") this.later(2.4, () => this.dragonLeave());
+        }
+    }
+
+    /**
+     * The surviving dwarves celebrate. Two or three step in to meet each other and cheer
+     * together, like a high five; a lone survivor jumps with a fist in the air.
+     */
+    celebrate() {
+        const alive = this.dwarves.filter((d) => !d.dead);
+        if (alive.length === 1) {
+            const d = alive[0];
+            const i = this.dwarves.indexOf(d);
+            this.playDwarf(i, "Jump_Full_Short", { then: "Cheer" });
+            return;
+        }
+        const centre = new THREE.Vector3();
+        for (const d of alive) centre.add(d.figure.position);
+        centre.divideScalar(alive.length);
+        for (const d of alive) {
+            const i = this.dwarves.indexOf(d);
+            const toward = centre.clone().sub(d.figure.position).setY(0);
+            const reach = Math.min(0.6, Math.max(0, toward.length() - 0.45));
+            d.meet = { t: 0, dir: toward.normalize(), reach };
+            d.yaw = yawTowards(d.figure.position, centre);
+            this.later(0.5, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
+        }
+    }
+
+    /** The dragon turns from the dwarves, beats its wings and flies up and out of the valley. */
+    dragonLeave() {
+        const D = this.dragon;
+        const from = D.figure.position.clone();
+        const away = from.lengthSq() > 0.01 ? from.clone().setY(0).normalize() : new THREE.Vector3(0, 0, -1);
+        D.exit = { t: 0, from, away };
+        D.targetYaw = Math.atan2(away.x, away.z);
+    }
+
+    /** Puts the figures back after an ending scene, before another game is shown. */
+    resetEnding() {
+        const D = this.dragon;
+        if (D && D.exit) {
+            D.figure.position.copy(D.exit.from);
+            D.exit = null;
+        }
+        for (const d of this.dwarves) {
+            d.meet = null;
+            d.root.position.x = d.root.position.z = 0;
+        }
     }
 
     later(seconds, fn) {
@@ -1725,6 +1769,15 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 D.move = null;
                 sink = 0;
             }
+        } else if (D.exit) {
+            // leaving the valley: climb and speed up along the way out
+            const ex = D.exit;
+            ex.t += dt;
+            const k = Math.max(0, ex.t - 0.3);
+            D.figure.position.copy(ex.from).addScaledVector(ex.away, k * k * 2.2);
+            D.figure.position.y = Math.min(1, ex.t * 1.5) * 0.6 + k * k * 1.2;
+            flap = 1;
+            sink = Math.min(1, ex.t * 3);
         } else if (!D.act && this.view) {
             // otherwise watch the nearest dwarf
             let best = null;
@@ -1838,13 +1891,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     d.move = null;
                     if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
                 }
-            } else if (!d.dead && this.dragon.pos)
+            } else if (!d.dead && this.dragon.pos && !d.meet)
                 d.yaw = yawTowards(
                     d.figure.position,
                     this.dragon.figure.position,
                 );
             const body = d.root;
             body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * 6);
+            // celebrating: step in towards the other survivors
+            if (d.meet) {
+                d.meet.t += dt;
+                const k = smooth(Math.min(1, d.meet.t / 0.6)) * d.meet.reach;
+                body.position.x = d.meet.dir.x * k;
+                body.position.z = d.meet.dir.z * k;
+            }
             // knocked back: slide away from the dragon and tip over a little, then recover
             if (d.knock) {
                 d.knock.t += dt;

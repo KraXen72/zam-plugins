@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.wyrm-hunt",
                 "name": "Wyrm Hunt",
-                "version": "1.3.0",
+                "version": "1.4.0",
                 "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -122,6 +122,16 @@
             <div class="actions" id="actions"></div>
             <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
             <button class="deck" id="deck" type="button" title="Draw two cards (one action)"></button>
+            <div class="ending" id="ending" hidden>
+                <div class="ending-burst" id="ending-burst"></div>
+                <h2 class="ending-title" id="ending-title"></h2>
+                <p class="ending-sub" id="ending-sub"></p>
+                <div class="ending-buttons">
+                    <button class="btn primary" id="ending-again" type="button">Play again</button>
+                    <button class="btn" id="ending-view" type="button">View board</button>
+                    <button class="btn" id="ending-exit" type="button">Exit</button>
+                </div>
+            </div>
         </section>
 
         <section class="rules" id="rules" hidden>

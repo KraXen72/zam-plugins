@@ -649,6 +649,9 @@ function openGame(gid) {
     const g = resolveGame(gid);
     if (!g) return;
     view.gid = g.gid;
+    view.endFor = null;
+    hideEnding();
+    if (board3d) board3d.resetEnding();
     clearSel();
     view.resignArmed = false;
     view.deleteArmed = false;
@@ -765,6 +768,7 @@ function renderGame() {
     $("hint").textContent = hintText(g);
 
     const finished = isDone(g);
+    renderEnding(g);
     renderMat(st);
     renderTimer(st);
     renderHand(g);
@@ -821,10 +825,27 @@ function timerSparks(share, count) {
     void bar.offsetWidth; // restarts the shake
     bar.classList.add("hit");
 }
-/** A row of blood drops with the count beside it, e.g. "3/5". */
-function drops(filled, total) {
-    const row = el("span", { className: "drops" });
-    for (let i = 0; i < total; i++) row.appendChild(icon("drop", i < filled ? "on" : ""));
+/**
+ * A row of round wound spaces, like the ones on the original player mats. Each wound is a
+ * blood token; tokens added since the last render grow in and stamp down, so it is clear
+ * what was just hit.
+ */
+const woundsSeen = new Map(); // row key -> wounds shown last time
+function woundSlots(key, wounds, total) {
+    const row = el("span", { className: "slots" });
+    const before = woundsSeen.has(key) ? woundsSeen.get(key) : wounds;
+    woundsSeen.set(key, wounds);
+    for (let i = 0; i < total; i++) {
+        const slot = el("span", { className: "slot" });
+        slot.appendChild(icon("drop"));
+        if (i < wounds) {
+            const token = el("span", { className: "token" + (i >= before ? " new" : "") });
+            token.appendChild(icon("drop"));
+            if (i >= before) token.style.animationDelay = (i - before) * 120 + "ms";
+            slot.appendChild(token);
+        }
+        row.appendChild(slot);
+    }
     return row;
 }
 const AREA_ICON = ["armor", "flight", "fire", "move"];
@@ -837,7 +858,7 @@ function renderMat(st) {
     AREAS.forEach((A, a) => {
         const w = st ? st.dragon.w[a] : 0;
         const row = el("div", { className: "hud-row" + (w >= A.cap ? " lost" : ""), title: A.name + ": " + w + " of " + A.cap + " wounds" });
-        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), drops(w, A.cap), el("span", { className: "count" }, w + "/" + A.cap));
+        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), woundSlots(view.gid + ":a" + a, w, A.cap), el("span", { className: "count" }, w + "/" + A.cap));
         mat.appendChild(row);
     });
     if (st && st.dragon.netted) mat.appendChild(el("div", { className: "hud-row" }, "Netted"));
@@ -852,7 +873,7 @@ function renderMat(st) {
         const row = el("div", { className: "hud-row" + (d.alive ? "" : " down"), title: info.name + ": " + d.hp + " of " + info.hp + " health" });
         const medal = el("span", { className: "medal" }, DWARF_LETTER[i]);
         medal.style.setProperty("--dwarf", DWARF_COLOUR[i]);
-        row.append(medal, el("span", { className: "label" }, info.name), drops(d.hp, info.hp), el("span", { className: "count" }, d.hp + "/" + info.hp));
+        row.append(medal, el("span", { className: "label" }, info.name), woundSlots(view.gid + ":d" + i, info.hp - d.hp, info.hp), el("span", { className: "count", title: "Health left" }, d.hp + "/" + info.hp));
         dw.appendChild(row);
     });
 }
@@ -1753,8 +1774,70 @@ function playFx(fx, winner) {
         const mine = seatOf(curGame() || { players: [] }, me);
         Sfx.later(250, mine === -1 || winner === mine ? "win" : "lose");
     }
-    if (board3d) board3d.play(fx, winner === -1 ? undefined : winner);
+    const g = curGame();
+    const reason = g && g.state ? g.state.reason : undefined;
+    if (winner !== undefined && winner !== null && winner !== -1) endingAt = performance.now() + ENDING_DELAY;
+    if (board3d) board3d.play(fx, winner === -1 ? undefined : winner, reason);
 }
+
+// ---- Ending ---------------------------------------------------------------------------
+// When a game ends, the board plays its closing scene while the picture fades to grey;
+// then the result grows in from the middle with a burst of embers, and the next steps below.
+const ENDING_DELAY = 3200; // ms between the winning move and the result
+let endingAt = 0;
+let endingTimer = 0;
+function renderEnding(g) {
+    const finished = isDone(g);
+    $("game").classList.toggle("ended", finished && !g.cancelled);
+    if (!finished || g.cancelled) {
+        hideEnding();
+        return;
+    }
+    if (view.endFor === g.gid) return;
+    view.endFor = g.gid;
+    endingTimer = setTimeout(() => showEnding(g), Math.max(0, endingAt - performance.now()));
+}
+function showEnding(g) {
+    if (view.gid !== g.gid) return;
+    const slot = seatOf(g, me);
+    const st = g.state;
+    const won = slot !== -1 && st.winner === slot;
+    const box = $("ending");
+    box.classList.toggle("won", slot === -1 || won);
+    $("ending-title").textContent = slot === -1 ? (st.winner === SIDE_DWARVES ? "Dwarves win" : "Dragon wins") : won ? "Victory" : "Defeat";
+    $("ending-sub").textContent = endingReason(g);
+    $("ending-again").hidden = $("rematch").hidden;
+    const burst = $("ending-burst");
+    burst.textContent = "";
+    for (let i = 0; i < 46; i++) {
+        const s = el("span", { className: "ember" });
+        const a = Math.random() * Math.PI * 2;
+        const r = 120 + Math.random() * 260;
+        s.style.setProperty("--x", (Math.cos(a) * r).toFixed(0) + "px");
+        s.style.setProperty("--y", (Math.sin(a) * r * 0.55 - 40).toFixed(0) + "px");
+        s.style.animationDelay = (Math.random() * 0.5).toFixed(2) + "s";
+        burst.appendChild(s);
+    }
+    box.hidden = false;
+}
+function hideEnding() {
+    clearTimeout(endingTimer);
+    $("ending").hidden = true;
+}
+/** One line on how the game ended, in the players' terms. */
+function endingReason(g) {
+    const st = g.state;
+    if (g.resignedBy !== -1 && g.resignedBy !== undefined) return nameOf(g.players[g.resignedBy]) + " resigned.";
+    if (st.winner === SIDE_DWARVES) return "The dwarves brought the dragon down.";
+    if (st.reason === "time") return "The dwarves spent every card. The dragon leaves the valley.";
+    return "No dwarf is left standing.";
+}
+$("ending-again").addEventListener("click", () => $("rematch").click());
+$("ending-exit").addEventListener("click", closeGame);
+$("ending-view").addEventListener("click", () => {
+    $("ending").hidden = true;
+    $("game").classList.remove("ended");
+});
 
 // ---- Board ----------------------------------------------------------------------------
 // The 3D board (board3d.js) is ready once its models are loaded; until then draw() does nothing.
