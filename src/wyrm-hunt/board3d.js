@@ -29,6 +29,8 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 // ---- Board -------------------------------------------------------------------------------
 
+// seconds from the start of the Netter's throw until the net settles on the dragon
+const NET_FLIGHT = 0.5;
 // the dwarves' attacks on the dragon, which wait for its answer before they play out
 const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
@@ -603,10 +605,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
-            D.figure.getObjectByName("net").visible = !!view.dragon.netted;
-            // the Netter's net is on the dragon now, no longer on his back
-            const roll = this.dwarves[2].root.getObjectByName("net-roll");
-            if (roll) roll.visible = !view.dragon.netted;
             D.label.hidden = false;
             D.label.textContent = String(view.dragon.left);
             D.label.title = view.dragon.left + " wounds until the dragon falls";
@@ -708,8 +706,14 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
             else if (f.t === "attack") continue;
             else if (f.t === "net") {
-                this.faceDragon(2, true);
-                this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
+                // the Netter throws once the dragon has landed, and the net settles on it
+                // NET_FLIGHT seconds into the throw (see animateDragon)
+                const wait = this.dragonLandsIn();
+                this.dragon.netAt = this.time + wait + NET_FLIGHT;
+                this.later(wait, () => {
+                    this.faceDragon(2, true);
+                    this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
+                });
             } else if (f.t === "hit")
                 this.later(delay, () => {
                     this.knockBack(f.target);
@@ -778,6 +782,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         }
         // a bolt flies for 0.3 s after it leaves the crossbow
         return attack.k === "crossbow" && !aimed ? 0.85 : 0.45;
+    }
+
+    /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
+    dragonLandsIn() {
+        const mv = this.dragon.move;
+        return mv ? Math.max(0, 1 - mv.t) * (mv.fly ? 1.3 : 0.8) : 0;
     }
 
     /** Where an attack on the dragon came from: the middle of the attacking dwarves. */

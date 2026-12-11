@@ -96,6 +96,7 @@ export const dragonMethods = {
             act: null,
             hurt: 0,
             hurtRed: false,
+            netAt: 0, // board time from which a net may show on the dragon
             fall: 0,
             label: this.makeLabel("dragon"),
         };
@@ -138,7 +139,13 @@ export const dragonMethods = {
         const B = D.bones;
         // ease the wings between their raised rest pose and the netted pose; a fallen dragon's
         // wings sag the same way
-        const wantNet = this.view && this.view.dragon && this.view.dragon.netted ? 1 : 0;
+        // the net shows once the dragon has landed and the Netter's throw has reached it (see play)
+        const netted = !!(this.view && this.view.dragon && this.view.dragon.netted) && !D.move && this.time >= D.netAt;
+        D.figure.getObjectByName("net").visible = netted;
+        // the Netter's net is on the dragon now, no longer on his back
+        const roll = this.dwarves[2].root.getObjectByName("net-roll");
+        if (roll) roll.visible = !netted;
+        const wantNet = netted ? 1 : 0;
         D.netBlend += (wantNet - D.netBlend) * Math.min(1, dt * 3);
         const limp = D.fall > 0 ? smooth((D.fall - 1.2) / 0.6) : 0;
         const wingsDown = Math.max(D.netBlend, limp * 0.85);
