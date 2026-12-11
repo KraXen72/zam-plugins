@@ -1,18 +1,12 @@
 // The hand of cards: card elements, option art, and the layout and animation of the hand.
-import {
-    DWARVES,
-    CARDS,
-    KIND_NAME,
-    optName,
-    actorOf,
-    playOptions,
-} from "../rules.js";
+import { DWARVES, CARDS, KIND_NAME, optName, playOptions } from "../rules.js";
 import { icon } from "../icons.js";
 import { sound } from "../audio.js";
 import { cardClick, setOpt } from "./choices.js";
 import { $, el } from "./dom.js";
 import { seatOf } from "./room.js";
-import { me, ui, view } from "./state.js";
+import { me, ui } from "./state.js";
+import { PICKING, picks, turnState } from "./turn.js";
 import { layoutWheel, wheel, wheelMode } from "./wheel.js";
 
 /** A short explanation under the name of cards whose effect the name alone does not tell. */
@@ -87,14 +81,15 @@ export function renderHand(g) {
         node.remove();
         handCards.delete(id);
     }
-    const discarding = st.needDiscard && st.turn === slot && actorOf(st) === slot;
-    const myTurn = st.winner === -1 && actorOf(st) === slot && !st.pending && !discarding && st.phase === "play";
+    const sel = picks();
+    const discarding = turnState() === "discarding";
+    const picking = PICKING.has(turnState());
     const artReady = ui.board3d && ui.board3d.artDone ? "1" : "0";
     for (const id of ids) {
         const flags = {
-            sel: view.card === id,
-            discard: discarding && view.discard.has(id),
-            dim: myTurn && playOptions(st, slot, id).length === 0,
+            sel: sel.card === id,
+            discard: discarding && sel.discard.includes(id),
+            dim: picking && playOptions(st, slot, id).length === 0,
         };
         const old = handCards.get(id);
         if (old && old.dataset.art === artReady) {
@@ -154,9 +149,10 @@ function markLostOptions(node, id, st) {
 function optionPop(node, id) {
     const old = node.querySelector(".opt-pop");
     if (old) old.remove();
-    if (view.card !== id || view.opt !== -1) return;
+    const sel = picks();
+    if (sel.card !== id || turnState() !== "option") return;
     const opts = [];
-    for (const o of view.all) if (!opts.includes(o.opt)) opts.push(o.opt);
+    for (const o of sel.all) if (!opts.includes(o.opt)) opts.push(o.opt);
     if (opts.length < 2) return;
     const pop = el("span", { className: "opt-pop" });
     opts.forEach((oi, n) => {

@@ -2,13 +2,13 @@
 import { Sfx } from "../sfx.js";
 import { music } from "../audio.js";
 import { draw, resize } from "./board-view.js";
-import { clearSel } from "./choices.js";
+import { syncTurn } from "./turn.js";
 import { $, storeSet } from "./dom.js";
 import { hideEnding } from "./ending.js";
 import { renderGame } from "./hud.js";
 import { renderLobby } from "./lobby.js";
 import { joinGame } from "./moves.js";
-import { resolveGame, seatOf } from "./room.js";
+import { isDone, resolveGame, seatOf } from "./room.js";
 import { games, me, ui, view } from "./state.js";
 
 export function curGame() {
@@ -25,11 +25,9 @@ export function openGame(gid) {
     view.endFor = null;
     hideEnding();
     if (ui.board3d) ui.board3d.resetEnding();
-    clearSel();
     view.resignArmed = false;
     view.deleteArmed = false;
     view.hover = -1;
-    view.place = [null, null, null];
     $("lobby").hidden = true;
     $("game").hidden = false;
     if (ui.board3d) ui.board3d.setActive(true);
@@ -46,13 +44,16 @@ export function closeGame() {
     Sfx.cancel();
     view.gid = null;
     music("menu");
-    clearSel();
     $("game").hidden = true;
     $("lobby").hidden = false;
     if (ui.board3d) ui.board3d.setActive(false);
+    syncTurn(null, -1, true);
     renderLobby();
 }
+/** Redraws the open game, after the turn machine has caught up with its state. */
 export function refresh() {
+    const g = curGame();
+    syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
     renderGame();
     draw();
 }

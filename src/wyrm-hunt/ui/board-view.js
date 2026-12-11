@@ -8,11 +8,11 @@ import {
     totalWounds,
 } from "../rules.js";
 import { create as createBoard3d } from "../board3d.js";
-import { targetsNow } from "./choices.js";
 import { $ } from "./dom.js";
 import { renderGame } from "./hud.js";
 import { curGame, refresh } from "./screens.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
+import { picks, targetsNow, turnState } from "./turn.js";
 
 let board3dGame = null;
 export function startBoard() {
@@ -72,11 +72,13 @@ export function draw() {
         });
         return;
     }
-    const T = targetsNow(st);
-    const setup = st.phase === "setup";
+    const T = targetsNow();
+    const sel = picks();
+    // while placing, the dwarves stand where the player has put them so far
+    const setup = turnState() === "placing";
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
     const hovered = setup ? hoveredTarget(T) : null;
-    const onPlaced = hovered && view.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
+    const onPlaced = hovered && sel.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
     ui.board3d.showHint(onPlaced ? hovered : null, "Pick up");
     ui.board3d.update({
         snap,
@@ -87,11 +89,11 @@ export function draw() {
         },
         dwarves: st.dwarves.map((d, i) => {
             // while placing, the next dwarf shows see-through on the hovered hex
-            const ghost = !onPlaced && setup && i === view.place.indexOf(null) && hovered;
+            const ghost = !onPlaced && setup && i === sel.place.indexOf(null) && hovered;
             return {
-                pos: setup ? view.place[i] || ghost || null : d.pos,
-                ghost: !!ghost && !view.place[i],
-                preview: setup ? null : movePreview(i, T),
+                pos: setup ? sel.place[i] || ghost || null : d.pos,
+                ghost: !!ghost && !sel.place[i],
+                preview: setup ? null : movePreview(i, T, sel),
                 hp: d.hp,
                 alive: d.alive,
             };
@@ -105,9 +107,9 @@ export function draw() {
  * Where a planned Step or March would take dwarf i: the hovered hex while choosing its
  * destination, or the hex already picked for it. Null when it is not moving.
  */
-function movePreview(i, T) {
-    if (view.cur === i) return hoveredTarget(T);
-    const picked = view.seq.filter((m) => m[0] === i).pop();
+function movePreview(i, T, sel) {
+    if (sel.cur === i) return hoveredTarget(T);
+    const picked = sel.seq.filter((m) => m[0] === i).pop();
     return picked ? [picked[1], picked[2]] : null;
 }
 /** The hovered hex, when it is one of the current targets. */

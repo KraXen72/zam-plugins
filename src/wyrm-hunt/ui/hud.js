@@ -8,10 +8,10 @@ import {
     cardIds,
     totalWounds,
     actorOf,
+    playOptions,
 } from "../rules.js";
 import { icon } from "../icons.js";
 import { sound } from "../audio.js";
-import { targetsNow } from "./choices.js";
 import { $, el } from "./dom.js";
 import { renderEnding } from "./ending.js";
 import { renderHand } from "./hand.js";
@@ -20,11 +20,14 @@ import { renderActions, renderPanel } from "./panel.js";
 import { isDone, resultText, seatOf } from "./room.js";
 import { curGame, refresh } from "./screens.js";
 import { CAP_REDACT, DWARF_COLOUR, DWARF_LETTER, me, view } from "./state.js";
+import { picks, targetsNow, turnState } from "./turn.js";
 
+/** A message in place of the status line for a few seconds, e.g. "That move is not legal." */
+let flashed = null;
 export function flash(text) {
-    const st = $("status");
-    st.textContent = text;
-    st.className = "status warn";
+    flashed = { text, until: performance.now() + 2600 };
+    $("status").textContent = text;
+    $("status").className = "status warn";
     clearTimeout(flash.timer);
     flash.timer = setTimeout(refresh, 2600);
 }
@@ -74,28 +77,42 @@ function hintText(g) {
     const st = g.state;
     const slot = seatOf(g, me);
     if (!st || st.winner !== -1 || slot === -1) return "";
-    const actor = actorOf(st);
-    if (actor !== slot) return g.local ? "The computer is thinking." : "";
-    if (st.phase === "hands") return "You may exchange your whole hand for four new cards, once.";
-    if (st.phase === "setup") {
-        const next = view.place.indexOf(null);
-        return next === -1
-            ? "All placed. Confirm, or tap a dwarf to pick it up."
-            : "Tap a glowing hex for the " + DWARVES[next].name + ".";
+    const sel = picks();
+    switch (turnState()) {
+        case "hands":
+            return "You may exchange your whole hand for four new cards, once.";
+        case "placing": {
+            const next = sel.place.indexOf(null);
+            return next === -1 ? "All placed. Confirm, or tap a dwarf to pick it up." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
+        }
+        case "blocking":
+            return "Tap the hits to block, then confirm.";
+        case "discarding":
+            return "Tap " + st.needDiscard + " card(s) to throw away.";
+        case "ready":
+            if (slot === 0 && st.dragon.netted) return "You are netted. Break free, or play a card.";
+            if (!st.hands[slot].some((id) => playOptions(st, slot, id).length)) return "No card can be played now: tap your deck to draw two.";
+            return "Play a card, or tap your deck to draw two.";
+        case "option":
+            return "Pick one of the card's options.";
+        case "confirm":
+            return "Press Play to confirm.";
+        case "target":
+            return targetHint(st, sel);
+        default:
+            return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
     }
-    if (st.pending) return "Tap the hits to block, then confirm.";
-    if (st.needDiscard) return "Tap " + st.needDiscard + " card(s) to throw away.";
-    if (view.card < 0) {
-        if (slot === 0 && st.dragon.netted) return "You are netted. Break free, or play a card.";
-        return "Play a card, or tap your deck to draw two.";
+}
+function targetHint(st, sel) {
+    const k = sel.cands[0].k;
+    const T = targetsNow();
+    if (T.dwarves.size && !T.hexes.size) {
+        if (k === "bite") return "Tap the dwarf to bite.";
+        if (k === "strike" || k === "crossbow" || k === "rally") return "Tap the dragon, or a glowing dwarf to choose who strikes.";
+        return "Tap a glowing dwarf.";
     }
-    if (view.chosen) return "Press Play to confirm.";
-    const k = view.cands.length ? view.cands[0].k : "";
-    if (!k) return "Pick one of the card's options.";
-    const T = targetsNow(st);
-    if (T.dwarves.size && !T.hexes.size) return k === "bite" ? "Tap the dwarf to bite." : k === "strike" || k === "crossbow" || k === "rally" ? "Tap the dragon, or a glowing dwarf to choose who strikes." : "Tap a glowing dwarf.";
     if (k === "fire") return "Tap a glowing hex to breathe fire that way.";
-    if ((k === "step" || k === "march") && view.cur === -1) return "Tap a dwarf to move.";
+    if ((k === "step" || k === "march") && sel.cur === -1) return "Tap a dwarf to move.";
     return "Tap a glowing hex.";
 }
 export function renderGame() {
@@ -114,7 +131,8 @@ export function renderGame() {
         if (st) p.appendChild(el("span", { className: "cards" }, st.hands[s].length + " cards"));
         box.appendChild(p);
     }
-    const [text, cls] = statusText(g);
+    const flashing = flashed && performance.now() < flashed.until;
+    const [text, cls] = flashing ? [flashed.text, "warn"] : statusText(g);
     $("status").textContent = text;
     $("status").className = "status" + (cls ? " " + cls : "");
     $("hint").textContent = hintText(g);
@@ -136,8 +154,9 @@ export function renderGame() {
     $("delete").hidden = slot === -1 || (!g.local && !ZamWidget.hasCapability(CAP_REDACT));
     $("delete").classList.toggle("armed", view.deleteArmed);
     $("delete").title = view.deleteArmed ? "Tap again to delete" : "Delete this game";
-    $("play").hidden = !view.chosen || finished;
-    $("cancel-plan").hidden = view.card < 0 || finished;
+    const state = turnState();
+    $("play").hidden = state !== "confirm";
+    $("cancel-plan").hidden = state !== "option" && state !== "target" && state !== "confirm";
     $("after").hidden = $("join").hidden && $("rematch").hidden && $("play").hidden && $("cancel-plan").hidden;
     $("log").textContent = "";
     for (const line of (g.log || []).slice(-3)) $("log").appendChild(el("li", {}, line));

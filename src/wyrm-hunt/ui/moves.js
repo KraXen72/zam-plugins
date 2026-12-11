@@ -3,7 +3,7 @@ import { ZamWidget } from "../widget-api.js";
 import { Sfx } from "../sfx.js";
 import { sha256, randomHex, actorOf, applyAct } from "../rules.js";
 import { sound } from "../audio.js";
-import { clearSel } from "./choices.js";
+import { turnSend, turnState } from "./turn.js";
 import { $, storeSet } from "./dom.js";
 import { addMention, newGameId, seal, unseal } from "./host.js";
 import { flash } from "./hud.js";
@@ -14,33 +14,31 @@ import { applyLocal, botSoon } from "./practice.js";
 import { describeMove, ingest, pushLog, recordEvent, seatOf } from "./room.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import {
-    CAP_SEND,
-    EVENT_TYPE,
-    games,
-    HEX32,
-    me,
-    mySeeds,
-    seenEvents,
-    view,
-} from "./state.js";
+import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, seenEvents, view } from "./state.js";
 
 export function sendGameEvent(content) {
     return ZamWidget.sendEvent(EVENT_TYPE, content);
 }
+/** Plays `act` for the player: at once in a practice game, else as a room event. */
 export async function sendAct(act) {
     const g = curGame();
-    if (!g || !g.state || view.busy) return;
-    const slot = seatOf(g, me);
-    const st = g.state;
-    if (actorOf(st) !== slot) {
+    if (!g || !g.state || turnState() === "sending") return;
+    if (turnState() === "watching") {
         flash("It is not your turn.");
         return;
     }
+    const slot = seatOf(g, me);
+    const st = g.state;
     sound(act.t === "draw" ? "draw" : "lock", { v: act.t === "draw" ? 0.8 : 0.9 });
     if (g.local) {
-        if (!applyLocal(g, me, act)) flash("That move is not legal.");
-        clearSel();
+        turnSend("send");
+        let legal = false;
+        try {
+            legal = applyLocal(g, me, act);
+        } finally {
+            turnSend("done");
+        }
+        if (!legal) flash("That move is not legal.");
         refresh();
         botSoon(g);
         return;
@@ -52,6 +50,7 @@ export async function sendAct(act) {
     const next = applyAct(st, act);
     if (!next) {
         flash("That move is not legal.");
+        refresh();
         return;
     }
     const content = {
@@ -78,8 +77,7 @@ export async function sendAct(act) {
     pushLog(g, describeMove(me, act, next.fx));
     g.ts = Date.now();
     storeSet(seenKey(g.gid), String(g.n));
-    clearSel();
-    view.busy = true;
+    turnSend("send");
     playFx(next.fx, next.winner);
     try {
         const r = await sendGameEvent(content);
@@ -93,7 +91,7 @@ export async function sendAct(act) {
         Sfx.play("error");
         flash("Could not send your move. Try again.");
     } finally {
-        view.busy = false;
+        turnSend("done");
         refresh();
     }
 }

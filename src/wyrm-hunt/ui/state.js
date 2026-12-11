@@ -1,4 +1,4 @@
-// Shared state of the Wyrm Hunt widget: protocol constants, the games and events seen so far, what the player has selected (`view`), and the few bindings other modules reassign (`ui`).
+// Shared state of the Wyrm Hunt widget: protocol constants, the games and events seen so far, the open game (`view`), and the few bindings other modules reassign (`ui`).
 import { ZamWidget } from "../widget-api.js";
 
 export const EVENT_TYPE = "moe.crafty.wyrmhunt";
@@ -53,23 +53,11 @@ export const newEventGame = new Map();
 export const deleted = new Set();
 export const mySeeds = new Map(); // gid -> my seed, for games I created
 
+// the open game and the screen around it; what the player has picked lives in the turn machine (turn.js)
 export const view = {
     gid: null,
-    card: -1,
-    all: [], // every play of the selected card
-    opt: -1, // option chosen for the selected card
-    cands: [], // plays with that option
-    picks: [], // rally: dwarves picked so far
-    seq: [], // step and march: moves picked so far, [dwarf, q, r]
-    cur: -1, // march and step: dwarf picked, waiting for its hex
-    place: [null, null, null], // setup: hex of each dwarf (Archer, Warden, Netter), null until placed
-    chosen: null, // a complete play, waiting for Play
-    alloc: [], // area for each dragon wound point of the chosen play
-    hover: -1,
-    discard: new Set(),
-    blocks: new Set(),
-    keyed: -1, // the state move number the discard and block picks belong to
-    busy: false,
+    hover: -1, // key of the hex under the pointer, or -1
+    endFor: null, // the game whose result has been shown
     resignArmed: false,
     deleteArmed: false,
 };

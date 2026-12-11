@@ -4,7 +4,8 @@ import { hk } from "./rules.js";
 import { mountIcons } from "./icons.js";
 import { sound, music, musicEnabled, setMusicEnabled } from "./audio.js";
 import { draw, resize, startBoard, worldHex } from "./ui/board-view.js";
-import { boardPick, clearSel, sendChosen } from "./ui/choices.js";
+import { boardPick, cardClick, clearSel, sendChosen, setOpt, tapHex } from "./ui/choices.js";
+import { turnState } from "./ui/turn.js";
 import { $, storeGet, storeSet } from "./ui/dom.js";
 import { layoutHand } from "./ui/hand.js";
 import { addMention, hostRequest } from "./ui/host.js";
@@ -26,6 +27,7 @@ import {
     sendGameEvent,
 } from "./ui/moves.js";
 import { BOT, newPractice } from "./ui/practice.js";
+import { botChoose } from "./ai.js";
 import {
     deleteGroup,
     dropGame,
@@ -64,6 +66,9 @@ import { setupWheelSwipe } from "./ui/wheel.js";
  * ------------------------------------------------------------------------- */
 
 window.addEventListener("resize", () => layoutHand(ui.handHover));
+// ?perf exposes the games and the selection for profiling and scripted tests from the console
+if (new URLSearchParams(location.search).has("perf"))
+    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
 
 setupWheelSwipe();
 displayNames.set(BOT, "Computer");
@@ -99,10 +104,8 @@ $("ending-view").addEventListener("click", () => {
 const stage = $("stage");
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const h =
-        g && g.state && (view.cands.length || g.state.phase === "setup")
-            ? worldHex(e.clientX, e.clientY)
-            : null;
+    const picking = ["placing", "target", "confirm"].includes(turnState());
+    const h = g && g.state && picking ? worldHex(e.clientX, e.clientY) : null;
     const key = h ? hk(h[0], h[1]) : -1;
     if (key !== view.hover) {
         view.hover = key;
