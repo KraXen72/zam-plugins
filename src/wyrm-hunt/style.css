@@ -220,9 +220,6 @@ select {
 .board3d-label.dragon {
     padding: 1px 8px 1px 5px;
 }
-.board3d-label.dead {
-    opacity: 0.45;
-}
 /* a word with a down arrow over a hex, bobbing up and down (e.g. "Pick up" over a placed
    dwarf). The bob is on the inner animation: placeLabels sets the outer transform */
 .board-hint {

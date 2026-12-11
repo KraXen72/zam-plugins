@@ -617,7 +617,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
             d.figure.visible = !!v.pos;
-            d.label.hidden = !v.pos;
+            // a dead dwarf lies without his name and health over him
+            d.label.hidden = !v.pos || !v.alive;
             this.showPreview(i, v.pos && v.preview);
             if (!v.pos) {
                 d.pos = null;
@@ -639,7 +640,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             d.label.append(name, hp);
             d.label.title =
                 this.options.dwarves[i].name + ": " + v.hp + " health";
-            d.label.classList.toggle("dead", !v.alive);
             if (!v.alive && !d.dead) {
                 d.dead = true;
                 if (first) {
