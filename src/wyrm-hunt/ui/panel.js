@@ -136,7 +136,6 @@ function renderBlocks(panel, st, sel) {
             { type: "button", className: "btn", "aria-pressed": on ? "true" : "false" },
             (on ? "Blocking" : "Block") + " hit " + (i + 1) + ": " + who + " takes " + h.dmg,
         );
-        b.disabled = !on && sel.blocks.length >= avail;
         b.addEventListener("click", () => toggleBlock(i));
         row.appendChild(b);
     });

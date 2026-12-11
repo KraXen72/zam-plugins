@@ -94,7 +94,7 @@ describe("turn machine", () => {
         expect(turnState()).toBe("watching");
     });
 
-    it("blocks no more hits than the player holds defence cards for", () => {
+    it("blocks no more hits than the player holds defence cards for, swapping the oldest pick", () => {
         // the dragon breathes fire along a line of three dwarves
         let st = applyAct(applyAct(initialState(sha256("block")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] });
         st = JSON.parse(JSON.stringify(st));
@@ -107,11 +107,15 @@ describe("turn machine", () => {
         st = applyAct(st, { t: "play", card: fire, opt: 0, dir: 0 });
         syncTurn(game(st), 1);
         expect(turnState()).toBe("blocking");
-        for (const i of [0, 1, 2]) turnSend({ type: "block", i });
-        expect(picks().blocks).toEqual([0, 1]);
         turnSend({ type: "block", i: 0 });
+        turnSend({ type: "block", i: 1 });
+        expect(picks().blocks).toEqual([0, 1]);
+        // with both Shields in use, a third pick replaces the oldest
         turnSend({ type: "block", i: 2 });
         expect(picks().blocks).toEqual([1, 2]);
+        turnSend({ type: "block", i: 1 });
+        turnSend({ type: "block", i: 0 });
+        expect(picks().blocks).toEqual([0, 2]);
     });
 
     it("makes the picks that have only one answer", () => {

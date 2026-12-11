@@ -72,6 +72,7 @@ function emptyContext() {
         ...NO_PLAY,
         discard: [], // cards picked to throw away
         blocks: [], // hits picked to block
+        picked: null, // the same hits in the order they were picked
         place: [null, null, null], // setup: hex of each dwarf (Archer, Warden, Netter), null until placed
         note: null, // a message for the player about the last pick
         pulse: null, // dwarves to pulse on the board ("pick one of us")
@@ -291,10 +292,14 @@ function toggleDiscard(ctx, { id }) {
 export function blocksAvailable(ctx) {
     return ctx.st.hands[ctx.slot].filter((id) => hasDefence(id, ctx.slot)).length;
 }
+/** Toggles a block on hit i. With every defence card in use, a new pick replaces the oldest. */
 function toggleBlock(ctx, { i }) {
     if (ctx.blocks.includes(i)) return { ...ctx, blocks: ctx.blocks.filter((x) => x !== i) };
-    if (ctx.blocks.length >= blocksAvailable(ctx) || !(i >= 0 && i < ctx.st.pending.hits.length)) return ctx;
-    return { ...ctx, blocks: ctx.blocks.concat([i]).sort((a, b) => a - b) };
+    const avail = blocksAvailable(ctx);
+    if (!avail || !(i >= 0 && i < ctx.st.pending.hits.length)) return ctx;
+    const kept = ctx.picked ? ctx.picked.filter((x) => x !== i) : ctx.blocks;
+    const order = kept.concat([i]).slice(-avail);
+    return { ...ctx, picked: order, blocks: order.slice().sort((a, b) => a - b) };
 }
 
 // ---- The machine --------------------------------------------------------------------------------
