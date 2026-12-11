@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import * as models from "wyrm-assets";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
@@ -434,6 +435,42 @@ export function recolourDragon(root) {
 }
 
 export const DRAGON_LENGTH = 1.95;
+
+/**
+ * The game's dragon: recoloured, smooth-shaded, posed like the miniature and scaled to
+ * DRAGON_LENGTH, standing on the ground at the origin and facing +Z. `model` is the group
+ * to move and turn; `root` is the skinned scene inside it; `bones` maps bone names to bones.
+ */
+export function buildDragon(m) {
+    const root = cloneSkinned(m.dragon.scene);
+    const bones = {};
+    root.traverse((o) => {
+        if (o.isBone) bones[o.name] = o;
+    });
+    recolourDragon(root);
+    // smooth shading: weld the faceted low-poly surface and recompute its normals
+    root.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        const geo = o.geometry.clone();
+        geo.deleteAttribute("normal");
+        o.geometry = mergeVertices(geo, 1e-4);
+        o.geometry.computeVertexNormals();
+    });
+    poseDragon(root, bones);
+
+    // scale so the body is DRAGON_LENGTH long, and stand it on its base; the bones give
+    // the posed size (bounding boxes of skinned, quantized meshes do not)
+    root.updateWorldMatrix(true, true);
+    const box = new THREE.Box3();
+    for (const bone of Object.values(bones)) box.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
+    const size = box.getSize(new THREE.Vector3());
+    const model = new THREE.Group();
+    model.add(root);
+    const k = DRAGON_LENGTH / size.z;
+    root.scale.setScalar(k);
+    root.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k + 0.09, -((box.min.z + box.max.z) / 2) * k - 0.15);
+    return { model, root, bones };
+}
 
 /** How long the dragon's death takes, in seconds (see dragonFall). */
 export const FALL_END = 2.8;

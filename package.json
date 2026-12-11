@@ -12,7 +12,8 @@
     "test": "vitest run",
     "format": "prettier --write src scripts",
     "sync-api": "node scripts/sync-zam-api.mjs",
-    "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs"
+    "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs",
+    "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs"
   },
   "devDependencies": {
     "@fontsource/almendra": "5.3.1",
@@ -36,5 +37,8 @@
     "typescript": "5.9.3",
     "vite": "6.4.3",
     "vitest": "4.1.11"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
   }
 }
