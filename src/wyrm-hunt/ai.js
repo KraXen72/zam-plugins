@@ -44,10 +44,13 @@ export const LEVELS = ["easy", "medium", "hard"];
  * - redraw: exchanges a starting hand that is clearly weaker than average.
  */
 const SETTINGS = {
-    easy: { heuristics: ["clock", "hand", "distance", "caution"], noise: 4, beam: 0, redrawBelow: 0 },
+    easy: { heuristics: ["clock", "hand", "distance", "caution"], noise: 7, beam: 0, redrawBelow: 0 },
     medium: { heuristics: ["clock", "hand", "distance", "caution", "archer", "crippled", "plan"], noise: 1.5, beam: 5, redrawBelow: 0.6 },
     hard: { heuristics: ["clock", "hand", "distance", "caution", "archer", "crippled", "plan", "threats", "redraw"], noise: 0.5, beam: 8, redrawBelow: 0.8 },
 };
+// The easy dwarves choose loosely enough that a new dragon player who only walks up to them
+// and bites wins about one game in four (a simulated beginner won 28% of 300 games at noise
+// 7, and 14% at noise 4).
 // The game favours the dragon: it wins by lasting until the dwarves run out of cards. So the
 // easy dragon ignores the clock and its distance, and chooses much more loosely than easy
 // dwarves. In bot games it now loses about half the time to easy dwarves and three in four
