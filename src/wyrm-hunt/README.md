@@ -38,6 +38,8 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | Dwarves (Adventurers Character Pack), valley tiles and scenery (Medieval Hexagon Pack) | Kay Lousberg, [kaylousberg.com](https://kaylousberg.com) | CC0 |
 | Dragon ("Dragon Rigged", recoloured and reposed) | na3ee1, [poly.pizza/m/WIOTISRjeX](https://poly.pizza/m/WIOTISRjeX) | CC BY 3.0 |
 | Icons | Lorc, Delapouite, Skoll, Carl Olsen, faithtoken ([game-icons.net](https://game-icons.net)) | CC BY 3.0 |
+| UI sounds (Casino, RPG, Interface and UI audio packs, converted to MP3 in `sounds/`) | Kenney, [kenney.nl](https://kenney.nl) | CC0 |
+| Music: "The Bard's Tale" (lobby), "Medieval: Battle" (game) | RandomMind, [opengameart.org/users/randommind](https://opengameart.org/users/randommind) | CC0 |
 | Almendra font | Ana Sanfelippo | SIL Open Font License 1.1 |
 | three.js, postprocessing, three-mesh-bvh | their authors | MIT |
 

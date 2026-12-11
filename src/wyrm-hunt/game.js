@@ -3,6 +3,7 @@ import { Sfx } from "./sfx.js";
 import { sha256, randomHex, DIRS, SIDE_DWARVES, WOUNDS, AREAS, DWARVES, CARDS, KIND_NAME, optName, cardName, defenceKind, hasDefence, onBoard, hk, cardIds, ALL_HEXES, setupHexOk, totalWounds, actorOf, dealSeed, initialState, playOptions, canFury, applyAct, woundPlan, wireAct } from "./rules.js";
 import { icon, mountIcons } from "./icons.js";
 import { botChoose } from "./ai.js";
+import { sound, music, musicEnabled, setMusicEnabled } from "./audio.js";
 import { create as createBoard3d } from "./board3d.js";
 /* ---------------------------------------------------------------------------
  * Wyrm Hunt
@@ -649,6 +650,7 @@ function openGame(gid) {
     const g = resolveGame(gid);
     if (!g) return;
     view.gid = g.gid;
+    music("game");
     view.endFor = null;
     hideEnding();
     if (board3d) board3d.resetEnding();
@@ -672,6 +674,7 @@ function openGame(gid) {
 function closeGame() {
     Sfx.cancel();
     view.gid = null;
+    music("menu");
     clearSel();
     $("game").hidden = true;
     $("lobby").hidden = false;
@@ -806,7 +809,10 @@ function renderTimer(st) {
     $("timer-fill").style.width = share * 100 + "%";
     $("timer-count").textContent = String(left);
     bar.classList.toggle("low", share <= 0.25);
-    if (timerLeft > left) timerSparks(share, Math.min(24, 6 + (timerLeft - left) * 4));
+    if (timerLeft > left) {
+        timerSparks(share, Math.min(24, 6 + (timerLeft - left) * 4));
+        sound("spend", { v: 0.45 });
+    }
     timerLeft = left;
 }
 function timerSparks(share, count) {
@@ -841,7 +847,12 @@ function woundSlots(key, wounds, total) {
         if (i < wounds) {
             const token = el("span", { className: "token" + (i >= before ? " new" : "") });
             token.appendChild(icon("drop"));
-            if (i >= before) token.style.animationDelay = (i - before) * 120 + "ms";
+            if (i >= before) {
+                const delay = (i - before) * 120;
+                token.style.animationDelay = delay + "ms";
+                // the token lands about halfway through its animation
+                setTimeout(() => sound("stamp", { v: 0.9, gap: 0 }), delay + 300);
+            }
             slot.appendChild(token);
         }
         row.appendChild(slot);
@@ -965,7 +976,10 @@ function renderHand(g) {
         }
         const node = cardEl(id, flags);
         node.dataset.art = artReady;
-        node.addEventListener("pointerenter", () => layoutHand(id));
+        node.addEventListener("pointerenter", () => {
+            layoutHand(id);
+            sound("hover", { v: 0.25, gap: 60 });
+        });
         node.addEventListener("pointerleave", () => layoutHand(-1));
         if (old) node.style.transform = old.style.transform;
         else {
@@ -1014,13 +1028,16 @@ function optionPop(node, id) {
         const b = el("button", { type: "button", className: "opt-choice", title: optName(o) });
         b.style.animationDelay = n * 60 + "ms";
         b.append(icon(o.k), el("span", { className: "opt-label" }, optName(o)));
+        b.addEventListener("pointerenter", () => sound("tick", { v: 0.6 }));
         b.addEventListener("click", (e) => {
             e.stopPropagation();
+            sound("lock", { v: 0.7, rate: 1.15 });
             setOpt(oi);
         });
         pop.appendChild(b);
     });
     node.appendChild(pop);
+    sound("pop", { v: 0.7, gap: 200 });
 }
 /** Where the deck is, as a card transform in the hand's coordinates. */
 function deckTransform() {
@@ -1289,14 +1306,20 @@ function cardClick(id) {
         return;
     }
     if (st.needDiscard && st.turn === slot && actorOf(st) === slot) {
-        if (view.discard.has(id)) view.discard.delete(id);
-        else if (view.discard.size < st.needDiscard) view.discard.add(id);
+        if (view.discard.has(id)) {
+            view.discard.delete(id);
+            sound("unpick", { v: 0.6 });
+        } else if (view.discard.size < st.needDiscard) {
+            view.discard.add(id);
+            sound("pick", { v: 0.7 });
+        }
         refresh();
         return;
     }
     if (st.pending || actorOf(st) !== slot) return;
     if (view.card === id) {
         clearSel();
+        sound("unpick", { v: 0.6 });
         refresh();
         return;
     }
@@ -1307,6 +1330,7 @@ function cardClick(id) {
         refresh();
         return;
     }
+    sound("pick", { v: 0.8 });
     view.card = id;
     view.all = all;
     const opts = [];
@@ -1522,6 +1546,7 @@ async function sendAct(act) {
         flash("It is not your turn.");
         return;
     }
+    sound(act.t === "draw" ? "draw" : "lock", { v: act.t === "draw" ? 0.8 : 0.9 });
     if (g.local) {
         if (!applyLocal(g, me, act)) flash("That move is not legal.");
         clearSel();
@@ -1952,7 +1977,9 @@ $("back").addEventListener("click", closeGame);
 function toggleRules() {
     const box = $("rules");
     box.hidden = !box.hidden;
+    sound(box.hidden ? "bookClose" : "bookOpen", { v: 0.8 });
     if (box.hidden) return;
+    setTimeout(() => sound("page", { v: 0.5 }), 120);
     box.querySelectorAll(".rule-card").forEach((card, n) => {
         card.style.animation = "none";
         void card.offsetWidth;
@@ -2537,3 +2564,29 @@ ZamWidget.ready.then(async () => {
     if (startLaunch) launch(startLaunch);
     else if (view.gid) refresh();
 });
+
+// ---- UI sounds and music --------------------------------------------------------------
+// every button gives a short click; cards and option buttons have their own sounds
+document.addEventListener(
+    "click",
+    (e) => {
+        const b = e.target.closest("button, label.side-card");
+        if (!b || b.classList.contains("card") || b.classList.contains("opt-choice") || b.id === "deck") return;
+        sound("click", { v: 0.7 });
+    },
+    true,
+);
+function paintMusic() {
+    for (const b of document.querySelectorAll("[data-music-toggle]")) {
+        b.classList.toggle("off", !musicEnabled());
+        b.title = musicEnabled() ? "Music on" : "Music off";
+        b.setAttribute("aria-pressed", musicEnabled() ? "false" : "true");
+    }
+}
+for (const b of document.querySelectorAll("[data-music-toggle]"))
+    b.addEventListener("click", () => {
+        setMusicEnabled(!musicEnabled());
+        paintMusic();
+    });
+paintMusic();
+if (!view.gid) music("menu");

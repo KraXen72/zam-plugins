@@ -206,7 +206,7 @@ const options = {
     minify: true,
     legalComments: "inline",
     target: "es2020",
-    loader: { ".svg": "text", ".woff2": "dataurl", ".png": "dataurl", ".jpg": "dataurl" },
+    loader: { ".svg": "text", ".woff2": "dataurl", ".png": "dataurl", ".jpg": "dataurl", ".mp3": "dataurl" },
     plugins: [
         {
             name: "wyrm-assets",
