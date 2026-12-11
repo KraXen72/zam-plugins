@@ -583,13 +583,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
+     *          reachHexes?: number[][], reachDwarves?: number[],
+     *          threats?: {target: number, dmg: number, blocked: boolean}[],
      *          hover: number[] | null}} view
      *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
+     *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
+     *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown
+     *   over the figures they would land on
      */
     update(view) {
         const first = !this.view || view.snap;
         const picked = view.pickedDwarves || [];
+        const reachDwarves = view.reachDwarves || [];
+        const threats = view.threats || [];
         this.view = view;
         const D = this.dragon;
         D.figure.visible = !!view.dragon;
@@ -612,6 +619,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_END : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
         } else D.label.hidden = true;
+        if (view.dragon) this.showThreats(D.label, threats.filter((t) => t.target === -1));
 
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
@@ -639,6 +647,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             d.label.append(name, hp);
             d.label.title =
                 this.options.dwarves[i].name + ": " + v.hp + " health";
+            this.showThreats(d.label, threats.filter((t) => t.target === i));
             if (!v.alive && !d.dead) {
                 d.dead = true;
                 if (first) {
@@ -651,17 +660,31 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.standUp(d);
                 this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
-            d.ring.visible = view.targetDwarves.includes(i) && !picked.includes(i);
+            const target = view.targetDwarves.includes(i) && !picked.includes(i);
+            d.ring.visible = target || reachDwarves.includes(i);
+            d.ringFaint = !target;
         });
 
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
+        const reach = new Set((view.reachHexes || []).map((h) => h[0] + "," + h[1]));
         const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
         const hover = view.hover ? view.hover[0] + "," + view.hover[1] : null;
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
+            tile.reach = reach.has(key);
             tile.picked = pickedHexes.has(key);
             tile.hover = key === hover;
-            tile.fill.visible = tile.target || tile.picked || tile.hover;
+            tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
+        }
+    }
+
+    /** Adds a damage chip per incoming hit to a figure's label: red, or struck through once blocked. */
+    showThreats(label, hits) {
+        for (const h of hits) {
+            const chip = document.createElement("span");
+            chip.className = "threat" + (h.blocked ? " blocked" : "");
+            chip.textContent = "-" + h.dmg;
+            label.appendChild(chip);
         }
     }
 
@@ -887,17 +910,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 tile.fill.material.opacity = 0.55;
                 continue;
             }
+            const steady = !tile.target && !tile.hover && tile.reach;
             tile.fill.material.color.set(
-                tile.target ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
+                tile.target || steady ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
             );
-            tile.fill.material.opacity = tile.target
-                ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0)
-                : 0.22;
+            if (steady) tile.fill.material.opacity = 0.16;
+            else tile.fill.material.opacity = tile.target ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0) : 0.22;
         }
         for (const d of this.dwarves) {
             if (!d.ring.visible) continue;
-            d.ring.material.opacity = 0.55 + 0.45 * pulse;
-            d.ring.scale.setScalar(1 + 0.06 * pulse);
+            // a dwarf a hovered card could reach: a faint, still ring
+            d.ring.material.opacity = d.ringFaint ? 0.35 : 0.55 + 0.45 * pulse;
+            d.ring.scale.setScalar(d.ringFaint ? 1 : 1 + 0.06 * pulse);
         }
     }
 
