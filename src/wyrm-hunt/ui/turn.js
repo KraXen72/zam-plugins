@@ -113,16 +113,47 @@ function seqPrefix(moves, seq) {
     return seq.every((m, i) => moves[i][0] === m[0] && moves[i][1] === m[1] && moves[i][2] === m[2]);
 }
 
-/** A complete play was picked. It waits for Play when the player still has a choice to make. */
-function withChosen(ctx, o, forceManual = false) {
+/**
+ * A complete play was picked. It waits for Play when the player still has a choice to make:
+ * `more` (another dwarf could still join a Rally or a March), or where its wounds go.
+ */
+function withChosen(ctx, o, more = false) {
     const plan = woundPlan(ctx.st, o);
-    const manual = forceManual || o.k === "rally" || o.k === "march" || !!(plan && plan.choose);
+    const manual = more || !!(plan && plan.choose);
     return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], manual };
 }
 function withOption(ctx, oi) {
     const cands = ctx.all.filter((o) => o.opt === oi);
-    const next = { ...ctx, ...NO_PLAY, card: ctx.card, all: ctx.all, opt: oi, cands };
-    return cands.length === 1 && !needsTarget(cands[0]) ? withChosen(next, cands[0]) : next;
+    return { ...ctx, ...NO_PLAY, card: ctx.card, all: ctx.all, opt: oi, cands };
+}
+
+/** Whether play `c` still fits the dwarves and moves picked so far. */
+function fitsPicks(c, ctx) {
+    if (c.k === "rally") return ctx.picks.every((x) => c.dwarves.includes(x));
+    if (c.k !== "step" && c.k !== "march") return true;
+    if (c.moves.length < ctx.seq.length || !seqPrefix(c.moves, ctx.seq)) return false;
+    return ctx.cur === -1 || (c.moves.length > ctx.seq.length && c.moves[ctx.seq.length][0] === ctx.cur);
+}
+
+/**
+ * Makes every pick that has only one possible answer, so the player is never asked a
+ * question with one answer: the one play left is chosen (and sent at once unless its wounds
+ * need an area), and the one dwarf that can move next is picked.
+ */
+function settle(ctx) {
+    if (ctx.opt < 0 || ctx.chosen) return ctx;
+    const left = ctx.cands.filter((c) => fitsPicks(c, ctx));
+    if (left.length === 1) {
+        const o = left[0];
+        const next = o.k === "rally" ? { ...ctx, picks: o.dwarves.slice() } : o.moves ? { ...ctx, seq: o.moves.map((m) => m.slice()), cur: -1 } : ctx;
+        return withChosen(next, o);
+    }
+    const k = ctx.cands[0].k;
+    if ((k === "step" || k === "march") && ctx.cur === -1) {
+        const movers = new Set(left.filter((c) => c.moves.length > ctx.seq.length).map((c) => c.moves[ctx.seq.length][0]));
+        if (movers.size === 1) return { ...ctx, cur: movers.values().next().value };
+    }
+    return ctx;
 }
 function pickCard(ctx, { id }) {
     if (ctx.card === id) return { ...ctx, ...NO_PLAY };
@@ -130,10 +161,10 @@ function pickCard(ctx, { id }) {
     if (!all.length) return { ...ctx, ...NO_PLAY, note: "No legal use for that card now." };
     const next = { ...ctx, ...NO_PLAY, card: id, all };
     const opts = new Set(all.map((o) => o.opt));
-    return opts.size === 1 ? withOption(next, all[0].opt) : next;
+    return opts.size === 1 ? settle(withOption(next, all[0].opt)) : next;
 }
 function pickOption(ctx, { oi }) {
-    return ctx.all.some((o) => o.opt === oi) ? withOption(ctx, oi) : ctx;
+    return ctx.all.some((o) => o.opt === oi) ? settle(withOption(ctx, oi)) : ctx;
 }
 
 function pickHex(ctx, { q, r }) {
@@ -182,7 +213,8 @@ function pickDwarf(ctx, { i }) {
         if (picks.length && !cands.some((c) => picks.every((x) => c.dwarves.includes(x)))) return ctx;
         const next = { ...ctx, picks, chosen: null, alloc: [], manual: false };
         const o = cands.find((c) => c.dwarves.length === picks.length && picks.every((x) => c.dwarves.includes(x)));
-        return o ? withChosen(next, o, true) : next;
+        const more = cands.some((c) => c.dwarves.length > picks.length && picks.every((x) => c.dwarves.includes(x)));
+        return o ? withChosen(next, o, more) : next;
     }
     if (k === "step" || k === "march") {
         if (ctx.cur === i) return { ...ctx, cur: -1 };
@@ -204,7 +236,7 @@ function pickDragon(ctx) {
     const widest = cands.filter((c) => c.dwarves.length === most);
     if (widest.length === 1) {
         const next = k === "rally" ? { ...ctx, picks: widest[0].dwarves.slice() } : ctx;
-        return withChosen(next, widest[0], k === "rally");
+        return withChosen(next, widest[0]);
     }
     return {
         ...ctx,
@@ -222,10 +254,10 @@ function pickTap(ctx, { q, r }) {
     const st = ctx.st;
     const at = (p) => p && p[0] === q && p[1] === r;
     const moving = ctx.cur !== -1 && at(st.dwarves[ctx.cur].pos);
-    if (targetsOf(ctx).hexes.has(hk(q, r)) && !moving) return pickHex(ctx, { q, r });
-    if (at(st.dragon.pos)) return pickDragon(ctx);
+    if (targetsOf(ctx).hexes.has(hk(q, r)) && !moving) return settle(pickHex(ctx, { q, r }));
+    if (at(st.dragon.pos)) return settle(pickDragon(ctx));
     const i = st.dwarves.findIndex((d) => d.alive && at(d.pos));
-    return i === -1 ? ctx : pickDwarf(ctx, { i });
+    return i === -1 ? ctx : settle(pickDwarf(ctx, { i }));
 }
 
 function pickArea(ctx, { k, a }) {

@@ -114,6 +114,44 @@ describe("turn machine", () => {
         expect(picks().blocks).toEqual([1, 2]);
     });
 
+    it("makes the picks that have only one answer", () => {
+        const base = applyAct(applyAct(initialState(sha256("auto")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] });
+        const dwarvesTurn = (setup) => {
+            const st = JSON.parse(JSON.stringify(base));
+            Object.assign(st, { turn: 1, actionsUsed: 0, actionsMax: 2 });
+            setup(st);
+            syncTurn(game(st, "auto:" + Math.random()), 1);
+            return st;
+        };
+        const card = (k) => CARDS.findIndex((c) => c.side === 1 && c.opts.length === 1 && c.opts[0].k === k);
+
+        // one dwarf beside the dragon: Strike strikes with him at once
+        dwarvesTurn((st) => {
+            st.dwarves.forEach((d, i) => (d.pos = [[1, 0], [0, 2], [-2, 2]][i]));
+            st.hands[1] = [card("strike")];
+        });
+        turnSend({ type: "card", id: card("strike") });
+        expect(turnState()).toBe("submit");
+        expect(picks().chosen.dwarves).toEqual([0]);
+
+        // the Archer in line with the dragon: Crossbow shoots at once
+        dwarvesTurn((st) => {
+            st.dwarves.forEach((d, i) => (d.pos = [[2, 0], [0, 2], [-2, 2]][i]));
+            st.hands[1] = [card("crossbow")];
+        });
+        turnSend({ type: "card", id: card("crossbow") });
+        expect(turnState()).toBe("submit");
+
+        // one dwarf alive: March picks him, and only his hex is left to choose
+        dwarvesTurn((st) => {
+            st.dwarves.forEach((d, i) => ((d.alive = i === 1), (d.pos = [[2, 0], [0, 2], [-2, 2]][i])));
+            st.hands[1] = [card("march")];
+        });
+        turnSend({ type: "card", id: card("march") });
+        expect(turnState()).toBe("target");
+        expect(picks().cur).toBe(1);
+    });
+
     // every play the rules allow can be picked with taps, and nothing else gets sent
     it("picks every legal play with cards, options and taps", () => {
         let checked = 0;
@@ -128,7 +166,13 @@ describe("turn machine", () => {
                 expect(turnState()).toBe("ready");
                 turnSend({ type: "card", id: o.card });
                 if (turnState() === "option") turnSend({ type: "option", oi: o.opt });
-                for (const tap of tapsFor(st, o)) turnSend(tap);
+                // a pick with one possible answer is made for the player: tap only what is still open
+                for (const tap of tapsFor(st, o)) {
+                    if (turnState() === "submit" || turnState() === "confirm" && keyOf(picks().chosen) === keyOf(o)) break;
+                    const mover = picks().cur !== -1 && st.dwarves[picks().cur].pos;
+                    if (mover && mover[0] === tap.q && mover[1] === tap.r) continue;
+                    turnSend(tap);
+                }
                 expect(["submit", "confirm"]).toContain(turnState());
                 expect(keyOf(picks().chosen)).toBe(keyOf(o));
                 checked++;

@@ -5,7 +5,7 @@ import { mountIcons } from "./icons.js";
 import { sound, music, musicEnabled, setMusicEnabled } from "./audio.js";
 import { draw, resize, startBoard, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, clearSel, sendChosen, setOpt, tapHex } from "./ui/choices.js";
-import { turnState } from "./ui/turn.js";
+import { picks, turnState } from "./ui/turn.js";
 import { $, storeGet, storeSet } from "./ui/dom.js";
 import { layoutHand } from "./ui/hand.js";
 import { addMention, hostRequest } from "./ui/host.js";
@@ -68,7 +68,7 @@ import { setupWheelSwipe } from "./ui/wheel.js";
 window.addEventListener("resize", () => layoutHand(ui.handHover));
 // ?perf exposes the games and the selection for profiling and scripted tests from the console
 if (new URLSearchParams(location.search).has("perf"))
-    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
+    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, picks, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
 
 setupWheelSwipe();
 displayNames.set(BOT, "Computer");
