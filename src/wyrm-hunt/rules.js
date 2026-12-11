@@ -180,8 +180,9 @@ export const CARD_SPEC = [
     [SIDE_DWARVES, [["march", 1]], 2],
     [SIDE_DWARVES, [["strike", 1], ["step", 1]], 5],
     [SIDE_DWARVES, [["strike", 1]], 1],
-    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 7],
-    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 4],
+    // the tally has 7 and 4; the German rulebook's counts (Step 13, March 8) make it 6 and 5
+    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 6],
+    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 5],
     [SIDE_DWARVES, [["strike", 2]], 3],
     [SIDE_DWARVES, [["crossbow", 1], ["strike", 1]], 1],
     [SIDE_DWARVES, [["crossbow", 1], ["step", 1]], 1],
