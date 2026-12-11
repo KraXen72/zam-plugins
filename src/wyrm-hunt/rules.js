@@ -162,13 +162,12 @@ export const KIND_NAME = {
     shield: "Shield",
 };
 // [side, options as [kind, n] pairs, copies]
-// The decks follow the original game. The German rulebook (p. 6 and p. 9) prints how many
-// cards carry each symbol, and photos of both decks laid out in piles (BoardGameGeek
-// gallery) give the pile sizes; close-ups from a video show the values. Where neither
-// shows something, it is our guess:
-// - the split of the dragon's 14 Bite/Move cards into Bite 2 / Move 1 and Bite 1 / Move 2
-//   (the video showed three of the first kind to one of the second);
-// - which dwarf Step/Shield cards step 2 and which single Strikes hit for 2.
+// The decks follow the original game: a card-by-card tally of both decks laid out in piles
+// (BoardGameGeek gallery), checked against the German rulebook's count of cards per symbol
+// (p. 6 and p. 9) and close-ups from a video. See _artifacts/drako-rules.md.
+// One dragon card is missing from the tally; the symbol counts make it a fourteenth
+// Bite/Move card. The close-ups show Bite 2 / Move 1 and Bite 1 / Move 2 cards, so the
+// split of those 14 cards is our guess.
 export const CARD_SPEC = [
     [SIDE_DRAGON, [["flight", 0]], 5],
     [SIDE_DRAGON, [["move", 2]], 3],
@@ -180,20 +179,19 @@ export const CARD_SPEC = [
     [SIDE_DRAGON, [["fire", 2]], 2],
     [SIDE_DRAGON, [["bite", 3]], 3],
     [SIDE_DWARVES, [["march", 1]], 2],
-    [SIDE_DWARVES, [["strike", 1], ["step", 1]], 6],
-    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 4],
-    [SIDE_DWARVES, [["step", 2], ["shield", 0]], 2],
-    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 5],
+    [SIDE_DWARVES, [["strike", 1], ["step", 1]], 5],
     [SIDE_DWARVES, [["strike", 1]], 1],
-    [SIDE_DWARVES, [["strike", 2]], 2],
-    [SIDE_DWARVES, [["crossbow", 1]], 2],
-    [SIDE_DWARVES, [["crossbow", 1], ["step", 2]], 1],
+    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 7],
+    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 4],
+    [SIDE_DWARVES, [["strike", 2]], 3],
     [SIDE_DWARVES, [["crossbow", 1], ["strike", 1]], 1],
-    [SIDE_DWARVES, [["crossbow", 1], ["march", 1]], 1],
+    [SIDE_DWARVES, [["crossbow", 1], ["step", 1]], 1],
+    [SIDE_DWARVES, [["crossbow", 1]], 2],
     [SIDE_DWARVES, [["rally", 1]], 4],
     [SIDE_DWARVES, [["shield", 0]], 4],
     [SIDE_DWARVES, [["net", 0]], 1],
     [SIDE_DWARVES, [["net", 0], ["step", 1]], 1],
+    [SIDE_DWARVES, [["crossbow", 1], ["march", 1]], 1],
     [SIDE_DWARVES, [["net", 0], ["shield", 0]], 1],
 ];
 // Card id = index here. Dragon cards come first (ids 0 to 37), then the dwarves'.
