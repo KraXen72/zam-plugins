@@ -1122,11 +1122,14 @@ function renderPanel(g) {
     const slot = seatOf(g, me);
     panel.textContent = "";
     panel.hidden = true;
+    panel.classList.remove("bare");
     if (!st || st.winner !== -1) return;
     if (st.phase === "setup") {
         // the hint line says what to do; the panel only holds the confirm button
         if (actorOf(st) !== slot || view.place.indexOf(null) !== -1) return;
+        // just the button, floating above the hand
         panel.hidden = false;
+        panel.classList.add("bare");
         const ok = el("button", { type: "button", className: "btn primary" }, "Confirm placement");
         ok.addEventListener("click", () => sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }));
         panel.appendChild(ok);
