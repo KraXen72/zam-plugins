@@ -395,7 +395,8 @@ select {
     font: 400 22px/1 "Almendra SC", serif;
     box-shadow: 0 0 18px rgba(0, 0, 0, 0.8);
     pointer-events: none;
-    z-index: 1;
+    /* above the picked side's glow layer (z-index 2) */
+    z-index: 3;
 }
 .lobby-bar {
     margin: 0 12px 12px;
