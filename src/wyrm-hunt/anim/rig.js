@@ -86,18 +86,22 @@ export class DragonRig {
         this.rest = this.bones.map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
         this.root.updateMatrixWorld(true);
         this.feet = ["L", "R"].map((s) => ({
+            side: s,
             thigh: this.B["Thigh" + s],
             shin: this.B["Shin" + s],
             foot: this.B["Foot" + s],
             at: pos(this.B["Foot" + s]),
             q: this.B["Foot" + s].getWorldQuaternion(new THREE.Quaternion()),
+            // set by a pose for the frame: where the foot is, relative to its planted spot
+            offset: new THREE.Vector3(),
         }));
         // the body's centre line (x); the model is not centred on the origin
         this.mid = pos(this.B.Spine001).x;
         this.springs = new Map();
         this.dt = 1 / 30;
-        // set by a pose for the frame: the feet hang free instead of staying planted
-        this.airborne = false;
+        // set by a pose for the frame: 1 keeps the hind feet on their planted spots, 0 lets
+        // them hang free (in the air), and values between blend while taking off or landing
+        this.plant = 1;
     }
 
     reset() {
@@ -106,7 +110,8 @@ export class DragonRig {
             r.bone.position.copy(r.p);
         }
         this.root.updateMatrixWorld(true);
-        this.airborne = false;
+        this.plant = 1;
+        for (const f of this.feet) f.offset.set(0, 0, 0);
     }
 
     /** A spring kept from frame to frame under `key`, stepped towards `goal`. */
@@ -149,10 +154,19 @@ export class DragonRig {
         this.bend(BACK, Z, -roll);
     }
 
-    /** Bends the neck, more towards the head: `pitch` raises the head, `yaw` turns it left, `roll` tilts it. */
-    neck({ pitch = 0, yaw = 0, roll = 0 } = {}) {
+    /**
+     * Bends the neck, more towards the head: `pitch` raises the head, `yaw` turns it left,
+     * `roll` tilts it. `curve` makes an S like a goose's: the lower neck rises by that much and
+     * the upper neck bends forward again by as much, so the head juts forward at the same
+     * angle.
+     */
+    neck({ pitch = 0, yaw = 0, roll = 0, curve = 0 } = {}) {
         const w = [1, 1.3, 1.6, 1.8, 1.6, 1.2];
         this.bend(NECK, X, -pitch, w);
+        if (curve) {
+            this.bend(NECK.slice(0, 3), X, -curve);
+            this.bend(NECK.slice(3), X, curve);
+        }
         this.bend(NECK, Y, yaw, w);
         this.bend(NECK, Z, -roll, w);
     }
@@ -232,15 +246,21 @@ export class DragonRig {
      * Places a wing by its wrist: the arm bends (two-joint IK) so the wrist claw reaches `at`,
      * finger i points along `fingerDir(i)`, and the membrane's inner edge runs from the elbow
      * towards `edgeTo`, which keeps it on its own side of the body. `weight` blends from the
-     * current pose (0) to the placed one (1); `fingerWeight` does the same for the fingers, so
+     * current pose (0) to the placed one (1); on the way the wrist swings out to its own side,
+     * so the arms never cross over the back. `fingerWeight` does the same for the fingers, so
      * they can fold or unfold before the arm moves.
      */
     placeWing(side, at, fingerDir, edgeTo, weight = 1, fingerWeight = weight) {
         if (weight <= 0 && fingerWeight <= 0) return;
+        const s = side === "L" ? 1 : -1;
         const arm = this.B["Arm" + side];
         const forearm = this.B["Forearm" + side];
         const wrist = this.B["Claw" + side];
-        if (weight > 0) twoBoneIK(arm, forearm, wrist, pos(wrist).lerp(at, weight));
+        if (weight > 0) {
+            const goal = pos(wrist).lerp(at, weight);
+            goal.x += s * 0.4 * 4 * weight * (1 - weight);
+            twoBoneIK(arm, forearm, wrist, goal);
+        }
         const base = pos(wrist);
         FINGERS.forEach((f, i) => {
             const root = this.B[f + side + "001"];
@@ -268,16 +288,53 @@ export class DragonRig {
      */
     tail({ sway = 0, lift = 0, wave = 0, waveSize = 0 } = {}) {
         const w = [0.6, 0.8, 1, 1.1, 1.2, 1.3, 1.4];
+        // lift first and mostly at the root, so a lowered tail droops from the hips
+        this.bend(TAIL, X, lift, [3, 2, 1, 0.5, 0.3, 0.2, 0.1]);
         this.bend(TAIL, Y, sway, w);
-        this.bend(TAIL, X, -lift, w);
         if (waveSize) TAIL.forEach((n, i) => turn(this.B[n], Y, Math.sin(wave - i * 0.7) * waveSize * w[i] * 0.25));
     }
 
-    /** Ends a frame: puts both feet back on their planted spots (two-joint leg IK, feet kept flat), unless airborne. */
+    /**
+     * Lays the tail along a path: it starts at the tail's root and runs through `points`
+     * (model frame), and each tail joint turns so the next one lands on the path, like a rope
+     * laid down along a line. The tail ends where its length runs out. `weight` blends from the
+     * current pose (0) to the laid tail (1).
+     */
+    tailAlong(points, weight = 1) {
+        if (weight <= 0) return;
+        points = [pos(this.B[TAIL[0]]), ...points];
+        const lengths = [];
+        for (let i = 1; i < points.length; i++) lengths.push(points[i].distanceTo(points[i - 1]));
+        // the point `d` along the path from its start
+        const along = (d) => {
+            for (let i = 0; i < lengths.length; i++) {
+                if (d <= lengths[i]) return points[i].clone().lerp(points[i + 1], d / lengths[i]);
+                d -= lengths[i];
+            }
+            const last = points.length - 1;
+            return points[last].clone().add(points[last].clone().sub(points[last - 1]).normalize().multiplyScalar(d));
+        };
+        let travelled = 0;
+        for (let i = 0; i < TAIL.length; i++) {
+            const bone = this.B[TAIL[i]];
+            const here = pos(bone);
+            // the last joint has no child: its tip lies one segment further along its own direction
+            const next = i + 1 < TAIL.length ? pos(this.B[TAIL[i + 1]]) : here.clone().add(here.clone().sub(pos(this.B[TAIL[i - 1]])));
+            travelled += here.distanceTo(next);
+            aim(bone, next, along(travelled), weight);
+        }
+    }
+
+    /** Moves hind foot `side` ("L" or "R") this frame by `offset` (model frame) from its planted spot, e.g. to step. */
+    step(side, offset) {
+        this.feet.find((f) => f.side === side).offset.copy(offset);
+    }
+
+    /** Ends a frame: puts both hind feet on their planted spots (two-joint leg IK, feet kept flat), as far as `plant` says. */
     settle() {
-        if (this.airborne) return;
+        if (this.plant <= 0) return;
         for (const f of this.feet) {
-            twoBoneIK(f.thigh, f.shin, f.foot, f.at);
+            twoBoneIK(f.thigh, f.shin, f.foot, pos(f.foot).lerp(f.at.clone().add(f.offset), this.plant));
             setWorldQuaternion(f.foot, f.q);
         }
     }

@@ -13,6 +13,8 @@ import * as THREE from "three";
 import { ExtendedTriangle, MeshBVH } from "three-mesh-bvh";
 import { FPS } from "./bake.js";
 
+/** How far from its centre the dragon may reach before it pokes into the next hex (the hex's inner radius). */
+const HEX_REACH = Math.sqrt(3) / 2;
 /** The body part a bone belongs to, for grouping the report. */
 function regionOf(name) {
     if (/^(Arm|Forearm|Finger|Claw|Elbow|Shoulder|Bone002)/.test(name)) return "wing" + (/R(\d|$)/.test(name) ? "R" : "L");
@@ -132,7 +134,10 @@ export function checkClip(dragon, mixer, clip) {
     action.play();
     const frames = Math.round(clip.duration * FPS);
     const planted = ["FootL", "FootR", "ClawL", "ClawR"].map((n) => dragon.bones[n]);
-    const start = [];
+    // each foot's track on the ground: the clip's travel speed carries the body forward, so a
+    // foot on the ground should move back by as much as the body moves on
+    const tracks = planted.map(() => []);
+    const held = clip.userData.loop && !clip.userData.speed;
     const worst = new Map(); // fault -> { value, t }
     const note = (key, value, t) => {
         if (!worst.has(key) || worst.get(key).value < value) worst.set(key, { value, t });
@@ -158,13 +163,18 @@ export function checkClip(dragon, mixer, clip) {
         // a clip in the air has no ground to sink into and no planted feet
         if (!clip.userData.airborne) {
             for (const v of verts) {
-                const sink = restLow - vertexWorld(v, p).y;
+                const at = vertexWorld(v, p);
+                const sink = restLow - at.y;
                 if (sink > 0.01) note("ground: " + regionOf(v.bone.name) + " (" + v.bone.name + ") below the base", sink, t);
+                // a pose held in place (a loop that goes nowhere: idle, rear) should keep to the
+                // dragon's hex, about 0.87 to its sides; strikes and steps may reach out
+                const out = Math.hypot(at.x, at.z) - HEX_REACH;
+                if (held && out > 0) note("outside the hex: " + regionOf(v.bone.name) + " (" + v.bone.name + ")", out, t);
             }
             planted.forEach((bone, i) => {
                 const at = bone.getWorldPosition(new THREE.Vector3());
-                if (f === 0) start[i] = at;
-                else if (at.distanceTo(start[i]) > 0.01) note("sliding: " + bone.name, at.distanceTo(start[i]), t);
+                at.z += clip.userData.speed * t;
+                tracks[i].push({ at, t });
             });
         }
         for (const bone of bones) {
@@ -180,6 +190,21 @@ export function checkClip(dragon, mixer, clip) {
             prevQ.set(bone, wq);
         }
     }
+    // a foot is on the ground while it is within 1.5 cm of its lowest point; within one such
+    // contact it must not move
+    planted.forEach((bone, i) => {
+        const low = Math.min(...tracks[i].map((s) => s.at.y));
+        let anchor = null;
+        for (const s of tracks[i]) {
+            if (s.at.y > low + 0.015) {
+                anchor = null;
+                continue;
+            }
+            if (!anchor) anchor = s.at;
+            const drift = s.at.distanceTo(anchor);
+            if (drift > 0.01) note("sliding: " + bone.name, drift, s.t);
+        }
+    });
     mixer.stopAllAction();
     for (const [key, c] of crossTime) worst.set(key, c);
     return [...worst.entries()]
@@ -198,6 +223,9 @@ const SURFACE_PAIRS = [
     ["wingR", "legR"],
     ["wingL", "tail"],
     ["wingR", "tail"],
+    ["tail", "legL"],
+    ["tail", "legR"],
+    ["tail", "body"],
 ];
 
 /** Each body part's surface: the triangles whose corners all belong to it, as a geometry that surfacesCross keeps up to date. */

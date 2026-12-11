@@ -2,14 +2,15 @@
 // and exposes window.harness for run.mjs, which drives it in headless Chromium.
 //
 // Opened with ?view, it is a viewer instead: the clips play live, the camera orbits with the
-// mouse, and a button per clip plays it the way the board does (crossfading in from the idle
-// stance and back out).
+// mouse, and the buttons send the dragon's state machine the same events the board sends
+// (dragon-states.js), so clips change and crossfade as they do in the game.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { loadModels, buildDragon } from "../board/models.js";
 import { bakeClip } from "./bake.js";
 import { checkClip } from "./check.js";
 import { DRAGON_CLIPS } from "./dragon-clips.js";
+import { dragonStates } from "./dragon-states.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -66,6 +67,7 @@ const VIEWS = {
     side: { eye: [4.2, 1.2, 0.4], at: [0, 0.6, 0.4] },
     front: { eye: [1.6, 1.5, 4.0], at: [0, 0.6, 0.3] },
     head: { eye: [0, 1.0, 4.2], at: [0, 0.6, 0.4] },
+    back: { eye: [0.6, 1.2, -3.6], at: [0, 0.4, -0.3] },
     top: { eye: [0.01, 5.0, 0.4], at: [0, 0, 0.4] },
 };
 
@@ -134,15 +136,19 @@ function startViewer() {
     }
     let current = actions.idle;
     current.play();
-    const playClip = (name) => {
-        const next = actions[name];
-        next.reset().play();
-        if (current !== next) current.crossFadeTo(next, 0.2, false);
+    const states = dragonStates((to, from) => {
+        const next = actions[to];
+        next.reset();
+        // a bite from the rear skips its wind-up, as on the board
+        next.time = (to === "bite" || to === "biteBlocked") && from === "rear" ? 0.3 : 0;
+        next.play();
+        current.crossFadeTo(next, 0.2, false);
         current = next;
-        for (const b of bar.querySelectorAll("button[data-clip]")) b.style.borderColor = b.dataset.clip === name ? "#3aa99f" : "#403e3c";
-    };
-    // a one-shot clip hands back to the idle stance when it ends, as on the board
-    mixer.addEventListener("finished", () => playClip("idle"));
+        label.textContent = to;
+    });
+    mixer.addEventListener("finished", (e) => {
+        if (e.action === current) states.send("finished");
+    });
 
     const bar = document.createElement("div");
     bar.style.cssText = "position:fixed;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;align-items:center";
@@ -154,14 +160,27 @@ function startViewer() {
         bar.appendChild(b);
         return b;
     };
-    for (const def of DRAGON_CLIPS) button(def.name, () => playClip(def.name)).dataset.clip = def.name;
+    const EVENTS = [
+        ["walk", "walk"],
+        ["stop walking", "arrive"],
+        ["take off", "takeoff"],
+        ["land", "land"],
+        ["rear", "rear"],
+        ["bite", "bite"],
+        ["blocked bite", "biteBlocked"],
+        ["guard", "guard"],
+    ];
+    for (const [text, event] of EVENTS) button(text, () => states.send(event));
     let speed = 1;
     const speedButton = button("speed 1x", () => {
         speed = speed === 1 ? 0.5 : speed === 0.5 ? 0.25 : 1;
         speedButton.textContent = "speed " + speed + "x";
     });
+    const label = document.createElement("span");
+    label.style.cssText = "margin-left:8px;color:#3aa99f";
+    label.textContent = "idle";
+    bar.appendChild(label);
     document.body.appendChild(bar);
-    playClip("idle");
 
     const clock = new THREE.Clock();
     renderer.setAnimationLoop(() => {

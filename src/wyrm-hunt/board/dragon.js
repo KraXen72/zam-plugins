@@ -4,12 +4,15 @@
 import * as THREE from "three";
 import { turnAngle, rotateLocal, AXIS_X, AXIS_Z, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_IDLE, buildDragon, miniBase, FALL_END, DWARF_HEIGHT } from "./models.js";
+import { BASE_HEIGHT, DWARF_IDLE, buildDragon, miniBase, FALL_END, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
-import { DRAGON_CLIPS } from "../anim/dragon-clips.js";
+import { DRAGON_CLIPS, WALK_SPEED } from "../anim/dragon-clips.js";
+import { dragonStates } from "../anim/dragon-states.js";
 
-/** Acts that have a clip of their own; the others (fire, roar) bend the idle pose in code. */
-const ACT_CLIP = { rear: "rear", guard: "guard" };
+/** A bite that follows the rear skips the clip's own wind-up (its first 0.3 s). */
+const BITE_FROM_REAR = 0.3;
+/** How long a flight from hex to hex takes, in seconds. */
+export const FLIGHT_TIME = 1.3;
 
 export const dragonMethods = {
     addDragon(m) {
@@ -26,6 +29,11 @@ export const dragonMethods = {
             actions[def.name] = action;
         }
         actions.idle.play();
+        // a one-shot clip that has played out hands over to the next state (see dragon-states.js)
+        mixer.addEventListener("finished", (e) => {
+            const D = this.dragon;
+            if (e.action === D.actions[D.states.current]) D.states.send("finished");
+        });
 
         const figure = new THREE.Group();
         // the base can sink into the ground and fade while the dragon flies
@@ -47,6 +55,7 @@ export const dragonMethods = {
             baseMaterials,
             mixer,
             actions,
+            states: dragonStates((to, from) => this.playDragon(to, (to === "bite" || to === "biteBlocked") && from === "rear" ? BITE_FROM_REAR : 0)),
             clip: "idle",
             figure,
             model,
@@ -111,16 +120,6 @@ export const dragonMethods = {
         D.clip = name;
     },
 
-    /** The clip the dragon should be playing now: flight, its act's clip, or the idle stance. */
-    dragonClip() {
-        const D = this.dragon;
-        if ((D.move && D.move.fly) || D.exit) return "fly";
-        const a = D.act;
-        if (!a) return "idle";
-        if (a.kind === "bite") return a.blocked ? "biteBlocked" : "bite";
-        return ACT_CLIP[a.kind] || "idle";
-    },
-
     animateDragon(dt) {
         const D = this.dragon;
         if (!D.figure.visible) return;
@@ -132,27 +131,38 @@ export const dragonMethods = {
         // the Netter's net is on the dragon now, no longer on his back
         const roll = this.dwarves[2].root.getObjectByName("net-roll");
         if (roll) roll.visible = !netted;
-        const want = this.dragonClip();
-        this.playDragon(want, D.act && want !== "idle" && want !== "fly" ? D.act.t : 0);
         // a fallen dragon lies still
         D.mixer.update(D.fall > 0 ? 0 : dt);
 
         // walking or flying between hexes
         let sink = 0;
+        let walking = 0;
         if (D.move) {
             const mv = D.move;
-            mv.t += dt / (mv.fly ? 1.3 : 0.8);
-            const k = smooth(mv.t);
-            D.figure.position.lerpVectors(mv.from, mv.to, k);
+            D.targetYaw = yawTowards(mv.from, mv.to);
+            // a walk moves at the walk clip's pace, so the feet stay put on the ground; it
+            // starts once the dragon has turned the way it is going
+            const facing = Math.abs(Math.atan2(Math.sin(D.targetYaw - D.yaw), Math.cos(D.targetYaw - D.yaw))) < 0.35;
+            const walkTime = mv.from.distanceTo(mv.to) / WALK_SPEED;
+            if (mv.fly) mv.t += dt / FLIGHT_TIME;
+            else if (facing) mv.t += dt / Math.max(0.01, walkTime);
+            D.figure.position.lerpVectors(mv.from, mv.to, mv.fly ? smooth(mv.t) : Math.min(1, mv.t));
             if (mv.fly) {
                 D.figure.position.y = Math.sin(Math.PI * Math.min(1, mv.t)) * 1.6;
                 // the base sinks into the ground on take-off and rises again on landing
                 sink = smooth(Math.min(1, Math.min(mv.t, 1 - mv.t) * 5));
-            } else D.figure.position.y = Math.abs(Math.sin(mv.t * Math.PI * 3)) * 0.08;
-            D.targetYaw = yawTowards(mv.from, mv.to);
+                // the landing clip starts so that its feet touch down as the flight ends
+                if ((1 - mv.t) * FLIGHT_TIME <= D.actions.land.getClip().duration) D.states.send("land");
+            } else {
+                // the dragon steps off its base onto the board for the walk, and back on at the
+                // end: the base sinks away over the first and last quarter second
+                walking = smooth(Math.min(mv.t, 1 - mv.t) * (walkTime / 0.25));
+                sink = walking;
+            }
             if (mv.t >= 1) {
                 D.figure.position.copy(mv.to);
                 D.move = null;
+                if (!mv.fly) D.states.send("arrive");
                 this.faceAct();
                 sink = 0;
             }
@@ -183,6 +193,8 @@ export const dragonMethods = {
         D.figure.getObjectByName("net").rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
+        // off its base, the dragon stands on the board itself, the base's height lower
+        D.model.position.y = -BASE_HEIGHT * walking;
 
         // acts; their events (a bite's contact) run on the same clock as their clips
         if (D.act) {
@@ -194,13 +206,15 @@ export const dragonMethods = {
                     e.run();
                 }
             // a rearing or inhaling dragon holds its pose until the defender answers (or gives up after 30 s)
-            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" || a.kind === "inhale" ? 30 : a.kind === "guard" ? 1.2 : 1.3;
+            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" || a.kind === "inhale" ? 30 : a.kind === "guard" ? 1.4 : 1.3;
             const k = Math.sin(Math.PI * Math.min(1, a.t / len));
             if (a.kind === "inhale") this.inhaleMotion(a, B);
             else if (a.kind === "fire" || a.kind === "roar") rotateLocal(B.Jaw001, AXIS_X, 0.5 * k);
             if (a.kind === "roar") rotateLocal(B.Spine005, AXIS_X, -0.3 * k);
             if (a.t >= len) {
                 D.act = null;
+                // a rear that was never answered settles back into the stance
+                if (D.states.current === "rear") D.states.send("finished");
                 D.model.position.set(0, 0, 0);
             }
         }
@@ -258,6 +272,7 @@ export const dragonMethods = {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, from);
         D.act = { kind: "guard", t: 0, from: from.clone() };
+        D.states.send("guard");
     },
 
     /**
@@ -315,6 +330,7 @@ export const dragonMethods = {
         // it turns to the dwarf it means to bite while the dwarves decide whether to block
         this.faceDwarf(target);
         this.dragon.act = { kind: "rear", t: 0, target };
+        this.dragon.states.send("rear");
     },
 
     /**
@@ -356,6 +372,7 @@ export const dragonMethods = {
             });
         this.faceDwarf(target);
         D.act = { kind: "bite", t, blocked, events, target };
+        D.states.send(blocked ? "biteBlocked" : "bite");
         return (blocked ? 0.55 : 0.6) - t;
     },
 
@@ -458,6 +475,7 @@ export const dragonMethods = {
         const from = D.figure.position.clone();
         const away = from.lengthSq() > 0.01 ? from.clone().setY(0).normalize() : new THREE.Vector3(0, 0, -1);
         D.exit = { t: 0, from, away };
+        D.states.send("leave");
         D.targetYaw = Math.atan2(away.x, away.z);
     },
 };

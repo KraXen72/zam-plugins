@@ -29,7 +29,7 @@ export function keys(t, list) {
 }
 
 /**
- * Bakes clip definition `def` ({ name, duration, loop, airborne, pose(t, rig) }) on `dragon`
+ * Bakes clip definition `def` ({ name, duration, loop, airborne, speed, pose(t, rig) }) on `dragon`
  * (from buildDragon, standing at the origin). A looping clip runs once unrecorded first, so
  * its springs have settled and the end meets the start. Leaves the dragon in its rest pose.
  */
@@ -58,6 +58,6 @@ export function bakeClip(dragon, def) {
     const tracks = rig.bones.map((bone, i) => new THREE.QuaternionKeyframeTrack(bone.name + ".quaternion", times, values[i]));
     tracks.push(new THREE.VectorKeyframeTrack("Root.position", times, rootPos));
     const clip = new THREE.AnimationClip(def.name, def.duration, tracks);
-    clip.userData = { airborne: !!def.airborne };
+    clip.userData = { airborne: !!def.airborne, speed: def.speed || 0, loop: !!def.loop };
     return clip;
 }

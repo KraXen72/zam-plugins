@@ -435,6 +435,8 @@ export function recolourDragon(root) {
 }
 
 export const DRAGON_LENGTH = 1.95;
+/** How high the dragon's miniature base stands; its feet rest on top of it. */
+export const BASE_HEIGHT = 0.09;
 
 /**
  * The game's dragon: recoloured, smooth-shaded, posed like the miniature and scaled to
@@ -459,16 +461,18 @@ export function buildDragon(m) {
     poseDragon(root, bones);
 
     // scale so the body is DRAGON_LENGTH long, and stand it on its base; the bones give
-    // the posed size (bounding boxes of skinned, quantized meshes do not)
+    // the posed size (bounding boxes of skinned, quantized meshes do not). Sideways it is
+    // centred on its spine: the curled tail would pull a box centre off to one side.
     root.updateWorldMatrix(true, true);
     const box = new THREE.Box3();
     for (const bone of Object.values(bones)) box.expandByPoint(bone.getWorldPosition(new THREE.Vector3()));
     const size = box.getSize(new THREE.Vector3());
+    const spine = bones.Spine001.getWorldPosition(new THREE.Vector3());
     const model = new THREE.Group();
     model.add(root);
     const k = DRAGON_LENGTH / size.z;
     root.scale.setScalar(k);
-    root.position.set(-((box.min.x + box.max.x) / 2) * k, -box.min.y * k + 0.09, -((box.min.z + box.max.z) / 2) * k - 0.15);
+    root.position.set(-spine.x * k, -box.min.y * k + BASE_HEIGHT, -((box.min.z + box.max.z) / 2) * k - 0.15);
     return { model, root, bones };
 }
 

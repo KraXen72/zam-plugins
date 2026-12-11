@@ -20,9 +20,10 @@ import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentr
 import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE, FALL_END } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cardArtMethods } from "./board/card-art.js";
-import { dragonMethods } from "./board/dragon.js";
+import { dragonMethods, FLIGHT_TIME } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
+import { GUARD_COVERED, WALK_SPEED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -602,14 +603,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         D.figure.visible = !!view.dragon;
         if (view.dragon) {
             const to = hexCentre(view.dragon.pos[0], view.dragon.pos[1]);
-            if (!D.pos || first) D.figure.position.copy(to);
-            else if (!D.pos.equals(to))
+            if (!D.pos || first) {
+                D.figure.position.copy(to);
+                D.states.send("reset");
+            } else if (!D.pos.equals(to)) {
                 D.move = {
                     from: D.figure.position.clone(),
                     to,
                     t: 0,
                     fly: D.nextFly,
                 };
+                D.states.send(D.nextFly ? "takeoff" : "walk");
+            }
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
@@ -749,16 +754,16 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     this.playDwarf(f.target, "Death_A", { hold: true });
                     this.lieDown(f.target);
                 });
-            else if (f.t === "block")
+            else if (f.t === "block" && f.target >= 0)
                 this.later(delay, () => {
-                    if (f.target >= 0) {
-                        this.blockDwarf(f.target);
-                        this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
-                    } else {
-                        this.dragonGuard(this.attackerPosition(pa));
-                        this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
-                    }
+                    this.blockDwarf(f.target);
+                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
+            else if (f.t === "block") {
+                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
+                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
+                this.later(delay, () => this.popText(this.dragon.figure, 1.7, "Guarded", "blocked"));
+            }
             else if (f.t === "wound") {
                 // several wounds from one hit rise one after another
                 const n = wounds++;
@@ -811,7 +816,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
     dragonLandsIn() {
         const mv = this.dragon.move;
-        return mv ? Math.max(0, 1 - mv.t) * (mv.fly ? 1.3 : 0.8) : 0;
+        if (!mv) return 0;
+        // a walk covers its distance at the walk clip's pace (see animateDragon)
+        const length = mv.fly ? FLIGHT_TIME : mv.from.distanceTo(mv.to) / WALK_SPEED;
+        return Math.max(0, 1 - mv.t) * length;
     }
 
     /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
@@ -829,6 +837,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.figure.position.copy(D.exit.from);
             D.exit = null;
         }
+        if (D) D.states.send("reset");
         for (const d of this.dwarves) {
             if (d.meet && d.pos) d.figure.position.copy(d.pos);
             d.meet = null;
