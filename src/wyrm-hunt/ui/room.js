@@ -68,6 +68,7 @@ export function describeMove(sender, act, fx) {
                 ? " blocked " + act.block.length + " hit(s)"
                 : " took the hits");
     else if (act.t === "breakfree") s = who + " broke free of the net";
+    else if (act.t === "fury") s = who + " called up the Warden's fury";
     else if (act.t === "place") s = who + " placed the dwarves";
     else if (act.t === "keep") s = who + " kept the starting hand";
     else if (act.t === "redraw") s = who + " exchanged the starting hand";
