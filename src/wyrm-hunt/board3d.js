@@ -611,10 +611,14 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             d.label.classList.toggle("dead", !v.alive);
             if (!v.alive && !d.dead) {
                 d.dead = true;
-                if (first) this.holdDeath(i);
+                if (first) {
+                    this.holdDeath(i);
+                    this.lieDown(i, true);
+                }
             }
             if (v.alive && d.dead) {
                 d.dead = false;
+                this.standUp(d);
                 this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
             d.ring.visible = view.targetDwarves.includes(i);
@@ -632,31 +636,38 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     /** Animates the effects of a move. `winner` is the side that just won, if any. */
     play(fx, winner, reason) {
         const list = fx || [];
-        // A bite plays out once its outcome is known. When the defender may still block,
-        // the outcome arrives with their answer, so the dragon rears up and waits.
+        // A bite or fire plays out once its outcome is known. When the defender may still
+        // block, the outcome arrives with their answer, so the dragon rears up (or draws its
+        // breath) and waits.
         const attack = list.find((f) => f.t === "attack");
-        if (attack) this.pendingAttack = attack;
-        const handled = new Set();
+        const fire = list.find((f) => f.t === "fire");
+        if (attack) this.pendingAttack = fire ? { ...attack, dir: fire.dir } : attack;
+        const handled = new Set(fire ? [fire] : []);
         const pa = this.pendingAttack;
+        const outcomes = pa ? list.filter((f) => (f.t === "hit" || f.t === "block") && pa.targets.includes(f.target)) : [];
+        let delay = 0;
         if (pa && pa.k === "bite") {
             const target = pa.targets[0];
-            const outcome = list.find((f) => (f.t === "hit" || f.t === "block") && f.target === target);
+            const outcome = outcomes[0];
             if (outcome) {
-                this.resolveBite(target, outcome.t === "block", outcome.dmg);
+                delay = this.resolveBite(target, outcome.t === "block", outcome.dmg);
                 handled.add(outcome);
                 this.pendingAttack = null;
             } else if (attack) this.dragonRear(target);
+        } else if (pa && pa.k === "fire") {
+            // fire with nobody in its line has nothing to wait for
+            if (outcomes.length || !pa.targets.length) {
+                delay = this.resolveFire(pa.dir, outcomes);
+                for (const f of outcomes) handled.add(f);
+                this.pendingAttack = null;
+            } else if (attack) this.dragonInhale(pa.dir);
         } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
-        let delay = 0;
         let wounds = 0;
         for (const f of list) {
             if (handled.has(f)) continue;
             if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
             else if (f.t === "attack") {
-                if (f.k === "bite") {
-                    delay = 0.6;
-                    continue;
-                }
+                if (f.k === "bite" || f.k === "fire") continue;
                 for (const i of f.by || []) {
                     this.faceDragon(i, true);
                     // the Archer raises the crossbow to aim before the shot
@@ -666,9 +677,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     } else this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
                 }
                 delay = 0.45;
-            } else if (f.t === "fire") {
-                this.dragonFire(f.dir);
-                delay = 0.6;
             } else if (f.t === "net") {
                 this.faceDragon(2, true);
                 this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
@@ -679,16 +687,17 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
             else if (f.t === "dead")
-                this.later(delay + 0.3, () =>
-                    this.playDwarf(f.target, "Death_A", { hold: true }),
-                );
+                this.later(delay + 0.3, () => {
+                    this.playDwarf(f.target, "Death_A", { hold: true });
+                    this.lieDown(f.target);
+                });
             else if (f.t === "block")
                 this.later(delay, () => {
                     if (f.target >= 0) {
                         this.blockDwarf(f.target);
                         this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                     } else {
-                        this.dragonFlinch(0.5);
+                        this.dragonGuard(this.attackerPosition(pa));
                         this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     }
                 });
@@ -708,6 +717,14 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             // with every card spent, the hunt is over: the dragon leaves the valley
             if (reason === "time") this.later(2.4, () => this.dragonLeave());
         }
+    }
+
+    /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
+    attackerPosition(attack) {
+        const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
+        const at = new THREE.Vector3();
+        for (const i of by) at.add(this.dwarves[i].figure.position);
+        return at.divideScalar(Math.max(1, by.length));
     }
 
     /** Puts the figures back after an ending scene, before another game is shown. */

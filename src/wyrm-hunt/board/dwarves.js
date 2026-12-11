@@ -5,6 +5,12 @@ import * as THREE from "three";
 import { DWARF_IDLE, miniBase, DWARF_SHIELD, DWARF_PARTS, addHorns, assembleDwarf, DWARF_HEIGHT } from "./models.js";
 import { turnAngle, yawTowards, smooth, hexCentre, aimBone } from "./geometry.js";
 
+// A dead dwarf lies this far from its hex's centre (the hex's inner radius is about 0.87),
+// its body about LIE_LENGTH long; it has settled LIE_END seconds after it starts to fall.
+const LIE_EDGE = 0.5;
+const LIE_LENGTH = 0.7;
+const LIE_END = 1.6;
+
 export const dwarfMethods = {
     addDwarves(m) {
         const clips = {};
@@ -17,7 +23,8 @@ export const dwarfMethods = {
             root.scale.setScalar(k);
             root.position.y = 0.09;
             const figure = new THREE.Group();
-            figure.add(miniBase(0.4, info.colour));
+            const base = miniBase(0.4, info.colour);
+            figure.add(base);
             figure.add(root);
             figure.visible = false;
             this.scene.add(figure);
@@ -28,7 +35,7 @@ export const dwarfMethods = {
             const idle = actions[DWARF_IDLE[i]];
             idle.play();
             idle.time = Math.random() * idle.getClip().duration;
-            return { figure, root, bones, mixer, actions, current: idle };
+            return { figure, root, base, bones, mixer, actions, current: idle };
         };
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
@@ -46,12 +53,30 @@ export const dwarfMethods = {
             ring.position.y = 0.03;
             ring.visible = false;
             d.figure.add(ring);
+            // an expanding blue circle, for "pick one of these dwarves" (see pulseDwarves)
+            const pulse = new THREE.Mesh(
+                new THREE.RingGeometry(0.42, 0.5, 48),
+                new THREE.MeshBasicMaterial({
+                    color: "#7fe0ff",
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false,
+                    side: THREE.DoubleSide,
+                }),
+            );
+            pulse.rotation.x = -Math.PI / 2;
+            pulse.position.y = 0.04;
+            pulse.visible = false;
+            d.figure.add(pulse);
             d.figure.add(this.pickProxy(0.45, 1.3));
-            // a see-through copy that shows where a move would take this dwarf
+            // a see-through copy that shows where a move would take this dwarf; fainter than
+            // the placing ghost, so it reads as a plan and not as a second dwarf
             const preview = build(i, info);
-            this.setGhost(preview, true);
+            this.setGhost(preview, true, 0.55);
             return Object.assign(d, {
                 ring,
+                pulse,
+                pulseT: -1,
                 preview,
                 pos: null,
                 yaw: 0,
@@ -104,10 +129,52 @@ export const dwarfMethods = {
         if (now) d.root.rotation.y = d.yaw;
     },
 
-    /** Dwarf i blocks: the Warden raises his shield, the others sweep their weapon up in both hands. */
-    blockDwarf(i) {
-        if (DWARF_SHIELD[i]) this.playDwarf(i, "Block", { then: DWARF_IDLE[i] });
-        else this.dwarves[i].parry = { t: 0 };
+    /**
+     * Dwarf i blocks: the Warden raises his shield, the others sweep their weapon up in both
+     * hands. With `hold` (seconds) the guard stays up that long, e.g. while fire washes past.
+     */
+    blockDwarf(i, hold = 0) {
+        const d = this.dwarves[i];
+        if (!DWARF_SHIELD[i]) {
+            d.parry = { t: 0, len: 1 + hold };
+            return;
+        }
+        if (!hold) {
+            this.playDwarf(i, "Block", { then: DWARF_IDLE[i] });
+            return;
+        }
+        // the shield comes up quickly and stays up until the fire has passed
+        this.playDwarf(i, "Block", { hold: true });
+        d.current.timeScale = 1.6;
+        this.later(hold + 0.4, () => {
+            d.current.timeScale = 1;
+            if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
+        });
+    },
+
+    /** Two blue circles spread out under each of the given dwarves, one after the other. */
+    pulseDwarves(list) {
+        for (const i of list) this.dwarves[i].pulseT = 0;
+    },
+
+    /** One frame of a dwarf's pulse: each wave grows from the base outward and fades. */
+    animatePulse(d, dt) {
+        if (d.pulseT < 0) return;
+        d.pulseT += dt;
+        const WAVE = 0.55;
+        const waves = 2;
+        const t = d.pulseT;
+        if (t >= WAVE * waves + 0.2) {
+            d.pulseT = -1;
+            d.pulse.visible = false;
+            return;
+        }
+        // two waves, one after the other, each easing out as it spreads
+        const k = Math.min(1, (t % WAVE) / WAVE);
+        const ease = 1 - (1 - k) ** 3;
+        d.pulse.visible = t < WAVE * waves;
+        d.pulse.scale.setScalar(0.9 + 1.4 * ease);
+        d.pulse.material.opacity = 0.95 * (1 - k);
     },
 
     /** Shows dwarf i's see-through copy on hex `at` (a planned move), or hides it when `at` is null. */
@@ -120,17 +187,17 @@ export const dwarfMethods = {
     },
 
     /**
-     * Shows a dwarf as a see-through preview, e.g. on the hovered hex while placing it.
+     * Shows a dwarf see-through at `opacity`, e.g. on the hovered hex while placing it.
      * Each figure gets its own copies of its materials the first time, since the dwarves
      * are built from shared parts.
      */
-    setGhost(d, on) {
+    setGhost(d, on, opacity = 0.8) {
         if (!!d.ghost === on) return;
         d.ghost = on;
         if (!d.ownMaterials) {
             d.ownMaterials = [];
             d.figure.traverse((o) => {
-                if (!o.isMesh || o === d.ring) return;
+                if (!o.isMesh || o === d.ring || o === d.pulse) return;
                 o.material = o.material.clone();
                 // keep each material's own transparency and opacity (the contact shadow is a soft texture)
                 o.material.userData.base = { transparent: o.material.transparent, opacity: o.material.opacity };
@@ -140,7 +207,7 @@ export const dwarfMethods = {
         for (const m of d.ownMaterials) {
             const base = m.userData.base;
             m.transparent = on || base.transparent;
-            m.opacity = base.opacity * (on ? 0.8 : 1);
+            m.opacity = base.opacity * (on ? opacity : 1);
         }
         // drawn after the glowing hex fill, which would otherwise wash the preview out
         d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
@@ -201,11 +268,55 @@ export const dwarfMethods = {
                     body.rotation.x = 0;
                 }
             }
+            if (d.lie) this.animateLying(d, dt);
             d.mixer.update(dt);
             if (d.parry) this.parryPose(d, dt);
             if (d.highFive) this.highFivePose(d, dt);
             if (d.preview.figure.visible) d.preview.mixer.update(dt);
+            this.animatePulse(d, dt);
         }
+    },
+
+    /**
+     * Dwarf i has died: while it falls, its base sinks away and the body comes to rest at the
+     * edge of its hex, away from the dragon, so a dwarf stepping onto the hex stands beside it.
+     * `now` lays it there at once (a game opened with the dwarf already dead).
+     */
+    lieDown(i, now = false) {
+        const d = this.dwarves[i];
+        const from = this.dragon.pos ? this.dragon.figure.position : new THREE.Vector3();
+        const away = d.figure.position.clone().sub(from).setY(0);
+        if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
+        away.normalize();
+        // the body lies along the hex's edge: it faces along the edge and falls backwards, so
+        // its head ends up about LIE_LENGTH behind its feet
+        const yaw = Math.atan2(away.z, -away.x);
+        const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        const spot = away.multiplyScalar(LIE_EDGE).addScaledVector(facing, LIE_LENGTH / 2);
+        d.lie = { t: now ? LIE_END : 0, yaw, spot };
+        d.yaw = yaw;
+        if (now) d.root.rotation.y = yaw;
+    },
+
+    /** One frame of a dead dwarf settling at the edge of its hex (see lieDown). */
+    animateLying(d, dt) {
+        const L = d.lie;
+        L.t = Math.min(LIE_END, L.t + dt);
+        d.yaw = L.yaw;
+        const slide = smooth((L.t - 0.15) / 1.1);
+        const sink = smooth((L.t - 0.3) / 0.6);
+        d.root.position.set(L.spot.x * slide, 0.09 * (1 - sink), L.spot.z * slide);
+        d.root.rotation.x = 0;
+        d.base.scale.set(1 - sink, 1 - sink, 1 - sink);
+        d.base.visible = sink < 1;
+    },
+
+    /** Stands a dead dwarf back up on its base, for a new game. */
+    standUp(d) {
+        d.lie = null;
+        d.base.visible = true;
+        d.base.scale.setScalar(1);
+        d.root.position.set(0, 0.09, 0);
     },
 
     /**
@@ -216,11 +327,11 @@ export const dwarfMethods = {
     parryPose(d, dt) {
         const p = d.parry;
         p.t += dt;
-        if (p.t >= 1) {
+        if (p.t >= p.len) {
             d.parry = null;
             return;
         }
-        const weight = smooth(p.t / 0.12) * (1 - smooth((p.t - 0.7) / 0.3));
+        const weight = smooth(p.t / 0.12) * (1 - smooth((p.t - p.len + 0.3) / 0.3));
         const up = smooth((p.t - 0.05) / 0.2);
         const facing = d.root.getWorldQuaternion(new THREE.Quaternion());
         for (const [side, s] of [

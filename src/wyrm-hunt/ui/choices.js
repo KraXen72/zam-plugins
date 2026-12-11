@@ -8,6 +8,7 @@ import {
     actorOf,
     playOptions,
     woundPlan,
+    fitAlloc,
     wireAct,
 } from "../rules.js";
 import { sound } from "../audio.js";
@@ -16,7 +17,7 @@ import { flash } from "./hud.js";
 import { sendAct } from "./moves.js";
 import { seatOf } from "./room.js";
 import { curGame, refresh } from "./screens.js";
-import { me, view } from "./state.js";
+import { me, ui, view } from "./state.js";
 
 export function clearSel() {
     view.card = -1;
@@ -99,7 +100,7 @@ function choose(o, forceManual) {
     const g = curGame();
     view.chosen = o;
     const plan = woundPlan(g.state, o);
-    view.alloc = plan ? Array(plan.total).fill(1) : [];
+    view.alloc = plan ? fitAlloc(g.state, plan) : [];
     const manual =
         forceManual ||
         o.k === "rally" ||
@@ -289,6 +290,8 @@ function pickDragon() {
         choose(widest[0], k === "rally");
         return;
     }
+    // several dwarves could strike: their tiles pulse twice to say "pick one of us"
+    if (ui.board3d) ui.board3d.pulseDwarves(Array.from(new Set(view.cands.flatMap((c) => c.dwarves))));
     flash(k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike.");
 }
 export function sendChosen() {

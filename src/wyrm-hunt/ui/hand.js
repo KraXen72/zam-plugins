@@ -15,6 +15,12 @@ import { seatOf } from "./room.js";
 import { me, ui, view } from "./state.js";
 import { layoutWheel, wheel, wheelMode } from "./wheel.js";
 
+/** A short explanation under the name of cards whose effect the name alone does not tell. */
+const CARD_HELP = {
+    rally: "Up to two dwarves beside the dragon strike 1 each",
+    march: "Move up to two dwarves 1 hex each",
+};
+
 /** A card in the hand: cost orb, picture, option names, and the option values as coins. */
 function cardEl(id, { sel, dim, discard }) {
     const card = CARDS[id];
@@ -45,6 +51,7 @@ function cardEl(id, { sel, dim, discard }) {
         if (oi) names.appendChild(el("small", {}, "or"));
         names.appendChild(el("span", {}, KIND_NAME[o.k]));
     });
+    if (card.opts.length === 1 && CARD_HELP[card.opts[0].k]) names.appendChild(el("small", { className: "help" }, CARD_HELP[card.opts[0].k]));
     btn.appendChild(names);
     btn.addEventListener("click", () => cardClick(id));
     return btn;
@@ -113,7 +120,10 @@ export function renderHand(g) {
             node.classList.add("arriving");
             setTimeout(() => node.classList.remove("arriving"), 900);
         }
-        if (old) old.replaceWith(node);
+        if (old) {
+            old.replaceWith(node);
+            if (arc.has(old)) arc.set(node, arc.get(old));
+        }
         hand.appendChild(node);
         handCards.set(id, node);
         optionPop(node, id);
@@ -177,7 +187,8 @@ function deckTransform() {
 }
 /**
  * Lays the cards out side by side on a shallow arc. The hovered card rises outward from the
- * arc's centre and pushes its neighbours aside; the CSS transition eases every move.
+ * arc's centre and nudges its neighbours aside. Each card eases to its new place along the
+ * arc (see stepArc), so it slides around the curve instead of cutting across it.
  * On a phone, a hand that does not fit turns into a wheel instead (see layoutWheel).
  */
 export function layoutHand(hoverId) {
@@ -187,23 +198,72 @@ export function layoutHand(hoverId) {
     const n = cards.length;
     if (!n) return;
     const w = cards[0].offsetWidth;
-    if (wheelMode(hand, w, n)) return layoutWheel(cards, w, hand.clientWidth);
+    if (wheelMode(hand, w, n)) {
+        hand.classList.remove("arc");
+        arc.clear();
+        return layoutWheel(cards, w, hand.clientWidth);
+    }
+    hand.classList.add("arc");
     wheel.offset = 0;
     const step = n > 1 ? Math.min(w * 1.1, (hand.clientWidth - w) / (n - 1)) : 0;
     const radius = w * 32; // a shallow arc keeps the outer cards on screen
     const hi = cards.findIndex((c) => Number(c.dataset.id) === hoverId);
     cards.forEach((c, i) => {
         let x = (i - (n - 1) / 2) * step;
-        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.2) / Math.abs(i - hi);
-        const angle = x / radius;
-        const y = radius * (1 - Math.cos(angle));
+        // the neighbours give way a little, the nearest ones most
+        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.12) / Math.abs(i - hi) ** 1.5;
         let lift = i === hi ? w * 0.16 : 0;
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.2);
         if (c.classList.contains("discard")) lift = Math.max(lift, w * 0.12);
-        const tx = x + Math.sin(angle) * lift;
-        const ty = y - Math.cos(angle) * lift;
-        c.style.transform = `translate(${tx}px, ${ty}px) rotate(${angle}rad)`;
         c.style.zIndex = String(i === hi ? 50 : i + 1);
         c.style.opacity = "";
+        const place = arc.get(c);
+        // a new card flies in from the deck with a CSS transition; it joins the easing once there
+        if (!place || c.classList.contains("arriving")) {
+            arc.set(c, { x, lift, toX: x, toLift: lift, radius });
+            c.style.transform = arcTransform(x, lift, radius);
+            return;
+        }
+        Object.assign(place, { toX: x, toLift: lift, radius });
     });
+    if (!arcFrame) {
+        arcLast = performance.now();
+        arcFrame = requestAnimationFrame(stepArc);
+    }
+}
+
+// Where each card in the arc hand is now, and where it is easing to.
+const arc = new Map(); // card element -> { x, lift, toX, toLift, radius }
+let arcFrame = 0;
+let arcLast = 0;
+
+/** A card's transform at distance x along the arc, lifted outward by `lift`. */
+function arcTransform(x, lift, radius) {
+    const angle = x / radius;
+    const tx = x + Math.sin(angle) * lift;
+    const ty = radius * (1 - Math.cos(angle)) - Math.cos(angle) * lift;
+    return `translate(${tx}px, ${ty}px) rotate(${angle}rad)`;
+}
+
+/** One frame of the arc easing: every card closes most of its distance quickly, then settles (ease-out). */
+function stepArc(now) {
+    const dt = Math.min(0.05, (now - arcLast) / 1000);
+    arcLast = now;
+    const k = 1 - Math.exp(-dt * 13);
+    let moving = false;
+    for (const [c, p] of arc) {
+        if (!c.isConnected) {
+            arc.delete(c);
+            continue;
+        }
+        if (c.classList.contains("arriving")) continue;
+        p.x += (p.toX - p.x) * k;
+        p.lift += (p.toLift - p.lift) * k;
+        if (Math.abs(p.toX - p.x) < 0.2 && Math.abs(p.toLift - p.lift) < 0.2) {
+            p.x = p.toX;
+            p.lift = p.toLift;
+        } else moving = true;
+        c.style.transform = arcTransform(p.x, p.lift, p.radius);
+    }
+    arcFrame = moving ? requestAnimationFrame(stepArc) : 0;
 }

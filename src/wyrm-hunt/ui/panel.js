@@ -2,10 +2,12 @@
 import {
     AREAS,
     DWARVES,
+    HAND_MAX,
     defenceKind,
     hasDefence,
     actorOf,
     canFury,
+    fitAlloc,
     woundPlan,
 } from "../rules.js";
 import { icon } from "../icons.js";
@@ -28,6 +30,15 @@ export function renderActions(g) {
     orbs.textContent = "";
     bar.textContent = "";
     deck.textContent = "";
+    const count = $("hand-count");
+    count.hidden = slot === -1 || !st || st.phase !== "play";
+    if (!count.hidden) {
+        const held = st.hands[slot].length;
+        count.textContent = "Hand ";
+        count.appendChild(el("b", {}, held + "/" + HAND_MAX));
+        count.classList.toggle("full", held >= HAND_MAX);
+        count.title = "Cards in your hand, of the " + HAND_MAX + " you may keep at the end of an action";
+    }
     const playing = st && st.winner === -1 && st.phase === "play";
     if (playing) {
         const left = st.pending || st.needDiscard ? 0 : st.actionsMax - st.actionsUsed;
@@ -186,54 +197,59 @@ export function renderPanel(g) {
         panel.appendChild(ok);
         return;
     }
-    if (view.card >= 0 && actor === slot) {
+    if (view.card >= 0 && actor === slot && view.chosen) {
         // a card with two usable options shows them above the card itself (see optionPop)
-        if (view.chosen) {
-            const plan = woundPlan(st, view.chosen);
-            if (plan && plan.choose) {
-                panel.hidden = false;
-                panel.appendChild(
-                    el(
-                        "p",
-                        { className: "note" },
-                        "Dwarves choose where the wounds past armour go:",
-                    ),
-                );
-                for (let k = plan.armorLeft; k < plan.total; k++) {
-                    const row = el("div", { className: "row" });
-                    row.appendChild(
-                        el(
-                            "span",
-                            { className: "note" },
-                            "Wound " + (k - plan.armorLeft + 1) + ":",
-                        ),
-                    );
-                    const sel = el("select", {
-                        className: "btn",
-                        "aria-label": "Wound " + (k + 1) + " area",
-                    });
-                    for (let a = 1; a <= 3; a++) {
-                        const o = el(
-                            "option",
-                            { value: String(a) },
-                            AREAS[a].name +
-                                (st.dragon.w[a] >= AREAS[a].cap
-                                    ? " (full)"
-                                    : ""),
-                        );
-                        if (st.dragon.w[a] >= AREAS[a].cap) o.disabled = true;
-                        if (view.alloc[k] === a) o.selected = true;
-                        sel.appendChild(o);
-                    }
-                    sel.addEventListener("change", () => {
-                        view.alloc[k] = Number(sel.value);
-                    });
-                    row.appendChild(sel);
-                    panel.appendChild(row);
-                }
-            }
+        const plan = woundPlan(st, view.chosen);
+        if (plan && plan.choose) {
+            panel.hidden = false;
+            for (let k = plan.armorLeft; k < plan.total; k++) panel.appendChild(areaPick(st, plan, k));
         }
     }
+}
+
+/** What a full wound area takes from the dragon. */
+const AREA_LOSS = { 1: "can no longer fly", 2: "can no longer breathe fire", 3: "can no longer move" };
+
+/**
+ * The choice of area for dragon wound k past the armour: three round icon buttons. The line
+ * above says what the hovered (else the chosen) area's hit does; full areas are greyed out.
+ */
+function areaPick(st, plan, k) {
+    const box = el("div", { className: "area-choice" });
+    const line = el("p", { className: "note" });
+    const several = plan.total - plan.armorLeft > 1;
+    // the wounds before this one count towards how full each area is
+    const filled = st.dragon.w.slice();
+    for (let j = plan.armorLeft; j < k; j++) filled[view.alloc[j]]++;
+    const describe = (a) => {
+        const after = filled[a] + 1;
+        const what = after >= AREAS[a].cap ? "the dragon " + AREA_LOSS[a] : after + " of " + AREAS[a].cap + " wounds";
+        line.textContent = (several ? "Wound " + (k - plan.armorLeft + 1) + ": " : "Wound past the armour: ") + AREAS[a].name + ", " + what + ".";
+    };
+    const row = el("div", { className: "area-pick" });
+    for (const a of [1, 2, 3]) {
+        const full = filled[a] >= AREAS[a].cap;
+        const b = el("button", {
+            type: "button",
+            "aria-pressed": view.alloc[k] === a ? "true" : "false",
+            "aria-label": AREAS[a].name,
+            title: full ? AREAS[a].name + " is full" : AREAS[a].name,
+        });
+        b.appendChild(icon(AREAS[a].name.toLowerCase()));
+        b.disabled = full;
+        b.addEventListener("pointerenter", () => describe(a));
+        b.addEventListener("pointerleave", () => describe(view.alloc[k]));
+        b.addEventListener("click", () => {
+            const wanted = view.alloc.slice();
+            wanted[k] = a;
+            view.alloc = fitAlloc(st, plan, wanted);
+            refresh();
+        });
+        row.appendChild(b);
+    }
+    describe(view.alloc[k]);
+    box.append(line, row);
+    return box;
 }
 /** The button for the advanced rule: four new cards for the whole starting hand. */
 function redrawButton() {

@@ -33,8 +33,8 @@
     --moss: #6f8b3c;
     --dragon: #a8291d;
     --dwarves: #3e6e8c;
-    /* the hand takes at most about a fifth of the screen's height: bigger cards on large screens */
-    --card-w: clamp(78px, min(21vw, 18vh), 196px);
+    /* bigger cards on large screens, up to about a seventh of the screen's height */
+    --card-w: clamp(78px, min(21vw, 14vh), 152px);
     --card-h: calc(var(--card-w) * 1.4);
     --frame-radius: 6px;
     font-family: "Almendra", Georgia, serif;
@@ -236,15 +236,18 @@ select {
     text-shadow: 0 2px 4px #000;
     animation: hint-bob 1.1s ease-in-out infinite;
 }
+/* an upward arrow with a shaft under the word: lift the dwarf off the board */
 .board-hint::after {
     content: "";
     display: block;
-    width: 0;
-    height: 0;
+    width: 22px;
+    height: 30px;
     margin: 4px auto 0;
-    border: 11px solid transparent;
-    border-top: 14px solid var(--gold);
-    border-bottom: 0;
+    background: var(--gold);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 0 22 12H15V30H7V12H0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 0 22 12H15V30H7V12H0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.board-hint {
     filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
 }
 @keyframes hint-bob {
@@ -1037,6 +1040,22 @@ select {
     font-weight: 400;
     opacity: 0.8;
 }
+/* a short explanation under the name, e.g. what Rally does */
+.card .names .help {
+    margin-top: 2px;
+    padding: 0 2px;
+    font-size: 0.64em;
+    line-height: 1.1;
+    opacity: 0.85;
+}
+/* on the arc the cards ease along the curve in JS (see layoutHand); only a card flying in
+   from the deck moves by CSS transition */
+.hand.arc .card:not(.arriving) {
+    transition:
+        box-shadow 0.18s,
+        border-color 0.18s,
+        filter 0.2s;
+}
 .card .badge {
     position: absolute;
     top: 4px;
@@ -1124,6 +1143,24 @@ select {
 }
 .deck:disabled .cost {
     display: none;
+}
+/* how many cards are in hand, of the most allowed, above the deck */
+.hand-count {
+    position: absolute;
+    right: 10px;
+    bottom: calc(var(--card-h) * 0.8 + 18px);
+    width: calc(var(--card-w) * 0.8);
+    color: var(--parchment);
+    font: 700 clamp(11px, calc(var(--card-w) * 0.1), 18px) / 1 "Almendra", serif;
+    text-align: center;
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+.hand-count b {
+    font-family: Georgia, serif;
+}
+.hand-count.full b {
+    color: #ffb37a;
 }
 
 /* ---- Rules ---------------------------------------------------------------------------- */
@@ -1552,6 +1589,53 @@ select {
     text-decoration-color: var(--blood);
     text-decoration-thickness: 2px;
     opacity: 0.6;
+}
+
+.area-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+/* where a dragon wound goes past its armour: one round button per area */
+.area-pick {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+}
+.area-pick button {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 2px solid var(--iron-light);
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #4a3626, #1a120c);
+    color: var(--parchment);
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s,
+        transform 0.15s;
+}
+.area-pick button .icon {
+    width: 30px;
+    height: 30px;
+}
+.area-pick button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: var(--bone);
+}
+.area-pick button[aria-pressed="true"] {
+    border-color: var(--gold);
+    color: var(--bone);
+    box-shadow: 0 0 14px rgba(226, 180, 82, 0.55);
+}
+.area-pick button:disabled {
+    opacity: 0.35;
+    filter: grayscale(1);
+    cursor: default;
 }
 
 /* ---- Ending: grey picture, result in the middle ----------------------------------------- */

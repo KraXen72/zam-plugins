@@ -971,6 +971,24 @@ export function woundPlan(st, o) {
     return { total, armorLeft, choose: total > armorLeft };
 }
 
+/**
+ * The wound areas for a play's dragon damage, with every wound past the armour in an area
+ * that still has room once the earlier wounds are counted. A wound whose wanted area is
+ * full (or not given) goes to the first area with room, in the order Flight, Fire, Move.
+ */
+export function fitAlloc(st, plan, wanted = []) {
+    const filled = st.dragon.w.slice();
+    const alloc = Array(plan.total).fill(1);
+    for (let k = plan.armorLeft; k < plan.total; k++) {
+        const free = (a) => a >= 1 && a <= 3 && filled[a] < AREAS[a].cap;
+        const a = free(wanted[k]) ? wanted[k] : [1, 2, 3].find(free);
+        if (a === undefined) break;
+        alloc[k] = a;
+        filled[a]++;
+    }
+    return alloc;
+}
+
 /** The move event body for a play option; alloc gives the area for each dragon wound point. */
 export function wireAct(o, alloc) {
     const a = { t: "play", card: o.card, opt: o.opt };

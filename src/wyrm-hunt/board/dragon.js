@@ -212,10 +212,12 @@ export const dragonMethods = {
                     e.done = true;
                     e.run();
                 }
-            // a rearing dragon holds its pose until the bite resolves (or gives up after 30 s)
-            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" ? 30 : 1.3;
+            // a rearing or inhaling dragon holds its pose until the defender answers (or gives up after 30 s)
+            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" || a.kind === "inhale" ? 30 : a.kind === "guard" ? 1.2 : 1.3;
             const k = Math.sin(Math.PI * Math.min(1, a.t / len));
             if (a.kind === "bite" || a.kind === "rear") this.biteMotion(a, B);
+            else if (a.kind === "inhale") this.inhaleMotion(a, B);
+            else if (a.kind === "guard") this.guardMotion(a, B);
             else if (B.Jaw001) rotateLocal(B.Jaw001, AXIS_X, 0.5 * k);
             if (a.kind === "roar") rotateLocal(B.Spine005, AXIS_X, -0.3 * k);
             if (a.t >= len) {
@@ -241,6 +243,44 @@ export const dragonMethods = {
             D.model.position.y = 0;
             for (const mat of D.materials) if (mat.name === "Yellow") mat.emissiveIntensity = 1.4;
         }
+    },
+
+    /** Drawing breath before fire: neck pulled back and swaying, chest swelling, embers rising from parted jaws. */
+    inhaleMotion(a, B) {
+        const ready = smooth(Math.min(1, a.t / 0.5));
+        rotateLocal(B.Spine005, AXIS_X, (-0.28 + Math.sin(a.t * 2.4) * 0.05) * ready);
+        rotateLocal(B.Spine003, AXIS_X, -0.06 * ready);
+        if (B.Jaw001) rotateLocal(B.Jaw001, AXIS_X, (0.22 + Math.sin(a.t * 9) * 0.04) * ready);
+        if (a.t < a.embers) return;
+        a.embers = a.t + 0.18;
+        const mouth = (B.Jaw001 || B.Head001).getWorldPosition(new THREE.Vector3());
+        this.sparkBurst(mouth, null, { color: "#ff9a40", count: 3, speed: 0.6, size: 0.14, life: 0.6 });
+    },
+
+    /**
+     * Shrugs off a guarded hit from `from`: the dragon turns a little away and sweeps the
+     * wing on that side out towards the attacker, as if brushing the blow aside.
+     */
+    dragonGuard(from) {
+        const D = this.dragon;
+        const toward = from.clone().sub(D.figure.position).setY(0);
+        // the model's left wing points along its local +X: (cos yaw, 0, -sin yaw) in the world
+        const left = toward.x * Math.cos(D.yaw) - toward.z * Math.sin(D.yaw);
+        const side = left >= 0 ? 1 : -1;
+        D.targetYaw = yawTowards(D.figure.position, from) - side * 1.1;
+        D.act = { kind: "guard", t: 0, side };
+    },
+
+    guardMotion(a, B) {
+        const sweep = smooth(a.t / 0.3) * (1 - smooth((a.t - 0.55) / 0.6));
+        const s = a.side;
+        const arm = B[s > 0 ? "ArmL" : "ArmR"];
+        const fore = B[s > 0 ? "ForearmL" : "ForearmR"];
+        rotateLocal(arm, AXIS_Z, -s * 0.9 * sweep);
+        rotateLocal(arm, AXIS_Y, s * 0.7 * sweep);
+        if (fore) rotateLocal(fore, AXIS_Z, s * 0.4 * sweep);
+        // the head ducks away from the blow
+        if (B.Spine008) rotateLocal(B.Spine008, AXIS_Z, -s * 0.25 * sweep);
     },
 
     /**
@@ -336,7 +376,8 @@ export const dragonMethods = {
      * Lunges at dwarf `target`. A blocked bite meets the dwarf's shield or weapon: the dwarf
      * raises it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the
      * dwarf, which rocks back and recovers. Both happen on the bite's own clock (see
-     * animateDragon), so the dwarf reacts only when the teeth arrive.
+     * animateDragon), so the dwarf reacts only when the teeth arrive. Returns the seconds
+     * until they do.
      */
     resolveBite(target, blocked, dmg) {
         const D = this.dragon;
@@ -369,9 +410,11 @@ export const dragonMethods = {
                 },
             });
         D.act = { kind: "bite", t, reach: this.biteReach(target), blocked, events };
+        return (blocked ? 0.55 : 0.6) - t;
     },
 
-    dragonFire(dir) {
+    /** The far end of a fire burst in direction `dir` (an index into the six hex directions), on the ground. */
+    fireTarget(dir) {
         const DIRS = [
             [1, 0],
             [1, -1],
@@ -382,16 +425,65 @@ export const dragonMethods = {
         ];
         const D = this.dragon;
         const [dq, dr] = DIRS[dir] || DIRS[0];
-        const far = hexCentre(D.hex[0] + dq * 3, D.hex[1] + dr * 3);
+        return hexCentre(D.hex[0] + dq * 3, D.hex[1] + dr * 3);
+    },
+
+    /**
+     * Turns towards the line of fire and draws a breath, with embers at the jaws, holding
+     * until the dwarves have decided whether to block (see resolveFire).
+     */
+    dragonInhale(dir) {
+        const D = this.dragon;
+        D.targetYaw = yawTowards(D.figure.position, this.fireTarget(dir));
+        D.act = { kind: "inhale", t: 0, embers: 0 };
+    },
+
+    /**
+     * Breathes fire in direction `dir`. `outcomes` are the hit and block effects for the
+     * dwarves in the line: each reacts when the flames reach him. A blocking dwarf raises his
+     * guard just before and the fire parts around him. Returns the seconds until the fire
+     * has reached the last of them.
+     */
+    resolveFire(dir, outcomes) {
+        const D = this.dragon;
+        const far = this.fireTarget(dir);
         D.targetYaw = yawTowards(D.figure.position, far);
+        // a dragon that has drawn its breath already breathes out sooner
+        const start = D.act && D.act.kind === "inhale" ? 0.15 : 0.35;
         D.act = { kind: "fire", t: 0 };
-        this.later(0.35, () => {
+        const blockers = outcomes.filter((f) => f.t === "block").map((f) => this.dwarves[f.target].figure.position);
+        this.later(start, () => {
             const mouth = D.bones.Jaw001 || D.bones.Head001;
             const from = mouth.getWorldPosition(new THREE.Vector3());
             const to = far.clone();
             to.y = 0.4;
-            this.fire.start(from, to);
+            this.fire.start(from, to, blockers);
         });
+        // the flame front travels the burst's length in about 0.6 s (see FireBurst.tick)
+        const reach = far.clone().sub(D.figure.position).setY(0);
+        const length = reach.length();
+        reach.normalize();
+        let last = start;
+        for (const f of outcomes) {
+            const d = this.dwarves[f.target];
+            const along = d.figure.position.clone().sub(D.figure.position).setY(0).dot(reach) / length;
+            const at = start + Math.max(0, along) / 1.68;
+            last = Math.max(last, at);
+            if (f.t === "block") {
+                this.later(Math.max(0, at - 0.3), () => this.blockDwarf(f.target, 0.9));
+                this.later(at, () => {
+                    const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
+                    this.sparkBurst(d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6), toDragon, { color: "#ffb060" });
+                    this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+                });
+            } else
+                this.later(at, () => {
+                    this.knockBack(f.target);
+                    this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
+                    this.popText(d.figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
+                });
+        }
+        return last;
     },
 
     dragonFlinch(strength) {

@@ -18,7 +18,10 @@ export function fireTexture() {
     return tex;
 }
 
-/** A short burst of fire particles from `from` towards `to`. */
+/**
+ * A short burst of fire particles from `from` towards `to`. Fire that reaches a blocking
+ * dwarf parts around him and flows on in two streams on either side.
+ */
 export class FireBurst {
     constructor(scene, texture) {
         this.count = 160;
@@ -48,9 +51,19 @@ export class FireBurst {
         ]);
         this.t = -1;
     }
-    start(from, to) {
+    /** Starts a burst; `blockers` are the positions of dwarves holding up a guard. */
+    start(from, to, blockers = []) {
         this.from = from.clone();
         this.dir = to.clone().sub(from);
+        const len = this.dir.length();
+        const along = this.dir.clone().setY(0).normalize();
+        const side = new THREE.Vector3(-along.z, 0, along.x);
+        // where along the burst (0 at the mouth, 1 at its end) each blocker stands, and how far to its side
+        this.blockers = blockers.map((p) => {
+            const rel = p.clone().sub(from).setY(0);
+            return { at: rel.dot(along) / len, off: rel.dot(side) };
+        });
+        this.len = len;
         this.t = 0;
         this.points.visible = true;
     }
@@ -71,9 +84,23 @@ export class FireBurst {
             const alive =
                 this.t * 1.6 > phase * 0.9 && this.t < life - 0.15 * (1 - age);
             const spread = age * 0.9;
-            const p = this.from.clone().addScaledVector(this.dir, age * 1.05);
-            p.addScaledVector(side, sx * spread);
-            p.y += sy * spread * 0.6 - age * 0.25;
+            const along = age * 1.05;
+            let lateral = sx * spread;
+            let rise = 0;
+            for (const b of this.blockers) {
+                // from just in front of the dwarf, the flame is pushed out to his sides
+                const past = along - (b.at - 0.07);
+                if (past <= 0) continue;
+                const part = Math.min(1, past / 0.07);
+                const clear = (0.42 + Math.max(0, along - b.at) * this.len * 0.35) * part;
+                const rel = lateral - b.off;
+                const dir = rel === 0 ? Math.sign(sx) || 1 : Math.sign(rel);
+                if (Math.abs(rel) < clear) lateral = b.off + dir * clear;
+                rise += 0.25 * part;
+            }
+            const p = this.from.clone().addScaledVector(this.dir, along);
+            p.addScaledVector(side, lateral);
+            p.y += sy * spread * 0.6 - age * 0.25 + rise;
             if (!alive) p.set(0, -50, 0);
             this.pos[i * 3] = p.x;
             this.pos[i * 3 + 1] = p.y;
