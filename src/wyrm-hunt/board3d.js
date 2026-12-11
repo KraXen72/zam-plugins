@@ -842,14 +842,14 @@ class Board {
             side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
             move: [() => [dragon(0, 0)], [1, 0.35, 0.3], 1.05],
             flight: [() => [dragon(0.25, 0.45)], [0.45, -0.05, 1], 1.0, null, { air: true }],
-            bite: [() => [dragon(0.85, 0.2)], [1, 0.2, 0.55], 0.5, "Head001"],
+            bite: [() => [dragon(0.85, 0.2)], [1, 0.25, 0.8], 0.6, "Jaw001"],
             fire: [breathing, [1, 0.3, 0.25], 1.0],
             guard: [() => [dragon(0, 0.5)], [0.35, 0.2, 1], 0.95],
             step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.15],
             march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1], 1.0],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.42)], [0.7, 0.25, 1], 0.95],
             rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Chop", 0.45, 0.9, -0.3)], [0.3, 0.2, 1], 1.0],
-            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [0.5, 0.2, 1], 1.15],
+            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [0.5, 0.2, 1], 1.3],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
         };
@@ -885,7 +885,7 @@ class Board {
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
         const box = boundsOf(group);
         // the bounds come from the bones, which stop at the neck: leave room for the heads
-        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : 0.3);
+        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : 0.4);
         const centre = look ? group.getObjectByName(look).getWorldPosition(new THREE.Vector3()) : box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = look ? 1.2 : Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
@@ -1721,20 +1721,33 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const centre = new THREE.Vector3();
         for (const d of alive) centre.add(d.figure.position);
         centre.divideScalar(alive.length);
+        // meet beside the fallen dragon, not on top of it
+        if (this.dragon.pos) {
+            const away = centre.clone().sub(this.dragon.figure.position).setY(0);
+            if (away.length() < 1.3) {
+                if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
+                centre.copy(this.dragon.figure.position).setY(0).addScaledVector(away.normalize(), 1.3);
+            }
+        }
         const meetingPoint = centre.clone().setY(DWARF_HEIGHT * 1.05);
+        // whole figures walk in, base and all, until their bases nearly touch; the farthest
+        // walker sets when the hands go up
+        const reachOf = (d) => Math.max(0, centre.clone().sub(d.figure.position).setY(0).length() - 0.48);
+        const walk = Math.max(0.6, ...alive.map((d) => reachOf(d) / 1.6));
         for (const d of alive) {
             const i = this.dwarves.indexOf(d);
-            const toward = centre.clone().sub(d.figure.position).setY(0);
-            const reach = Math.max(0, toward.length() - 0.42);
-            d.meet = { t: 0, dir: toward.normalize(), reach };
+            const toward = centre.clone().sub(d.figure.position).setY(0).normalize();
+            const from = d.figure.position.clone();
+            d.meet = { t: 0, walk, from, to: from.clone().addScaledVector(toward, reachOf(d)) };
             d.yaw = yawTowards(d.figure.position, centre);
-            d.highFive = { t: 0, point: meetingPoint };
-            if (reach > 0.05) this.playDwarf(i, "Walking_A", { loop: true });
-            this.later(0.6, () => this.playDwarf(i, DWARF_IDLE[i], { loop: true }));
-            this.later(1.35, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
+            // the arm goes up as the walk ends (see highFivePose)
+            d.highFive = { t: 0.6 - walk, point: meetingPoint };
+            if (reachOf(d) > 0.05) this.playDwarf(i, "Walking_A", { loop: true });
+            this.later(walk, () => this.playDwarf(i, DWARF_IDLE[i], { loop: true }));
+            this.later(walk + 0.75, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
         }
         // the hands meet at the top of the swing
-        this.later(0.82, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
+        this.later(walk + 0.22, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
     }
 
     /** The dragon turns from the dwarves, beats its wings and flies up and out of the valley. */
@@ -1754,6 +1767,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.exit = null;
         }
         for (const d of this.dwarves) {
+            if (d.meet && d.pos) d.figure.position.copy(d.pos);
             d.meet = null;
             d.highFive = null;
             d.root.position.x = d.root.position.z = 0;
@@ -2324,12 +2338,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 );
             const body = d.root;
             body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * 6);
-            // celebrating: step in towards the other survivors
+            // celebrating: walk in towards the other survivors
             if (d.meet) {
                 d.meet.t += dt;
-                const k = smooth(Math.min(1, d.meet.t / 0.6)) * d.meet.reach;
-                body.position.x = d.meet.dir.x * k;
-                body.position.z = d.meet.dir.z * k;
+                d.figure.position.lerpVectors(d.meet.from, d.meet.to, smooth(d.meet.t / d.meet.walk));
             }
             // knocked back: slide away from the dragon and tip over a little, then recover
             if (d.knock) {

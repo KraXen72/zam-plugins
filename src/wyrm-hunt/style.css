@@ -253,6 +253,14 @@ select {
     }
 }
 
+/* while a finger turns the phone hand's wheel, the cards follow it directly */
+.hand.turning .card {
+    transition: none;
+}
+.hand .card {
+    touch-action: none;
+}
+
 .view {
     position: fixed;
     inset: 0;
