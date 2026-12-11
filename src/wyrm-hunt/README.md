@@ -15,6 +15,10 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
+```
+python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/sand/wyrm-assets
+```
+
 The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them. Later builds reuse that cache until `build.mjs` changes.
 
 ## Files
