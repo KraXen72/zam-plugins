@@ -41,7 +41,9 @@ export const FX_SOUND = {
 export const displayNames = new Map();
 export const avatarMxc = new Map();
 export const avatarImg = new Map();
-export const me = ZamWidget.userId;
+// outside Zam (the HTML file opened on its own) there is no user id: practice games still
+// need one for the player's seat
+export const me = ZamWidget.userId || "@you:local";
 
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
 //          creatorSeed, joinSeed, state (rules state or null), n, last, cancelled, log,

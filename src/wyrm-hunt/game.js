@@ -72,6 +72,7 @@ if (new URLSearchParams(location.search).has("perf"))
 
 setupWheelSwipe();
 displayNames.set(BOT, "Computer");
+if (!ZamWidget.userId) displayNames.set(me, "You");
 
 Sfx.define({
     fire(o) {
