@@ -1873,7 +1873,7 @@ function endingReason(g) {
     const st = g.state;
     if (g.resignedBy !== -1 && g.resignedBy !== undefined) return nameOf(g.players[g.resignedBy]) + " resigned.";
     if (st.winner === SIDE_DWARVES) return "The dwarves brought the dragon down.";
-    if (st.reason === "time") return "The dwarves spent every card. The dragon leaves the valley.";
+    if (st.reason === "time") return "The dwarves spent every card; the dragon manages to get away.";
     return "No dwarf is left standing.";
 }
 $("ending-again").addEventListener("click", () => $("rematch").click());
