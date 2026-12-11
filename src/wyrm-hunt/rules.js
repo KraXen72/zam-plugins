@@ -141,8 +141,9 @@ export const AREAS = [
     { name: "Fire", cap: 2 },
     { name: "Move", cap: 3 },
 ];
+// wound spaces per dwarf, as on the original dwarf mat (with the dragon's 11, 25 wound markers in all)
 export const DWARVES = [
-    { name: "Archer", hp: 4 },
+    { name: "Archer", hp: 5 },
     { name: "Warden", hp: 6 },
     { name: "Netter", hp: 4 },
 ];

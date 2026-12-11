@@ -656,6 +656,7 @@ function openGame(gid) {
     view.place = [null, null, null];
     $("lobby").hidden = true;
     $("game").hidden = false;
+    if (board3d) board3d.setActive(true);
     resize();
     storeSet(seenKey(g.gid), String(g.n));
     // A seat already held by this player (a rematch) is joined by this device, so the game can start.
@@ -671,6 +672,7 @@ function closeGame() {
     clearSel();
     $("game").hidden = true;
     $("lobby").hidden = false;
+    if (board3d) board3d.setActive(false);
     renderLobby();
 }
 function refresh() {
@@ -945,11 +947,11 @@ function layoutHand(hoverId) {
     const hi = cards.findIndex((c) => Number(c.dataset.id) === hoverId);
     cards.forEach((c, i) => {
         let x = (i - (n - 1) / 2) * step;
-        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.35) / Math.abs(i - hi);
+        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.2) / Math.abs(i - hi);
         const angle = x / radius;
         const y = radius * (1 - Math.cos(angle));
-        let lift = i === hi ? w * 0.3 : 0;
-        if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.24);
+        let lift = i === hi ? w * 0.16 : 0;
+        if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.2);
         const tx = x + Math.sin(angle) * lift;
         const ty = y - Math.cos(angle) * lift;
         c.style.transform = `translate(${tx}px, ${ty}px) rotate(${angle}rad)`;
@@ -1715,7 +1717,11 @@ function startBoard() {
             );
             for (const side of [0, 1]) $("art-side-" + side).src = board3d.cardArt("side" + side) || "";
             resize();
+            // ?perf exposes the board for profiling from the console
+            if (new URLSearchParams(location.search).has("perf")) window.wyrmBoard = board3d;
             if (view.gid) refresh();
+            // a frame of the valley stays behind the lobby, then the loop rests until a game opens
+            else requestAnimationFrame(() => requestAnimationFrame(() => board3d.setActive(false)));
         })
         .catch((e) => {
             console.warn("Wyrm Hunt: no 3D board", e);

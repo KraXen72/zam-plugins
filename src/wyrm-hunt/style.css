@@ -33,7 +33,7 @@
     --moss: #6f8b3c;
     --dragon: #a8291d;
     --dwarves: #3e6e8c;
-    --card-w: clamp(78px, 21vw, 112px);
+    --card-w: clamp(74px, 19vw, 138px);
     --card-h: calc(var(--card-w) * 1.4);
     --frame-radius: 6px;
     font-family: "Almendra", Georgia, serif;
@@ -73,7 +73,6 @@ select {
     box-shadow:
         inset 0 0 0 1px rgba(255, 230, 190, 0.07),
         0 6px 24px rgba(0, 0, 0, 0.55);
-    backdrop-filter: blur(3px);
 }
 
 .icon {
@@ -306,14 +305,26 @@ select {
     height: 100%;
     object-fit: cover;
     filter: saturate(0.85) brightness(0.8);
-    transition:
-        transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
-        filter 0.4s;
+    will-change: transform;
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .side-card:hover .side-art,
 .side-card:has(input:checked) .side-art {
     transform: scale(1.06);
-    filter: saturate(1.05) brightness(1);
+}
+/* brightening the hovered picture fades in a light overlay; a filter change would repaint the image every frame */
+.side-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 60% at 50% 40%, rgba(255, 230, 190, 0.14), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+}
+.side-card:hover::after,
+.side-card:has(input:checked)::after {
+    opacity: 1;
 }
 .side-text {
     position: relative;
@@ -802,7 +813,7 @@ select {
     pointer-events: auto;
     transform-origin: 50% 100%;
     transition:
-        transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+        transform 0.24s cubic-bezier(0.25, 0.1, 0.25, 1),
         box-shadow 0.18s,
         border-color 0.18s,
         filter 0.2s;

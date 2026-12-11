@@ -39,6 +39,6 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | Dragon ("Dragon Rigged", recoloured and reposed) | na3ee1, [poly.pizza/m/WIOTISRjeX](https://poly.pizza/m/WIOTISRjeX) | CC BY 3.0 |
 | Icons | Lorc, Delapouite, Skoll, Carl Olsen, faithtoken ([game-icons.net](https://game-icons.net)) | CC BY 3.0 |
 | Almendra font | Ana Sanfelippo | SIL Open Font License 1.1 |
-| three.js, postprocessing, n8ao | their authors | MIT |
+| three.js, postprocessing, three-mesh-bvh | their authors | MIT |
 
 The rules follow a published board game about a dragon and three dwarves. The widget uses none of that game's art or names.

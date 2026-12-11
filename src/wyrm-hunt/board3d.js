@@ -11,9 +11,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflare.js";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
-import { N8AOPostPass } from "n8ao";
 import * as models from "wyrm-assets";
 
 const SQRT3 = Math.sqrt(3);
@@ -247,7 +247,6 @@ function addHorns(bones) {
         );
         horn.position.set(side * 0.62, 0.95, 0);
         horn.rotation.z = -side * 1.05;
-        horn.castShadow = true;
         head.add(horn);
     }
 }
@@ -294,6 +293,30 @@ const DWARF_ATTACK = [
     "Dualwield_Melee_Attack_Chop",
 ];
 
+let blobTexture = null;
+/** A soft dark disc that grounds a figure; it stands in for a cast shadow. */
+function contactShadow(radius) {
+    if (!blobTexture) {
+        const c = document.createElement("canvas");
+        c.width = c.height = 64;
+        const g = c.getContext("2d");
+        const grad = g.createRadialGradient(32, 32, 8, 32, 32, 32);
+        grad.addColorStop(0, "rgba(0,0,0,0.6)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+        blobTexture = new THREE.CanvasTexture(c);
+    }
+    const blob = new THREE.Mesh(
+        new THREE.PlaneGeometry(radius * 2, radius * 2),
+        new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.006;
+    blob.renderOrder = 1;
+    return blob;
+}
+
 /** A round miniature base with a coloured rim. */
 function miniBase(radius, rim) {
     const group = new THREE.Group();
@@ -306,8 +329,8 @@ function miniBase(radius, rim) {
         }),
     );
     stone.position.y = 0.045;
-    stone.castShadow = true;
     stone.receiveShadow = true;
+    group.add(contactShadow(radius * 1.7));
     const band = new THREE.Mesh(
         new THREE.CylinderGeometry(
             radius * 1.065,
@@ -343,6 +366,28 @@ function rotateWorld(bone, axis, angle) {
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
+
+// raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+/**
+ * A copy of a geometry with plain float position, normal and uv attributes. The
+ * compressed models store them as quantized integers, which cannot be merged with others.
+ */
+function floatGeometry(src) {
+    const geo = new THREE.BufferGeometry();
+    for (const name of ["position", "normal", "uv"]) {
+        const attr = src.attributes[name];
+        if (!attr) continue;
+        const out = new Float32Array(attr.count * attr.itemSize);
+        for (let i = 0; i < attr.count; i++)
+            for (let c = 0; c < attr.itemSize; c++) out[i * attr.itemSize + c] = attr.getComponent(i, c);
+        geo.setAttribute(name, new THREE.BufferAttribute(out, attr.itemSize));
+    }
+    const count = src.attributes.position.count;
+    geo.setIndex(src.index ? Array.from(src.index.array) : Array.from({ length: count }, (_, i) => i));
+    return geo;
+}
 
 /**
  * The world bounds of a group of figures. Skinned meshes count by their bones, because
@@ -391,7 +436,6 @@ function recolourDragon(root) {
     };
     root.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = true;
         o.material = o.material.clone();
         const c = colours[o.material.name];
         if (c) o.material.color.set(c);
@@ -516,7 +560,7 @@ class Board {
             stencil: false,
             powerPreference: "high-performance",
         });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -542,26 +586,35 @@ class Board {
         this.setTheme(true);
         this.art = this.bakeArt(m);
         this.addPostprocessing();
+        // only the valley casts sun shadows, and it never moves: draw the shadow map once.
+        // The figures stand on their own contact shadows instead.
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.shadowMap.needsUpdate = true;
 
         this.resize();
         this.loop = this.loop.bind(this);
-        this.renderer.setAnimationLoop(this.loop);
+        this.setActive(true);
     }
 
     /**
-     * Ambient occlusion darkens creases and contact points, bloom makes fire and eyes glow,
-     * and a vignette pulls the eye to the board.
+     * Runs or stops the render loop. The lobby covers the board, so it stops there: the
+     * post-processing would otherwise cost a full frame behind every lobby animation.
      */
+    setActive(active) {
+        if (active === this.active) return;
+        this.active = active;
+        if (!active) {
+            this.renderer.setAnimationLoop(null);
+            return;
+        }
+        this.lastFrame = performance.now();
+        this.renderer.setAnimationLoop(this.loop);
+    }
+
+    /** Bloom makes fire and eyes glow, and a vignette pulls the eye to the board. */
     addPostprocessing() {
         const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
         composer.addPass(new RenderPass(this.scene, this.camera));
-        const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
-        ao.setQualityMode("Low");
-        ao.configuration.halfRes = true;
-        ao.configuration.aoRadius = 0.8;
-        ao.configuration.distanceFalloff = 0.5;
-        ao.configuration.intensity = 2.4;
-        composer.addPass(ao);
         composer.addPass(
             new EffectPass(
                 this.camera,
@@ -808,16 +861,15 @@ class Board {
             weathered.call(material, shader, renderer);
             shader.uniforms.uWindTime = time;
             shader.vertexShader = shader.vertexShader
-                .replace("#include <common>", "#include <common>\nuniform float uWindTime;")
+                .replace("#include <common>", "#include <common>\nuniform float uWindTime;\nattribute float aBase;")
                 .replace(
                     "#include <begin_vertex>",
                     `#include <begin_vertex>
-vec4 wWorld = modelMatrix * vec4(transformed, 1.0);
-float wScale = length(modelMatrix[0].xyz);
-float wHeight = max(0.0, wWorld.y - modelMatrix[3].y - 0.12);
-float wPhase = uWindTime * 1.6 + wWorld.x * 0.9 + wWorld.z * 0.7;
-transformed.x += (sin(wPhase) + 0.4 * sin(wPhase * 2.3)) * 0.06 * wHeight * wHeight / wScale;
-transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
+// the merged trees are in world units; aBase is the height of the tile under each tree
+float wHeight = max(0.0, transformed.y - aBase - 0.12);
+float wPhase = uWindTime * 1.6 + transformed.x * 0.9 + transformed.z * 0.7;
+transformed.x += (sin(wPhase) + 0.4 * sin(wPhase * 2.3)) * 0.06 * wHeight * wHeight;
+transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 );
         };
         swaying.customProgramCacheKey = () => "sway";
@@ -825,29 +877,57 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
         return swaying;
     }
 
-    /** Places one hexagon pack piece; tiles are pointy-topped, so they turn 30 degrees. */
+    /**
+     * Queues one hexagon pack piece for the valley; tiles are pointy-topped, so they turn
+     * 30 degrees. mergeValley() later bakes every queued piece into a few large meshes.
+     */
     place(m, name, pos, { scale = 1, turn = 0 } = {}) {
         const piece = m.pieces[name];
-        if (!piece) return null;
+        if (!piece) return;
         const obj = piece.clone();
         obj.position.copy(pos);
         obj.rotation.y = Math.PI / 6 + turn;
         obj.scale.setScalar(scale / 1.1547);
-        const sways = name.startsWith("tree");
-        obj.traverse((o) => {
-            if (o.isMesh) {
-                o.castShadow = true;
-                o.receiveShadow = true;
-                if (sways) o.material = this.swayMaterial(o.material);
-            }
-        });
-        this.scene.add(obj);
-        if (!name.startsWith("hex_")) this.obstacles.push(obj);
-        return obj;
+        const kind = name.startsWith("tree") ? "sway" : name.startsWith("hex_") ? "ground" : "rock";
+        this.pieces.push({ obj, kind });
+    }
+
+    /**
+     * Bakes the valley into one mesh per kind (ground, rocks and hills, swaying trees), so
+     * the hundreds of pieces cost a handful of draw calls. Rocks and trees also get a
+     * bounding-volume tree, which keeps the camera's obstacle checks cheap.
+     */
+    mergeValley() {
+        const groups = { ground: [], rock: [], sway: [] };
+        let material = null;
+        for (const { obj, kind } of this.pieces) {
+            obj.updateMatrixWorld(true);
+            obj.traverse((o) => {
+                if (!o.isMesh) return;
+                material = material || o.material;
+                const geo = floatGeometry(o.geometry).applyMatrix4(o.matrixWorld);
+                // trees sway by their height above the tile they stand on
+                if (kind === "sway") geo.setAttribute("aBase", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(obj.position.y), 1));
+                groups[kind].push(geo);
+            });
+        }
+        this.pieces = [];
+        for (const [kind, geos] of Object.entries(groups)) {
+            if (!geos.length) continue;
+            const geo = mergeGeometries(geos);
+            const mesh = new THREE.Mesh(geo, kind === "sway" ? this.swayMaterial(material) : material);
+            mesh.castShadow = kind !== "ground";
+            mesh.receiveShadow = true;
+            this.scene.add(mesh);
+            if (kind === "ground") continue;
+            geo.boundsTree = new MeshBVH(geo);
+            this.obstacles.push(mesh);
+        }
     }
 
     /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
     addValley(m) {
+        this.pieces = [];
         const pond = new Set(["3,-1", "3,-2", "4,-2"]);
         const rocks = [
             "rock_single_A",
@@ -922,6 +1002,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
                 }
             }
         }
+        this.mergeValley();
     }
 
     /** Dark edges around the playable hexes, and the highlight layer for targets and hover. */
@@ -1083,9 +1164,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
         this.dwarves = this.options.dwarves.map((info, i) => {
             const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
             if (i === 1) addHorns(bones);
-            root.traverse((o) => {
-                if (o.isMesh) o.castShadow = true;
-            });
             const box = new THREE.Box3().setFromObject(root, true);
             const k = DWARF_HEIGHT / (box.max.y - box.min.y);
             root.scale.setScalar(k);
@@ -1162,7 +1240,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight / wScale;`,
         const c = new OrbitControls(this.camera, this.canvas);
         c.enablePan = false;
         c.enableDamping = true;
-        c.dampingFactor = 0.12;
+        c.dampingFactor = 0.3;
         c.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
         c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
         c.minPolarAngle = 0.12;
