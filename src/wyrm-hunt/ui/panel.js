@@ -66,7 +66,7 @@ export function renderPanel(g) {
     switch (turnState()) {
         case "hands": {
             panel.hidden = false;
-            panel.appendChild(el("p", { className: "note" }, "Advanced rule: before play begins, each side may exchange its whole starting hand once."));
+            panel.appendChild(el("p", { className: "note" }, "Before play begins, each side may exchange its whole starting hand once."));
             const row = el("div", { className: "row" });
             const keep = el("button", { type: "button", className: "btn primary" }, "Keep hand");
             keep.addEventListener("click", () => sendAct({ t: "keep" }));
