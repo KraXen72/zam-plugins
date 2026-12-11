@@ -48,8 +48,13 @@ const SETTINGS = {
     medium: { heuristics: ["clock", "hand", "distance", "caution", "archer", "crippled", "plan"], noise: 1.5, beam: 5, redrawBelow: 0.6 },
     hard: { heuristics: ["clock", "hand", "distance", "caution", "archer", "crippled", "plan", "threats", "redraw"], noise: 0.5, beam: 8, redrawBelow: 0.8 },
 };
-function settingsOf(level) {
-    const s = SETTINGS[level] || SETTINGS.easy;
+// The game favours the dragon: it wins by lasting until the dwarves run out of cards. So the
+// easy dragon ignores the clock and its distance, and chooses much more loosely than easy
+// dwarves. In bot games it now loses about half the time to easy dwarves and three in four
+// to medium ones; it beat both about four times in five before.
+const EASY_DRAGON = { heuristics: ["hand"], noise: 20, beam: 0, redrawBelow: 0 };
+function settingsOf(level, side) {
+    const s = level === "easy" && side === SIDE_DRAGON ? EASY_DRAGON : SETTINGS[level] || SETTINGS.easy;
     return { ...s, on: new Set(s.heuristics) };
 }
 
@@ -286,8 +291,8 @@ function bestTurnScore(st, side, s, depth, deadline) {
 
 /** The computer's next action at strength `level` ("easy", "medium" or "hard"). */
 export function botChoose(st, level = "easy") {
-    const s = settingsOf(level);
     const side = actorOf(st);
+    const s = settingsOf(level, side);
     if (st.phase === "hands") return { t: wantsRedraw(st, side, s) ? "redraw" : "keep" };
     if (st.phase === "setup" && !st.redrawn[side] && wantsRedraw(st, side, s)) return { t: "redraw" };
 
