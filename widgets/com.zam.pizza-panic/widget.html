@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.pizza-panic",
                 "name": "Pizza Panic",
-                "version": "1.0.0",
+                "version": "1.0.1",
                 "description": "Multiplayer pizza counter for up to eight chefs: paint the sauce, drag the cheese and toppings onto the pizzas and ship them from the lead slot, with the Tarantella Napoletana looping in the background, in a timed round or a speeding-up survival shift.",
                 "author": "Zam",
                 "capabilities": [
@@ -547,7 +547,7 @@
                 <canvas
                     id="kitchen"
                     tabindex="0"
-                    aria-label="Pizza counter. Drag a sauce, the cheese or a topping onto a pizza, or click the ingredient and then the pizza. A correct pizza ships itself."
+                    aria-label="Pizza counter. Drag a sauce, the cheese or a topping onto a pizza. A correct pizza ships itself."
                 ></canvas>
                 <div class="panel" id="lobby-panel" hidden>
                     <h2 id="lobby-title">The counter</h2>
@@ -1099,7 +1099,8 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             const MAX_TICKETS = 3;
             const COUNTDOWN_MS = 3000;
             const QUERY = new URLSearchParams(location.search);
-            const me = ZamWidget.userId;
+            const STANDALONE = window.parent === window;
+            const me = ZamWidget.userId || (STANDALONE ? "@practice:local" : "");
             const DEBUG = QUERY.get("debug") === "1";
 
             // ---- Standalone practice mode ----------------------------------------------------------
@@ -1107,7 +1108,6 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             // the widget API, so every capability reads as unapproved and rounds cannot start. Wrap
             // the client into a local loopback so the counter still works solo: one player, events
             // echo back through onEvent, and live messages ride the same loop.
-            const STANDALONE = window.parent === window;
             if (STANDALONE) {
                 const localEvents = [];
                 let localSeq = 0;
@@ -1121,7 +1121,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     const ev = {
                         event_id: "$local-" + ++localSeq,
                         type,
-                        sender: ZamWidget.userId || "@practice:local",
+                        sender: me,
                         content: JSON.parse(JSON.stringify(content || {})),
                         origin_server_ts: Date.now(),
                     };
@@ -1135,14 +1135,24 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 };
                 ZamWidget.readEvents = async (type, limit, msgtype) => {
                     if (type === "m.room.create")
-                        return [{ event_id: "$local-create", type, state_key: "", sender: "@practice:local", content: { creator: "@practice:local" }, origin_server_ts: Date.now() }];
+                        return [{ event_id: "$local-create", type, state_key: "", sender: me, content: { creator: me }, origin_server_ts: Date.now() }];
                     if (type === "m.room.member")
-                        return [{ event_id: "$local-member", type, state_key: ZamWidget.userId || "@practice:local", sender: ZamWidget.userId || "@practice:local", content: { membership: "join", displayname: "You" }, origin_server_ts: Date.now() }];
+                        return [{ event_id: "$local-member", type, state_key: me, sender: me, content: { membership: "join", displayname: "You" }, origin_server_ts: Date.now() }];
                     return localEvents
                         .filter((e) => e.type === type && (!msgtype || e.content.msgtype === msgtype))
                         .slice(-(limit || 50));
                 };
                 ZamWidget.hasCapability = () => true;
+                window.postMessage(
+                    {
+                        api: "toWidget",
+                        widgetId: ZamWidget.widgetId,
+                        requestId: "standalone-init",
+                        action: "notify_capabilities",
+                        data: { approved: Array.isArray(ZamWidget.manifest.capabilities) ? ZamWidget.manifest.capabilities : [] },
+                    },
+                    "*",
+                );
             }
 
             // ---- Kitchen data -------------------------------------------------------------------
@@ -1251,8 +1261,6 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             }
 
             // ---- The local station ---------------------------------------------------------------
-            // st: one chef's counter. tickets and pizzas stay parallel; slot 0 sits in the
-            // work zone and the rest queue behind it on the belt.
             let st = null;
             function resetStation(seed) {
                 st = {
@@ -1270,24 +1278,24 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     fx: [],
                     nextSpawn: 600,
                     lastEl: 0,
-                    lastTouch: 0,
+                    lastPizza: null,
                     holder: [0, 0], // when each sauce holder restocks, ms
                     lastBeep: -99,
                     lastWarn: -99,
                 };
             }
-            const drag = { active: false, kind: null, id: -1, x: 0, y: 0, moved: false, vx: 0, vy: 0, lastT: 0 };
+            const drag = { active: false, kind: null, id: -1, x0: 0, y0: 0, x: 0, y: 0, moved: false, vx: 0, vy: 0, lastT: 0 };
             function touchedPizza() {
-                if (!st) return null;
-                const i = Math.min(Math.max(0, st.lastTouch), st.pizzas.length - 1);
-                return st.pizzas[i] ? i : -1;
+                if (!st || !st.pizzas.length) return -1;
+                const i = st.lastPizza ? st.pizzas.indexOf(st.lastPizza) : -1;
+                return i >= 0 ? i : st.pizzas.length - 1;
             }
             function elapsed() {
                 return net ? Date.now() - net.t0 - COUNTDOWN_MS : 0;
             }
             function endMsOf(g) {
                 if (!net || !g) return Infinity;
-                return g.mode === "round" ? (g.endTs ? g.endTs - net.t0 : g.secs * 1000) : Infinity;
+                return g.mode === "round" ? (g.endTs ? Math.max(0, g.endTs - net.t0 - COUNTDOWN_MS) : g.secs * 1000) : Infinity;
             }
 
             /** Advances spawns, travel, expiries and the countdown for one station. */
@@ -1302,38 +1310,37 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     st.lastEl = el;
                     return;
                 }
-                if (el < 900 && st.lastBeep === 1) {
+                if (el < 900 && st.lastBeep <= 1) {
                     st.lastBeep = 2;
                     Sfx.play("go");
                 }
-                const dt = Math.min(1000, Math.max(0, el - st.lastEl));
                 st.lastEl = el;
                 const lvl = levelOf(st, el);
                 const g = net && net.g;
                 const survival = g && g.mode === "survival";
                 if (survival) {
-                    if (el >= st.nextSpawn && st.tickets.length < MAX_TICKETS) {
-                        spawnTicket(el, lvl, crossMs(lvl));
+                    if (el >= st.nextSpawn && (st.tickets.length < MAX_TICKETS || st.pizzas.length < MAX_TICKETS)) {
+                        if (st.tickets.length < MAX_TICKETS) spawnTicket(el, lvl, patMs(lvl));
+                        if (st.pizzas.length < MAX_TICKETS) spawnPizza();
                         st.nextSpawn = el + spawnMs(lvl) + pickInt(st.rng, 900);
                     }
-                } else if (st.tickets.length < MAX_TICKETS) {
+                } else {
                     // Rounds: the belt is always full and pizzas enter from the left.
-                    spawnTicket(el, lvl);
+                    while (st.tickets.length < MAX_TICKETS) spawnTicket(el, lvl);
+                    while (st.pizzas.length < MAX_TICKETS) spawnPizza();
                 }
                 for (let i = st.tickets.length - 1; i >= 0; i--) {
                     const t = st.tickets[i];
                     if (!t.filled && el - t.born > t.pat) {
-                        const p = st.pizzas[i];
-                        if (p) st.fx.push({ k: "toss", x: p.x, y: PIZZA_Y, t0: performance.now() });
-                        Sfx.play("toss", { v: 0.6 });
-                        removeTicket(i);
+                        removeTicketOnly(i);
                         mistake();
                         if (st.out) return;
                     }
                 }
-                if (!survival)
-                    for (let i = 0; i < st.tickets.length; i++) {
-                    const left = st.tickets[i].pat - (el - st.tickets[i].born);
+                for (let i = 0; i < st.tickets.length; i++) {
+                    const t = st.tickets[i];
+                    if (t.filled) continue;
+                    const left = t.pat - (el - t.born);
                     if (left > 0 && left < 5000) {
                         const sec = Math.floor(el / 1000);
                         if (sec !== st.lastWarn) {
@@ -1345,21 +1352,34 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }
             }
             function spawnTicket(el, lvl, pat) {
-                const used = st.pizzas.map((p) => p.slot);
-                let slot = 0;
-                while (slot < MAX_TICKETS && used.indexOf(slot) !== -1) slot++;
-                st.tickets.push({ rec: makeRecipe(st.rng, lvl), born: el, pat: pat == null ? patMs(lvl) : pat, filled: 0 });
-                st.pizzas.push({ sauce: -1, cov: 0, cheese: 0, counts: [0, 0, 0, 0], drops: [], x: ENTER_X, slot, wasReady: false, serves: null });
-                orderBySlot();
+                const t = { rec: makeRecipe(st.rng, lvl), born: el, pat: pat == null ? patMs(lvl) : pat, filled: 0 };
+                st.tickets.push(t);
+                for (let i = st.pizzas.length - 1; i >= 0; i--) {
+                    const p = st.pizzas[i];
+                    if (!p.serves && matchesOrder(t.rec, p)) {
+                        t.filled = 1;
+                        p.serves = t;
+                        p.wasReady = true;
+                        Sfx.play("notify", { v: 0.6 });
+                        break;
+                    }
+                }
             }
-            /** Keeps the two arrays parallel and ordered left to right by slot, so the last
-             *  index is always the lead pizza the board and the ship look at. */
-            function orderBySlot() {
-                if (!net || !net.g || net.g.mode === "survival" || !st) return;
-                const pairs = st.tickets.map((t, i) => [t, st.pizzas[i]]);
-                pairs.sort((a, b) => a[1].slot - b[1].slot);
-                st.tickets = pairs.map((p) => p[0]);
-                st.pizzas = pairs.map((p) => p[1]);
+            function spawnPizza() {
+                const g = net && net.g;
+                const survival = g && g.mode === "survival";
+                const p = { sauce: -1, cov: 0, cheese: 0, counts: [0, 0, 0, 0], drops: [], x: ENTER_X, slot: 0, wasReady: false, serves: null, flashAt: 0 };
+                if (survival) {
+                    st.pizzas.push(p);
+                } else {
+                    st.pizzas.unshift(p);
+                    repackRoundSlots();
+                }
+            }
+            function repackRoundSlots() {
+                if (!st || (net && net.g && net.g.mode === "survival")) return;
+                const offset = MAX_TICKETS - st.pizzas.length;
+                st.pizzas.forEach((p, j) => (p.slot = offset + j));
             }
             /** How long a pizza may ride the survival belt: short, and shorter each level. */
             function crossMs(lvl) {
@@ -1368,32 +1388,35 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             function beltSpeed(lvl) {
                 return (SHIP_X - ENTER_X) / crossMs(lvl);
             }
-            function removeTicket(i) {
-                st.tickets.splice(i, 1);
-                st.pizzas.splice(i, 1);
-                st.lastTouch = Math.min(st.lastTouch, Math.max(0, st.tickets.length - 1));
-                if (net && net.g && net.g.mode !== "survival") {
-                    // Rounds keep three slots and stay right-justified, so whatever leaves - a
-                    // shipped lead or an expired ticket - opens the leftmost slot for a new pizza
-                    // entering from the left, and the line never steps left.
-                    const offset = MAX_TICKETS - st.tickets.length;
-                    st.pizzas.forEach((p, j) => (p.slot = offset + j));
-                    orderBySlot();
+            function removeTicketOnly(j) {
+                const [t] = st.tickets.splice(j, 1);
+                if (!t) return;
+                for (const p of st.pizzas) {
+                    if (p.serves === t) {
+                        p.serves = null;
+                        p.wasReady = isDone(p);
+                        if (p.wasReady) fillMostUrgent(p);
+                    }
                 }
+            }
+            function removePizza(i) {
+                st.pizzas.splice(i, 1);
+                repackRoundSlots();
             }
             /** Rounds: the lead pizza ships once it is right, chaining through ready ones.
              *  Survival: the belt moves freely, so every finished pizza speeds off, wherever
              *  it rides - the oldest pizza is the rightmost, not the last index. */
             function shipChain() {
+                if (!st) return;
                 if (net && net.g && net.g.mode === "survival") {
-                    for (let i = st.tickets.length - 1; i >= 0; i--) {
+                    for (let i = st.pizzas.length - 1; i >= 0; i--) {
                         const p = st.pizzas[i];
                         if (p && isDone(p)) shipPizza(i);
                     }
                     return;
                 }
-                while (st.tickets.length) {
-                    const i = st.tickets.length - 1;
+                while (st.pizzas.length) {
+                    const i = st.pizzas.length - 1;
                     const p = st.pizzas[i];
                     if (!p || !isDone(p)) break;
                     shipPizza(i);
@@ -1401,6 +1424,9 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             }
             function shipPizza(i) {
                 const p = st.pizzas[i];
+                if (!p) return;
+                if (!p.serves) fillMostUrgent(p);
+                const served = p.serves;
                 st.made++;
                 st.streak++;
                 if (st.streak > st.best) st.best = st.streak;
@@ -1416,12 +1442,17 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     t0: performance.now(),
                 });
                 Sfx.play("ding");
-                const served = p.serves;
-                removeTicket(i);
-                // the order this pizza served leaves with it, wherever it sat on the rail
+                removePizza(i);
                 if (served) {
                     const j = st.tickets.indexOf(served);
-                    if (j >= 0) removeTicket(j);
+                    if (j >= 0) st.tickets.splice(j, 1);
+                }
+                for (let k = st.pizzas.length - 1; k >= 0; k--) {
+                    const pk = st.pizzas[k];
+                    if (!pk.serves && matchesAnyOrder(pk)) {
+                        pk.wasReady = true;
+                        fillMostUrgent(pk);
+                    }
                 }
                 sendScore(true);
             }
@@ -1431,14 +1462,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (net.g.mode !== "survival") return;
                 const v = beltSpeed(levelOf(st, Math.max(0, elapsed())));
                 for (const p of st.pizzas) p.x += v * dt;
-                for (let i = st.tickets.length - 1; i >= 0; i--) {
+                for (let i = st.pizzas.length - 1; i >= 0; i--) {
                     const p = st.pizzas[i];
                     if (p.x < SHIP_X) continue;
-                    if (matchesOrder(st.tickets[i].rec, p)) shipPizza(i);
+                    if (isDone(p)) shipPizza(i);
                     else {
                         st.fx.push({ k: "toss", x: p.x, y: PIZZA_Y, t0: performance.now() });
                         Sfx.play("toss", { v: 0.6 });
-                        removeTicket(i);
+                        removePizza(i);
                         mistake();
                         if (st.out) return;
                     }
@@ -1484,7 +1515,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (!canPlay()) return;
                 const p = st.pizzas[slot];
                 if (!p) return;
-                st.lastTouch = slot;
+                st.lastPizza = p;
                 if (kind === "sauce") {
                     if (p.sauce !== id) {
                         p.sauce = id;
@@ -1506,7 +1537,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const ready = isDone(p);
                 if (ready && !p.wasReady) {
                     p.wasReady = true;
-                    fillMostUrgent(p, slot);
+                    fillMostUrgent(p);
                 } else if (!ready) p.wasReady = false;
                 shipChain();
                 sendScore(true);
@@ -1515,10 +1546,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             function paintSauce(slot, id, dist) {
                 const p = st.pizzas[slot];
                 if (!p) return;
-                st.lastTouch = slot;
+                st.lastPizza = p;
+                if (p.sauce === id && p.cov >= 100) return;
                 if (p.sauce !== id) {
                     p.sauce = id;
                     p.cov = 0;
+                    p.drops = p.drops.filter((d) => d.kind !== "sauce");
+                    p.drops.push({ kind: "sauce", id });
                 }
                 const before = p.cov;
                 p.cov = Math.min(100, p.cov + Math.max(1, Math.round(dist / 9)));
@@ -1530,7 +1564,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const ready = isDone(p);
                 if (ready && !p.wasReady) {
                     p.wasReady = true;
-                    fillMostUrgent(p, slot);
+                    fillMostUrgent(p);
                 } else if (!ready) p.wasReady = false;
                 shipChain();
                 sendScore(true);
@@ -1542,8 +1576,12 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const p = st.pizzas[i];
                 const last = p.drops.pop();
                 if (last) {
-                    if (last.kind === "top") p.counts[last.id]--;
+                    if (last.kind === "top") p.counts[last.id] = Math.max(0, p.counts[last.id] - 1);
                     else if (last.kind === "cheese") p.cheese = 0;
+                    else if (last.kind === "sauce") {
+                        p.sauce = -1;
+                        p.cov = 0;
+                    }
                 } else if (p.sauce !== -1) {
                     p.sauce = -1;
                     p.cov = 0;
@@ -1575,18 +1613,18 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (p.serves && !matchesOrder(p.serves.rec, p)) {
                     p.serves.filled = 0;
                     p.serves = null;
+                    for (let k = st.pizzas.length - 1; k >= 0; k--) {
+                        const pk = st.pizzas[k];
+                        if (pk !== p && !pk.serves && matchesAnyOrder(pk)) {
+                            pk.wasReady = true;
+                            fillMostUrgent(pk);
+                        }
+                    }
                 }
             }
             /** Finishing a pizza serves its own order when that one is still open; otherwise
              *  the matching order closest to expiring, wherever the pizza sits. */
-            function fillMostUrgent(p, slot) {
-                const own = st.tickets[slot];
-                if (own && !own.filled && matchesOrder(own.rec, p)) {
-                    own.filled = 1;
-                    p.serves = own;
-                    Sfx.play("notify", { v: 0.6 });
-                    return;
-                }
+            function fillMostUrgent(p) {
                 const el = elapsed();
                 let bestT = null;
                 let bestLeft = Infinity;
@@ -1605,7 +1643,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }
             }
             function sendResult() {
-                if (!net || !st || st.sentResult) return;
+                if (!net || !st || st.sentResult || net.mySlot === -1) return;
                 st.sentResult = true;
                 sendGame({
                     v: 1,
@@ -1619,7 +1657,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }).catch(() => {});
             }
             function sendScore(force) {
-                if (!net || !st) return;
+                if (!net || !st || net.mySlot === -1) return;
                 const now = performance.now();
                 if (!force && now - net.lastScore < 400) return;
                 net.lastScore = now;
@@ -2009,9 +2047,9 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (viaLk && lk.room) {
                     try {
                         const opts = { reliable: !lossy, topic: "pz" };
-                        if (lk.mid) msg.mid = lk.mid;
+                        const lkMsg = lk.mid ? Object.assign({ mid: lk.mid }, msg) : msg;
                         if (to && lk.ids.get(to)) opts.destinationIdentities = [lk.ids.get(to)];
-                        lk.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(msg)), opts).catch(() => {});
+                        lk.room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(lkMsg)), opts).catch(() => {});
                     } catch (_) {}
                 }
                 if (td.length) {
@@ -2022,9 +2060,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     });
                 }
                 if (room && ZamWidget.hasCapability(CAP_LIVE_SEND)) {
-                    const content = Object.assign({ v: 1 }, msg);
-                    content["m.mentions"] = {};
-                    ZamWidget.sendEvent(LIVE_TYPE, content).catch(() => {});
+                    const now = performance.now();
+                    const isScore = msg.k === "score";
+                    if (!isScore || now - net.lastRoomScore >= 5000) {
+                        if (isScore) net.lastRoomScore = now;
+                        const content = Object.assign({ v: 1 }, msg);
+                        content["m.mentions"] = {};
+                        ZamWidget.sendEvent(LIVE_TYPE, content).catch(() => {});
+                    }
                 }
             }
             function receiveLive(msg, sender, via) {
@@ -2143,6 +2186,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     if (!tok || typeof tok.jwt !== "string") throw new Error("no token");
                     if (lk.gid !== gid) return;
                     const room = new LK.Room({});
+                    const sendLkHi = () => {
+                        if (lk.room !== room) return;
+                        try {
+                            const msg = { k: "hi", g: gid, sid: SID, q: ++liveSeq, u: me, mid };
+                            room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(msg)), { reliable: true, topic: "pz" }).catch(() => {});
+                        } catch (_) {}
+                    };
                     // Messages are handled in arrival order even though checking a sender is async.
                     let chain = Promise.resolve();
                     room.on(LK.RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
@@ -2161,6 +2211,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                             receiveLive(msg, u, "lk");
                         }).catch(() => {});
                     });
+                    room.on(LK.RoomEvent.ParticipantConnected, () => sendLkHi());
                     room.on(LK.RoomEvent.ParticipantDisconnected, (p) => {
                         lk.who.delete(p.identity);
                         for (const [u, id] of lk.ids)
@@ -2184,7 +2235,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     lk.room = room;
                     lk.mid = mid;
                     lk.state = "on";
-                    liveSend({ k: "hi" }, null, true);
+                    sendLkHi();
                 } catch (e) {
                     if (lk.gid === gid) lk.state = "failed";
                 }
@@ -2210,31 +2261,58 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             let net = null;
             const spect = { user: null, data: null, at: 0 };
             const watchers = new Map(); // user -> last heard (liveSend targets)
+            function isWatching() {
+                if (!net) return false;
+                if (net.mySlot === -1) return true;
+                return !!(spect.user && (net.g.left.has(me) || (st && (st.out || st.ended))));
+            }
             function openNet(g) {
+                const t0 = isInt(g.startTs) ? g.startTs : Date.now();
+                const playing = g.players.indexOf(me) !== -1 && !g.left.has(me);
                 net = {
                     gid: g.gid,
                     g,
                     mySlot: g.players.indexOf(me),
-                    // A chef who joins mid-shift opens a fresh station: everyone starts from
-                    // the start event only when the round is still young.
-                    t0: Date.now() - (isInt(g.startTs) ? g.startTs : Date.now()) > 5000 ? Date.now() - COUNTDOWN_MS : isInt(g.startTs) ? g.startTs : Date.now(),
+                    t0,
                     scores: new Map(),
                     heard: new Map(),
                     watchersOfMe: new Map(),
                     lastSnap: 0,
                     lastBeat: 0,
                     lastScore: 0,
+                    lastRoomScore: 0,
                 };
                 watchers.clear();
-                resetStation(isInt(g.seed) ? g.seed : 1);
+                const prevRes = g.results.get(me);
+                if (playing && !prevRes) {
+                    resetStation(isInt(g.seed) ? g.seed : 1);
+                    const elNow = Date.now() - t0 - COUNTDOWN_MS;
+                    if (elNow > 0) {
+                        st.lastEl = elNow;
+                        st.nextSpawn = elNow + 600;
+                        st.lastBeep = 2;
+                        st.lastWarn = Math.floor(elNow / 1000);
+                    }
+                    Music.start();
+                } else if (playing && prevRes) {
+                    resetStation(isInt(g.seed) ? g.seed : 1);
+                    st.made = prevRes.made;
+                    st.misses = prevRes.misses;
+                    st.best = prevRes.best;
+                    st.out = prevRes.out === 1;
+                    st.ended = true;
+                    st.sentResult = true;
+                } else {
+                    st = null;
+                }
                 liveSend({ k: "hi" });
-                Music.start();
-                if (spect.user && spect.user !== me) liveSend({ k: "watch", to: spect.user });
+                if (spect.user && spect.user !== me) liveSend({ k: "watch", target: spect.user }, spect.user);
                 lkStart(g.gid);
             }
             function closeNet() {
-                if (net && net.mySlot !== -1) liveSend({ k: "watch", to: -1 });
+                if (net && spect.user) liveSend({ k: "watch", target: null }, spect.user);
                 net = null;
+                st = null;
                 watchers.clear();
                 lkStop();
                 Music.stop();
@@ -2244,34 +2322,40 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (msg.made < 0 || msg.made > 999 || msg.misses < 0 || msg.misses > 99 || msg.out !== 0 && msg.out !== 1 || msg.el < 0 || msg.el > 7200000) return null;
                 if (!Array.isArray(msg.q) || msg.q.length % 18 !== 0 || msg.q.length / 18 > MAX_TICKETS) return null;
                 if (!msg.q.every(isInt)) return null;
+                for (let o = 0; o < msg.q.length; o += 18) {
+                    const s = msg.q[o],
+                        ch = msg.q[o + 1],
+                        a = msg.q[o + 2],
+                        an = msg.q[o + 3],
+                        b = msg.q[o + 4],
+                        bn = msg.q[o + 5],
+                        sauce = msg.q[o + 8],
+                        cov = msg.q[o + 9],
+                        pCh = msg.q[o + 10],
+                        filled = msg.q[o + 17];
+                    if (s < -1 || s >= SAUCES.length) return null;
+                    if (ch !== 0 && ch !== 1) return null;
+                    if (a < -1 || a >= TOPPINGS.length || b < -1 || b >= TOPPINGS.length) return null;
+                    if (an < 0 || an > 9 || bn < 0 || bn > 9) return null;
+                    if (sauce < -2 || sauce >= SAUCES.length) return null;
+                    if (cov < 0 || cov > 100 || (pCh !== 0 && pCh !== 1)) return null;
+                    for (let k = 0; k < 4; k++) if (msg.q[o + 11 + k] < 0 || msg.q[o + 11 + k] > 9) return null;
+                    if (filled !== 0 && filled !== 1) return null;
+                }
                 return { made: msg.made, misses: msg.misses, lvl: msg.lvl, out: msg.out, el: msg.el, q: msg.q };
             }
             function snapMsg(to) {
                 const q = [];
                 const el = Math.max(0, elapsed());
-                for (let i = 0; i < st.tickets.length; i++) {
+                const n = Math.min(MAX_TICKETS, Math.max(st.tickets.length, st.pizzas.length));
+                for (let i = 0; i < n; i++) {
                     const t = st.tickets[i];
                     const p = st.pizzas[i];
-                    q.push(
-                        t.rec.s,
-                        t.rec.cheese,
-                        t.rec.a,
-                        t.rec.an,
-                        t.rec.b,
-                        t.rec.bn,
-                        Math.max(0, t.pat - (el - t.born)),
-                        t.pat,
-                        p ? p.sauce : -1,
-                        p ? p.cov : 0,
-                        p ? p.cheese : 0,
-                        p ? p.counts[0] : 0,
-                        p ? p.counts[1] : 0,
-                        p ? p.counts[2] : 0,
-                        p ? p.counts[3] : 0,
-                        p ? Math.round(p.x) : 0,
-                        p && isDone(p) ? 1 : 0,
-                        t.filled ? 1 : 0,
-                    );
+                    if (t) q.push(t.rec.s, t.rec.cheese, t.rec.a, t.rec.an, t.rec.b, t.rec.bn, Math.max(0, t.pat - (el - t.born)), t.pat);
+                    else q.push(-1, 0, -1, 0, -1, 0, 0, 0);
+                    if (p) q.push(p.sauce, p.cov, p.cheese, p.counts[0], p.counts[1], p.counts[2], p.counts[3], Math.round(p.x), isDone(p) ? 1 : 0);
+                    else q.push(-2, 0, 0, 0, 0, 0, 0, 0, 0);
+                    q.push(t && t.filled ? 1 : 0);
                 }
                 return { k: "snap", to, made: st.made, misses: st.misses, lvl: levelOf(st, el), out: st.out ? 1 : 0, el, q };
             }
@@ -2287,6 +2371,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         slowUsers.add(sender);
                         return;
                     case "score": {
+                        if (g.players.indexOf(sender) === -1) return;
                         if (![msg.made, msg.misses, msg.best, msg.lvl, msg.out, msg.el].every(isInt)) return;
                         if (msg.made < 0 || msg.made > 999 || msg.misses < 0 || msg.misses > 99) return;
                         if (msg.out !== 0 && msg.out !== 1) return;
@@ -2298,13 +2383,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     case "watch": {
                         // Only chefs answer watch requests; the sender is a spectator.
                         if (net.mySlot === -1) return;
-                        if (msg.to === me) net.watchersOfMe.set(sender, Date.now());
-                        else if (msg.to === -1) net.watchersOfMe.delete(sender);
+                        if (msg.target === me) net.watchersOfMe.set(sender, Date.now());
+                        else net.watchersOfMe.delete(sender);
                         renderBoard();
                         return;
                     }
                     case "snap": {
                         if (msg.to !== me || g.players.indexOf(sender) === -1) return;
+                        if (spect.user && spect.user !== sender) return;
                         const d = validSnap(msg);
                         if (!d) return;
                         spect.user = sender;
@@ -2319,21 +2405,22 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (!net) return;
                 const now = performance.now();
                 const g = net.g;
-                if (g.phase === "play" && st) {
+                const playing = net.mySlot !== -1 && !g.left.has(me);
+                if (g.phase === "play" && st && playing) {
                     const el = Date.now() - net.t0 - COUNTDOWN_MS;
                     const endMs = endMsOf(g);
                     if (!st.ended && el >= endMs) endStation();
                     else stationStep(el);
                 }
                 // Station snapshots for whoever is watching this chef.
-                if (net.mySlot !== -1 && net.watchersOfMe.size && now - net.lastSnap > 300 && st && !st.ended) {
+                if (playing && net.watchersOfMe.size && now - net.lastSnap > 300 && st && !st.ended) {
                     net.lastSnap = now;
                     for (const [u] of net.watchersOfMe) liveSend(snapMsg(u), u, true);
                 }
                 for (const [u, t] of net.watchersOfMe) if (Date.now() - t > 6000) net.watchersOfMe.delete(u);
                 for (const [u, t] of watchers) if (Date.now() - t > 9000) watchers.delete(u);
                 // Heartbeat so the board keeps moving even when nobody acts.
-                if (net.mySlot !== -1 && st && !st.ended && now - net.lastBeat > 2000) {
+                if (playing && st && !st.ended && now - net.lastBeat > 2000) {
                     net.lastBeat = now;
                     sendScore(true);
                 }
@@ -2457,12 +2544,17 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     voice(t, midi(ev[1]), (ev[2] / 127) * 0.18, Math.max(0.08, ev[3] / 1000), 0);
                 }
                 function schedule() {
+                    if (!playing) return;
                     const c = ensure();
-                    if (!c) return;
+                    if (!c || c.state !== "running") {
+                        if (c && playing) anchor = c.currentTime + 0.05;
+                        return;
+                    }
                     const L = TUNE.length / 1000;
                     while (anchor + loop * L + TUNE.events[idx][0] / 1000 < c.currentTime + 0.25) {
+                        const t = anchor + loop * L + TUNE.events[idx][0] / 1000;
                         // muted still advances the song, so unmuting resumes on the beat
-                        if (playing && !Sfx.muted) fire(TUNE.events[idx], anchor + loop * L + TUNE.events[idx][0] / 1000);
+                        if (!Sfx.muted && t >= c.currentTime - 0.05) fire(TUNE.events[idx], t);
                         idx++;
                         if (idx >= TUNE.events.length) {
                             idx = 0;
@@ -2470,6 +2562,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         }
                     }
                 }
+                function unlock() {
+                    if (!playing || Sfx.muted) return;
+                    const c = ensure();
+                    if (c && c.state === "suspended") c.resume().catch(() => {});
+                }
+                for (const t of ["pointerdown", "keydown", "touchstart"])
+                    window.addEventListener(t, unlock, { capture: true, passive: true });
                 return {
                     start() {
                         if (playing) return;
@@ -2747,22 +2846,22 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     ctx.stroke();
                 }
                 drawPizza(x + 26, y + 34, 16, rec.s, rec.cheese, neededCounts(rec), T, 100);
-                let cx = x + 50;
+                let cx = x + 48;
                 if (rec.cheese) {
                     ctx.fillStyle = CHEESE_COLOR;
                     rr(cx - 7, y + 12, 14, 11, 4);
                     ctx.fill();
-                    cx += 26;
+                    cx += 18;
                 }
                 const chips = [];
                 if (rec.a >= 0) chips.push([rec.a, rec.an]);
                 if (rec.b >= 0) chips.push([rec.b, rec.bn]);
                 for (const [type, n] of chips) {
-                    drawTopping(cx, y + 18, type, 8);
+                    drawTopping(cx, y + 18, type, 7);
                     ctx.fillStyle = T.paperInk;
                     ctx.font = "600 9px 'Segoe UI', system-ui, sans-serif";
-                    ctx.fillText("x" + n, cx + 8, y + 22);
-                    cx += 24;
+                    ctx.fillText("x" + n, cx + 7, y + 22);
+                    cx += 22;
                 }
                 ctx.fillStyle = T.paperMute;
                 ctx.font = "9px 'Segoe UI', system-ui, sans-serif";
@@ -2779,7 +2878,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
             }
             function neededCounts(rec) {
                 const c = [0, 0, 0, 0];
-                c[rec.a] = rec.an;
+                if (rec.a >= 0) c[rec.a] = rec.an;
                 if (rec.b >= 0) c[rec.b] = rec.bn;
                 return c;
             }
@@ -2883,14 +2982,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (spectating && spect.data) {
                     for (let i = 0; i * 18 < spect.data.q.length; i++) {
                         const o = i * 18;
-                        orders.push({ rec: { s: spect.data.q[o], cheese: spect.data.q[o + 1], a: spect.data.q[o + 2], an: spect.data.q[o + 3], b: spect.data.q[o + 4], bn: spect.data.q[o + 5] }, filled: spect.data.q[o + 17] === 1 });
-                        matchables.push({ sauce: spect.data.q[o + 8], cov: spect.data.q[o + 9], cheese: spect.data.q[o + 10], counts: [spect.data.q[o + 11], spect.data.q[o + 12], spect.data.q[o + 13], spect.data.q[o + 14]] });
+                        if (spect.data.q[o] >= 0)
+                            orders.push({ rec: { s: spect.data.q[o], cheese: spect.data.q[o + 1], a: spect.data.q[o + 2], an: spect.data.q[o + 3], b: spect.data.q[o + 4], bn: spect.data.q[o + 5] }, filled: spect.data.q[o + 17] === 1 });
+                        if (spect.data.q[o + 8] >= -1)
+                            matchables.push({ sauce: spect.data.q[o + 8], cov: spect.data.q[o + 9], cheese: spect.data.q[o + 10], counts: [spect.data.q[o + 11], spect.data.q[o + 12], spect.data.q[o + 13], spect.data.q[o + 14]] });
                     }
                 } else if (st) {
-                    for (let i = 0; i < st.tickets.length; i++) {
-                        orders.push({ rec: st.tickets[i].rec, filled: st.tickets[i].filled === 1 });
-                        if (st.pizzas[i]) matchables.push(st.pizzas[i]);
-                    }
+                    for (const t of st.tickets) orders.push({ rec: t.rec, filled: t.filled === 1 });
+                    for (const p of st.pizzas) if (!p.serves) matchables.push(p);
                 }
                 ctx.fillStyle = T.board;
                 ctx.strokeStyle = T.boardLine;
@@ -2910,9 +3009,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 orders.slice(0, 3).forEach((ord, i) => {
                     const y = BOARD_Y + 34 + i * 26;
                     drawPizza(BOARD_X + 20, y + 6, 11, ord.rec.s, ord.rec.cheese, neededCounts(ord.rec), T, 100);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(BOARD_X + 34, y - 6, BOARD_W - 64, 22);
+                    ctx.clip();
                     ctx.fillStyle = ord.filled ? T.check : T.paperInk;
                     ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
                     ctx.fillText(orderLabel(ord.rec), BOARD_X + 36, y + 10);
+                    ctx.restore();
                     // a tick only once served; a ready pizza waiting on an open order shows
                     // an open green circle, so nothing reads finished before it is served
                     const cx = BOARD_X + BOARD_W - 18;
@@ -2939,22 +3043,25 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     }
                 });
             }
-            function drawStatsPanel(T, g, el) {
+            function drawStatsPanel(T, g, el, spectating) {
                 ctx.fillStyle = T.board;
                 ctx.strokeStyle = T.boardLine;
                 ctx.lineWidth = 2;
                 rr(STATS_X, STATS_Y, STATS_W, STATS_H, 10);
                 ctx.fill();
                 ctx.stroke();
+                const made = spectating && spect.data ? spect.data.made : st ? st.made : 0;
+                const misses = spectating && spect.data ? spect.data.misses : st ? st.misses : 0;
+                const lvl = spectating && spect.data ? spect.data.lvl : st ? levelOf(st, el) : 1;
                 const rows = [
-                    ["PIZZAS MADE", st ? String(st.made) : "0"],
-                    ["MISTAKES", st ? st.misses + "/" + MAX_MISTAKES : "0/" + MAX_MISTAKES],
+                    ["PIZZAS MADE", String(made)],
+                    ["MISTAKES", misses + "/" + MAX_MISTAKES],
                 ];
                 const endMs = g ? endMsOf(g) : Infinity;
                 if (g && g.mode === "round" && isFinite(endMs)) {
                     const s = Math.ceil(Math.max(0, endMs - el) / 1000);
                     rows.push(["TIME", Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")]);
-                } else rows.push(["SPEED", "Lv " + (st ? levelOf(st, el) : 1)]);
+                } else rows.push(["SPEED", "Lv " + lvl]);
                 rows.forEach(([label, value], i) => {
                     const y = STATS_Y + 24 + i * 24;
                     ctx.fillStyle = T.paperMute;
@@ -2965,7 +3072,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     ctx.fillText(value, STATS_X + STATS_W - 8 - ctx.measureText(value).width, y + 1);
                 });
             }
-            function draw() {
+            function draw(dt) {
                 const g = current();
                 ctx.setTransform(1, 0, 0, 1, 0, 0);
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2975,18 +3082,22 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 ctx.fillStyle = T.wall;
                 ctx.fillRect(0, 0, W, H);
                 const el = net ? elapsed() : 0;
-                const spectating = net && net.mySlot === -1;
+                const spectating = isWatching();
                 const survival = net && net.g && net.g.mode === "survival";
                 drawKitchen(T);
                 drawBoardPanel(T, el, spectating);
-                drawStatsPanel(T, g, el);
+                drawStatsPanel(T, g, el, spectating);
 
                 // ---- Rail of orders ----
                 if (spectating && spect.data) {
+                    const specTickets = [];
+                    for (let i = 0; i * 18 < spect.data.q.length; i++) {
+                        if (spect.data.q[i * 18] >= 0) specTickets.push(i * 18);
+                    }
                     for (let i = 0; i < MAX_TICKETS; i++) {
                         const x = TICKET_X0 + i * (TICKET_W + TICKET_GAP);
-                        if (i * 18 < spect.data.q.length) {
-                            const o = i * 18;
+                        if (i < specTickets.length) {
+                            const o = specTickets[i];
                             drawTicket(
                                 x,
                                 RAIL_Y,
@@ -3010,10 +3121,9 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                         const x = TICKET_X0 + i * (TICKET_W + TICKET_GAP);
                         if (i < st.tickets.length) {
                             const t = st.tickets[i];
-                            const p = st.pizzas[i];
-                            const pl = survival && p ? Math.max(0, SHIP_X - p.x) : Math.max(0, t.pat - (el - t.born));
-                            const pt = survival ? SHIP_X - ENTER_X : t.pat;
-                            drawTicket(x, RAIL_Y, t.rec, pl, pt, i === st.tickets.length - 1 && canPlay(), T, t.filled === 1);
+                            const pl = Math.max(0, t.pat - (el - t.born));
+                            const pt = t.pat;
+                            drawTicket(x, RAIL_Y, t.rec, pl, pt, false, T, t.filled === 1);
                         } else {
                             ctx.strokeStyle = "rgba(0,0,0,0.18)";
                             ctx.setLineDash([6, 6]);
@@ -3056,13 +3166,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 // ---- Pizzas on the belt ----
                 const rows = spectating && spect.data ? rowsFromSnap(spect.data) : st ? st.pizzas.map((p, i) => ({ sauce: p.sauce, cov: p.cov, cheese: p.cheese, counts: p.counts, x: p.x, i })) : [];
                 // one readiness per index, so the chip and the ship never disagree
-                const readyAt = st ? st.tickets.map((t, i) => (st.pizzas[i] ? isDone(st.pizzas[i]) : false)) : [];
+                const readyAt = st ? st.pizzas.map((p) => isDone(p)) : [];
                 const nowFx = performance.now();
+                const smooth = 1 - Math.exp(-9 * ((dt || 16) / 1000));
                 for (const row of rows) {
-                    if (spectating && !survival) row.x = SLOT_X[Math.min(row.i, SLOT_X.length - 1)];
+                    if (spectating && !survival) row.x = SLOT_X[Math.max(0, Math.min(SLOT_X.length - 1, MAX_TICKETS - rows.length + row.i))];
                     else if (!spectating && !survival && st.pizzas[row.i]) {
                         const target = SLOT_X[Math.min(st.pizzas[row.i].slot, SLOT_X.length - 1)];
-                        row.x += (target - row.x) * 0.15;
+                        row.x += (target - row.x) * smooth;
                         st.pizzas[row.i].x = row.x;
                     }
                     drawPizza(row.x, PIZZA_Y, PIZZA_R, row.sauce, row.cheese, row.counts, T, row.cov);
@@ -3094,15 +3205,15 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     const now = performance.now();
                     stepBottles(now);
                     for (const f of st.fx) {
-                        const age = (now - f.t0) / 800;
+                        const age = Math.max(0, Math.min(1, (now - f.t0) / 800));
                         ctx.save();
-                        ctx.globalAlpha = 1 - age;
                         if (f.k === "bottle") {
-                            // f.x, f.y is the nozzle tip it left at
-                            drawBottle(f.x, f.y + DISP_H / 2, f.id, f.rot, T.metal);
+                            ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (now - f.t0) / 1400));
+                            drawBottle(f.x, f.y - DISP_H / 2, f.id, f.rot, T.metal);
                         } else if (f.k === "fly") {
                             drawPizza(f.x, f.y, PIZZA_R, f.sauce, f.cheese, f.counts, T, f.cov);
                         } else if (f.k === "toss") {
+                            ctx.globalAlpha = 1 - age;
                             // a lost pizza dropping away
                             drawPizza(f.x, f.y + age * age * 220, PIZZA_R * (1 - age * 0.3), 0, 0, [0, 0, 0, 0], T, 100);
                         }
@@ -3151,7 +3262,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     ctx.fillStyle = "rgba(255,255,255,0.85)";
                     ctx.font = "700 64px 'Segoe UI', system-ui, sans-serif";
                     ctx.fillText("GO!", W / 2, H / 2);
-                } else if (net && st && st.out && net.g.mode === "survival") {
+                } else if (!spectating && net && st && st.out && net.g.mode === "survival") {
                     ctx.fillStyle = "rgba(0,0,0,0.5)";
                     ctx.fillRect(0, 0, W, H);
                     ctx.fillStyle = "#ffd9d2";
@@ -3159,24 +3270,24 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     ctx.fillText("FIRED!", W / 2, H / 2 - 10);
                     ctx.font = "600 15px 'Segoe UI', system-ui, sans-serif";
                     ctx.fillText(st.made + " pizzas. Click a chef on the board to watch them.", W / 2, H / 2 + 24);
-                } else if (net && st && st.ended && !st.out) {
+                } else if (!spectating && net && st && st.ended && !st.out) {
                     ctx.fillStyle = "rgba(0,0,0,0.4)";
                     ctx.fillRect(0, 0, W, H);
                     ctx.fillStyle = "#fff";
                     ctx.font = "700 48px 'Segoe UI', system-ui, sans-serif";
                     ctx.fillText(net.g.mode === "round" ? "TIME!" : "SHIFT OVER", W / 2, H / 2);
                 }
-                if (spectating) {
+                if (spectating && spect.user) {
                     ctx.fillStyle = "rgba(0,0,0,0.55)";
-                    rr(W / 2 - 190, 4, 380, 30, 10);
+                    rr(W / 2 - 190, 134, 380, 28, 10);
                     ctx.fill();
                     ctx.fillStyle = "#fff";
                     ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
                     const stale = performance.now() - spect.at > 2500;
                     ctx.fillText(
-                        stale ? "Waiting for " + nameOf(spect.user) + "'s counter..." : "Watching " + nameOf(spect.user) + ": " + spect.data.made + " pizzas, " + spect.data.misses + " mistakes",
+                        stale || !spect.data ? "Waiting for " + nameOf(spect.user) + "'s counter..." : "Watching " + nameOf(spect.user) + ": " + spect.data.made + " pizzas, " + spect.data.misses + " mistakes",
                         W / 2,
-                        24,
+                        153,
                     );
                 }
                 ctx.textAlign = "left";
@@ -3207,8 +3318,9 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const rows = [];
                 for (let i = 0; i * 18 < d.q.length; i++) {
                     const o = i * 18;
+                    if (d.q[o + 8] < -1) continue;
                     rows.push({
-                        i,
+                        i: rows.length,
                         cheese: d.q[o + 10],
                         sauce: d.q[o + 8],
                         cov: d.q[o + 9],
@@ -3248,8 +3360,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     return now - f.t0 < 800;
                 });
             }
-            // Ingredients are dragged onto a pizza. A plain click on a tray keeps it in hand, and a
-            // click on a sauce or the cheese puts it on the active pizza straight away.
+            // Dragging is the only way to place anything; a bare tap does nothing.
             canvas.addEventListener("pointerdown", (ev) => {
                 canvas.focus();
                 const [x, y] = toWorld(ev);
@@ -3258,9 +3369,14 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     drag.active = true;
                     drag.kind = h.kind;
                     drag.id = h.id === undefined ? 0 : h.id;
+                    drag.x0 = x;
+                    drag.y0 = y;
                     drag.x = x;
                     drag.y = y;
                     drag.moved = false;
+                    drag.vx = 0;
+                    drag.vy = 0;
+                    drag.lastT = performance.now();
                     try {
                         canvas.setPointerCapture(ev.pointerId);
                     } catch (_) {}
@@ -3274,7 +3390,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 if (!drag.active) return;
                 const [x, y] = toWorld(ev);
                 const dist = Math.hypot(x - drag.x, y - drag.y);
-                if (!drag.moved && dist > 6) drag.moved = true;
+                if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) > 6) drag.moved = true;
                 if (drag.moved && canPlay() && drag.kind === "sauce") {
                     const h = hitAt(x, y);
                     if (h && h.kind === "pizza") paintSauce(h.id, drag.id, dist);
@@ -3334,6 +3450,10 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 }
                 view.gid = gid;
                 view.cardOpen = false;
+                view.leaveArmed = false;
+                view.deleteArmed = false;
+                lastBoardKey = "";
+                lastCardKey = "";
                 $("lobby").hidden = true;
                 $("game").hidden = false;
                 resize();
@@ -3346,6 +3466,10 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 spect.user = null;
                 spect.data = null;
                 view.gid = null;
+                view.leaveArmed = false;
+                view.deleteArmed = false;
+                lastBoardKey = "";
+                lastCardKey = "";
                 $("game").hidden = true;
                 $("lobby").hidden = false;
                 renderLobby();
@@ -3381,7 +3505,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 } else clock.textContent = "";
                 const link = $("link");
                 if (net && g.phase === "play") {
-                    const p = net.mySlot === -1 ? "spectating" : pathTo(g.players[Math.max(0, net.mySlot)] || g.players[0]);
+                    const p = isWatching() ? "spectating" : pathTo(g.players[Math.max(0, net.mySlot)] || g.players[0]);
                     link.hidden = false;
                     link.textContent = p === "lk" ? "LiveKit" : p === "td" ? "direct" : p === "spectating" ? "watching" : "room (slow)";
                 } else link.hidden = true;
@@ -3400,7 +3524,7 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 else if (g.phase === "cancelled") text = "This round was cancelled.";
                 else if (g.phase === "done") text = "Round over: " + winnerText(g) + ".";
                 else if (!net) text = "Finding the others...";
-                else if (net.mySlot === -1)
+                else if (isWatching() || net.mySlot === -1)
                     text = spect.user ? "Watching " + nameOf(spect.user) + ". Click another chef on the board to switch." : "Click a chef on the board to watch their counter.";
                 else if (st && st.out) text = "Fired! " + st.made + " pizzas. Click a chef on the board to watch.";
                 else if (st && st.ended) text = "Shift over. Waiting for the results.";
@@ -3457,43 +3581,60 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     return;
                 }
                 board.hidden = false;
-                const ul = $("board-list");
-                ul.textContent = "";
                 const over = g.phase === "done" || stalled(g);
+                const canWatch = !!(net && !over && (net.mySlot === -1 || g.left.has(me) || (st && (st.out || st.ended))));
                 const now = Date.now();
-                g.players.forEach((u, s) => {
-                    const li = el("li");
-                    li.appendChild(dot(s));
+                const rows = g.players.map((u, s) => {
                     const sc = net && net.scores.get(u);
                     const res = g.results.get(u);
-                    let txt = "";
+                    let txt = "...";
                     if (over && res) txt = res.made + " made";
                     else if (sc) txt = sc.made + " made, " + sc.misses + " miss";
-                    else txt = "...";
-                    li.appendChild(el("span", { className: "nm" }, nameOf(u) + (u === me ? " (you)" : g.left.has(u) ? " (left)" : "")));
-                    li.appendChild(el("span", { className: "sc" }, txt));
                     const tags = [];
                     if (sc && sc.out && !over) tags.push(["fired", "warn"]);
                     if (net && net.watchersOfMe.has(u)) tags.push(["watched", ""]);
                     if (spect.user === u) tags.push(["watching", ""]);
-                    for (const [t, c] of tags) li.appendChild(el("span", { className: "bd" + (c ? " " + c : "") }, t));
-                    if (net && net.mySlot === -1 && u !== me && !over) {
-                        li.className = "clickable" + (spect.user === u ? " watch" : "");
-                        li.addEventListener("click", () => watchUser(u));
-                    } else if (net && net.mySlot !== -1 && u !== me && sc && now - (net.heard.get(u) || 0) > 8000) li.className = "dim";
-                    ul.appendChild(li);
+                    const clickable = canWatch && u !== me;
+                    const dim = !!(net && net.mySlot !== -1 && u !== me && sc && now - (net.heard.get(u) || 0) > 8000);
+                    return { u, s, txt, tags, clickable, dim };
                 });
-                $("board-note").textContent =
-                    net && net.mySlot === -1
-                        ? "Click a chef to watch their counter."
-                        : net && net.watchersOfMe.size
-                          ? net.watchersOfMe.size + " chef" + (net.watchersOfMe.size > 1 ? "s are" : " is") + " watching you."
-                          : "Live scores update as the chefs work.";
+                const key = [
+                    g.gid,
+                    over ? 1 : 0,
+                    canWatch ? 1 : 0,
+                    spect.user || "",
+                    net ? net.watchersOfMe.size : 0,
+                    rows.map((r) => [r.u, r.txt, r.tags.map((t) => t[0]).join(","), r.clickable ? 1 : 0, r.dim ? 1 : 0].join(":")).join("|"),
+                ].join("#");
+                if (key !== lastBoardKey) {
+                    lastBoardKey = key;
+                    const ul = $("board-list");
+                    ul.textContent = "";
+                    for (const r of rows) {
+                        const li = el("li");
+                        li.appendChild(dot(r.s));
+                        li.appendChild(el("span", { className: "nm" }, nameOf(r.u) + (r.u === me ? " (you)" : g.left.has(r.u) ? " (left)" : "")));
+                        li.appendChild(el("span", { className: "sc" }, r.txt));
+                        for (const [t, c] of r.tags) li.appendChild(el("span", { className: "bd" + (c ? " " + c : "") }, t));
+                        if (r.clickable) {
+                            li.className = "clickable" + (spect.user === r.u ? " watch" : "");
+                            li.addEventListener("click", () => watchUser(r.u));
+                        } else if (r.dim) li.className = "dim";
+                        ul.appendChild(li);
+                    }
+                }
+                $("board-note").textContent = canWatch
+                    ? "Click a chef to watch their counter."
+                    : net && net.watchersOfMe.size
+                      ? net.watchersOfMe.size + " chef" + (net.watchersOfMe.size > 1 ? "s are" : " is") + " watching you."
+                      : "Live scores update as the chefs work.";
             }
+            let lastBoardKey = "";
+            let lastCardKey = "";
             function watchUser(u) {
                 if (!net) return;
-                liveSend({ k: "watch", to: -1 });
-                liveSend({ k: "watch", to: u });
+                if (spect.user && spect.user !== u) liveSend({ k: "watch", target: null }, spect.user);
+                liveSend({ k: "watch", target: u }, u);
                 spect.user = u;
                 spect.data = null;
                 spect.at = 0;
@@ -3506,11 +3647,19 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const over = g && (g.phase === "done" || stalled(g));
                 if (!g || g.phase === "lobby" || g.phase === "cancelled" || !(view.cardOpen || over)) {
                     panel.hidden = true;
+                    lastCardKey = "";
                     return;
                 }
                 panel.hidden = false;
                 $("card-title").textContent = over ? "Results" : "Standings so far";
                 const rows = standings(g);
+                const key = [
+                    g.gid,
+                    over ? 1 : 0,
+                    rows.map((r) => [r.u, g.left.has(r.u) ? 1 : 0, r.res ? [r.res.made, r.res.misses, r.res.best, r.res.out, r.res.surv].join(",") : "-"].join(":")).join("|"),
+                ].join("#");
+                if (key === lastCardKey) return;
+                lastCardKey = key;
                 const tbl = el("table", { className: "card" });
                 const head = el("tr");
                 for (const h of ["Chef", "Pizzas", "Mistakes", "Best streak", "Status"]) head.appendChild(el("th", null, h));
@@ -3566,12 +3715,12 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                     const now = performance.now();
                     const dt = Math.min(100, Math.max(0, now - (frame.last || now)));
                     frame.last = now;
-                    if (net && net.g && net.g.phase === "play" && st && !st.out && !st.ended && elapsed() >= 0) {
+                    if (net && net.g && net.g.phase === "play" && st && !st.out && !st.ended && elapsed() >= 0 && net.mySlot !== -1 && !net.g.left.has(me)) {
                         advanceBelt(dt);
                         // a sweep every frame, so a ready lead never waits for an event
                         shipChain();
                     }
-                    draw();
+                    draw(dt);
                     if (performance.now() - hudAt > 250) {
                         renderHud();
                         renderBoard();
@@ -3599,7 +3748,13 @@ a=extmap-allow-mixed`)!==-1){let r=s.sdp.split(`
                 const ev = { type: EVENT_TYPE, sender: me, content, origin_server_ts: Date.now() };
                 const r = await ZamWidget.sendEvent(EVENT_TYPE, content);
                 ev.event_id = r && r.event_id;
-                return ingest(ev);
+                const g = ingest(ev);
+                if (g) {
+                    if (pendingLaunch === g.gid) launch(g.gid);
+                    if (view.gid === g.gid) renderAll();
+                    else renderLobby();
+                }
+                return g;
             }
             async function newGame(invitees) {
                 if (!ZamWidget.hasCapability(CAP_SEND)) {
