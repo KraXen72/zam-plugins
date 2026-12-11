@@ -9,8 +9,9 @@ import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, poseDragon, miniBase, DRAGON_LENGTH, recolourDragon, FALL_END, DWARF_HEIGHT } from "./models.js";
 
 // the guard pose (see guardMotion): how far the dragon lurches back, how far it rears and
-// tucks its head, and how far each wing swings forward, drops and folds its tip in (radians)
-const GUARD = { lurch: 0.22, rear: -0.3, duck: 0.35, sweep: 1.9, lower: 1.0, fold: 1.5 };
+// tucks its head, how far each wing swings forward, drops and folds its tip in, and how far
+// each joint of the wing's fingers bends to close the membrane around the body (radians)
+const GUARD = { lurch: 0.22, rear: -0.3, duck: 0.35, sweep: 1.9, lower: 1.0, fold: 1.5, fingers: 0.5 };
 
 export const dragonMethods = {
     addDragon(m) {
@@ -284,26 +285,34 @@ export const dragonMethods = {
 
     /**
      * One frame of a guard: a quick lurch backwards that eases off, while both wings swing
-     * forward and fold around the body and the head ducks behind them. The wings open again
+     * forward and their tips curl in around the body, and the head ducks behind them. The wings open again
      * from 0.75 s.
      */
     guardMotion(a, B) {
         const D = this.dragon;
         const cover = smooth(a.t / 0.2) * (1 - smooth((a.t - 0.75) / 0.45));
         const lurch = smooth(a.t / 0.12) * (1 - smooth((a.t - 0.2) / 0.6));
+        // the wing tips and fingers curl in after the wings have come forward, closing the wings
+        // around the dragon like a cloak
+        const curl = smooth((a.t - 0.08) / 0.25) * (1 - smooth((a.t - 0.7) / 0.45));
         // back, away from the way the dragon faces
         D.model.position.x = -Math.sin(D.yaw) * GUARD.lurch * lurch;
         D.model.position.z = -Math.cos(D.yaw) * GUARD.lurch * lurch;
         rotateLocal(B.Spine005, AXIS_X, GUARD.rear * lurch);
         if (B.Spine008) rotateLocal(B.Spine008, AXIS_X, GUARD.duck * cover);
-        for (const [arm, fore, s] of [
-            [B.ArmL, B.ForearmL, 1],
-            [B.ArmR, B.ForearmR, -1],
+        for (const [side, s] of [
+            ["L", 1],
+            ["R", -1],
         ]) {
             // the left wing turns the other way round each axis
-            rotateLocal(arm, AXIS_Y, -s * GUARD.sweep * cover);
-            rotateLocal(arm, AXIS_Z, -s * GUARD.lower * cover);
-            if (fore) rotateLocal(fore, AXIS_Y, -s * GUARD.fold * cover);
+            rotateLocal(B["Arm" + side], AXIS_Y, -s * GUARD.sweep * cover);
+            rotateLocal(B["Arm" + side], AXIS_Z, -s * GUARD.lower * cover);
+            if (B["Forearm" + side]) rotateLocal(B["Forearm" + side], AXIS_Y, -s * GUARD.fold * curl);
+            for (let f = 1; f <= 4; f++)
+                for (const joint of ["001", "002"]) {
+                    const bone = B["Finger" + f + side + joint];
+                    if (bone) rotateLocal(bone, AXIS_Z, -s * GUARD.fingers * curl);
+                }
         }
     },
 
