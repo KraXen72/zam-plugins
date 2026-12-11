@@ -713,8 +713,10 @@ class Board {
         const out = {};
         for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
             const side = kind.startsWith("side");
-            const w = side ? 480 : 256;
-            const h = side ? 600 : 256;
+            // sides fill half the lobby screen; cards show at up to ~280 device pixels wide
+            const w = side ? 1200 : 384;
+            const h = side ? 1500 : 384;
+            const px = side ? w / 480 : w / 256; // outline width, scaled from the old bake sizes
             r.setSize(w, h, false);
             cam.aspect = w / h;
             const group = new THREE.Group();
@@ -748,7 +750,7 @@ class Board {
             out2d.height = h;
             const g = out2d.getContext("2d");
             g.drawImage(r.domElement, 0, 0);
-            g.filter = "drop-shadow(0 0 1.5px #140b06) drop-shadow(0 0 1px #140b06)";
+            g.filter = `drop-shadow(0 0 ${1.5 * px}px #140b06) drop-shadow(0 0 ${px}px #140b06)`;
             g.drawImage(figures, 0, 0);
             out[kind] = out2d.toDataURL("image/jpeg", 0.9);
         }
@@ -930,7 +932,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
     addValley(m) {
         this.pieces = [];
-        const pond = new Set(["3,-1", "3,-2", "4,-2"]);
+        // the pond sits well outside the 19 playable hexes, so it never reads as part of the board
+        const pond = new Set(["5,-2", "5,-3", "4,-3", "6,-3"]);
         const rocks = [
             "rock_single_A",
             "rock_single_B",
@@ -975,7 +978,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     continue;
                 }
                 // the valley floor rises towards the mountains
-                at.y = d === 3 ? 0 : (d - 3) * 0.12 + n1 * 0.05;
+                // the valley floor steps down just outside the board, then rises towards the mountains
+                at.y = d === 3 ? -0.08 : (d - 3) * 0.12 + n1 * 0.05;
                 if (pond.has(q + "," + r)) {
                     this.place(m, "hex_water", at, { turn });
                     continue;
@@ -1041,6 +1045,32 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.tiles.set(q + "," + r, { fill, q, r });
             }
         }
+        this.addBoardBorder();
+    }
+
+    /** A raised stone rim around the playable hexes, so the board's edge is easy to see. */
+    addBoardBorder() {
+        const centres = [...this.tiles.values()].map((t) => hexCentre(t.q, t.r));
+        const isBoard = (p) => centres.some((c) => c.distanceToSquared(p) < 0.01);
+        const corner = (c, k) => new THREE.Vector3(c.x + Math.cos((k * Math.PI) / 3), 0, c.z + Math.sin((k * Math.PI) / 3));
+        const pieces = [];
+        for (const c of centres) {
+            for (let k = 0; k < 6; k++) {
+                const a = ((k + 0.5) * Math.PI) / 3;
+                const across = new THREE.Vector3(c.x + SQRT3 * Math.cos(a), 0, c.z + SQRT3 * Math.sin(a));
+                if (isBoard(across)) continue;
+                const p0 = corner(c, k);
+                const p1 = corner(c, k + 1);
+                const len = p0.distanceTo(p1) + 0.07;
+                const g = new THREE.BoxGeometry(len, 0.07, 0.07);
+                g.rotateY(-Math.atan2(p1.z - p0.z, p1.x - p0.x));
+                g.translate((p0.x + p1.x) / 2, 0.03, (p0.z + p1.z) / 2);
+                pieces.push(g);
+            }
+        }
+        const rim = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: "#b59a6a", roughness: 0.85 }));
+        rim.receiveShadow = true;
+        this.scene.add(rim);
     }
 
     addDragon(m) {
