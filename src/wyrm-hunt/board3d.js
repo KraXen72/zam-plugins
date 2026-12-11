@@ -1505,7 +1505,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 return;
             }
             const to = hexCentre(v.pos[0], v.pos[1]);
-            if (!d.pos || first) d.figure.position.copy(to);
+            this.setGhost(d, !!v.ghost);
+            if (!d.pos || first || v.ghost) d.figure.position.copy(to);
             else if (!d.pos.equals(to)) {
                 d.move = { from: d.figure.position.clone(), to, t: 0 };
                 this.playDwarf(i, "Walking_A", { loop: true });
@@ -1750,6 +1751,29 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
                 this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
             });
+    }
+
+    /**
+     * Shows a dwarf as a see-through preview, e.g. on the hovered hex while placing it.
+     * Each figure gets its own copies of its materials the first time, since the dwarves
+     * are built from shared parts.
+     */
+    setGhost(d, on) {
+        if (!!d.ghost === on) return;
+        d.ghost = on;
+        if (!d.ownMaterials) {
+            d.ownMaterials = [];
+            d.figure.traverse((o) => {
+                if (!o.isMesh || o === d.ring) return;
+                o.material = o.material.clone();
+                d.ownMaterials.push(o.material);
+            });
+        }
+        for (const m of d.ownMaterials) {
+            m.transparent = on;
+            m.opacity = on ? 0.6 : 1;
+            m.depthWrite = !on;
+        }
     }
 
     /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */

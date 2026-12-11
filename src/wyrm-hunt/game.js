@@ -1950,15 +1950,25 @@ function draw() {
             netted: st.dragon.netted,
             left: WOUNDS - totalWounds(st),
         },
-        dwarves: st.dwarves.map((d, i) => ({
-            pos: setup ? view.place[i] : d.pos,
-            hp: d.hp,
-            alive: d.alive,
-        })),
+        dwarves: st.dwarves.map((d, i) => {
+            // while placing, the next dwarf shows see-through on the hovered hex
+            const ghost = setup && i === view.place.indexOf(null) && hoveredTarget(T);
+            return {
+                pos: setup ? view.place[i] || ghost || null : d.pos,
+                ghost: !!ghost && !view.place[i],
+                hp: d.hp,
+                alive: d.alive,
+            };
+        }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),
         targetDwarves: Array.from(T.dwarves),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
     });
+}
+/** The hovered hex, when it is one of the current targets. */
+function hoveredTarget(T) {
+    const h = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover);
+    return h && T.hexes.has(hk(h[0], h[1])) ? h : null;
 }
 const stage = $("stage");
 stage.addEventListener("pointermove", (e) => {
