@@ -52,6 +52,7 @@ const FX_SOUND = {
     block: "select",
     fury: "notify",
     draw: "select",
+    redraw: "select",
 };
 
 // ---- Small helpers --------------------------------------------------------------------
@@ -310,8 +311,9 @@ function describeMove(sender, act, fx) {
                 ? " blocked " + act.block.length + " hit(s)"
                 : " took the hits");
     else if (act.t === "breakfree") s = who + " broke free of the net";
-    else if (act.t === "fury") s = who + " used Fury";
     else if (act.t === "place") s = who + " placed the dwarves";
+    else if (act.t === "keep") s = who + " kept the starting hand";
+    else if (act.t === "redraw") s = who + " exchanged the starting hand";
     else
         s =
             who +
@@ -697,6 +699,10 @@ function statusText(g) {
             "",
         ];
     if (st.winner !== -1) return [resultText(g), "mine"];
+    if (st.phase === "hands")
+        return actorOf(st) === slot
+            ? ["Keep your starting hand?", "mine"]
+            : ["The dragon is looking at its starting hand.", ""];
     if (st.phase === "setup")
         return actorOf(st) === slot
             ? [
@@ -728,6 +734,7 @@ function hintText(g) {
     if (!st || st.winner !== -1 || slot === -1) return "";
     const actor = actorOf(st);
     if (actor !== slot) return g.local ? "The computer is thinking." : "";
+    if (st.phase === "hands") return "You may exchange your whole hand for four new cards, once.";
     if (st.phase === "setup") {
         const next = view.place.indexOf(null);
         return next === -1
@@ -744,7 +751,7 @@ function hintText(g) {
     const k = view.cands.length ? view.cands[0].k : "";
     if (!k) return "Pick one of the card's options.";
     const T = targetsNow(st);
-    if (T.dwarves.size && !T.hexes.size) return k === "bite" ? "Tap the dwarf to bite." : "Tap a glowing dwarf.";
+    if (T.dwarves.size && !T.hexes.size) return k === "bite" ? "Tap the dwarf to bite." : k === "strike" || k === "crossbow" || k === "rally" ? "Tap the dragon, or a glowing dwarf to choose who strikes." : "Tap a glowing dwarf.";
     if (k === "fire") return "Tap a glowing hex to breathe fire that way.";
     if ((k === "step" || k === "march") && view.cur === -1) return "Tap a dwarf to move.";
     return "Tap a glowing hex.";
@@ -955,7 +962,7 @@ function renderHand(g) {
         handCards.delete(id);
     }
     const discarding = st.needDiscard && st.turn === slot && actorOf(st) === slot;
-    const myTurn = st.winner === -1 && actorOf(st) === slot && !st.pending && !discarding && st.phase !== "setup";
+    const myTurn = st.winner === -1 && actorOf(st) === slot && !st.pending && !discarding && st.phase === "play";
     const artReady = board3d && board3d.artDone ? "1" : "0";
     for (const id of ids) {
         const flags = {
@@ -1090,7 +1097,7 @@ function renderActions(g) {
     orbs.textContent = "";
     bar.textContent = "";
     deck.textContent = "";
-    const playing = st && st.winner === -1 && st.phase !== "setup";
+    const playing = st && st.winner === -1 && st.phase === "play";
     if (playing) {
         const left = st.pending || st.needDiscard ? 0 : st.actionsMax - st.actionsUsed;
         for (let i = 0; i < st.actionsMax; i++) orbs.appendChild(el("i", { className: "orb" + (i < left ? " on" : "") }));
@@ -1124,15 +1131,33 @@ function renderPanel(g) {
     panel.hidden = true;
     panel.classList.remove("bare");
     if (!st || st.winner !== -1) return;
+    if (st.phase === "hands") {
+        if (actorOf(st) !== slot) return;
+        panel.hidden = false;
+        panel.appendChild(el("p", { className: "note" }, "Advanced rule: before play begins, each side may exchange its whole starting hand once."));
+        const row = el("div", { className: "row" });
+        const keep = el("button", { type: "button", className: "btn primary" }, "Keep hand");
+        keep.addEventListener("click", () => sendAct({ t: "keep" }));
+        row.append(keep, redrawButton());
+        panel.appendChild(row);
+        return;
+    }
     if (st.phase === "setup") {
-        // the hint line says what to do; the panel only holds the confirm button
-        if (actorOf(st) !== slot || view.place.indexOf(null) !== -1) return;
-        // just the button, floating above the hand
+        // the hint line says what to do; the panel only holds the buttons, floating above the hand
+        if (actorOf(st) !== slot) return;
+        const placed = view.place.indexOf(null) === -1;
+        const canRedraw = !st.redrawn[slot];
+        if (!placed && !canRedraw) return;
         panel.hidden = false;
         panel.classList.add("bare");
-        const ok = el("button", { type: "button", className: "btn primary" }, "Confirm placement");
-        ok.addEventListener("click", () => sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }));
-        panel.appendChild(ok);
+        const row = el("div", { className: "row" });
+        if (canRedraw) row.appendChild(redrawButton());
+        if (placed) {
+            const ok = el("button", { type: "button", className: "btn primary" }, "Confirm placement");
+            ok.addEventListener("click", () => sendAct({ t: "place", pos: view.place.map((p) => p.slice()) }));
+            row.appendChild(ok);
+        }
+        panel.appendChild(row);
         return;
     }
     if (view.keyed !== st.n) {
@@ -1216,15 +1241,8 @@ function renderPanel(g) {
     }
     if (st.needDiscard && actor === slot) {
         panel.hidden = false;
-        panel.appendChild(
-            el(
-                "p",
-                { className: "note" },
-                "Choose " +
-                    st.needDiscard +
-                    " card(s) to discard from your hand (tap them in the hand below).",
-            ),
-        );
+        panel.appendChild(el("p", { className: "note" }, "Hand's full. Select cards to discard:"));
+        panel.appendChild(el("p", { className: "discard-count" }, view.discard.size + "/" + st.needDiscard));
         const ok = el(
             "button",
             { type: "button", className: "btn primary" },
@@ -1286,6 +1304,13 @@ function renderPanel(g) {
         }
     }
 }
+/** The button for the advanced rule: four new cards for the whole starting hand. */
+function redrawButton() {
+    const b = el("button", { type: "button", className: "btn" }, "New hand");
+    b.title = "Shuffle your hand back into the deck and draw four new cards (once)";
+    b.addEventListener("click", () => sendAct({ t: "redraw" }));
+    return b;
+}
 
 // ---- Card and board choices -----------------------------------------------------------
 function needsTarget(o) {
@@ -1302,12 +1327,10 @@ function cardClick(id) {
     if (!g || !g.state || view.busy || g.state.winner !== -1) return;
     const st = g.state;
     const slot = seatOf(g, me);
-    if (st.phase === "setup") {
-        flash(
-            actorOf(st) === slot
-                ? "Place the dwarves first."
-                : "The dwarves are taking position.",
-        );
+    if (st.phase !== "play") {
+        const mine = actorOf(st) === slot;
+        if (st.phase === "hands") flash(mine ? "Keep your hand or draw a new one first." : "The dragon is looking at its hand.");
+        else flash(mine ? "Place the dwarves first." : "The dwarves are taking position.");
         return;
     }
     if (st.needDiscard && st.turn === slot && actorOf(st) === slot) {
@@ -1529,11 +1552,28 @@ function boardPick(clientX, clientY) {
     if (!h) return;
     if (st.phase === "setup") return setupPick(h[0], h[1]);
     if (view.card < 0 || !view.cands.length) return;
+    if (h[0] === st.dragon.pos[0] && h[1] === st.dragon.pos[1]) return pickDragon();
     const dw = st.dwarves.findIndex(
         (d) => d.alive && d.pos[0] === h[0] && d.pos[1] === h[1],
     );
     if (dw !== -1) pickDwarf(dw);
     else pickHex(h[0], h[1]);
+}
+/**
+ * A tap on the dragon during a dwarf attack: it attacks when it is clear who strikes
+ * (one dwarf can, or Rally with every dwarf that can); otherwise it asks for the dwarf.
+ */
+function pickDragon() {
+    const k = view.cands[0].k;
+    if (k !== "strike" && k !== "crossbow" && k !== "rally") return;
+    const most = Math.max(...view.cands.map((c) => c.dwarves.length));
+    const widest = view.cands.filter((c) => c.dwarves.length === most);
+    if (widest.length === 1) {
+        if (k === "rally") view.picks = widest[0].dwarves.slice();
+        choose(widest[0], k === "rally");
+        return;
+    }
+    flash(k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike.");
 }
 function sendChosen() {
     const g = curGame();
@@ -1715,7 +1755,7 @@ const BOT = "@computer:practice";
 const BOT_DELAY_MS = 1100;
 displayNames.set(BOT, "Computer");
 
-function newPractice(side) {
+function newPractice(side, level) {
     const gid = "practice-" + randomHex(8);
     const g = {
         gid,
@@ -1723,6 +1763,7 @@ function newPractice(side) {
         creator: me,
         players: [null, null],
         state: initialState(randomHex(32)),
+        level, // the computer's strength: "easy", "medium" or "hard"
         buffer: new Map(),
         n: 0,
         last: null,
@@ -1764,7 +1805,7 @@ function botSoon(g) {
     g.botTimer = setTimeout(() => {
         g.botTimer = 0;
         if (!games.has(g.gid) || isDone(g)) return;
-        const act = botChoose(g.state);
+        const act = botChoose(g.state, g.level);
         if (act) applyLocal(g, BOT, act);
         if (view.gid === g.gid) refresh();
         else renderLobby();
@@ -1939,6 +1980,7 @@ function draw() {
     const snap = board3dGame !== (g && g.gid);
     board3dGame = g && g.gid;
     if (!st) {
+        board3d.showHint(null);
         board3d.update({
             snap,
             dragon: null,
@@ -1951,6 +1993,10 @@ function draw() {
     }
     const T = targetsNow(st);
     const setup = st.phase === "setup";
+    // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
+    const hovered = setup ? hoveredTarget(T) : null;
+    const onPlaced = hovered && view.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
+    board3d.showHint(onPlaced ? hovered : null, "Pick up");
     board3d.update({
         snap,
         dragon: {
@@ -1960,10 +2006,11 @@ function draw() {
         },
         dwarves: st.dwarves.map((d, i) => {
             // while placing, the next dwarf shows see-through on the hovered hex
-            const ghost = setup && i === view.place.indexOf(null) && hoveredTarget(T);
+            const ghost = !onPlaced && setup && i === view.place.indexOf(null) && hovered;
             return {
                 pos: setup ? view.place[i] || ghost || null : d.pos,
                 ghost: !!ghost && !view.place[i],
+                preview: setup ? null : movePreview(i, T),
                 hp: d.hp,
                 alive: d.alive,
             };
@@ -1972,6 +2019,15 @@ function draw() {
         targetDwarves: Array.from(T.dwarves),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
     });
+}
+/**
+ * Where a planned Step or March would take dwarf i: the hovered hex while choosing its
+ * destination, or the hex already picked for it. Null when it is not moving.
+ */
+function movePreview(i, T) {
+    if (view.cur === i) return hoveredTarget(T);
+    const picked = view.seq.filter((m) => m[0] === i).pop();
+    return picked ? [picked[1], picked[2]] : null;
 }
 /** The hovered hex, when it is one of the current targets. */
 function hoveredTarget(T) {
@@ -2035,13 +2091,18 @@ function chosenSide() {
     const picked = document.querySelector('input[name="side"]:checked');
     return picked && picked.value === "1" ? 1 : 0;
 }
+/** The computer's strength picked in the lobby. */
+function chosenLevel() {
+    const picked = document.querySelector('input[name="level"]:checked');
+    return picked ? picked.value : "easy";
+}
 $("new-game").addEventListener("click", async () => {
     $("new-game").disabled = true;
     const gid = await newGame(null, null, chosenSide());
     $("new-game").disabled = false;
     if (gid) openGame(gid);
 });
-$("practice").addEventListener("click", () => openGame(newPractice(chosenSide())));
+$("practice").addEventListener("click", () => openGame(newPractice(chosenSide(), chosenLevel())));
 $("post-invite").checked = storeGet("wyrmhunt.invite") !== "0";
 $("post-invite").addEventListener("change", () =>
     storeSet("wyrmhunt.invite", $("post-invite").checked ? "1" : "0"),
@@ -2049,6 +2110,10 @@ $("post-invite").addEventListener("change", () =>
 for (const radio of document.querySelectorAll('input[name="side"]')) {
     radio.checked = radio.value === (storeGet("wyrmhunt.side") === "1" ? "1" : "0");
     radio.addEventListener("change", () => storeSet("wyrmhunt.side", String(chosenSide())));
+}
+for (const radio of document.querySelectorAll('input[name="level"]')) {
+    radio.checked = radio.value === (storeGet("wyrmhunt.level") || "easy");
+    radio.addEventListener("change", () => storeSet("wyrmhunt.level", chosenLevel()));
 }
 $("join").addEventListener("click", async () => {
     const g = curGame();
@@ -2108,7 +2173,7 @@ $("rematch").addEventListener("click", async () => {
     const g = curGame();
     if (!g) return;
     if (g.local) {
-        openGame(newPractice(seatOf(g, me)));
+        openGame(newPractice(seatOf(g, me), g.level));
         return;
     }
     const other = g.players[1 - seatOf(g, me)];

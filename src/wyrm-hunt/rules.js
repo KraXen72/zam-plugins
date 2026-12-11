@@ -349,9 +349,12 @@ export function initialState(seed) {
         decks,
         hands,
         dragon: { pos: [0, 0], w: [0, 0, 0, 0], netted: false },
-        phase: "setup", // "setup": the dwarves take position, then "play"
+        // "hands": the dragon keeps or exchanges its starting hand; "setup": the dwarves may
+        // exchange theirs and take position; then "play"
+        phase: "hands",
+        redrawn: [false, false], // each side may exchange its starting hand once
         dwarves: DWARVES.map((d) => ({ pos: null, hp: d.hp, alive: true })), // pos is set by the place act
-        turn: SIDE_DWARVES,
+        turn: SIDE_DRAGON,
         actionsUsed: 0,
         actionsMax: 0,
         dragonFirstDone: false,
@@ -562,9 +565,10 @@ export function combos(arr, k) {
 /** Every legal action for the side that has to act now (the dragon or dwarves, or the defender). */
 export function legalActions(st) {
     if (st.winner !== -1) return [];
+    if (st.phase === "hands") return [{ t: "keep" }, { t: "redraw" }];
     if (st.phase === "setup") {
         const hexes = ALL_HEXES.filter(([q, r]) => setupHexOk(st, q, r));
-        const out = [];
+        const out = st.redrawn[SIDE_DWARVES] ? [] : [{ t: "redraw" }];
         for (const a of hexes)
             for (const b of hexes)
                 for (const c of hexes) {
@@ -796,6 +800,36 @@ export function doPlay(st, side, act) {
     return true;
 }
 
+/**
+ * The advanced rule of the original: before play begins, each side may exchange its whole
+ * starting hand once. The hand goes back into the deck, which is shuffled, and four new cards
+ * are drawn. The dragon decides first ("hands" phase), the dwarves before they take position.
+ */
+export function doRedraw(st, side) {
+    const dragonDecides = st.phase === "hands" && side === SIDE_DRAGON;
+    const dwarvesDecide = st.phase === "setup" && side === SIDE_DWARVES;
+    if (!(dragonDecides || dwarvesDecide) || st.redrawn[side]) return false;
+    // the deck's order is as secret as the deal, so it seeds the new shuffle
+    const pool = st.hands[side].concat(st.decks[side]);
+    const cards = shuffle(pool, sha256("redraw:" + side + ":" + pool.join(",")));
+    st.hands[side] = cards.splice(0, 4);
+    st.decks[side] = cards;
+    st.redrawn[side] = true;
+    st.fx.push({ t: "redraw", side });
+    if (dragonDecides) startSetup(st);
+    return true;
+}
+/** The dragon keeps its starting hand. */
+export function doKeep(st, side) {
+    if (st.phase !== "hands" || side !== SIDE_DRAGON) return false;
+    startSetup(st);
+    return true;
+}
+function startSetup(st) {
+    st.phase = "setup";
+    st.turn = SIDE_DWARVES;
+}
+
 /** Setup: the dwarves take position (Archer, Warden, Netter) on three different legal hexes, then the dragon's first turn starts. */
 export function doPlace(st, side, pos) {
     if (
@@ -866,7 +900,7 @@ export function advance(st) {
             st.winner !== -1 ||
             st.pending ||
             st.needDiscard ||
-            st.phase === "setup"
+            st.phase !== "play"
         )
             return;
         const side = st.turn;
@@ -888,7 +922,8 @@ export function advance(st) {
 export function applyAct(st0, act) {
     if (!st0 || st0.winner !== -1 || !act || typeof act !== "object")
         return null;
-    if (st0.phase === "setup" && act.t !== "place") return null;
+    const setupActs = { hands: ["keep", "redraw"], setup: ["place", "redraw"] }[st0.phase];
+    if (setupActs && !setupActs.includes(act.t)) return null;
     const side = actorOf(st0);
     const st = JSON.parse(JSON.stringify(st0));
     st.fx = [];
@@ -914,6 +949,12 @@ export function applyAct(st0, act) {
             break;
         case "place":
             ok = doPlace(st, side, act.pos);
+            break;
+        case "keep":
+            ok = doKeep(st, side);
+            break;
+        case "redraw":
+            ok = doRedraw(st, side);
             break;
     }
     if (!ok) return null;

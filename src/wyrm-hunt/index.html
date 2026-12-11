@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.wyrm-hunt",
                 "name": "Wyrm Hunt",
-                "version": "1.8.0",
+                "version": "1.9.0",
                 "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -58,6 +58,11 @@
             <div class="lobby-bar frame">
                 <div class="lobby-buttons">
                     <button class="btn primary" id="practice" type="button" title="A game against the computer on this device only">Practice</button>
+                    <span class="level-pick" role="radiogroup" aria-label="Computer strength" title="How well the computer plays in practice games">
+                        <label><input type="radio" name="level" value="easy" checked /><span>Easy</span></label>
+                        <label><input type="radio" name="level" value="medium" /><span>Medium</span></label>
+                        <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+                    </span>
                     <button class="btn" id="new-game" type="button">Challenge the room</button>
                     <label class="opt"><input type="checkbox" id="post-invite" checked /> Post an invite</label>
                     <span class="spacer"></span>
@@ -154,12 +159,13 @@
                         <li>Two actions (the glowing orbs). The dragon's very first turn has one.</li>
                         <li>An action is: draw two cards from your deck, or play one card.</li>
                         <li>Hold at most six cards.</li>
+                        <li>Before play, each side may exchange its whole starting hand once: the dragon first, then the dwarves before they take position.</li>
                     </ul>
                 </article>
                 <article class="rule-card">
                     <h3>Dragon cards</h3>
                     <ul>
-                        <li>Move: up to N hexes. Flight: to any empty hex.</li>
+                        <li>Move: up to N hexes, or stay put. Flight: to any empty hex.</li>
                         <li>Bite: hit an adjacent dwarf.</li>
                         <li>Fire: hit every dwarf in one straight line.</li>
                     </ul>
@@ -167,7 +173,7 @@
                 <article class="rule-card">
                     <h3>Dwarf cards</h3>
                     <ul>
-                        <li>Step: move one dwarf. March: move one or two.</li>
+                        <li>Step: move one dwarf. March: move one or two. Moving fewer hexes, or none, is allowed.</li>
                         <li>Strike: hit the dragon from next to it. Rally: two dwarves strike.</li>
                         <li>Crossbow: the Archer shoots along a straight line.</li>
                         <li>Net: the Netter pins the dragon. Breaking free takes its whole turn.</li>

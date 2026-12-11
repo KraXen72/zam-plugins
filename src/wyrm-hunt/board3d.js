@@ -371,6 +371,26 @@ const DWARF_ATTACK = [
 ];
 /** The idle stance per dwarf: the Archer holds his crossbow in both hands, like a rifle. */
 const DWARF_IDLE = ["2H_Melee_Idle", "Idle", "Idle"];
+/** Only the Warden carries a shield; the others block with their weapon. */
+const DWARF_SHIELD = [false, true, false];
+/** How long the dragon's death takes, in seconds (see dragonFall). */
+const FALL_END = 2.8;
+
+let puffTexture = null;
+/** A soft white disc, tinted per use: a puff of dust. */
+function puffTextureOf() {
+    if (puffTexture) return puffTexture;
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,0.8)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    puffTexture = new THREE.CanvasTexture(c);
+    return puffTexture;
+}
 
 let blobTexture = null;
 /** A soft dark disc that grounds a figure; it stands in for a cast shadow. */
@@ -439,6 +459,18 @@ function rotateWorld(bone, axis, angle) {
     const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
     const world = bone.getWorldQuaternion(new THREE.Quaternion());
     const turn = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
+    bone.updateWorldMatrix(false, true);
+}
+/**
+ * Turns `bone` so the direction from it to `child` points along `dirWorld` (a unit vector
+ * in world space). `weight` blends between the current pose (0) and the aimed one (1).
+ */
+function aimBone(bone, child, dirWorld, weight) {
+    const from = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
+    const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, dirWorld), weight);
+    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const world = bone.getWorldQuaternion(new THREE.Quaternion());
     bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
     bone.updateWorldMatrix(false, true);
 }
@@ -777,15 +809,22 @@ class Board {
             });
             return o;
         };
-        const flames = () => {
+        /** A cone of flame from the mouth at `from`, forward (+Z) and down towards the ground. */
+        const flames = (from) => {
             const pts = [];
-            for (let i = 0; i < 90; i++) {
+            for (let i = 0; i < 110; i++) {
                 const t = Math.random();
-                pts.push((Math.random() - 0.5) * t * 0.9, 0.55 - t * 0.35 + (Math.random() - 0.5) * t * 0.4, 0.9 + t * 1.6);
+                pts.push(from.x + (Math.random() - 0.5) * t * 0.9, from.y - t * from.y * 0.75 + (Math.random() - 0.5) * t * 0.4, from.z + 0.1 + t * 1.7);
             }
             const geo = new THREE.BufferGeometry();
             geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
             return new THREE.Points(geo, new THREE.PointsMaterial({ map: fireTexture(), size: 0.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        };
+        const breathing = () => {
+            const d = dragon(0.7, 0.15);
+            d.updateMatrixWorld(true);
+            const mouth = d.getObjectByName("Jaw001").getWorldPosition(new THREE.Vector3());
+            return [d, flames(mouth)];
         };
         const net = () => {
             const n = this.makeNet();
@@ -796,15 +835,16 @@ class Board {
             return n;
         };
 
-        // each shot: what to show, where the camera looks from, and how tight the frame is
+        // each shot: what to show, where the camera looks from, how tight the frame is, and
+        // optionally a bone to centre on and { air: true } for a figure high above the ground
         const shots = {
             side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
             side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
             move: [() => [dragon(0, 0)], [1, 0.35, 0.3], 1.05],
-            flight: [() => [dragon(0.25, -0.5)], [0.2, -0.25, 1], 1.0],
-            bite: [() => [dragon(0.8, 0)], [0.25, 0.15, 1], 0.55, [0, 1.1, 0.8]],
-            fire: [() => [dragon(0.7, 0), flames()], [0.7, 0.2, 1], 1.05],
-            guard: [() => [dragon(0, 0.25)], [0, 0.1, -1], 0.95],
+            flight: [() => [dragon(0.25, 0.45)], [0.45, -0.05, 1], 1.0, null, { air: true }],
+            bite: [() => [dragon(0.85, 0.2)], [1, 0.2, 0.55], 0.5, "Head001"],
+            fire: [breathing, [1, 0.3, 0.25], 1.0],
+            guard: [() => [dragon(0, 0.5)], [0.35, 0.2, 1], 0.95],
             step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.15],
             march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1], 1.0],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.42)], [0.7, 0.25, 1], 0.95],
@@ -818,8 +858,8 @@ class Board {
         const portrait = window.innerWidth < window.innerHeight;
         const sideW = Math.min(1200, Math.max(480, Math.ceil(window.innerWidth * dpr * (portrait ? 1 : 0.5))));
         try {
-            for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
-                yield [kind, this.bakeShot(r, scene, cam, m, kind, build, dir, tight, look, sideW)];
+            for (const [kind, [build, dir, tight, look, extra]] of Object.entries(shots)) {
+                yield [kind, this.bakeShot(r, scene, cam, m, kind, { build, dir, tight, look, air: !!(extra && extra.air) }, sideW)];
             }
         } finally {
             r.dispose();
@@ -827,8 +867,11 @@ class Board {
         }
     }
 
-    /** Renders one picture: the figures alone for their outline, then over a backdrop. */
-    bakeShot(r, scene, cam, m, kind, build, dir, tight, look, sideW) {
+    /**
+     * Renders one picture: the figures alone for their outline, then over a backdrop.
+     * `look` names a bone to centre a close-up on; `air` keeps the ground far below.
+     */
+    bakeShot(r, scene, cam, m, kind, { build, dir, tight, look, air }, sideW) {
         const side = kind.startsWith("side");
         const w = side ? sideW : 384;
         const h = side ? Math.round(sideW * 1.25) : 384;
@@ -839,8 +882,11 @@ class Board {
         group.add(...build());
         scene.add(group);
         group.updateMatrixWorld(true);
+        const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
         const box = boundsOf(group);
-        const centre = look ? new THREE.Vector3(...look) : box.getCenter(new THREE.Vector3());
+        // the bounds come from the bones, which stop at the neck: leave room for the heads
+        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : 0.3);
+        const centre = look ? group.getObjectByName(look).getWorldPosition(new THREE.Vector3()) : box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = look ? 1.2 : Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
         const dist = ((span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * tight) / (side ? 0.8 : 1);
@@ -854,8 +900,7 @@ class Board {
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
-        const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
-        const backdrop = this.artBackdrop(m, box, cam, dragonSide);
+        const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
         scene.add(backdrop);
         scene.background = backdrop.userData.sky;
         r.render(scene, cam);
@@ -872,20 +917,22 @@ class Board {
     }
 
     /** A ground tile, a mountain and a coloured sky behind a card's figures. */
-    artBackdrop(m, box, cam, dragonSide) {
+    artBackdrop(m, box, cam, dragonSide, air) {
         const group = new THREE.Group();
         const size = box.getSize(new THREE.Vector3());
         const span = Math.max(size.x, size.z, size.y * 0.8);
         const centre = box.getCenter(new THREE.Vector3());
+        // a flying figure soars well above the valley floor
+        const floor = air ? box.min.y - span * 1.4 : box.min.y;
         const ground = m.pieces.hex_grass.clone();
-        ground.scale.setScalar(span * 1.6);
-        ground.position.set(centre.x, box.min.y, centre.z);
+        ground.scale.setScalar(span * (air ? 5 : 1.6));
+        ground.position.set(centre.x, floor, centre.z);
         group.add(ground);
         // the mountain sits behind the figures, seen from the camera
         const away = centre.clone().sub(cam.position).setY(0).normalize();
         const mountain = m.pieces[dragonSide ? "mountain_B" : "mountain_A_grass_trees"].clone();
         mountain.scale.setScalar(span * 1.3);
-        mountain.position.copy(centre).addScaledVector(away, span * 4.5).setY(box.min.y - span * 0.35);
+        mountain.position.copy(centre).addScaledVector(away, span * 4.5).setY(floor - span * 0.35);
         group.add(mountain);
         const c = document.createElement("canvas");
         c.width = 4;
@@ -1314,7 +1361,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     addDwarves(m) {
         const clips = {};
         for (const clip of m.barbarian.animations) clips[clip.name] = clip;
-        this.dwarves = this.options.dwarves.map((info, i) => {
+        const build = (i, info) => {
             const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
             if (i === 1) addHorns(bones);
             const box = new THREE.Box3().setFromObject(root, true);
@@ -1324,6 +1371,19 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             const figure = new THREE.Group();
             figure.add(miniBase(0.4, info.colour));
             figure.add(root);
+            figure.visible = false;
+            this.scene.add(figure);
+            const mixer = new THREE.AnimationMixer(root);
+            const actions = {};
+            for (const [name, clip] of Object.entries(clips))
+                actions[name] = mixer.clipAction(clip);
+            const idle = actions[DWARF_IDLE[i]];
+            idle.play();
+            idle.time = Math.random() * idle.getClip().duration;
+            return { figure, root, bones, mixer, actions, current: idle };
+        };
+        this.dwarves = this.options.dwarves.map((info, i) => {
+            const d = build(i, info);
             const ring = new THREE.Mesh(
                 new THREE.RingGeometry(0.5, 0.62, 48),
                 new THREE.MeshBasicMaterial({
@@ -1337,35 +1397,22 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             ring.rotation.x = -Math.PI / 2;
             ring.position.y = 0.03;
             ring.visible = false;
-            figure.add(ring);
-            figure.add(this.pickProxy(0.45, 1.3));
-            figure.visible = false;
-            this.scene.add(figure);
-            const mixer = new THREE.AnimationMixer(root);
-            const actions = {};
-            for (const [name, clip] of Object.entries(clips))
-                actions[name] = mixer.clipAction(clip);
-            const idle = actions[DWARF_IDLE[i]];
-            idle.play();
-            idle.time = Math.random() * clip(idle).duration;
-            return {
-                figure,
-                root,
+            d.figure.add(ring);
+            d.figure.add(this.pickProxy(0.45, 1.3));
+            // a see-through copy that shows where a move would take this dwarf
+            const preview = build(i, info);
+            this.setGhost(preview, true);
+            return Object.assign(d, {
                 ring,
-                mixer,
-                actions,
-                current: idle,
+                preview,
                 pos: null,
                 yaw: 0,
                 alive: true,
                 dead: false,
                 move: null,
                 label: this.makeLabel("dwarf", info),
-            };
+            });
         });
-        function clip(action) {
-            return action.getClip();
-        }
     }
 
     makeLabel(kind, info) {
@@ -1402,6 +1449,41 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         c.target.set(0, 0, 0.3);
         this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
         this.controls = c;
+        this.addSmoothZoom();
+    }
+
+    /**
+     * The wheel sets a zoom goal and the camera glides to it over a few frames, like smooth
+     * scrolling in a browser. A pinch still zooms directly through the orbit controls.
+     */
+    addSmoothZoom() {
+        this.zoomGoal = null;
+        // capture on the stage runs before the orbit controls' own wheel listener on the canvas
+        this.stage.addEventListener(
+            "wheel",
+            (e) => {
+                if (e.target !== this.canvas) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const pixels = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+                const c = this.controls;
+                const current = this.zoomGoal ?? this.camera.position.distanceTo(c.target);
+                this.zoomGoal = THREE.MathUtils.clamp(current * Math.exp(pixels * 0.0012), c.minDistance, c.maxDistance);
+            },
+            { capture: true, passive: false },
+        );
+    }
+
+    /** Moves the camera a share of the way to the zoom goal. Returns whether it moved. */
+    stepZoom(dt) {
+        if (this.zoomGoal === null) return false;
+        const c = this.controls;
+        const offset = this.camera.position.clone().sub(c.target);
+        const distance = offset.length();
+        const next = distance + (this.zoomGoal - distance) * (1 - Math.exp(-dt * 14));
+        if (Math.abs(this.zoomGoal - next) < 0.002) this.zoomGoal = null;
+        this.camera.position.copy(c.target).addScaledVector(offset.normalize(), next);
+        return true;
     }
 
     /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
@@ -1492,7 +1574,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.label.hidden = false;
             D.label.textContent = String(view.dragon.left);
             D.label.title = view.dragon.left + " wounds until the dragon falls";
-            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? 1 : 0.001;
+            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_END : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
         } else D.label.hidden = true;
 
@@ -1500,6 +1582,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             const d = this.dwarves[i];
             d.figure.visible = !!v.pos;
             d.label.hidden = !v.pos;
+            this.showPreview(i, v.pos && v.preview);
             if (!v.pos) {
                 d.pos = null;
                 return;
@@ -1597,7 +1680,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             else if (f.t === "block")
                 this.later(delay, () => {
                     if (f.target >= 0) {
-                        this.playDwarf(f.target, "Block", { then: DWARF_IDLE[f.target] });
+                        this.blockDwarf(f.target);
                         this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                     } else {
                         this.dragonFlinch(0.5);
@@ -1623,8 +1706,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /**
-     * The surviving dwarves celebrate. Two or three step in to meet each other and cheer
-     * together, like a high five; a lone survivor jumps with a fist in the air.
+     * The surviving dwarves celebrate. Two or three walk in to meet each other and slap
+     * their raised hands together above the middle, then cheer; a lone survivor jumps with
+     * a fist in the air.
      */
     celebrate() {
         const alive = this.dwarves.filter((d) => !d.dead);
@@ -1637,14 +1721,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const centre = new THREE.Vector3();
         for (const d of alive) centre.add(d.figure.position);
         centre.divideScalar(alive.length);
+        const meetingPoint = centre.clone().setY(DWARF_HEIGHT * 1.05);
         for (const d of alive) {
             const i = this.dwarves.indexOf(d);
             const toward = centre.clone().sub(d.figure.position).setY(0);
-            const reach = Math.min(0.6, Math.max(0, toward.length() - 0.45));
+            const reach = Math.max(0, toward.length() - 0.42);
             d.meet = { t: 0, dir: toward.normalize(), reach };
             d.yaw = yawTowards(d.figure.position, centre);
-            this.later(0.5, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
+            d.highFive = { t: 0, point: meetingPoint };
+            if (reach > 0.05) this.playDwarf(i, "Walking_A", { loop: true });
+            this.later(0.6, () => this.playDwarf(i, DWARF_IDLE[i], { loop: true }));
+            this.later(1.35, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
         }
+        // the hands meet at the top of the swing
+        this.later(0.82, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
     }
 
     /** The dragon turns from the dwarves, beats its wings and flies up and out of the valley. */
@@ -1665,6 +1755,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         }
         for (const d of this.dwarves) {
             d.meet = null;
+            d.highFive = null;
             d.root.position.x = d.root.position.z = 0;
         }
     }
@@ -1731,33 +1822,57 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /**
-     * Lunges at dwarf `target`. A blocked bite meets the dwarf's shield: the dwarf raises
-     * it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the dwarf,
-     * which rocks back and recovers.
+     * Lunges at dwarf `target`. A blocked bite meets the dwarf's shield or weapon: the dwarf
+     * raises it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the
+     * dwarf, which rocks back and recovers. Both happen on the bite's own clock (see
+     * animateDragon), so the dwarf reacts only when the teeth arrive.
      */
     resolveBite(target, blocked, dmg) {
         const D = this.dragon;
         // an already rearing dragon goes straight into the lunge
         const t = D.act && D.act.kind === "rear" ? 0.3 : 0;
-        D.act = { kind: "bite", t, reach: this.biteReach(target), blocked };
-        const contact = 0.55 - t;
+        const events = [];
         if (blocked) {
-            this.later(Math.max(0, contact - 0.25), () => this.playDwarf(target, "Block", { then: DWARF_IDLE[target] }));
-            this.later(contact, () => {
-                const d = this.dwarves[target];
-                this.dragonFlinch(0.4);
-                // the dwarf is shoved back behind the shield but holds; sparks fly off it
-                this.knockBack(target, 0.55);
-                const toDragon = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
-                this.sparkBurst(d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6), toDragon);
-                this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+            // the lunge stops at the shield at 0.55 s
+            events.push({ at: 0.3, run: () => this.blockDwarf(target) });
+            events.push({
+                at: 0.55,
+                run: () => {
+                    const d = this.dwarves[target];
+                    this.dragonFlinch(0.4);
+                    // the dwarf is shoved back behind the shield but holds; sparks fly off it
+                    this.knockBack(target, 0.55);
+                    const toDragon = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
+                    this.sparkBurst(d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6), toDragon);
+                    this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+                },
             });
         } else
-            this.later(contact, () => {
-                this.knockBack(target);
-                this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
-                this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
+            // the jaws close on the dwarf at 0.6 s
+            events.push({
+                at: 0.6,
+                run: () => {
+                    this.knockBack(target);
+                    this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
+                    this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
+                },
             });
+        D.act = { kind: "bite", t, reach: this.biteReach(target), blocked, events };
+    }
+
+    /** Dwarf i blocks: the Warden raises his shield, the others sweep their weapon up in both hands. */
+    blockDwarf(i) {
+        if (DWARF_SHIELD[i]) this.playDwarf(i, "Block", { then: DWARF_IDLE[i] });
+        else this.dwarves[i].parry = { t: 0 };
+    }
+
+    /** Shows dwarf i's see-through copy on hex `at` (a planned move), or hides it when `at` is null. */
+    showPreview(i, at) {
+        const p = this.dwarves[i].preview;
+        p.figure.visible = !!at;
+        if (!at) return;
+        p.figure.position.copy(hexCentre(at[0], at[1]));
+        if (this.dragon.pos) p.root.rotation.y = yawTowards(p.figure.position, this.dragon.figure.position);
     }
 
     /**
@@ -1809,37 +1924,51 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         d.knock = { t: 0, away, strength };
     }
 
-    /** A spray of sparks, e.g. where the dragon's teeth meet a shield. */
-    sparkBurst(at, toward) {
-        const count = 28;
+    /**
+     * A spray of particles, e.g. sparks where the dragon's teeth meet a shield. With `dust`
+     * they are a slow, drifting cloud instead of glowing sparks.
+     */
+    sparkBurst(at, toward, { color = "#ffd890", count = 28, speed = 3.2, size = 0.22, life = 0.5, dust = false } = {}) {
         const pos = new Float32Array(count * 3);
         const geo = new THREE.BufferGeometry();
         geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: fireTexture(), color: "#ffd890", size: 0.22, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        const material = new THREE.PointsMaterial({
+            map: dust ? puffTextureOf() : fireTexture(),
+            color,
+            size,
+            transparent: true,
+            depthWrite: false,
+            blending: dust ? THREE.NormalBlending : THREE.AdditiveBlending,
+        });
+        const points = new THREE.Points(geo, material);
         points.frustumCulled = false;
         this.scene.add(points);
         const vel = [];
         for (let i = 0; i < count; i++) {
-            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).multiplyScalar(3.2);
+            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * (dust ? 0.4 : 0.9), Math.random() - 0.5).multiplyScalar(speed);
             if (toward) v.addScaledVector(toward, 1.6);
             vel.push(v);
         }
-        this.sparks.push({ points, pos, vel, at: at.clone(), t: 0 });
+        // dust hardly falls; sparks drop
+        const gravity = dust ? 0.15 : 4.5;
+        this.sparks.push({ points, pos, vel, at: at.clone(), t: 0, life, gravity, dust });
     }
 
     animateSparks(dt) {
         for (let k = this.sparks.length - 1; k >= 0; k--) {
             const s = this.sparks[k];
             s.t += dt;
+            // dust drifts out ever more slowly
+            const travel = s.dust ? s.life * 0.4 * (1 - Math.exp(-s.t / (s.life * 0.35))) : s.t;
             for (let i = 0; i < s.vel.length; i++) {
                 const v = s.vel[i];
-                s.pos[i * 3] = s.at.x + v.x * s.t;
-                s.pos[i * 3 + 1] = s.at.y + v.y * s.t - 4.5 * s.t * s.t;
-                s.pos[i * 3 + 2] = s.at.z + v.z * s.t;
+                s.pos[i * 3] = s.at.x + v.x * travel;
+                s.pos[i * 3 + 1] = s.at.y + v.y * travel - s.gravity * s.t * s.t;
+                s.pos[i * 3 + 2] = s.at.z + v.z * travel;
             }
             s.points.geometry.attributes.position.needsUpdate = true;
-            s.points.material.opacity = Math.max(0, 1 - s.t / 0.5);
-            if (s.t > 0.5) {
+            s.points.material.opacity = Math.max(0, 1 - s.t / s.life) * (s.dust ? 0.7 : 1);
+            if (s.t > s.life) {
                 this.scene.remove(s.points);
                 s.points.geometry.dispose();
                 s.points.material.dispose();
@@ -1900,7 +2029,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.bolts.push({ holder, from, to, t: -delay / 0.3 });
     }
 
-    /** The hex under a pointer, or null. Figures count for the hex they stand on. */
+    /**
+     * The board hex under a pointer, or null. A figure stands in front of the hexes behind
+     * it, so the ground decides when it shows a target hex (a tall dragon would otherwise
+     * hide the hexes behind it). A target dwarf still wins over the ground behind it.
+     */
     hexAt(clientX, clientY) {
         const rect = this.canvas.getBoundingClientRect();
         const ndc = new THREE.Vector2(
@@ -1914,18 +2047,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         ].filter((f) => f.visible);
         const proxies = figures.map((f) => f.getObjectByName("pick"));
         const hit = this.raycaster.intersectObjects(proxies, false)[0];
-        let point;
-        if (hit) point = hit.object.parent.position;
-        else {
-            point = new THREE.Vector3();
-            if (
-                !this.raycaster.ray.intersectPlane(
-                    new THREE.Plane(AXIS_Y, 0),
-                    point,
-                )
-            )
-                return null;
-        }
+        const figureHex = hit ? this.hexOf(hit.object.parent.position) : null;
+        const ground = new THREE.Vector3();
+        const groundHex = this.raycaster.ray.intersectPlane(new THREE.Plane(AXIS_Y, 0), ground) ? this.hexOf(ground) : null;
+        if (!figureHex) return groundHex;
+        const view = this.view;
+        const targetDwarf = view && this.dwarves.some((d, i) => d.figure === hit.object.parent && view.targetDwarves.includes(i));
+        const groundIsTarget = view && groundHex && view.targetHexes.some((h) => h[0] === groundHex[0] && h[1] === groundHex[1]);
+        return groundIsTarget && !targetDwarf ? groundHex : figureHex;
+    }
+
+    /** The board hex at a point on the ground, or null off the board. */
+    hexOf(point) {
         const q = point.x / 1.5;
         const r = point.z / SQRT3 - q / 2;
         const h = hexRound(q, r);
@@ -1938,7 +2071,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.lastFrame = now;
         this.time += dt;
         if (!this.stage.clientWidth) return;
-        if (this.controls.update(dt)) {
+        const zoomed = this.stepZoom(dt);
+        if (this.controls.update(dt) || zoomed) {
             this.keepCameraClear();
             this.fitFog();
         }
@@ -1976,11 +2110,14 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (!D.figure.visible) return;
         const t = this.time;
         const B = D.bones;
-        // ease the wings between their raised rest pose and the netted pose
+        // ease the wings between their raised rest pose and the netted pose; a fallen dragon's
+        // wings sag the same way
         const wantNet = this.view && this.view.dragon && this.view.dragon.netted ? 1 : 0;
         D.netBlend += (wantNet - D.netBlend) * Math.min(1, dt * 3);
+        const limp = D.fall > 0 ? smooth((D.fall - 1.2) / 0.6) : 0;
+        const wingsDown = Math.max(D.netBlend, limp * 0.85);
         for (const [name, q] of Object.entries(D.rest))
-            B[name].quaternion.copy(q).slerp(D.netted[name], D.netBlend);
+            B[name].quaternion.copy(q).slerp(D.netted[name], wingsDown);
 
         // walking or flying between hexes
         let flap = 0;
@@ -2031,9 +2168,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
 
-        // breathing, wing and tail motion on top of the pose
-        const breathe = Math.sin(t * 1.6);
-        const wing = flap ? Math.sin(t * 14) * 0.5 : Math.sin(t * 1.1) * 0.06;
+        // breathing, wing and tail motion on top of the pose; a dead dragon lies still
+        const alive = 1 - limp;
+        const breathe = Math.sin(t * 1.6) * alive;
+        const wing = (flap ? Math.sin(t * 14) * 0.5 : Math.sin(t * 1.1) * 0.06) * alive;
         rotateLocal(B.Spine003, AXIS_X, breathe * 0.025);
         rotateLocal(B.ArmL, AXIS_Z, wing);
         rotateLocal(B.ArmR, AXIS_Z, -wing);
@@ -2042,15 +2180,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 rotateLocal(
                     B["Tail00" + k],
                     AXIS_Y,
-                    Math.sin(t * 1.3 - k * 0.5) * 0.06,
+                    Math.sin(t * 1.3 - k * 0.5) * 0.06 * alive,
                 );
         if (B.Spine008)
-            rotateLocal(B.Spine008, AXIS_X, Math.sin(t * 0.9) * 0.04);
+            rotateLocal(B.Spine008, AXIS_X, Math.sin(t * 0.9) * 0.04 * alive);
 
-        // bite, fire, roar
+        // bite, fire, roar; their events (a bite's contact) run on the same clock
         if (D.act) {
             const a = D.act;
             a.t += dt;
+            for (const e of a.events || [])
+                if (!e.done && a.t >= e.at) {
+                    e.done = true;
+                    e.run();
+                }
             // a rearing dragon holds its pose until the bite resolves (or gives up after 30 s)
             const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" ? 30 : 1.3;
             const k = Math.sin(Math.PI * Math.min(1, a.t / len));
@@ -2073,12 +2216,56 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.model.position.x = Math.sin(t * 60) * 0.04 * D.hurt;
         }
 
-        // the dragon topples when it has no wounds left
-        if (D.fall > 0) {
-            D.fall = Math.min(1, D.fall + dt * 0.8);
-            D.model.rotation.z = smooth(D.fall) * 1.35;
-            D.model.position.y = -smooth(D.fall) * 0.1;
-        } else D.model.rotation.z = 0;
+        if (D.fall > 0) this.dragonFall(dt);
+        else if (D.model.rotation.z !== 0) {
+            // a new game after a fallen dragon: stand it up and light its eyes again
+            D.model.rotation.set(0, D.yaw, 0);
+            D.model.position.y = 0;
+            for (const mat of D.materials) if (mat.name === "Yellow") mat.emissiveIntensity = 1.4;
+        }
+    }
+
+    /**
+     * The dragon's death, on its own clock D.fall (seconds): it rears in agony with wings
+     * thrashing and jaws wide (to 0.7 s), its legs buckle (0.6 to 1.0 s), it topples onto
+     * its side and bounces once in a cloud of dust (impact at 1.5 s), then its wings, neck
+     * and jaw go slack and the glow fades from its eyes.
+     */
+    dragonFall(dt) {
+        const D = this.dragon;
+        const B = D.bones;
+        const before = D.fall;
+        D.fall = Math.min(FALL_END, D.fall + dt);
+        const s = D.fall;
+
+        const agony = smooth(s / 0.25) * (1 - smooth((s - 0.55) / 0.25));
+        const thrash = Math.sin(s * 19) * agony;
+        rotateLocal(B.Spine005, AXIS_X, -0.5 * agony);
+        if (B.Spine008) rotateLocal(B.Spine008, AXIS_Z, 0.35 * thrash);
+        rotateLocal(B.ArmL, AXIS_Z, 0.45 * agony + 0.3 * thrash);
+        rotateLocal(B.ArmR, AXIS_Z, -0.45 * agony - 0.3 * thrash);
+
+        // falls with growing speed, like under gravity, then bounces once
+        const drop = Math.min(1, Math.max(0, (s - 0.8) / 0.7));
+        const bounce = s > 1.5 ? Math.sin(Math.PI * Math.min(1, (s - 1.5) / 0.35)) * 0.1 : 0;
+        const roll = 1.42 * drop * drop - bounce;
+        const buckle = smooth((s - 0.6) / 0.4);
+        D.model.rotation.set(0.12 * buckle * (1 - drop), D.yaw, roll);
+        D.model.position.y = 0.1 * agony - 0.12 * buckle;
+
+        const limp = smooth((s - 1.2) / 0.6);
+        rotateLocal(B.Spine005, AXIS_X, 0.45 * limp);
+        if (B.Spine008) rotateLocal(B.Spine008, AXIS_X, 0.3 * limp);
+        if (B.Jaw001) rotateLocal(B.Jaw001, AXIS_X, 0.9 * agony + 0.3 * limp);
+        for (const mat of D.materials)
+            if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - 1.5) / 1.1)) + 0.05;
+
+        if (before < 1.5 && s >= 1.5) {
+            // dust where the body hits the ground, on the side it falls to
+            const side = new THREE.Vector3(Math.cos(D.yaw), 0, -Math.sin(D.yaw));
+            const at = D.figure.position.clone().addScaledVector(side, -0.55).setY(0.15);
+            this.sparkBurst(at, null, { color: "#9a8466", count: 40, speed: 2.2, size: 0.55, life: 1.6, dust: true });
+        }
     }
 
     /**
@@ -2161,7 +2348,53 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 }
             }
             d.mixer.update(dt);
+            if (d.parry) this.parryPose(d, dt);
+            if (d.highFive) this.highFivePose(d, dt);
+            if (d.preview.figure.visible) d.preview.mixer.update(dt);
         }
+    }
+
+    /**
+     * A dwarf without a shield blocks with its weapon: both hands sweep it up from low in
+     * front to above the face, hold it there against the jaws, then let it down again.
+     * The pose goes on top of the idle clip.
+     */
+    parryPose(d, dt) {
+        const p = d.parry;
+        p.t += dt;
+        if (p.t >= 1) {
+            d.parry = null;
+            return;
+        }
+        const weight = smooth(p.t / 0.12) * (1 - smooth((p.t - 0.7) / 0.3));
+        const up = smooth((p.t - 0.05) / 0.2);
+        const facing = d.root.getWorldQuaternion(new THREE.Quaternion());
+        for (const [side, s] of [
+            ["l", 1],
+            ["r", -1],
+        ]) {
+            // the character faces +Z with its left hand on +X; the forearms meet in front
+            const upper = new THREE.Vector3(s * 0.3, -0.3 + 0.8 * up, 0.85).normalize().applyQuaternion(facing);
+            const fore = new THREE.Vector3(-s * (0.4 + 0.15 * up), -0.2 + 1.05 * up, 0.9 - 0.65 * up).normalize().applyQuaternion(facing);
+            aimBone(d.bones["upperarm" + side], d.bones["lowerarm" + side], upper, weight);
+            aimBone(d.bones["lowerarm" + side], d.bones["wrist" + side], fore, weight);
+        }
+    }
+
+    /** Raises the right arm towards the meeting point above the survivors, for the high five. */
+    highFivePose(d, dt) {
+        const h = d.highFive;
+        h.t += dt;
+        if (h.t >= 1.7) {
+            d.highFive = null;
+            return;
+        }
+        const weight = smooth((h.t - 0.5) / 0.3) * (1 - smooth((h.t - 1.3) / 0.4));
+        if (weight <= 0) return;
+        const shoulder = d.bones.upperarmr.getWorldPosition(new THREE.Vector3());
+        const reach = h.point.clone().sub(shoulder).normalize();
+        aimBone(d.bones.upperarmr, d.bones.lowerarmr, reach, weight);
+        aimBone(d.bones.lowerarmr, d.bones.wristr, reach, weight);
     }
 
     animateBolts(dt) {
@@ -2194,6 +2427,24 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.dwarves.forEach((d) =>
             put(d.label, d.figure, DWARF_HEIGHT + 0.25),
         );
+        if (this.hint && this.hint.at) put(this.hint.el, { position: this.hint.at }, DWARF_HEIGHT + 0.75);
+    }
+
+    /**
+     * Shows a bobbing arrow with a word over hex `at` (e.g. "Pick up" over a placed dwarf),
+     * or hides it when `at` is null.
+     */
+    showHint(at, text) {
+        if (!this.hint) {
+            const el = document.createElement("div");
+            el.className = "board-hint";
+            el.hidden = true;
+            this.labels.appendChild(el);
+            this.hint = { el, at: null };
+        }
+        this.hint.at = at ? hexCentre(at[0], at[1]) : null;
+        this.hint.el.hidden = !at;
+        if (at) this.hint.el.textContent = text;
     }
 }
 
