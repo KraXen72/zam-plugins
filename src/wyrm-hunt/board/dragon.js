@@ -171,6 +171,7 @@ export const dragonMethods = {
             if (mv.t >= 1) {
                 D.figure.position.copy(mv.to);
                 D.move = null;
+                this.faceAct();
                 sink = 0;
             }
         } else if (D.exit) {
@@ -261,6 +262,20 @@ export const dragonMethods = {
         }
     },
 
+    /**
+     * Turns the dragon to the target of the attack it is making (and, for a bite, measures
+     * the lunge again). An attack can start while the dragon is still walking or flying,
+     * which turns it along its way; it faces the target once it has landed.
+     */
+    faceAct() {
+        const D = this.dragon;
+        const a = D.act;
+        if (!a) return;
+        if (a.target !== undefined) a.reach = this.biteReach(a.target);
+        else if (a.dir !== undefined) D.targetYaw = yawTowards(D.figure.position, this.fireTarget(a.dir));
+        else if (a.from) D.targetYaw = yawTowards(D.figure.position, a.from);
+    },
+
     /** Drawing breath before fire: neck pulled back and swaying, chest swelling, embers rising from parted jaws. */
     inhaleMotion(a, B) {
         const ready = smooth(Math.min(1, a.t / 0.5));
@@ -280,7 +295,7 @@ export const dragonMethods = {
     dragonGuard(from) {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, from);
-        D.act = { kind: "guard", t: 0 };
+        D.act = { kind: "guard", t: 0, from: from.clone() };
     },
 
     /**
@@ -402,7 +417,8 @@ export const dragonMethods = {
 
     /** Rears up with wings raised and jaws open, holding until the bite is resolved. */
     dragonRear(target) {
-        this.dragon.act = { kind: "rear", t: 0, reach: this.biteReach(target) };
+        // biteReach turns it to the dwarf it means to bite while the dwarves decide whether to block
+        this.dragon.act = { kind: "rear", t: 0, reach: this.biteReach(target), target };
     },
 
     /**
@@ -442,7 +458,7 @@ export const dragonMethods = {
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
-        D.act = { kind: "bite", t, reach: this.biteReach(target), blocked, events };
+        D.act = { kind: "bite", t, reach: this.biteReach(target), blocked, events, target };
         return (blocked ? 0.55 : 0.6) - t;
     },
 
@@ -468,7 +484,7 @@ export const dragonMethods = {
     dragonInhale(dir) {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, this.fireTarget(dir));
-        D.act = { kind: "inhale", t: 0, embers: 0 };
+        D.act = { kind: "inhale", t: 0, embers: 0, dir };
     },
 
     /**
@@ -484,7 +500,7 @@ export const dragonMethods = {
         D.targetYaw = yawTowards(D.figure.position, far);
         // a dragon that has drawn its breath already breathes out sooner
         const start = D.act && D.act.kind === "inhale" ? 0.15 : 0.35;
-        D.act = { kind: "fire", t: 0 };
+        D.act = { kind: "fire", t: 0, dir };
         // where along the burst each dwarf stands, 0 at the dragon and 1 at the burst's end
         const reach = far.clone().sub(D.figure.position).setY(0);
         const length = reach.length();
