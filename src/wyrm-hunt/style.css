@@ -269,9 +269,8 @@ select {
     border-radius: var(--frame-radius);
     cursor: pointer;
     transition:
-        flex 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
-        border-color 0.3s,
-        box-shadow 0.3s;
+        border-color 0.2s,
+        box-shadow 0.2s;
 }
 .side-card.dragon {
     background: radial-gradient(90% 70% at 50% 40%, rgba(170, 40, 20, 0.55), rgba(25, 8, 5, 0.85));
@@ -284,19 +283,24 @@ select {
     opacity: 0;
     pointer-events: none;
 }
+/* the halves stay 50/50: hover draws a gold outline, the picked side also glows inside.
+   The glow sits on ::before above the picture, which would otherwise cover an inset shadow */
 .side-card:hover,
-.side-card:focus-within {
-    flex: 1.5;
-}
+.side-card:focus-within,
 .side-card:has(input:checked) {
-    flex: 1.35;
     border-color: var(--gold);
-    box-shadow:
-        0 0 0 1px var(--gold),
-        0 0 30px rgba(226, 180, 82, 0.35);
+    box-shadow: 0 0 0 1px var(--gold);
 }
-.split:hover .side-card:has(input:checked):not(:hover) {
-    flex: 1;
+.side-card:has(input:checked)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow:
+        inset 0 0 0 2px var(--gold),
+        inset 0 0 56px rgba(226, 180, 82, 0.6);
+    pointer-events: none;
 }
 .side-art {
     position: absolute;
@@ -305,12 +309,6 @@ select {
     height: 100%;
     object-fit: cover;
     filter: saturate(0.85) brightness(0.8);
-    will-change: transform;
-    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.side-card:hover .side-art,
-.side-card:has(input:checked) .side-art {
-    transform: scale(1.06);
 }
 /* brightening the hovered picture fades in a light overlay; a filter change would repaint the image every frame */
 .side-card::after {
@@ -573,9 +571,9 @@ select {
 .hud {
     position: absolute;
     top: 118px;
-    width: 172px;
-    padding: 8px 10px;
-    font-size: 14px;
+    width: 284px;
+    padding: 10px 12px;
+    font-size: 16px;
 }
 #mat {
     left: 8px;
@@ -603,8 +601,14 @@ select {
 .hud-row {
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 26px;
+    gap: 7px;
+    height: 32px;
+}
+.hud-row .count {
+    min-width: 34px;
+    text-align: right;
+    font: 700 16px Georgia, serif;
+    color: var(--bone);
 }
 .hud-row > .icon {
     width: 20px;
@@ -629,8 +633,8 @@ select {
     gap: 1px;
 }
 .drops .icon {
-    width: 15px;
-    height: 15px;
+    width: 17px;
+    height: 17px;
     color: rgba(255, 230, 190, 0.18);
 }
 .drops .icon.on {
@@ -808,7 +812,7 @@ select {
     box-shadow:
         inset 0 0 0 2px #2a211a,
         0 6px 16px rgba(0, 0, 0, 0.6);
-    overflow: hidden;
+    overflow: visible;
     cursor: pointer;
     pointer-events: auto;
     transform-origin: 50% 100%;
@@ -984,37 +988,204 @@ select {
 
 .rules {
     position: fixed;
-    inset: 6% 6%;
-    max-width: 640px;
-    margin: 0 auto;
+    inset: 0;
     display: flex;
     flex-direction: column;
+    align-items: center;
+    padding: 14px 12px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(18, 14, 11, 0.7), rgba(8, 6, 4, 0.94));
     z-index: 10;
 }
 .rules header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px 0;
+    width: min(980px, 100%);
+    padding: 0 4px 10px;
 }
 .rules h2 {
     margin: 0;
-    font: 400 26px "Almendra SC", serif;
+    font: 400 30px "Almendra SC", serif;
     color: var(--gold);
+    text-shadow: 0 2px 6px #000;
 }
-.rules-body {
+.rule-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+    width: min(980px, 100%);
     overflow-y: auto;
-    padding: 4px 16px 14px;
+    padding: 6px 4px 20px;
+}
+/* a scrap of old parchment with torn edges (clip-path) and burnt, stained corners */
+.rule-card {
+    padding: 16px 18px 18px;
+    color: #3a2a18;
+    background:
+        radial-gradient(circle at 12% 8%, rgba(110, 70, 30, 0.35), transparent 30%),
+        radial-gradient(circle at 92% 94%, rgba(90, 50, 20, 0.45), transparent 32%),
+        radial-gradient(ellipse at 50% 50%, #e8d5a8 40%, #c9ab72 100%);
+    box-shadow: inset 0 0 26px rgba(80, 45, 15, 0.55);
+    filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.6));
+    clip-path: polygon(0% 3%, 6% 0%, 18% 2%, 31% 0%, 47% 2.5%, 60% 0.5%, 74% 2%, 88% 0%, 100% 2%, 98.5% 18%, 100% 36%, 98% 55%, 100% 74%, 98.5% 90%, 100% 98%, 86% 100%, 70% 97.5%, 55% 100%, 40% 98%, 24% 100%, 9% 97.5%, 0% 100%, 1.5% 82%, 0% 63%, 2% 44%, 0% 25%);
+    animation: rule-rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.rule-card:nth-child(even) {
+    transform: rotate(0.8deg);
+}
+.rule-card:nth-child(3n) {
+    transform: rotate(-1deg);
+}
+.rule-card h3 {
+    margin: 0 0 8px;
+    font: 400 22px "Almendra SC", serif;
+    color: #6a1b10;
+    border-bottom: 1px solid rgba(106, 27, 16, 0.35);
+}
+.rule-card ul {
+    margin: 0;
+    padding-left: 18px;
     font-size: 16px;
-    line-height: 1.4;
-    color: var(--parchment);
+    line-height: 1.38;
 }
-.rules-body b {
-    color: var(--bone);
+.rule-card li + li {
+    margin-top: 5px;
 }
-.rules .credits {
+.rule-card.credits ul {
+    font-size: 13px;
+}
+@keyframes rule-rise {
+    from {
+        opacity: 0;
+        translate: 0 60px;
+    }
+}
+.rules-open {
+    height: 44px;
+    padding: 0 16px 0 12px;
+    gap: 8px;
+    font: 400 19px "Almendra SC", serif;
+}
+.rules-open .icon {
+    width: 26px;
+    height: 26px;
+}
+
+/* the hunt timer: the dwarves' cards left; embers fly off as it burns down */
+.hunt-timer {
+    position: absolute;
+    top: 116px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(460px, calc(100% - 600px));
+    min-width: 220px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: auto;
+}
+.hunt-timer {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+.timer-note {
+    width: 100%;
+    text-align: center;
     font-size: 13px;
     color: var(--muted);
+    text-shadow: 0 1px 3px #000;
+}
+.hunt-timer.low .timer-note {
+    color: #ffb27a;
+}
+.hunt-timer[hidden] {
+    display: none;
+}
+.timer-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font: 400 16px "Almendra SC", serif;
+    color: var(--parchment);
+    text-shadow: 0 1px 3px #000;
+    white-space: nowrap;
+}
+.timer-label .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--gold);
+}
+.timer-bar {
+    position: relative;
+    flex: 1;
+    height: 18px;
+    border: 2px solid #6d5d4c;
+    border-radius: 9px;
+    background: linear-gradient(#0d0907, #261b13);
+    box-shadow:
+        inset 0 2px 5px #000,
+        0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.timer-fill {
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    max-width: calc(100% - 4px);
+    border-radius: 6px;
+    background: linear-gradient(#ffd27a, #e2b452 45%, #a8661c);
+    box-shadow: 0 0 12px rgba(255, 190, 90, 0.6);
+    transition: width 0.7s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.hunt-timer.low .timer-fill {
+    background: linear-gradient(#ff9a6a, var(--ember) 45%, #8a1d10);
+    box-shadow: 0 0 14px var(--ember-glow);
+    animation: timer-pulse 1.1s ease-in-out infinite;
+}
+.timer-sparks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.spark {
+    position: absolute;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px;
+    border-radius: 50%;
+    background: #ffd27a;
+    box-shadow: 0 0 6px 2px rgba(255, 150, 60, 0.9);
+    animation: spark-fly 0.9s ease-out both;
+}
+.hunt-timer.hit .timer-bar {
+    animation: timer-shake 0.35s;
+}
+.timer-count {
+    min-width: 28px;
+    font: 700 22px Georgia, serif;
+    color: var(--bone);
+    text-shadow: 0 1px 3px #000;
+}
+@keyframes spark-fly {
+    to {
+        transform: translate(var(--dx), var(--dy)) scale(0.2);
+        opacity: 0;
+    }
+}
+@keyframes timer-shake {
+    25% {
+        transform: translateX(-3px);
+    }
+    50% {
+        transform: translateX(3px);
+    }
+    75% {
+        transform: translateX(-1px);
+    }
+}
+@keyframes timer-pulse {
+    50% {
+        filter: brightness(1.35);
+    }
 }
 
 /* ---- Small screens -------------------------------------------------------------------- */
@@ -1023,8 +1194,22 @@ select {
     .player .cards {
         display: none;
     }
+    .hunt-timer {
+        width: calc(100% - 16px);
+        min-width: 0;
+        top: 112px;
+    }
+    .timer-label span,
+    .rules-open {
+        font-size: 16px;
+    }
+    .hud-row .count {
+        min-width: 24px;
+        font-size: 13px;
+    }
     .hud {
-        width: 132px;
+        top: 146px;
+        width: 150px;
         padding: 6px 7px;
         font-size: 13px;
     }
@@ -1129,4 +1314,82 @@ select {
 }
 .hand {
     bottom: 16px;
+}
+
+/* a selected card with two options shows them above it as round buttons that pop in */
+.opt-pop {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 12px);
+    transform: translateX(-50%);
+    display: flex;
+    gap: 14px;
+    z-index: 5;
+}
+.opt-choice {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #5a3e26, #1a100a);
+    color: var(--bone);
+    box-shadow:
+        0 0 14px rgba(226, 180, 82, 0.45),
+        0 6px 14px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+    animation: opt-pop-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+    transition:
+        transform 0.16s ease-out,
+        box-shadow 0.16s;
+}
+.opt-choice .icon {
+    width: 32px;
+    height: 32px;
+}
+.opt-choice .opt-label {
+    position: absolute;
+    bottom: calc(100% + 3px);
+    white-space: nowrap;
+    font: 700 13px "Almendra", serif;
+    text-shadow: 0 1px 2px #000;
+}
+.opt-choice:hover {
+    transform: scale(1.18);
+    box-shadow:
+        0 0 22px rgba(255, 196, 90, 0.8),
+        0 8px 18px rgba(0, 0, 0, 0.6);
+}
+@keyframes opt-pop-in {
+    from {
+        transform: scale(0.3) translateY(18px);
+        opacity: 0;
+    }
+}
+
+/* an option whose dwarf is dead: struck through with a red slash */
+.opt-medal.lost {
+    position: relative;
+    opacity: 0.55;
+    filter: grayscale(1);
+}
+.opt-medal.lost::after {
+    content: "";
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    height: 3px;
+    background: var(--blood);
+    transform: rotate(-40deg);
+    box-shadow: 0 0 3px #000;
+}
+.names > span.lost {
+    text-decoration: line-through;
+    text-decoration-color: var(--blood);
+    text-decoration-thickness: 2px;
+    opacity: 0.6;
 }

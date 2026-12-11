@@ -1,6 +1,6 @@
 import { ZamWidget } from "./widget-api.js";
 import { Sfx } from "./sfx.js";
-import { sha256, randomHex, DIRS, SIDE_DWARVES, WOUNDS, AREAS, DWARVES, CARDS, KIND_NAME, optName, cardName, defenceKind, hasDefence, onBoard, hk, ALL_HEXES, setupHexOk, totalWounds, actorOf, dealSeed, initialState, playOptions, canFury, applyAct, woundPlan, wireAct } from "./rules.js";
+import { sha256, randomHex, DIRS, SIDE_DWARVES, WOUNDS, AREAS, DWARVES, CARDS, KIND_NAME, optName, cardName, defenceKind, hasDefence, onBoard, hk, cardIds, ALL_HEXES, setupHexOk, totalWounds, actorOf, dealSeed, initialState, playOptions, canFury, applyAct, woundPlan, wireAct } from "./rules.js";
 import { icon, mountIcons } from "./icons.js";
 import { botChoose } from "./ai.js";
 import { create as createBoard3d } from "./board3d.js";
@@ -766,6 +766,7 @@ function renderGame() {
 
     const finished = isDone(g);
     renderMat(st);
+    renderTimer(st);
     renderHand(g);
     renderActions(g);
     renderPanel(g);
@@ -785,6 +786,42 @@ function renderGame() {
     $("log").textContent = "";
     for (const line of (g.log || []).slice(-3)) $("log").appendChild(el("li", {}, line));
 }
+/**
+ * The hunt timer: the dwarves' cards left in deck and hand. When it reaches zero the
+ * dragon wins, so every drop sends a burst of embers off the end of the bar.
+ */
+const DWARF_DECK_SIZE = cardIds(SIDE_DWARVES).length;
+let timerLeft = -1;
+function renderTimer(st) {
+    const bar = $("hunt-timer");
+    bar.hidden = !st;
+    if (!st) return;
+    const total = DWARF_DECK_SIZE;
+    const left = st.decks[SIDE_DWARVES].length + st.hands[SIDE_DWARVES].length;
+    const share = left / total;
+    $("timer-fill").style.width = share * 100 + "%";
+    $("timer-count").textContent = String(left);
+    bar.classList.toggle("low", share <= 0.25);
+    if (timerLeft > left) timerSparks(share, Math.min(24, 6 + (timerLeft - left) * 4));
+    timerLeft = left;
+}
+function timerSparks(share, count) {
+    const box = $("timer-sparks");
+    for (let i = 0; i < count; i++) {
+        const s = el("span", { className: "spark" });
+        s.style.left = share * 100 + "%";
+        s.style.setProperty("--dx", (Math.random() * 90 - 20).toFixed(0) + "px");
+        s.style.setProperty("--dy", (-Math.random() * 46 - 8).toFixed(0) + "px");
+        s.style.animationDelay = (Math.random() * 0.12).toFixed(2) + "s";
+        box.appendChild(s);
+        setTimeout(() => s.remove(), 1100);
+    }
+    const bar = $("hunt-timer");
+    bar.classList.remove("hit");
+    void bar.offsetWidth; // restarts the shake
+    bar.classList.add("hit");
+}
+/** A row of blood drops with the count beside it, e.g. "3/5". */
 function drops(filled, total) {
     const row = el("span", { className: "drops" });
     for (let i = 0; i < total; i++) row.appendChild(icon("drop", i < filled ? "on" : ""));
@@ -800,7 +837,7 @@ function renderMat(st) {
     AREAS.forEach((A, a) => {
         const w = st ? st.dragon.w[a] : 0;
         const row = el("div", { className: "hud-row" + (w >= A.cap ? " lost" : ""), title: A.name + ": " + w + " of " + A.cap + " wounds" });
-        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), drops(w, A.cap));
+        row.append(icon(AREA_ICON[a]), el("span", { className: "label" }, A.name), drops(w, A.cap), el("span", { className: "count" }, w + "/" + A.cap));
         mat.appendChild(row);
     });
     if (st && st.dragon.netted) mat.appendChild(el("div", { className: "hud-row" }, "Netted"));
@@ -815,7 +852,7 @@ function renderMat(st) {
         const row = el("div", { className: "hud-row" + (d.alive ? "" : " down"), title: info.name + ": " + d.hp + " of " + info.hp + " health" });
         const medal = el("span", { className: "medal" }, DWARF_LETTER[i]);
         medal.style.setProperty("--dwarf", DWARF_COLOUR[i]);
-        row.append(medal, el("span", { className: "label" }, info.name), drops(d.hp, info.hp));
+        row.append(medal, el("span", { className: "label" }, info.name), drops(d.hp, info.hp), el("span", { className: "count" }, d.hp + "/" + info.hp));
         dw.appendChild(row);
     });
 }
@@ -900,6 +937,8 @@ function renderHand(g) {
             old.classList.toggle("discard", flags.discard);
             old.classList.toggle("dim", flags.dim);
             old.setAttribute("aria-pressed", flags.sel ? "true" : "false");
+            optionPop(old, id);
+            markLostOptions(old, id, st);
             hand.appendChild(old); // keeps the hand order
             continue;
         }
@@ -916,10 +955,51 @@ function renderHand(g) {
         if (old) old.replaceWith(node);
         hand.appendChild(node);
         handCards.set(id, node);
+        optionPop(node, id);
+        markLostOptions(node, id, st);
     }
     if (!ids.length) hand.appendChild(el("p", { className: "empty" }, "No cards in hand."));
     void hand.offsetWidth; // new cards start at the deck before they move
     layoutHand(handHover);
+}
+/** The dwarf an option needs alive: Crossbow needs the Archer, Net the Netter. */
+const OPTION_DWARF = { crossbow: 0, net: 2 };
+/** Crosses out the options on a card that can no longer be used because their dwarf is dead. */
+function markLostOptions(node, id, st) {
+    const medals = node.querySelectorAll(".opt-medal");
+    const names = node.querySelectorAll(".names > span");
+    CARDS[id].opts.forEach((o, oi) => {
+        const needs = OPTION_DWARF[o.k];
+        const lost = needs !== undefined && !st.dwarves[needs].alive;
+        medals[oi].classList.toggle("lost", lost);
+        names[oi].classList.toggle("lost", lost);
+        if (lost) medals[oi].title = DWARVES[needs].name + " is dead";
+    });
+}
+/**
+ * When the selected card has two usable options, they pop up above the card as round
+ * buttons. They sit inside the card, so they follow its tilt on the arc.
+ */
+function optionPop(node, id) {
+    const old = node.querySelector(".opt-pop");
+    if (old) old.remove();
+    if (view.card !== id || view.opt !== -1) return;
+    const opts = [];
+    for (const o of view.all) if (!opts.includes(o.opt)) opts.push(o.opt);
+    if (opts.length < 2) return;
+    const pop = el("span", { className: "opt-pop" });
+    opts.forEach((oi, n) => {
+        const o = CARDS[id].opts[oi];
+        const b = el("button", { type: "button", className: "opt-choice", title: optName(o) });
+        b.style.animationDelay = n * 60 + "ms";
+        b.append(icon(o.k), el("span", { className: "opt-label" }, optName(o)));
+        b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            setOpt(oi);
+        });
+        pop.appendChild(b);
+    });
+    node.appendChild(pop);
 }
 /** Where the deck is, as a card transform in the hand's coordinates. */
 function deckTransform() {
@@ -1115,30 +1195,7 @@ function renderPanel(g) {
         return;
     }
     if (view.card >= 0 && actor === slot) {
-        const opts = [];
-        for (const o of view.all)
-            if (opts.indexOf(o.opt) === -1) opts.push(o.opt);
-        if (opts.length > 1 && view.opt === -1) {
-            panel.hidden = false;
-            panel.appendChild(
-                el(
-                    "p",
-                    { className: "note" },
-                    "Which option do you want to use?",
-                ),
-            );
-            const row = el("div", { className: "row" });
-            for (const oi of opts) {
-                const b = el(
-                    "button",
-                    { type: "button", className: "btn" },
-                    optName(CARDS[view.card].opts[oi]),
-                );
-                b.addEventListener("click", () => setOpt(oi));
-                row.appendChild(b);
-            }
-            panel.appendChild(row);
-        }
+        // a card with two usable options shows them above the card itself (see optionPop)
         if (view.chosen) {
             const plan = woundPlan(st, view.chosen);
             if (plan && plan.choose) {
@@ -1808,8 +1865,17 @@ mountIcons(document);
 
 // ---- Resign, rematch, delete, join ------------------------------------------------------
 $("back").addEventListener("click", closeGame);
+/** Opens or closes the rules; each rule card rises in a little after the one before. */
 function toggleRules() {
-    $("rules").hidden = !$("rules").hidden;
+    const box = $("rules");
+    box.hidden = !box.hidden;
+    if (box.hidden) return;
+    box.querySelectorAll(".rule-card").forEach((card, n) => {
+        card.style.animation = "none";
+        void card.offsetWidth;
+        card.style.animation = "";
+        card.style.animationDelay = n * 70 + "ms";
+    });
 }
 $("rules-btn").addEventListener("click", toggleRules);
 $("lobby-rules").addEventListener("click", toggleRules);
