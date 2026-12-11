@@ -19,8 +19,23 @@ export function fireTexture() {
 }
 
 /**
- * A short burst of fire particles from `from` towards `to`. Fire that reaches a blocking
- * dwarf parts around him and flows on in two streams on either side.
+ * How each dwarf in a line of fire meets the flames, nearest the dragon first. `blocked[i]`
+ * says whether the i-th dwarf in the line blocks. A dwarf who blocks with someone behind him
+ * ducks, and the fire passes over his head on to them; the last dwarf in the line turns the
+ * fire aside to both sides when he blocks. A dwarf who does not block is hit, and the fire
+ * goes on through him.
+ *
+ * @param {boolean[]} blocked
+ * @returns {("hit" | "duck" | "deflect")[]}
+ */
+export function fireReactions(blocked) {
+    return blocked.map((b, i) => (!b ? "hit" : i < blocked.length - 1 ? "duck" : "deflect"));
+}
+
+/**
+ * A short burst of fire particles from `from` towards `to`. Fire that reaches a ducking dwarf
+ * rises over his head; at a dwarf who turns it aside it parts and flows on in two streams on
+ * either side of him.
  */
 export class FireBurst {
     constructor(scene, texture) {
@@ -51,7 +66,7 @@ export class FireBurst {
         ]);
         this.t = -1;
     }
-    /** Starts a burst; `blockers` are the positions of dwarves holding up a guard. */
+    /** Starts a burst; `blockers` are the dwarves in its way, as { pos, duck }. */
     start(from, to, blockers = []) {
         this.from = from.clone();
         this.dir = to.clone().sub(from);
@@ -59,9 +74,9 @@ export class FireBurst {
         const along = this.dir.clone().setY(0).normalize();
         const side = new THREE.Vector3(-along.z, 0, along.x);
         // where along the burst (0 at the mouth, 1 at its end) each blocker stands, and how far to its side
-        this.blockers = blockers.map((p) => {
-            const rel = p.clone().sub(from).setY(0);
-            return { at: rel.dot(along) / len, off: rel.dot(side) };
+        this.blockers = blockers.map((b) => {
+            const rel = b.pos.clone().sub(from).setY(0);
+            return { at: rel.dot(along) / len, off: rel.dot(side), duck: b.duck };
         });
         this.len = len;
         this.t = 0;
@@ -88,6 +103,12 @@ export class FireBurst {
             let lateral = sx * spread;
             let rise = 0;
             for (const b of this.blockers) {
+                if (b.duck) {
+                    // the flame lifts over the ducking dwarf's head and settles again behind him
+                    const near = 1 - Math.min(1, Math.abs(along - b.at) / 0.12);
+                    rise += 0.45 * near * near * (3 - 2 * near);
+                    continue;
+                }
                 // from just in front of the dwarf, the flame is pushed out to his sides
                 const past = along - (b.at - 0.07);
                 if (past <= 0) continue;

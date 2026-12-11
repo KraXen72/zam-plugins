@@ -156,6 +156,44 @@ export const dwarfMethods = {
         });
     },
 
+    /** Dwarf i crouches with his arms over his head for `hold` seconds, while fire passes over him. */
+    duckDwarf(i, hold) {
+        this.dwarves[i].duck = { t: 0, len: hold + 0.5 };
+    },
+
+    /**
+     * One frame of a duck (see duckDwarf): the knees bend, the body leans forward and the arms
+     * cover the head. The feet stay on the base. The pose goes on top of the current clip.
+     */
+    duckPose(d, dt) {
+        const p = d.duck;
+        p.t += dt;
+        if (p.t >= p.len) {
+            d.duck = null;
+            d.root.position.y = 0.09;
+            return;
+        }
+        const weight = smooth(p.t / 0.18) * (1 - smooth((p.t - p.len + 0.3) / 0.3));
+        const b = d.bones;
+        const facing = d.root.getWorldQuaternion(new THREE.Quaternion());
+        const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(facing);
+        const footBefore = b.footl.getWorldPosition(new THREE.Vector3()).y;
+        // the character faces +Z with its left side on +X
+        for (const [side, s] of [
+            ["l", 1],
+            ["r", -1],
+        ]) {
+            aimBone(b["upperleg" + side], b["lowerleg" + side], dir(s * 0.25, -0.3, 1), weight);
+            aimBone(b["lowerleg" + side], b["foot" + side], dir(0, -1, -0.45), weight);
+            aimBone(b["upperarm" + side], b["lowerarm" + side], dir(s * 0.35, 0.9, 0.45), weight);
+            aimBone(b["lowerarm" + side], b["wrist" + side], dir(-s * 0.9, 0.25, 0.3), weight);
+        }
+        aimBone(b.chest, b.head, dir(0, 0.55, 1), weight);
+        // the bent legs lift the feet: lower the body until they touch the base again
+        const footAfter = b.footl.getWorldPosition(new THREE.Vector3()).y;
+        d.root.position.y = 0.09 - (footAfter - footBefore);
+    },
+
     /** Two blue circles spread out under each of the given dwarves, one after the other. */
     pulseDwarves(list) {
         for (const i of list) this.dwarves[i].pulseT = 0;
@@ -275,6 +313,7 @@ export const dwarfMethods = {
             if (d.lie) this.animateLying(d, dt);
             d.mixer.update(dt);
             if (d.parry) this.parryPose(d, dt);
+            if (d.duck) this.duckPose(d, dt);
             if (d.highFive) this.highFivePose(d, dt);
             if (d.preview.figure.visible) d.preview.mixer.update(dt);
             this.animatePulse(d, dt);

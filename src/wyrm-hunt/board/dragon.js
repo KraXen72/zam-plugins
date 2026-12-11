@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { rotateWorld, turnAngle, AXIS_Y, AXIS_Z, rotateLocal, AXIS_X, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, poseDragon, miniBase, DRAGON_LENGTH, recolourDragon, FALL_END, DWARF_HEIGHT } from "./models.js";
 
 export const dragonMethods = {
@@ -440,9 +441,10 @@ export const dragonMethods = {
 
     /**
      * Breathes fire in direction `dir`. `outcomes` are the hit and block effects for the
-     * dwarves in the line: each reacts when the flames reach him. A blocking dwarf raises his
-     * guard just before and the fire parts around him. Returns the seconds until the fire
-     * has reached the last of them.
+     * dwarves in the line: each reacts when the flames reach him (see fireReactions). A dwarf
+     * with others behind him ducks under the fire; the last one in the line raises his guard
+     * and the fire parts around him. Returns the seconds until the fire has reached the last
+     * of them.
      */
     resolveFire(dir, outcomes) {
         const D = this.dragon;
@@ -451,7 +453,18 @@ export const dragonMethods = {
         // a dragon that has drawn its breath already breathes out sooner
         const start = D.act && D.act.kind === "inhale" ? 0.15 : 0.35;
         D.act = { kind: "fire", t: 0 };
-        const blockers = outcomes.filter((f) => f.t === "block").map((f) => this.dwarves[f.target].figure.position);
+        // where along the burst each dwarf stands, 0 at the dragon and 1 at the burst's end
+        const reach = far.clone().sub(D.figure.position).setY(0);
+        const length = reach.length();
+        reach.normalize();
+        const line = outcomes
+            .map((f) => ({ f, d: this.dwarves[f.target], along: this.dwarves[f.target].figure.position.clone().sub(D.figure.position).setY(0).dot(reach) / length }))
+            .sort((a, b) => a.along - b.along);
+        const reactions = fireReactions(line.map((x) => x.f.t === "block"));
+        const blockers = [];
+        line.forEach((x, k) => {
+            if (reactions[k] !== "hit") blockers.push({ pos: x.d.figure.position, duck: reactions[k] === "duck" });
+        });
         this.later(start, () => {
             const mouth = D.bones.Jaw001 || D.bones.Head001;
             const from = mouth.getWorldPosition(new THREE.Vector3());
@@ -460,16 +473,14 @@ export const dragonMethods = {
             this.fire.start(from, to, blockers);
         });
         // the flame front travels the burst's length in about 0.6 s (see FireBurst.tick)
-        const reach = far.clone().sub(D.figure.position).setY(0);
-        const length = reach.length();
-        reach.normalize();
         let last = start;
-        for (const f of outcomes) {
-            const d = this.dwarves[f.target];
-            const along = d.figure.position.clone().sub(D.figure.position).setY(0).dot(reach) / length;
+        line.forEach(({ f, d, along }, k) => {
             const at = start + Math.max(0, along) / 1.68;
             last = Math.max(last, at);
-            if (f.t === "block") {
+            if (reactions[k] === "duck") {
+                this.later(Math.max(0, at - 0.35), () => this.duckDwarf(f.target, 0.9));
+                this.later(at, () => this.popText(d.figure, DWARF_HEIGHT + 0.3, "Ducked", "blocked"));
+            } else if (reactions[k] === "deflect") {
                 this.later(Math.max(0, at - 0.3), () => this.blockDwarf(f.target, 0.9));
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
@@ -482,7 +493,7 @@ export const dragonMethods = {
                     this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
-        }
+        });
         return last;
     },
 
