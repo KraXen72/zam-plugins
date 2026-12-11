@@ -162,75 +162,39 @@ export const KIND_NAME = {
     shield: "Shield",
 };
 // [side, options as [kind, n] pairs, copies]
+// The decks follow the original game. The German rulebook (p. 6 and p. 9) prints how many
+// cards carry each symbol, and photos of the cards (a review photo of the whole dwarf deck
+// in piles, the publisher's card spreads) show which symbols share a card, the values, and
+// the dwarf pile sizes. Where neither shows something, it is our guess:
+// - the split of the dragon's Bite/Move cards into Bite 2 / Move 1 and Bite 1 / Move 2;
+// - which dwarf Step/Shield cards step 2 and which single Strikes hit for 2.
 export const CARD_SPEC = [
     [SIDE_DRAGON, [["flight", 0]], 5],
-    [SIDE_DRAGON, [["move", 2]], 3],
+    [SIDE_DRAGON, [["move", 1]], 1],
+    [SIDE_DRAGON, [["move", 2]], 2],
     [SIDE_DRAGON, [["guard", 0]], 5],
-    [
-        SIDE_DRAGON,
-        [
-            ["move", 1],
-            ["guard", 0],
-        ],
-        3,
-    ],
-    [
-        SIDE_DRAGON,
-        [
-            ["bite", 2],
-            ["move", 2],
-        ],
-        14,
-    ],
+    [SIDE_DRAGON, [["move", 1], ["guard", 0]], 3],
+    [SIDE_DRAGON, [["bite", 2], ["move", 1]], 7],
+    [SIDE_DRAGON, [["bite", 1], ["move", 2]], 7],
     [SIDE_DRAGON, [["fire", 1]], 3],
     [SIDE_DRAGON, [["fire", 2]], 2],
     [SIDE_DRAGON, [["bite", 3]], 3],
     [SIDE_DWARVES, [["march", 1]], 2],
-    [
-        SIDE_DWARVES,
-        [
-            ["strike", 1],
-            ["step", 1],
-        ],
-        6,
-    ],
-    [
-        SIDE_DWARVES,
-        [
-            ["step", 1],
-            ["shield", 0],
-        ],
-        11,
-    ],
-    [SIDE_DWARVES, [["strike", 2]], 3],
+    [SIDE_DWARVES, [["strike", 1], ["step", 1]], 6],
+    [SIDE_DWARVES, [["step", 1], ["shield", 0]], 4],
+    [SIDE_DWARVES, [["step", 2], ["shield", 0]], 2],
+    [SIDE_DWARVES, [["march", 1], ["shield", 0]], 5],
+    [SIDE_DWARVES, [["strike", 1]], 1],
+    [SIDE_DWARVES, [["strike", 2]], 2],
     [SIDE_DWARVES, [["crossbow", 1]], 2],
-    [
-        SIDE_DWARVES,
-        [
-            ["crossbow", 1],
-            ["step", 1],
-        ],
-        2,
-    ],
+    [SIDE_DWARVES, [["crossbow", 1], ["step", 2]], 1],
+    [SIDE_DWARVES, [["crossbow", 1], ["strike", 1]], 1],
+    [SIDE_DWARVES, [["crossbow", 1], ["march", 1]], 1],
     [SIDE_DWARVES, [["rally", 1]], 4],
     [SIDE_DWARVES, [["shield", 0]], 4],
-    [SIDE_DWARVES, [["net", 0]], 2],
-    [
-        SIDE_DWARVES,
-        [
-            ["net", 0],
-            ["shield", 0],
-        ],
-        1,
-    ],
-    [
-        SIDE_DWARVES,
-        [
-            ["net", 0],
-            ["step", 1],
-        ],
-        1,
-    ],
+    [SIDE_DWARVES, [["net", 0]], 1],
+    [SIDE_DWARVES, [["net", 0], ["step", 1]], 1],
+    [SIDE_DWARVES, [["net", 0], ["shield", 0]], 1],
 ];
 // Card id = index here. Dragon cards come first (ids 0 to 37), then the dwarves'.
 export const CARDS = [];
@@ -716,7 +680,8 @@ export function doRespond(st, side, block) {
     }
     const avail = st.hands[side].filter((id) => hasDefence(id, side));
     if (block.length > avail.length) return false;
-    const used = avail.slice(0, block.length);
+    // spend the defence cards whose other option is worth least: plain defence cards first
+    const used = avail.slice().sort((a, b) => spareCost(a, side) - spareCost(b, side)).slice(0, block.length);
     st.hands[side] = st.hands[side].filter((id) => used.indexOf(id) === -1);
     st.pending = null;
     resolveHits(st, P.hits, block.slice(), P.alloc);
@@ -868,12 +833,22 @@ export function checkWin(st) {
     if (totalWounds(st) >= WOUNDS) st.winner = SIDE_DWARVES;
     else if (st.dwarves.every((d) => !d.alive)) st.winner = SIDE_DRAGON;
     else if (
-        st.decks[SIDE_DWARVES].length + st.hands[SIDE_DWARVES].length ===
-        0
+        // the dwarves' last card still resolves: an attack waiting for blocks may yet kill the dragon
+        !st.pending &&
+        st.decks[SIDE_DWARVES].length + st.hands[SIDE_DWARVES].length === 0
     ) {
         st.winner = SIDE_DRAGON;
         st.reason = "time";
     }
+}
+
+/** What playing card `id` as a defence gives up: the value of its best other option. */
+const SPARE_COST = { move: 1, step: 1, flight: 2, march: 2, bite: 2, strike: 2, rally: 2, crossbow: 2, fire: 3, net: 3 };
+function spareCost(id, side) {
+    const kind = defenceKind(side);
+    let cost = 0;
+    for (const o of CARDS[id].opts) if (o.k !== kind) cost = Math.max(cost, (SPARE_COST[o.k] || 1) * 10 + o.n);
+    return cost;
 }
 export function hasRealAction(st) {
     const side = st.turn;
