@@ -1909,6 +1909,10 @@ select {
     .versus {
         top: calc(50% + 1px);
     }
+    /* a wide, short card crops the picture: show its lower part, where the dragon's head is */
+    .side-card.dragon .side-art {
+        object-position: 50% 85%;
+    }
 }
 
 /* the HUD sits over a canvas that redraws every frame: give each panel its own layer
