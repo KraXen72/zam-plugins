@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { rotateWorld, turnAngle, AXIS_Y, AXIS_Z, rotateLocal, AXIS_X, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { turnAngle, AXIS_Y, AXIS_Z, rotateLocal, AXIS_X, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, poseDragon, miniBase, DRAGON_LENGTH, recolourDragon, FALL_END, DWARF_HEIGHT } from "./models.js";
 
@@ -65,14 +65,14 @@ export const dragonMethods = {
         const rest = {};
         for (const [name, bone] of Object.entries(bones))
             rest[name] = bone.quaternion.clone();
-        // the netted pose: wings pulled down and in, under the net
-        model.updateWorldMatrix(true, true);
+        // the netted pose: wings swept back, lowered and folded along the body, under the net
         for (const [side, s] of [
             ["L", 1],
             ["R", -1],
         ]) {
-            rotateWorld(bones["Arm" + side], AXIS_Z, -s * 2.0);
-            rotateWorld(bones["Forearm" + side], AXIS_Z, s * 0.8);
+            rotateLocal(bones["Arm" + side], AXIS_Y, s * 1.8);
+            rotateLocal(bones["Arm" + side], AXIS_Z, -s * 1.2);
+            rotateLocal(bones["Forearm" + side], AXIS_Y, s * 2.6);
         }
         const netted = {};
         for (const [name, bone] of Object.entries(bones)) {
@@ -121,7 +121,9 @@ export const dragonMethods = {
             new THREE.WireframeGeometry(geo),
             new THREE.LineBasicMaterial({ color: "#cdb27a" }),
         );
-        net.scale.set(1.0, 1.15, 1.05);
+        // longer from head to tail, and further back, so it covers the folded wings
+        net.geometry.translate(0, 0, -0.5);
+        net.scale.set(1.25, 1.15, 1.6);
         net.rotation.z = 0.08;
         net.position.y = 0.06;
         net.visible = false;
