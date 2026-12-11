@@ -4,7 +4,7 @@ import { layoutHand } from "./hand.js";
 
 // On a narrow screen the cards sit on a wheel: about three and a half show at a time, and a
 // sideways swipe turns the wheel. `offset` is the index of the leftmost card in view.
-export const wheel = { offset: 0, drag: null, dragged: false };
+export const wheel = { offset: 0, drag: null, dragged: false, centred: -1 };
 const WHEEL_STEP = 1.04; // card widths between card centres
 
 /** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
@@ -20,8 +20,10 @@ export function layoutWheel(cards, w, handWidth) {
     const n = cards.length;
     const step = w * WHEEL_STEP;
     const { visible, max } = wheelRange(handWidth, w, n);
-    // past either end the wheel gives a little, then springs back on release
-    const offset = Math.min(max + 0.3, Math.max(-0.3, wheel.offset));
+    centreSelected(cards, visible, max);
+    // past either end the wheel gives a little, then springs back on release; a picked card
+    // at either end turns further, into the middle
+    const offset = wheel.centred === -1 ? Math.min(max + 0.3, Math.max(-0.3, wheel.offset)) : wheel.offset;
     const centre = offset + (visible - 1) / 2;
     const radius = w * 5; // a tight arc: the cards turn away towards the edges, like on a wheel
     cards.forEach((c, i) => {
@@ -39,6 +41,19 @@ export function layoutWheel(cards, w, handWidth) {
         c.style.zIndex = String(c.classList.contains("sel") ? 50 : 20 - Math.round(Math.abs(x) / w));
     });
 }
+/**
+ * A newly picked card turns to the middle of the wheel, so the option buttons above it stay
+ * on screen. When the card is put back, the wheel settles inside its ends again.
+ */
+function centreSelected(cards, visible, max) {
+    const index = cards.findIndex((c) => c.classList.contains("sel"));
+    const id = index === -1 ? -1 : Number(cards[index].dataset.id);
+    if (id === wheel.centred) return;
+    wheel.centred = id;
+    if (index !== -1) wheel.offset = index - (visible - 1) / 2;
+    else wheel.offset = Math.min(max, Math.max(0, Math.round(wheel.offset)));
+}
+
 /** A swipe across the hand turns the wheel; on release it settles on a whole card. */
 export function setupWheelSwipe() {
     const hand = $("hand");
