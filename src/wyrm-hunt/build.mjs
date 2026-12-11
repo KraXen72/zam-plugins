@@ -49,6 +49,8 @@ const DWARF_CLIPS = [
     "Death_A",
     "Death_A_Pose",
     "Cheer",
+    "2H_Melee_Idle",
+    "2H_Ranged_Aiming",
 ];
 /** Meshes each character file contributes. The board assembles the dwarves from these parts. */
 const CHARACTER_PARTS = {

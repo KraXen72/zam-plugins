@@ -292,6 +292,8 @@ const DWARF_ATTACK = [
     "1H_Melee_Attack_Chop",
     "Dualwield_Melee_Attack_Chop",
 ];
+/** The idle stance per dwarf: the Archer holds his crossbow in both hands, like a rifle. */
+const DWARF_IDLE = ["2H_Melee_Idle", "Idle", "Idle"];
 
 let blobTexture = null;
 /** A soft dark disc that grounds a figure; it stands in for a cast shadow. */
@@ -706,7 +708,7 @@ class Board {
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
             side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
-            side1: [() => [dwarf(0, "Idle", 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
+            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
         };
         const out = {};
         for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
@@ -1076,7 +1078,15 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         );
 
         const figure = new THREE.Group();
-        figure.add(miniBase(0.8, "#7a1d14"));
+        // the base can sink into the ground and fade while the dragon flies
+        const base = miniBase(0.8, "#7a1d14");
+        const baseMaterials = [];
+        base.traverse((o) => {
+            if (!o.isMesh) return;
+            o.material.transparent = true;
+            baseMaterials.push(o.material);
+        });
+        figure.add(base);
         figure.add(model);
         figure.add(this.makeNet());
         figure.add(this.pickProxy(0.85, 2.2));
@@ -1101,6 +1111,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             bone.quaternion.copy(rest[name]);
         }
         this.dragon = {
+            base,
+            baseMaterials,
             netted,
             netBlend: 0,
             figure,
@@ -1192,7 +1204,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             const actions = {};
             for (const [name, clip] of Object.entries(clips))
                 actions[name] = mixer.clipAction(clip);
-            const idle = actions.Idle;
+            const idle = actions[DWARF_IDLE[i]];
             idle.play();
             idle.time = Math.random() * clip(idle).duration;
             return {
@@ -1359,7 +1371,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             }
             if (v.alive && d.dead) {
                 d.dead = false;
-                this.playDwarf(i, "Idle", { loop: true });
+                this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
             d.ring.visible = view.targetDwarves.includes(i);
         });
@@ -1375,28 +1387,51 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 
     /** Animates the effects of a move. `winner` is the side that just won, if any. */
     play(fx, winner) {
+        const list = fx || [];
+        // A bite plays out once its outcome is known. When the defender may still block,
+        // the outcome arrives with their answer, so the dragon rears up and waits.
+        const attack = list.find((f) => f.t === "attack");
+        if (attack) this.pendingAttack = attack;
+        const handled = new Set();
+        const pa = this.pendingAttack;
+        if (pa && pa.k === "bite") {
+            const target = pa.targets[0];
+            const outcome = list.find((f) => (f.t === "hit" || f.t === "block") && f.target === target);
+            if (outcome) {
+                this.resolveBite(target, outcome.t === "block");
+                handled.add(outcome);
+                this.pendingAttack = null;
+            } else if (attack) this.dragonRear(target);
+        } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
         let delay = 0;
-        for (const f of fx || []) {
+        for (const f of list) {
+            if (handled.has(f)) continue;
             if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
             else if (f.t === "attack") {
-                if (f.k === "bite") this.dragonBite(f.targets[0]);
-                else
-                    for (const i of f.by || []) {
-                        this.faceDragon(i, true);
-                        this.playDwarf(i, DWARF_ATTACK[i], { then: "Idle" });
-                        if (f.k === "crossbow") this.shootBolt(i);
-                    }
+                if (f.k === "bite") {
+                    delay = 0.6;
+                    continue;
+                }
+                for (const i of f.by || []) {
+                    this.faceDragon(i, true);
+                    // the Archer raises the crossbow to aim before the shot
+                    if (f.k === "crossbow") {
+                        this.playDwarf(i, "2H_Ranged_Aiming", { then: "2H_Ranged_Shoot" });
+                        this.shootBolt(i, 0.55);
+                    } else this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
+                }
                 delay = 0.45;
             } else if (f.t === "fire") {
                 this.dragonFire(f.dir);
                 delay = 0.6;
             } else if (f.t === "net") {
                 this.faceDragon(2, true);
-                this.playDwarf(2, "Throw", { then: "Idle" });
+                this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
             } else if (f.t === "hit")
-                this.later(delay, () =>
-                    this.playDwarf(f.target, "Hit_A", { then: "Idle" }),
-                );
+                this.later(delay, () => {
+                    this.knockBack(f.target);
+                    this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
+                });
             else if (f.t === "dead")
                 this.later(delay + 0.3, () =>
                     this.playDwarf(f.target, "Death_A", { hold: true }),
@@ -1404,7 +1439,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             else if (f.t === "block")
                 this.later(delay, () =>
                     f.target >= 0
-                        ? this.playDwarf(f.target, "Block", { then: "Idle" })
+                        ? this.playDwarf(f.target, "Block", { then: DWARF_IDLE[f.target] })
                         : this.dragonFlinch(0.5),
                 );
             else if (f.t === "wound")
@@ -1416,7 +1451,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.dwarves.forEach((d, i) =>
                     d.dead
                         ? null
-                        : this.playDwarf(i, "Cheer", { then: "Idle" }),
+                        : this.playDwarf(i, "Cheer", { then: DWARF_IDLE[i] }),
                 ),
             );
         if (winner === DRAGON_SIDE) this.later(1.0, () => this.dragonRoar());
@@ -1439,8 +1474,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         d.then = then;
         d.mixer.removeEventListener("finished", d.onFinished);
         d.onFinished = (e) => {
-            if (e.action === next && d.then)
-                this.playDwarf(i, d.then, { loop: true });
+            if (e.action !== next || !d.then) return;
+            // a follow-up move plays once and then returns to idle; idle loops
+            const idle = DWARF_IDLE[i];
+            this.playDwarf(i, d.then, d.then === idle ? { loop: true } : { then: idle });
         };
         d.mixer.addEventListener("finished", d.onFinished);
     }
@@ -1464,14 +1501,48 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (now) d.root.parent.rotation.y = d.yaw;
     }
 
-    dragonBite(target) {
+    /** How far the dragon must lunge for its jaws to reach dwarf i. */
+    biteReach(target) {
+        const D = this.dragon;
         const d = this.dwarves[target];
-        if (d)
-            this.dragon.targetYaw = yawTowards(
-                this.dragon.figure.position,
-                d.figure.position,
-            );
-        this.dragon.act = { kind: "bite", t: 0 };
+        if (!d) return 0.5;
+        D.targetYaw = yawTowards(D.figure.position, d.figure.position);
+        // the head sits about 0.85 in front of the body's centre
+        return Math.min(1.1, Math.max(0.2, D.figure.position.distanceTo(d.figure.position) - 0.85));
+    }
+
+    /** Rears up with wings raised and jaws open, holding until the bite is resolved. */
+    dragonRear(target) {
+        this.dragon.act = { kind: "rear", t: 0, reach: this.biteReach(target) };
+    }
+
+    /**
+     * Lunges at dwarf `target`. A blocked bite meets the dwarf's shield: the dwarf raises
+     * it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the dwarf,
+     * which rocks back and recovers.
+     */
+    resolveBite(target, blocked) {
+        const D = this.dragon;
+        // an already rearing dragon goes straight into the lunge
+        const t = D.act && D.act.kind === "rear" ? 0.3 : 0;
+        D.act = { kind: "bite", t, reach: this.biteReach(target), blocked };
+        const contact = 0.55 - t;
+        if (blocked) {
+            this.later(Math.max(0, contact - 0.25), () => this.playDwarf(target, "Block", { then: DWARF_IDLE[target] }));
+            this.later(contact, () => this.dragonFlinch(0.4));
+        } else
+            this.later(contact, () => {
+                this.knockBack(target);
+                this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
+            });
+    }
+
+    /** A bitten or burnt dwarf rocks back on its base and finds its footing again. */
+    knockBack(i) {
+        const d = this.dwarves[i];
+        if (!d || !this.dragon.pos) return;
+        const away = d.figure.position.clone().sub(this.dragon.figure.position).setY(0).normalize();
+        d.knock = { t: 0, away };
     }
 
     dragonFire(dir) {
@@ -1505,7 +1576,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.dragon.act = { kind: "roar", t: 0 };
     }
 
-    shootBolt(i) {
+    /** A crossbow bolt from dwarf i to the dragon, loosed after `delay` seconds. */
+    shootBolt(i, delay = 0.35) {
         const d = this.dwarves[i];
         const bolt = new THREE.Mesh(
             new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6),
@@ -1522,7 +1594,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         holder.lookAt(to);
         holder.visible = false;
         this.scene.add(holder);
-        this.bolts.push({ holder, from, to, t: -0.35 });
+        this.bolts.push({ holder, from, to, t: -delay / 0.3 });
     }
 
     /** The hex under a pointer, or null. Figures count for the hex they stand on. */
@@ -1605,22 +1677,23 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 
         // walking or flying between hexes
         let flap = 0;
+        let sink = 0;
         if (D.move) {
             const mv = D.move;
             mv.t += dt / (mv.fly ? 1.3 : 0.8);
             const k = smooth(mv.t);
             D.figure.position.lerpVectors(mv.from, mv.to, k);
             if (mv.fly) {
-                D.figure.position.y =
-                    Math.sin(Math.PI * Math.min(1, mv.t)) * 1.6;
+                D.figure.position.y = Math.sin(Math.PI * Math.min(1, mv.t)) * 1.6;
                 flap = 1;
-            } else
-                D.figure.position.y =
-                    Math.abs(Math.sin(mv.t * Math.PI * 3)) * 0.08;
+                // the base sinks into the ground on take-off and rises again on landing
+                sink = smooth(Math.min(1, Math.min(mv.t, 1 - mv.t) * 5));
+            } else D.figure.position.y = Math.abs(Math.sin(mv.t * Math.PI * 3)) * 0.08;
             D.targetYaw = yawTowards(mv.from, mv.to);
             if (mv.t >= 1) {
                 D.figure.position.copy(mv.to);
                 D.move = null;
+                sink = 0;
             }
         } else if (!D.act && this.view) {
             // otherwise watch the nearest dwarf
@@ -1639,6 +1712,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         D.yaw = turnAngle(D.yaw, D.targetYaw, dt * 4);
         D.model.rotation.y = D.yaw;
         D.figure.getObjectByName("net").rotation.y = D.yaw;
+        D.base.position.y = -D.figure.position.y - sink * 0.12;
+        for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
 
         // breathing, wing and tail motion on top of the pose
         const breathe = Math.sin(t * 1.6);
@@ -1660,25 +1735,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (D.act) {
             const a = D.act;
             a.t += dt;
-            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : 0.9;
+            // a rearing dragon holds its pose until the bite resolves (or gives up after 30 s)
+            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" ? 30 : 1.3;
             const k = Math.sin(Math.PI * Math.min(1, a.t / len));
-            if (B.Jaw001)
-                rotateLocal(
-                    B.Jaw001,
-                    AXIS_X,
-                    (a.kind === "bite" ? 0.7 : 0.5) * k,
-                );
-            if (a.kind === "bite") {
-                rotateLocal(B.Spine005, AXIS_X, 0.35 * k);
-                D.model.position.z = 0;
-                D.model.position.x = 0;
-                const fwd = new THREE.Vector3(
-                    Math.sin(D.yaw),
-                    0,
-                    Math.cos(D.yaw),
-                ).multiplyScalar(0.35 * k);
-                D.model.position.copy(fwd);
-            }
+            if (a.kind === "bite" || a.kind === "rear") this.biteMotion(a, B);
+            else if (B.Jaw001) rotateLocal(B.Jaw001, AXIS_X, 0.5 * k);
             if (a.kind === "roar") rotateLocal(B.Spine005, AXIS_X, -0.3 * k);
             if (a.t >= len) {
                 D.act = null;
@@ -1704,6 +1765,30 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         } else D.model.rotation.z = 0;
     }
 
+    /**
+     * The bite in three beats: rear up with wings lifted and jaws open (0 to 0.35 s),
+     * lunge with a twist of the head until the jaws reach the dwarf and snap (to 0.6 s),
+     * then settle back.
+     */
+    biteMotion(a, B) {
+        const D = this.dragon;
+        const t = a.kind === "rear" ? Math.min(a.t, 0.33) : a.t;
+        const rear = smooth(t / 0.35) * (1 - smooth((t - 0.35) / 0.2));
+        // a blocked lunge stops at the shield and snaps back; a bite follows through
+        const lunge = a.blocked
+            ? smooth((t - 0.3) / 0.25) * (1 - smooth((t - 0.55) / 0.25)) * 0.65
+            : smooth((t - 0.3) / 0.25) * (1 - smooth((t - 0.75) / 0.5));
+        const recoil = a.blocked ? smooth((t - 0.55) / 0.12) * (1 - smooth((t - 0.7) / 0.45)) : 0;
+        const open = smooth(t / 0.3) * (1 - smooth((t - 0.5) / 0.1));
+        rotateLocal(B.ArmL, AXIS_Z, 0.35 * (rear + lunge + recoil));
+        rotateLocal(B.ArmR, AXIS_Z, -0.35 * (rear + lunge + recoil));
+        rotateLocal(B.Spine005, AXIS_X, -0.35 * rear + 0.55 * lunge - 0.45 * recoil);
+        if (B.Spine008) rotateLocal(B.Spine008, AXIS_Z, 0.45 * lunge - 0.3 * recoil);
+        if (B.Jaw001) rotateLocal(B.Jaw001, AXIS_X, 0.8 * open + 0.3 * recoil);
+        const fwd = new THREE.Vector3(Math.sin(D.yaw), 0, Math.cos(D.yaw));
+        D.model.position.copy(fwd.multiplyScalar(a.reach * lunge - 0.12 * rear - 0.15 * recoil));
+    }
+
     animateDwarves(dt) {
         for (let i = 0; i < this.dwarves.length; i++) {
             const d = this.dwarves[i];
@@ -1721,7 +1806,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 if (mv.t >= 1) {
                     d.figure.position.copy(mv.to);
                     d.move = null;
-                    if (!d.dead) this.playDwarf(i, "Idle", { loop: true });
+                    if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
                 }
             } else if (!d.dead && this.dragon.pos)
                 d.yaw = yawTowards(
@@ -1730,6 +1815,19 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 );
             const body = d.root;
             body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * 6);
+            // knocked back: slide away from the dragon and tip over a little, then recover
+            if (d.knock) {
+                d.knock.t += dt;
+                const k = Math.sin(Math.PI * Math.min(1, d.knock.t / 0.9)) * (1 - Math.min(1, d.knock.t / 0.9) * 0.3);
+                body.position.x = d.knock.away.x * 0.22 * k;
+                body.position.z = d.knock.away.z * 0.22 * k;
+                body.rotation.x = -0.35 * k;
+                if (d.knock.t >= 0.9) {
+                    d.knock = null;
+                    body.position.x = body.position.z = 0;
+                    body.rotation.x = 0;
+                }
+            }
             d.mixer.update(dt);
         }
     }
