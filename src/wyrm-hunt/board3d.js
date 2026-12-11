@@ -1772,12 +1772,15 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             d.figure.traverse((o) => {
                 if (!o.isMesh || o === d.ring) return;
                 o.material = o.material.clone();
+                // keep each material's own transparency and opacity (the contact shadow is a soft texture)
+                o.material.userData.base = { transparent: o.material.transparent, opacity: o.material.opacity };
                 d.ownMaterials.push(o.material);
             });
         }
         for (const m of d.ownMaterials) {
-            m.transparent = on;
-            m.opacity = on ? 0.8 : 1;
+            const base = m.userData.base;
+            m.transparent = on || base.transparent;
+            m.opacity = base.opacity * (on ? 0.8 : 1);
         }
         // drawn after the glowing hex fill, which would otherwise wash the preview out
         d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
