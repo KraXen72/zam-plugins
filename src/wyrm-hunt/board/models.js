@@ -217,6 +217,7 @@ export function assembleDwarf(m, parts) {
         if (!src) throw new Error("missing model part " + name);
         if (src.isSkinnedMesh) {
             const mesh = new THREE.SkinnedMesh(src.geometry, src.material);
+            mesh.name = name;
             const skeleton = new THREE.Skeleton(
                 src.skeleton.bones.map((b) => bones[b.name]),
                 src.skeleton.boneInverses,
@@ -250,6 +251,76 @@ export function addHorns(bones) {
         horn.rotation.z = -side * 1.05;
         head.add(horn);
     }
+}
+
+/**
+ * Pulls the front of a head's beard up and back, so it stays under a closed helmet's chin
+ * guard instead of poking through it. The head's geometry is copied first, since the other
+ * dwarves share it. The beard is found by position: the lowest 40% of the head, at the front.
+ */
+export function tuckBeard(head) {
+    if (!head) return;
+    const geo = head.geometry.clone();
+    const pos = geo.attributes.position;
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox;
+    const chin = min.y + 0.4 * (max.y - min.y);
+    const front = min.z + 0.72 * (max.z - min.z);
+    for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        if (y >= chin || z <= front) continue;
+        pos.setY(i, chin - (chin - y) * 0.4);
+        pos.setZ(i, front + (z - front) * 0.3);
+    }
+    head.geometry = geo;
+}
+
+/**
+ * A rolled-up net slung across the Netter's back, so it is clear who throws the net. It is
+ * a rope mesh wound around a darker core, tied at both ends.
+ */
+export function addNetRoll(bones) {
+    const chest = bones.chest;
+    if (!chest) return;
+    const roll = new THREE.Group();
+    roll.name = "net-roll";
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.05, 12), new THREE.MeshStandardMaterial({ color: "#5c4526", roughness: 0.9 }));
+    const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, 1.15, 16, 1, true),
+        new THREE.MeshStandardMaterial({ color: "#d8bd84", map: netTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }),
+    );
+    roll.add(core, mesh);
+    for (const end of [-1, 1]) {
+        const tie = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.045, 6, 16), new THREE.MeshStandardMaterial({ color: "#3e2c17", roughness: 1 }));
+        tie.rotation.x = Math.PI / 2;
+        tie.position.y = end * 0.42;
+        roll.add(tie);
+    }
+    // across the back, from the left shoulder down to the right hip
+    roll.position.set(0, 0.25, -0.55);
+    roll.rotation.z = 1.0;
+    chest.add(roll);
+}
+
+/** A diamond lattice of rope on a transparent ground, for the rolled net. */
+function netTexture() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    g.strokeStyle = "#fff";
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(64, 64);
+    g.moveTo(64, 0);
+    g.lineTo(0, 64);
+    g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(5, 6);
+    return tex;
 }
 
 /** Every dwarf's parts, by dwarf index (Archer, Warden, Netter). */

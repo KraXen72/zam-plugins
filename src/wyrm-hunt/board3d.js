@@ -576,6 +576,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.pos = to;
             D.hex = view.dragon.pos.slice();
             D.figure.getObjectByName("net").visible = !!view.dragon.netted;
+            // the Netter's net is on the dragon now, no longer on his back
+            const roll = this.dwarves[2].root.getObjectByName("net-roll");
+            if (roll) roll.visible = !view.dragon.netted;
             D.label.hidden = false;
             D.label.textContent = String(view.dragon.left);
             D.label.title = view.dragon.left + " wounds until the dragon falls";

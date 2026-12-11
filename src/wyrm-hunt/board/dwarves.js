@@ -2,7 +2,7 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, miniBase, DWARF_SHIELD, DWARF_PARTS, addHorns, assembleDwarf, DWARF_HEIGHT } from "./models.js";
+import { DWARF_IDLE, miniBase, DWARF_SHIELD, DWARF_PARTS, addHorns, addNetRoll, tuckBeard, assembleDwarf, DWARF_HEIGHT } from "./models.js";
 import { turnAngle, yawTowards, smooth, hexCentre, aimBone } from "./geometry.js";
 
 // A dead dwarf lies this far from its hex's centre (the hex's inner radius is about 0.87),
@@ -17,7 +17,11 @@ export const dwarfMethods = {
         for (const clip of m.barbarian.animations) clips[clip.name] = clip;
         const build = (i, info) => {
             const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
-            if (i === 1) addHorns(bones);
+            if (i === 1) {
+                addHorns(bones);
+                tuckBeard(root.getObjectByName("Barbarian_Head"));
+            }
+            if (i === 2) addNetRoll(bones);
             const box = new THREE.Box3().setFromObject(root, true);
             const k = DWARF_HEIGHT / (box.max.y - box.min.y);
             root.scale.setScalar(k);
