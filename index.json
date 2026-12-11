@@ -92,12 +92,12 @@
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.7.2",
+            "version": "1.8.0",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "9dbec16f533ef0a16b1f02154ebd61a5316cebcbe83d6df0f36e29319616d302",
-            "size": 223051,
+            "sha256": "77ad1a15712a87a3dea6bd9fdacf4be946a19f2ba7c3b288974392bfd964d174",
+            "size": 253761,
             "icon": {
                 "path": "widgets/com.zam.eight-ball/icon.png",
                 "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
@@ -107,12 +107,12 @@
         {
             "id": "com.zam.four-in-a-row",
             "name": "Four in a Row",
-            "version": "1.5.2",
+            "version": "1.6.0",
             "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.four-in-a-row/widget.html",
-            "sha256": "99cc9384871f20aa6dfd43644b85961de48c6a062f643a6d081f623c8ec24e49",
-            "size": 164980,
+            "sha256": "3791c30ae2f2bfa24b42d4ce618297f03486e3324cde5bdeae37b623158ddec1",
+            "size": 195070,
             "icon": {
                 "path": "widgets/com.zam.four-in-a-row/icon.png",
                 "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
@@ -152,12 +152,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.5.2",
+            "version": "1.6.0",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "a6710aed7f369306b45fd9662a104817d0176d7349f88ffddde008832cc49648",
-            "size": 188315,
+            "sha256": "d3c7480a7b1d6443a016dedf2ea5c22a22e312cfd938146c111f26285dafd79b",
+            "size": 218937,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
@@ -167,12 +167,12 @@
         {
             "id": "com.zam.triad-clash",
             "name": "Triad Clash",
-            "version": "1.3.2",
+            "version": "1.4.0",
             "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.triad-clash/widget.html",
-            "sha256": "35c1b83447d7fe0dba9d66b8d729b83496666e0b81f3a47776088d2545f805a5",
-            "size": 253367,
+            "sha256": "931a206bc0cb2b6ce8b6695574692fa28597a3c6d1a40c60fbef47e4ed189ade",
+            "size": 284136,
             "icon": {
                 "path": "widgets/com.zam.triad-clash/icon.png",
                 "sha256": "ec445258ad8f08c44b5bdde817ec7c6f69a8a2ad43390953873be952a205d620",

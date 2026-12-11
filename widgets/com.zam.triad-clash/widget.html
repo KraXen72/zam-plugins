@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.triad-clash",
                 "name": "Triad Clash",
-                "version": "1.3.2",
+                "version": "1.4.0",
                 "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -343,6 +343,8 @@
                 let ac = null;
                 let bus = null;
                 let noiseBuf = null;
+                let base = 0; // while rendering: the time of the cue being scheduled
+                let offline = false; // while rendering: ac is an OfflineAudioContext
                 let primed = false; // a user gesture has asked the audio to start
                 const timers = new Set();
                 const lastAt = new Map();
@@ -377,6 +379,7 @@
 
                 /** The context, when a sound can be heard now. Sounds before any gesture are dropped. */
                 function live() {
+                    if (offline) return ac;
                     if (muted || !ac || !primed) return null;
                     if (ac.state === "suspended") ac.resume().catch(() => {});
                     return ac.state === "closed" ? null : ac;
@@ -390,7 +393,7 @@
                 function tone(o) {
                     const c = live();
                     if (!c) return;
-                    const t = c.currentTime + (o.at || 0);
+                    const t = c.currentTime + base + (o.at || 0);
                     const d = o.d || 0.12;
                     const osc = c.createOscillator();
                     osc.type = o.type || "sine";
@@ -412,7 +415,7 @@
                         const ch = noiseBuf.getChannelData(0);
                         for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
                     }
-                    const t = c.currentTime + (o.at || 0);
+                    const t = c.currentTime + base + (o.at || 0);
                     const d = o.d || 0.15;
                     const src = c.createBufferSource();
                     src.buffer = noiseBuf;
@@ -481,6 +484,46 @@
                         fn(o);
                     } catch (e) {}
                 }
+                /**
+                 * Renders cues ({ t: seconds, name, o }) to an AudioBuffer of `duration` seconds, 48 kHz stereo,
+                 * with the same bus as the live sounds. Ignores the mute toggle. Resolves null when impossible.
+                 */
+                function render(cues, duration) {
+                    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                    if (!OC || !cues || !cues.length || !(duration > 0)) return Promise.resolve(null);
+                    const saved = { ac, bus, noiseBuf, base, offline };
+                    let job = null;
+                    try {
+                        const off = new OC(2, Math.ceil(duration * 48000), 48000);
+                        const comp = off.createDynamicsCompressor();
+                        comp.connect(off.destination);
+                        const oBus = off.createGain();
+                        oBus.gain.value = 0.55;
+                        oBus.connect(comp);
+                        ac = off;
+                        bus = oBus;
+                        noiseBuf = null;
+                        offline = true;
+                        for (const cue of cues) {
+                            const fn = sounds[cue.name];
+                            if (!fn) continue;
+                            base = cue.t || 0;
+                            try {
+                                fn(Object.assign({ v: 1 }, cue.o));
+                            } catch (e) {}
+                        }
+                        job = off.startRendering();
+                    } catch (e) {
+                        job = null;
+                    } finally {
+                        ac = saved.ac;
+                        bus = saved.bus;
+                        noiseBuf = saved.noiseBuf;
+                        base = saved.base;
+                        offline = saved.offline;
+                    }
+                    return job ? job.then((buf) => buf, () => null) : Promise.resolve(null);
+                }
                 function later(ms, name, o) {
                     if (muted) return;
                     if (ms <= 0) return play(name, o);
@@ -544,6 +587,7 @@
                     tone,
                     noise,
                     notes,
+                    render,
                     /** Adds game sounds: { name(o) { Sfx.tone(...) } }. */
                     define(map) {
                         Object.assign(sounds, map);
@@ -3576,7 +3620,7 @@
             // The replay as an MP4 instead of an animated SVG, rendered in this browser with
             // WebCodecs. Offered only where the browser can encode H.264 and Zam allows m.video.
             // svgvideo.js - animated SVG (SMIL) -> MP4 Blob via WebCodecs. No dependencies.
-            // Only two top-level names: svgVideoSupported(), svgToMp4(). Everything else lives inside them.
+            // Three top-level names: svgVideoSupported(), svgToMp4(), videoInfo(). The same in every game.
 
             async function svgVideoSupported(width = 1280, height = 720) {
               try {
@@ -3597,13 +3641,22 @@
               }
             }
 
+            /**
+             * svgText: an animated SVG. opts: fps, maxWidth, onProgress(0..1), audio (AudioBuffer at 48 kHz or a promise of one, optional).
+             * Resolves { blob, width, height, durationMs, thumbnail: { blob, width, height } | null }.
+             */
             async function svgToMp4(svgText, opts) {
               opts = opts || {};
               const fps = opts.fps || 30;
               const maxWidth = opts.maxWidth || 1280;
+              const audio = opts.audio || null; // an AudioBuffer, or a promise of one
               const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : function () {};
               const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.42e01e'];
               const SVG_NS = 'http://www.w3.org/2000/svg';
+              const VTS = 90000; // video timescale
+              const ATS = 48000; // audio timescale
+              const MAX_RUN = Math.round(2 * fps); // one sample holds at most 2 s of frames
+              const KEY_GAP = Math.round(2 * fps); // a key frame at least every 2 s
 
               // ---- byte helpers (big-endian) ----
               const num = (v, n) => {
@@ -3629,10 +3682,31 @@
                 return cat(num(body.length + 8, 4), ascii(type), body);
               };
               const fbox = (type, flags, ...parts) => box(type, num(flags, 4), ...parts); // version 0
+              // MPEG-4 descriptor: tag, a 4-byte expandable length, body
+              const descr = (tag, body) => cat(
+                Uint8Array.of(tag,
+                  0x80 | ((body.length >>> 21) & 0x7f), 0x80 | ((body.length >>> 14) & 0x7f),
+                  0x80 | ((body.length >>> 7) & 0x7f), body.length & 0x7f),
+                body
+              );
               const toBytes = (d) => {
                 const u = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d);
                 return u.slice();
               };
+              const sumOf = (a) => a.reduce((s, x) => s + x, 0);
+              // stts: run-length entries of [sample_count, sample_delta]
+              const sttsBox = (deltas) => {
+                const runs = [];
+                for (const d of deltas) {
+                  const last = runs[runs.length - 1];
+                  if (last && last[1] === d) last[0]++;
+                  else runs.push([1, d]);
+                }
+                return fbox('stts', 0, num(runs.length, 4), ...runs.map(([c, d]) => cat(num(c, 4), num(d, 4))));
+              };
+              const makeCanvas = (w, h) => typeof OffscreenCanvas === 'function'
+                ? new OffscreenCanvas(w, h)
+                : Object.assign(document.createElement('canvas'), { width: w, height: h });
 
               // ---- number / duration parsing ----
               const parseLen = (s) => {
@@ -3759,17 +3833,278 @@
                 return v == null ? r.vals[k] : v;
               };
 
-              // group by element, then attribute, keeping document order
-              const groups = new Map();
-              for (const r of recs) {
-                if (!groups.has(r.el)) groups.set(r.el, new Map());
-                const byAttr = groups.get(r.el);
-                if (!byAttr.has(r.attr)) byAttr.set(r.attr, []);
-                byAttr.get(r.attr).push(r);
+              // ---- items ----
+              // The root's direct children (but defs and title) are the items, in document order. A plain <g>
+              // whose animated descendants are all direct children is expanded: each of its children is an item
+              // and the g is that item's wrapper (its presentation attributes still apply).
+              const XMLNS_NS = 'http://www.w3.org/2000/xmlns/';
+              const XLINK_NS = 'http://www.w3.org/1999/xlink';
+              const serializer = new XMLSerializer();
+              const kids = [];
+              const defsNodes = [];
+              for (let c = root.firstElementChild; c; c = c.nextElementSibling) {
+                if (c.localName === 'defs') defsNodes.push(c);
+                else if (c.localName !== 'title') kids.push(c);
               }
+              const animatedEls = new Set(recs.map((r) => r.el));
+              const wrapperBlockers = ['transform', 'opacity', 'clip-path', 'filter', 'mask', 'style'];
+              const items = []; // { el, wrapper, own, animated, descAnim, spriteOK, len }
+              for (const c of kids) {
+                let expand = false;
+                if (c.localName === 'g' && !animatedEls.has(c) && !wrapperBlockers.some((a) => c.hasAttribute(a))) {
+                  const under = [...animatedEls].filter((e) => e !== c && c.contains(e));
+                  expand = under.length > 0 && under.every((e) => e.parentNode === c);
+                }
+                if (expand) {
+                  for (let ch = c.firstElementChild; ch; ch = ch.nextElementSibling) items.push({ el: ch, wrapper: c });
+                } else items.push({ el: c, wrapper: null });
+              }
+              const itemOf = new Map(items.map((it, i) => [it.el, i]));
+              // the item an element belongs to: an item index, -2 (inside defs) or -1 (the root, title)
+              const ownerOf = (el) => {
+                for (let n = el; n && n !== root; n = n.parentNode) {
+                  if (itemOf.has(n)) return itemOf.get(n);
+                  if (n.localName === 'defs' && n.parentNode === root) return -2;
+                }
+                return -1;
+              };
+              // group the animated values by element, then attribute, keeping document order
+              const groups = new Map(); // el -> { owner, attrs: Map(attr -> [rec]) }
+              for (const r of recs) {
+                if (!groups.has(r.el)) groups.set(r.el, { owner: ownerOf(r.el), attrs: new Map() });
+                const g = groups.get(r.el);
+                if (!g.attrs.has(r.attr)) g.attrs.set(r.attr, []);
+                g.attrs.get(r.attr).push(r);
+              }
+              for (const it of items) { it.own = new Map(); it.animated = false; it.descAnim = false; }
+              for (const [el, g] of groups) {
+                if (g.owner < 0) continue;
+                const it = items[g.owner];
+                it.animated = true;
+                if (el === it.el) for (const [attr, list] of g.attrs) it.own.set(attr, list);
+                else it.descAnim = true;
+              }
+              // Serialised lengths are taken now, before any frame changes the DOM.
+              for (const it of items) {
+                // a sprite: nothing animated below it, and its own animation is at most opacity and/or one translate
+                const tr = it.own.get('transform');
+                it.spriteOK = !it.descAnim
+                  && [...it.own.keys()].every((a) => a === 'opacity' || a === 'transform')
+                  && (!it.own.has('opacity') || it.own.get('opacity').length === 1)
+                  && (!tr || (tr.length === 1 && tr[0].isT && tr[0].type === 'translate'));
+                it.len = it.animated ? 0 : serializer.serializeToString(it.el).length;
+              }
+
+              // Draw ops in painting order. still: one canvas for a costly run of unanimated items. layer: one
+              // full-size canvas, re-rasterised when dirty. sprite: one item, drawn from a cached bitmap.
+              // A still run under 4000 chars, and any sprite-able item, is a sprite; with useSprites false it
+              // is a layer instead.
+              const buildOps = (useSprites) => {
+                const out = [];
+                const addLayer = (i) => {
+                  const last = out[out.length - 1];
+                  if (last && last.type === 'layer') last.items.push(i);
+                  else out.push({ type: 'layer', items: [i], dirty: true, canvas: null, ctx: null, sp: null });
+                };
+                for (let i = 0; i < items.length;) {
+                  if (!items[i].animated) {
+                    let j = i;
+                    let size = 0;
+                    while (j < items.length && !items[j].animated) size += items[j++].len;
+                    if (size >= 4000) {
+                      const run = [];
+                      for (let k = i; k < j; k++) run.push(k);
+                      out.push({ type: 'still', items: run, dirty: true, canvas: null, ctx: null, sp: null });
+                    } else {
+                      for (let k = i; k < j; k++) {
+                        if (useSprites) out.push({ type: 'sprite', items: [k], dirty: false, canvas: null, ctx: null, sp: null });
+                        else addLayer(k);
+                      }
+                    }
+                    i = j;
+                  } else if (useSprites && items[i].spriteOK) {
+                    out.push({ type: 'sprite', items: [i], dirty: false, canvas: null, ctx: null, sp: null });
+                    i++;
+                  } else {
+                    addLayer(i);
+                    i++;
+                  }
+                }
+                return out;
+              };
+
+              // ---- output geometry: the same user-unit -> pixel mapping as preserveAspectRatio="xMidYMid meet" ----
+              const vbParts = vb ? vb.trim().split(/[\s,]+/).map(Number) : [];
+              const VB = vbParts.length === 4 && vbParts.every((x) => isFinite(x)) && vbParts[2] > 0 && vbParts[3] > 0
+                ? vbParts : [0, 0, w, h];
+              const vbScale = Math.min(W / VB[2], H / VB[3]);
+              const vbOx = (W - VB[2] * vbScale) / 2 - VB[0] * vbScale;
+              const vbOy = (H - VB[3] * vbScale) / 2 - VB[1] * vbScale;
+
+              // ---- serialising ----
+              // The animations are gone from the DOM, so what is serialised is the state at the time of the
+              // last applyFrame(). Hidden parts (opacity 0, display none) are left out of the copy.
+              let defsXml = '';
+              let defsDirty = true;
+              const serializeDefs = () => {
+                defsXml = defsNodes.map((d) => serializer.serializeToString(d)).join('');
+                defsDirty = false;
+              };
+              // the opening tag of an element, without its children
+              const openTag = (el) => {
+                const s = serializer.serializeToString(el.cloneNode(false));
+                return s.endsWith('/>') ? s.slice(0, -2) + '>' : s.slice(0, s.lastIndexOf('</'));
+              };
+              const hidden = (n) => n.getAttribute('opacity') === '0' || n.getAttribute('display') === 'none';
+              const pruneCopy = (el) => {
+                const c = el.cloneNode(true);
+                const all = c.getElementsByTagName('*');
+                const kill = [];
+                for (let i = 0; i < all.length; i++) if (hidden(all[i])) kill.push(all[i]);
+                for (const n of kill) if (n.parentNode) n.parentNode.removeChild(n);
+                return c;
+              };
+              const pruneSerialize = (el) => (hidden(el) ? '' : serializer.serializeToString(pruneCopy(el)));
+              const itemMarkup = (it) => {
+                const inner = pruneSerialize(it.el);
+                if (!inner || !it.wrapper) return inner;
+                return openTag(it.wrapper) + inner + '</g>';
+              };
+              const rasterMarkup = (op) => openTag(root) + defsXml
+                + op.items.map((i) => itemMarkup(items[i])).join('') + '</svg>';
+
+              const loadImage = (url) => new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('svgToMp4: SVG failed to load as an image'));
+                img.src = url;
+              });
+
+              const canvas = makeCanvas(W, H);
+              const ctx = canvas.getContext('2d');
+
+              // ---- sprites ----
+              // Each sprite is measured once in a hidden live copy, then rasterised on first use to a cropped
+              // canvas. Its own animated opacity and translate are applied at draw time.
+              const PAD = 24;
+              const setupSprites = (spriteOps) => {
+                if (!spriteOps.length) return;
+                const sps = spriteOps.map((op) => {
+                  const it = items[op.items[0]];
+                  const clone = pruneCopy(it.el);
+                  const animOpacity = it.own.has('opacity');
+                  const animTranslate = it.own.has('transform');
+                  if (animOpacity) clone.setAttribute('opacity', '1');
+                  if (animTranslate) clone.removeAttribute('transform');
+                  return {
+                    op, it, clone, animOpacity, animTranslate,
+                    markup: serializer.serializeToString(clone),
+                    empty: false, bx: 0, by: 0, bw: 0, bh: 0, cv: null
+                  };
+                });
+                const mount = document.importNode(root, false);
+                mount.setAttribute('style', 'position:absolute;left:-10000px;visibility:hidden');
+                for (const d of defsNodes) mount.appendChild(document.importNode(d, true));
+                const gs = sps.map((sp) => {
+                  const g = document.createElementNS(SVG_NS, 'g');
+                  if (sp.it.wrapper) {
+                    for (const a of sp.it.wrapper.attributes) g.setAttributeNS(a.namespaceURI, a.name, a.value);
+                  }
+                  g.appendChild(document.importNode(sp.clone, true));
+                  mount.appendChild(g);
+                  return g;
+                });
+                document.body.appendChild(mount);
+                try {
+                  sps.forEach((sp, k) => {
+                    const b = gs[k].getBBox();
+                    sp.empty = b.width === 0 && b.height === 0;
+                    sp.bx = b.x - PAD;
+                    sp.by = b.y - PAD;
+                    sp.bw = b.width + 2 * PAD;
+                    sp.bh = b.height + 2 * PAD;
+                  });
+                } finally {
+                  mount.remove();
+                }
+                for (const sp of sps) sp.op.sp = sp;
+              };
+
+              const rasterise = async (sp) => {
+                // at twice the output's resolution: a sprite lands between pixels, and a 1:1 bitmap would blur
+                const k = vbScale * 2;
+                const pw = Math.max(1, Math.ceil(sp.bw * k));
+                const ph = Math.max(1, Math.ceil(sp.bh * k));
+                const r = root.cloneNode(false);
+                r.setAttribute('width', String(pw));
+                r.setAttribute('height', String(ph));
+                r.setAttribute('viewBox', String(sp.bx) + ' ' + String(sp.by) + ' ' + String(pw / k) + ' ' + String(ph / k));
+                if (!r.hasAttribute('xmlns:xlink')) r.setAttributeNS(XMLNS_NS, 'xmlns:xlink', XLINK_NS);
+                const wrap = sp.it.wrapper;
+                const markup = openTag(r) + defsXml + (wrap ? openTag(wrap) : '') + sp.markup + (wrap ? '</g>' : '') + '</svg>';
+                const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup));
+                const cv = makeCanvas(pw, ph);
+                cv.getContext('2d').drawImage(img, 0, 0, pw, ph);
+                sp.cv = cv;
+              };
+              const drawSprite = async (sp) => {
+                if (sp.empty) return;
+                let alpha = 1;
+                if (sp.animOpacity) {
+                  alpha = Math.min(1, parseFloat(sp.it.el.getAttribute('opacity')));
+                  if (!isFinite(alpha)) alpha = 1;
+                }
+                if (!(alpha > 0)) return;
+                if (!sp.cv) await rasterise(sp);
+                let tx = 0;
+                let ty = 0;
+                if (sp.animTranslate) {
+                  const m = /\(([^)]*)\)/.exec(sp.it.el.getAttribute('transform') || '');
+                  const n = m ? m[1].trim().split(/[\s,]+/).map(Number) : [];
+                  if (isFinite(n[0])) tx = n[0];
+                  if (isFinite(n[1])) ty = n[1];
+                }
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(sp.cv, vbOx + (sp.bx + tx) * vbScale, vbOy + (sp.by + ty) * vbScale, sp.cv.width / 2, sp.cv.height / 2);
+                ctx.globalAlpha = 1;
+              };
+
+              // Sprites need the measured items; if that fails, those items become full-size layers.
+              let ops;
+              try {
+                ops = buildOps(true);
+                setupSprites(ops.filter((o) => o.type === 'sprite'));
+              } catch (e) {
+                ops = buildOps(false);
+              }
+              for (const op of ops) {
+                if (op.type === 'sprite') continue;
+                op.canvas = makeCanvas(W, H);
+                op.ctx = op.canvas.getContext('2d');
+              }
+              const opOfItem = [];
+              for (const op of ops) for (const i of op.items) opOfItem[i] = op;
+
+              // ---- applying the animation ----
+              const markDirty = (owner) => {
+                if (owner >= 0) {
+                  const op = opOfItem[owner];
+                  if (op && op.type === 'layer') op.dirty = true;
+                  return;
+                }
+                // the root or defs changed: every layer and still is stale, and so is every sprite bitmap
+                for (const op of ops) {
+                  if (op.type === 'sprite') { if (op.sp) op.sp.cv = null; }
+                  else op.dirty = true;
+                }
+                if (owner === -2) defsDirty = true;
+              };
+              // Sets the animated values for time t. Returns whether any value differs from the last one set.
+              const lastSet = new Map(); // el -> Map(attr -> value)
               const applyFrame = (t) => {
-                for (const [el, byAttr] of groups) {
-                  for (const [attr, list] of byAttr) {
+                let changed = false;
+                for (const [el, g] of groups) {
+                  for (const [attr, list] of g.attrs) {
                     let value;
                     if (attr === 'transform' && list.some((r) => r.isT)) {
                       // several transform animations on one element compose in document order (SMIL replace semantics)
@@ -3777,8 +4112,33 @@
                     } else {
                       value = valueAt(list[list.length - 1], t);
                     }
+                    if (!lastSet.has(el)) lastSet.set(el, new Map());
+                    const seen = lastSet.get(el);
+                    if (seen.has(attr) && seen.get(attr) === value) continue;
+                    seen.set(attr, value);
                     el.setAttribute(attr, value);
+                    markDirty(g.owner);
+                    changed = true;
                   }
+                }
+                return changed;
+              };
+
+              // Rasterises the layers and stills that changed, then composes the frame on the white output canvas.
+              const composeFrame = async () => {
+                if (defsDirty) serializeDefs();
+                for (const op of ops) {
+                  if (op.type === 'sprite' || !op.dirty) continue;
+                  op.dirty = false;
+                  op.ctx.clearRect(0, 0, W, H);
+                  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rasterMarkup(op)));
+                  op.ctx.drawImage(img, 0, 0, W, H);
+                }
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, W, H);
+                for (const op of ops) {
+                  if (op.type === 'sprite') await drawSprite(op.sp);
+                  else ctx.drawImage(op.canvas, 0, 0);
                 }
               };
 
@@ -3795,6 +4155,8 @@
               const chunks = [];
               let description = null;
               let encError = null;
+              const wakers = []; // resolved on the next dequeue (or error), so nothing polls with a timer
+              const wake = () => { while (wakers.length) wakers.shift()(); };
               const encoder = new VideoEncoder({
                 output(chunk, meta) {
                   if (!description && meta && meta.decoderConfig && meta.decoderConfig.description) {
@@ -3804,41 +4166,37 @@
                   chunk.copyTo(data);
                   chunks.push({ data, key: chunk.type === 'key' });
                 },
-                error(e) { encError = e; }
+                error(e) { encError = e; wake(); }
               });
+              encoder.addEventListener('dequeue', wake);
               encoder.configure(config);
 
-              // ---- render frames ----
+              // ---- render: one sample per change, at most 2 s long ----
+              // durs[k] is how many frames encoded sample k stands for; the encoder keeps the order.
               const N = Math.max(1, Math.ceil(D * fps - 1e-6));
-              const serializer = new XMLSerializer();
-              const canvas = typeof OffscreenCanvas === 'function'
-                ? new OffscreenCanvas(W, H)
-                : Object.assign(document.createElement('canvas'), { width: W, height: H });
-              const ctx = canvas.getContext('2d');
-              const frameUs = Math.round(1e6 / fps);
-              const keyEvery = Math.max(1, Math.round(fps * 2));
-              const loadImage = (url) => new Promise((resolve, reject) => {
-                const img = new Image();
-                img.onload = () => resolve(img);
-                img.onerror = () => reject(new Error('svgToMp4: SVG failed to load as an image'));
-                img.src = url;
-              });
-
+              const durs = [];
+              let run = 0;
+              let lastKey = -Infinity;
               try {
                 for (let i = 0; i < N; i++) {
                   if (encError) throw encError;
-                  applyFrame(i / fps);
-                  const xml = serializer.serializeToString(root);
-                  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml));
-                  ctx.fillStyle = '#ffffff';
-                  ctx.fillRect(0, 0, W, H);
-                  ctx.drawImage(img, 0, 0, W, H);
-                  const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: frameUs });
-                  encoder.encode(frame, { keyFrame: i % keyEvery === 0 });
-                  frame.close();
-                  while (encoder.encodeQueueSize > 5) await new Promise((r) => setTimeout(r, 5));
+                  const changed = applyFrame(i / fps);
+                  if (i === 0 || changed || run >= MAX_RUN) {
+                    if (i > 0) durs.push(run);
+                    run = 0;
+                    await composeFrame();
+                    const key = i - lastKey >= KEY_GAP;
+                    if (key) lastKey = i;
+                    while (!encError && encoder.encodeQueueSize > 5) await new Promise((r) => wakers.push(r));
+                    if (encError) throw encError;
+                    const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps) });
+                    encoder.encode(frame, { keyFrame: key });
+                    frame.close();
+                  }
+                  run++;
                   onProgress((i + 1) / N);
                 }
+                durs.push(run);
                 await encoder.flush();
                 if (encError) throw encError;
               } finally {
@@ -3847,12 +4205,111 @@
 
               if (!chunks.length) throw new Error('svgToMp4: encoder produced no frames');
               if (!description) throw new Error('svgToMp4: encoder produced no decoder configuration');
+              if (chunks.length !== durs.length) throw new Error('svgToMp4: encoder output does not match the frames');
+
+              // ---- thumbnail: the last composed frame, at most 640 wide ----
+              let thumbnail = null;
+              try {
+                const tw = Math.min(640, W);
+                const th = Math.max(2, Math.round(H * tw / W));
+                const tc = makeCanvas(tw, th);
+                tc.getContext('2d').drawImage(canvas, 0, 0, tw, th);
+                const blob = typeof tc.convertToBlob === 'function'
+                  ? await tc.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
+                  : await new Promise((resolve, reject) => tc.toBlob(
+                    (b) => (b ? resolve(b) : reject(new Error('svgToMp4: thumbnail'))), 'image/jpeg', 0.85));
+                thumbnail = { blob, width: tw, height: th };
+              } catch (e) {
+                thumbnail = null;
+              }
+
+              // ---- audio: AAC, else Opus; any failure means a silent video ----
+              const encodeAudio = async (buf) => {
+                if (!buf || typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+                if (buf.sampleRate !== ATS || !(buf.length > 0)) return null;
+                const configs = [
+                  { codec: 'mp4a.40.2', sampleRate: ATS, numberOfChannels: 2, bitrate: 128000, aac: { format: 'aac' } },
+                  { codec: 'opus', sampleRate: ATS, numberOfChannels: 2, bitrate: 128000 }
+                ];
+                let cfg = null;
+                for (const c of configs) {
+                  try {
+                    const r = await AudioEncoder.isConfigSupported(c);
+                    if (r && r.supported) { cfg = c; break; }
+                  } catch (e) {}
+                }
+                if (!cfg) return null;
+
+                const isOpus = cfg.codec === 'opus';
+                const achunks = [];
+                let adesc = null;
+                let failed = null;
+                const awakers = [];
+                const awake = () => { while (awakers.length) awakers.shift()(); };
+                const aenc = new AudioEncoder({
+                  output(chunk, meta) {
+                    const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+                    if (!adesc && d) adesc = toBytes(d);
+                    const data = new Uint8Array(chunk.byteLength);
+                    chunk.copyTo(data);
+                    achunks.push({ data, duration: chunk.duration });
+                  },
+                  error(e) { failed = e; awake(); }
+                });
+                aenc.addEventListener('dequeue', awake);
+                try {
+                  aenc.configure(cfg);
+                  const total = buf.length;
+                  const src = [0, 1].map((c) => buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)));
+                  for (let pos = 0; pos < total; pos += 1024) {
+                    if (failed) throw failed;
+                    const n = Math.min(1024, total - pos);
+                    const planar = new Float32Array(n * 2);
+                    planar.set(src[0].subarray(pos, pos + n), 0);
+                    planar.set(src[1].subarray(pos, pos + n), n);
+                    const ad = new AudioData({
+                      format: 'f32-planar', sampleRate: ATS, numberOfFrames: n, numberOfChannels: 2,
+                      timestamp: Math.round(pos * 1e6 / ATS), data: planar
+                    });
+                    aenc.encode(ad);
+                    ad.close();
+                    while (!failed && aenc.encodeQueueSize > 8) await new Promise((r) => awakers.push(r));
+                  }
+                  await aenc.flush();
+                  if (failed) throw failed;
+                } finally {
+                  if (aenc.state !== 'closed') aenc.close();
+                }
+                if (!achunks.length || !adesc) return null;
+
+                // sample durations in 1/48000 s: the encoder's own, else the nominal frame size
+                const nominal = isOpus ? 960 : 1024;
+                const deltas = achunks.map((c) => (typeof c.duration === 'number' && c.duration > 0
+                  ? Math.round(c.duration * ATS / 1e6) : nominal));
+                let preSkip = 312;
+                if (isOpus && adesc.length >= 12 && String.fromCharCode(...adesc.subarray(0, 8)) === 'OpusHead') {
+                  preSkip = adesc[10] | (adesc[11] << 8); // OpusHead pre-skip, little-endian
+                }
+                return { isOpus, chunks: achunks, deltas, desc: adesc, preSkip };
+              };
+              let aud = null;
+              try {
+                aud = await encodeAudio(await audio);
+              } catch (e) {
+                aud = null;
+              }
 
               // ---- MP4 muxing (non-fragmented, moov before mdat) ----
-              const count = chunks.length;
-              const DELTA = Math.round(90000 / fps); // mdhd timescale 90000
-              const mdhdDuration = count * DELTA;
-              const durMs = Math.round(mdhdDuration * 1000 / 90000);
+              // Track 1 is video (timescale 90000), track 2 audio (timescale 48000). mdat holds all the
+              // video samples, then all the audio samples; each track's stco points at its own run.
+              const vTicks = durs.map((n) => Math.round(n * VTS / fps));
+              const vDur = sumOf(vTicks);
+              const vMs = Math.round(vDur * 1000 / VTS);
+              const vPayload = sumOf(chunks.map((c) => c.data.length));
+              const aDur = aud ? sumOf(aud.deltas) : 0;
+              const aMs = aud ? Math.round(aDur * 1000 / ATS) : 0;
+              const aPayload = aud ? sumOf(aud.chunks.map((c) => c.data.length)) : 0;
+              const movieMs = aud ? Math.max(vMs, aMs) : vMs;
               const MATRIX = cat(
                 num(0x10000, 4), num(0, 4), num(0, 4),
                 num(0, 4), num(0x10000, 4), num(0, 4),
@@ -3876,48 +4333,118 @@
                 num(0xffff, 2),                 // pre_defined = -1
                 avcC
               );
-              const stsd = fbox('stsd', 0, num(1, 4), avc1);
-              const stts = fbox('stts', 0, num(1, 4), num(count, 4), num(DELTA, 4));
+              const vStsd = fbox('stsd', 0, num(1, 4), avc1);
+              const vStts = sttsBox(vTicks);
               const keyIdx = [];
               chunks.forEach((c, i) => { if (c.key) keyIdx.push(i + 1); });
-              const stss = fbox('stss', 0, num(keyIdx.length, 4), ...keyIdx.map((v) => num(v, 4)));
-              const stsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(count, 4), num(1, 4));
-              const stsz = fbox('stsz', 0, num(0, 4), num(count, 4), ...chunks.map((c) => num(c.data.length, 4)));
-              let payloadLen = 0;
-              for (const c of chunks) payloadLen += c.data.length;
+              const vStss = fbox('stss', 0, num(keyIdx.length, 4), ...keyIdx.map((v) => num(v, 4)));
+              const vStsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(chunks.length, 4), num(1, 4));
+              const vStsz = fbox('stsz', 0, num(0, 4), num(chunks.length, 4), ...chunks.map((c) => num(c.data.length, 4)));
 
-              const buildMoov = (mdatPayloadOffset) => {
-                const stco = fbox('stco', 0, num(1, 4), num(mdatPayloadOffset, 4));
-                const stbl = box('stbl', stsd, stts, stss, stsc, stsz, stco);
+              // audio sample entry: 28 bytes of AudioSampleEntry, then the codec's own box
+              const audioEntry = (type, child) => box(type,
+                num(0, 6), num(1, 2),           // reserved, data_reference_index
+                num(0, 8),                      // reserved
+                num(2, 2), num(16, 2),          // channelcount, samplesize
+                num(0, 2), num(0, 2),           // pre_defined, reserved
+                num(ATS * 65536, 4),            // samplerate, 16.16 fixed point
+                child);
+              let aStsd = null, aStts = null, aStsc = null, aStsz = null;
+              if (aud) {
+                let entry;
+                if (!aud.isOpus) {
+                  // mp4a + esds: ES_Descriptor > DecoderConfigDescriptor (AAC, audio stream) > DecoderSpecificInfo
+                  const dsi = descr(0x05, aud.desc);
+                  const dcd = descr(0x04, cat(
+                    Uint8Array.of(0x40, 0x15, 0, 0, 0),  // MPEG-4 audio, audio stream, buffer size 0
+                    num(128000, 4), num(128000, 4),      // max and average bitrate
+                    dsi));
+                  const sl = descr(0x06, Uint8Array.of(0x02));
+                  const es = descr(0x03, cat(num(2, 2), Uint8Array.of(0), dcd, sl)); // ES_ID 2, no flags
+                  entry = audioEntry('mp4a', fbox('esds', 0, es));
+                } else {
+                  // Opus + dOps (big-endian fields, not the OpusHead bytes)
+                  const dOps = box('dOps',
+                    Uint8Array.of(0, 2),            // version 0, output channel count 2
+                    num(aud.preSkip, 2),            // pre-skip
+                    num(ATS, 4),                    // input sample rate
+                    num(0, 2),                      // output gain
+                    Uint8Array.of(0));              // channel mapping family 0
+                  entry = audioEntry('Opus', dOps);
+                }
+                aStsd = fbox('stsd', 0, num(1, 4), entry);
+                aStts = sttsBox(aud.deltas);
+                aStsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(aud.chunks.length, 4), num(1, 4));
+                aStsz = fbox('stsz', 0, num(0, 4), num(aud.chunks.length, 4), ...aud.chunks.map((c) => num(c.data.length, 4)));
+              }
+
+              const buildMoov = (vOff, aOff) => {
                 const dinf = box('dinf', fbox('dref', 0, num(1, 4), fbox('url ', 1)));
-                const vmhd = fbox('vmhd', 1, num(0, 2), num(0, 6));
-                const minf = box('minf', vmhd, dinf, stbl);
-                const hdlr = fbox('hdlr', 0, num(0, 4), ascii('vide'), num(0, 12), ascii('VideoHandler'), num(0, 1));
-                const mdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(90000, 4), num(mdhdDuration, 4), num(0x55c4, 2), num(0, 2));
-                const mdia = box('mdia', mdhd, hdlr, minf);
-                const tkhd = fbox('tkhd', 3,
-                  num(0, 4), num(0, 4), num(1, 4), num(0, 4), num(durMs, 4),
+
+                const vStco = fbox('stco', 0, num(1, 4), num(vOff, 4));
+                const vStbl = box('stbl', vStsd, vStts, vStss, vStsc, vStsz, vStco);
+                const vMinf = box('minf', fbox('vmhd', 1, num(0, 2), num(0, 6)), dinf, vStbl);
+                const vHdlr = fbox('hdlr', 0, num(0, 4), ascii('vide'), num(0, 12), ascii('VideoHandler'), num(0, 1));
+                const vMdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(VTS, 4), num(vDur, 4), num(0x55c4, 2), num(0, 2));
+                const vTkhd = fbox('tkhd', 3,
+                  num(0, 4), num(0, 4), num(1, 4), num(0, 4), num(vMs, 4),
                   num(0, 8), num(0, 2), num(0, 2), num(0, 2), num(0, 2),
                   MATRIX, num(W * 65536, 4), num(H * 65536, 4));
-                const trak = box('trak', tkhd, mdia);
+                const traks = [box('trak', vTkhd, box('mdia', vMdhd, vHdlr, vMinf))];
+
+                if (aud) {
+                  const aStco = fbox('stco', 0, num(1, 4), num(aOff, 4));
+                  const aStbl = box('stbl', aStsd, aStts, aStsc, aStsz, aStco);
+                  const aMinf = box('minf', fbox('smhd', 0, num(0, 2), num(0, 2)), dinf, aStbl);
+                  const aHdlr = fbox('hdlr', 0, num(0, 4), ascii('soun'), num(0, 12), ascii('SoundHandler'), num(0, 1));
+                  const aMdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(ATS, 4), num(aDur, 4), num(0x55c4, 2), num(0, 2));
+                  // volume 1.0 (0x0100), no width or height
+                  const aTkhd = fbox('tkhd', 3,
+                    num(0, 4), num(0, 4), num(2, 4), num(0, 4), num(aMs, 4),
+                    num(0, 8), num(0, 2), num(0, 2), num(0x0100, 2), num(0, 2),
+                    MATRIX, num(0, 4), num(0, 4));
+                  traks.push(box('trak', aTkhd, box('mdia', aMdhd, aHdlr, aMinf)));
+                }
+
                 const mvhd = fbox('mvhd', 0,
-                  num(0, 4), num(0, 4), num(1000, 4), num(durMs, 4),
+                  num(0, 4), num(0, 4), num(1000, 4), num(movieMs, 4),
                   num(0x10000, 4), num(0x0100, 2), num(0, 2), num(0, 8),
-                  MATRIX, num(0, 24), num(2, 4));
-                return box('moov', mvhd, trak);
+                  MATRIX, num(0, 24), num(3, 4)); // next_track_ID 3
+                return box('moov', mvhd, ...traks);
               };
-              const moovLen = buildMoov(0).length;
-              const moov = buildMoov(ftyp.length + moovLen + 8);
-              const mdatHeader = cat(num(payloadLen + 8, 4), ascii('mdat'));
-              const bytes = cat(ftyp, moov, mdatHeader, ...chunks.map((c) => c.data));
+              // the chunk offsets are fixed-size fields, so the moov length does not depend on them
+              const moovLen = buildMoov(0, 0).length;
+              const vOff = ftyp.length + moovLen + 8; // + the mdat header
+              const aOff = vOff + vPayload;
+              const moov = buildMoov(vOff, aOff);
+              const mdatHeader = cat(num(vPayload + aPayload + 8, 4), ascii('mdat'));
+              const parts = [ftyp, moov, mdatHeader, ...chunks.map((c) => c.data)];
+              if (aud) for (const c of aud.chunks) parts.push(c.data);
+              const bytes = cat(...parts);
 
               onProgress(1);
               return {
                 blob: new Blob([bytes], { type: 'video/mp4' }),
                 width: W,
                 height: H,
-                durationMs: Math.round(count * 1000 / fps)
+                durationMs: Math.round(N * 1000 / fps),
+                thumbnail
               };
+            }
+
+            /** The m.video info of a rendered video. Uploads its poster frame; without one if that fails. */
+            async function videoInfo(v, file, upload) {
+              const info = { mimetype: 'video/mp4', size: file.size, w: v.width, h: v.height, duration: v.durationMs };
+              if (!v.thumbnail) return info;
+              try {
+                const thumb = new File([v.thumbnail.blob], file.name.replace(/\.mp4$/, '') + '.jpg', { type: 'image/jpeg' });
+                const up = await upload(thumb);
+                if (up && typeof up.content_uri === 'string') {
+                  info.thumbnail_url = up.content_uri;
+                  info.thumbnail_info = { mimetype: 'image/jpeg', w: v.thumbnail.width, h: v.thumbnail.height, size: thumb.size };
+                }
+              } catch (e) {}
+              return info;
             }
 
             let videoOk = false;
@@ -3983,13 +4510,37 @@
                 return msg + who + " wins.";
             }
 
-            function gameSvg(g) {
+            /** The SVG of the game. out (optional) gets cues: the sounds on the video timeline, and duration. */
+            function gameSvg(g, out) {
                 const hist = g.history;
                 const nm = names(g);
                 const result = exportResult(g);
                 const starts = hist.map((_, k) => SVG_LEAD + k * SVG_ROUND);
                 const lastEnd = starts[starts.length - 1] + SVG_ROUND;
                 const dur = lastEnd + SVG_HOLD;
+
+                // the sounds of roundSounds(), on the video timeline. The reveal (flip) follows the cards
+                // landing and the bank follows the banked count, as drawn. The fight sounds are spaced to fit the
+                // round, as the SVG has no fight animation. No "lose": there is no viewer.
+                if (out) {
+                    out.duration = dur;
+                    out.cues = [];
+                    hist.forEach((h, k) => {
+                        const t0 = starts[k];
+                        out.cues.push({ t: t0 + SVG_IN, name: "flip" });
+                        if (h.winner === -1) out.cues.push({ t: t0 + SVG_MARK, name: "clash" });
+                        else {
+                            // the attack is heard up to the moment the winner is marked
+                            const e = h.eff[h.winner].el;
+                            out.cues.push({ t: t0 + SVG_IN + 0.1, name: "cast", o: { e } });
+                            out.cues.push({ t: t0 + SVG_MARK, name: "impact", o: { e } });
+                            out.cues.push({ t: t0 + SVG_MARK + 0.45, name: "bank" });
+                            if (h.next) out.cues.push({ t: t0 + SVG_MARK + 0.9, name: "power" });
+                        }
+                    });
+                    if (g.winner === 2) out.cues.push({ t: lastEnd, name: "draw" });
+                    else if (g.winner === 0 || g.winner === 1) out.cues.push({ t: lastEnd, name: "win" });
+                }
                 // a round's cards stay up until the next round; the last one until the end
                 const cardsEnd = (k) => (k + 1 < hist.length ? starts[k + 1] : dur);
                 // the caption of the last round gives way to the result, if there is one
@@ -4137,7 +4688,8 @@
                 try {
                     const nm = names(g);
                     const base = ("triad-clash-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_");
-                    const svg = gameSvg(g);
+                    const out = { cues: [], duration: 0 };
+                    const svg = gameSvg(g, out);
                     if (video) {
                         const name = base + ".mp4";
                         let shown = -5;
@@ -4147,17 +4699,20 @@
                             shown = pct;
                             flashStatus("Rendering video... " + pct + "%");
                         };
-                        const v = await svgToMp4(svg, { fps: 30, maxWidth: 1280, onProgress });
+                        // rendered alongside the frames; without sounds the video is silent
+                        const audio = Sfx.render(out.cues, out.duration).catch(() => null);
+                        const v = await svgToMp4(svg, { fps: 30, maxWidth: 1280, onProgress, audio });
                         // Zam uploads only a File, not a bare Blob.
                         const file = new File([v.blob], name, { type: "video/mp4" });
                         const up = await hostRequest(CAP_UPLOAD, { file });
                         if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                        const info = await videoInfo(v, file, (thumb) => hostRequest(CAP_UPLOAD, { file: thumb }));
                         await ZamWidget.sendEvent("m.room.message", {
                             msgtype: "m.video",
                             body: name,
                             filename: name,
                             url: up.content_uri,
-                            info: { mimetype: "video/mp4", size: file.size, w: v.width, h: v.height, duration: v.durationMs },
+                            info,
                             "m.mentions": {},
                         });
                     } else {
