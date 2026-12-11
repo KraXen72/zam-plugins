@@ -10,7 +10,7 @@ import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
 export async function loadModels() {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const parse = (name) => loader.parseAsync(base64Bytes(models[name]), "");
+    const parse = async (name) => loader.parseAsync(await gunzip(base64Bytes(models[name])), "");
     const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(
         ["dragon", "barbarian", "knight", "rogue", "scenery"].map(parse),
     );
@@ -20,6 +20,12 @@ export async function loadModels() {
     simplifyMaterials(scenery.scene);
     weather(scenery.scene);
     return { dragon, barbarian, knight, rogue, pieces };
+}
+
+/** The build gzips each model; the browser's own DecompressionStream unpacks it. */
+function gunzip(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
 }
 
 function base64Bytes(text) {

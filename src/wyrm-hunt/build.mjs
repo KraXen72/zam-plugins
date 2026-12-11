@@ -9,13 +9,19 @@
 //
 // The models come from free asset packs (see README.md). They are downloaded at pinned
 // revisions, cached in node_modules/.cache, trimmed to the parts the board uses,
-// compressed, and inlined as base64.
+// compressed (meshopt, then gzip, which the browser undoes with DecompressionStream), and
+// inlined as base64. The music, sounds and fonts are already compressed formats, which gzip
+// shrinks by a few per cent at most, so they go in as they are.
+//
+// The script, the styles and the page are minified. NOMINIFY=1 keeps the script readable,
+// for debugging.
 
-import { build, context } from "esbuild";
+import { build, context, transformSync } from "esbuild";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { dedup, mergeDocuments, meshopt, prune, quantize, unpartition, weld } from "@gltf-transform/functions";
@@ -189,9 +195,10 @@ async function assetModule() {
         rogue: await buildCharacter(io, "Rogue"),
         scenery: await buildScenery(io),
     };
-    for (const [name, bytes] of Object.entries(assets)) console.log(`${name}.glb: ${(bytes.length / 1024).toFixed(0)} KB`);
+    for (const [name, bytes] of Object.entries(assets))
+        console.log(`${name}.glb: ${(bytes.length / 1024).toFixed(0)} KB, gzipped ${(gzipSync(bytes, { level: 9 }).length / 1024).toFixed(0)} KB`);
     const code = Object.entries(assets)
-        .map(([name, bytes]) => `export const ${name} = "${Buffer.from(bytes).toString("base64")}";`)
+        .map(([name, bytes]) => `export const ${name} = "${gzipSync(bytes, { level: 9 }).toString("base64")}";`)
         .join("\n");
     writeFileSync(path, code);
     return code;
@@ -203,7 +210,7 @@ const options = {
     bundle: true,
     write: false,
     format: "iife",
-    minify: true,
+    minify: !process.env.NOMINIFY,
     legalComments: "inline",
     target: "es2020",
     loader: { ".svg": "text", ".woff2": "dataurl", ".png": "dataurl", ".jpg": "dataurl", ".mp3": "dataurl" },
@@ -231,16 +238,28 @@ const options = {
 function writeWidget(code) {
     if (code.includes("</script")) throw new Error("bundle contains </script");
     // url("font:<package path>") in the styles becomes the font file as a data URL
-    const css = readFileSync(join(here, "style.css"), "utf8").replace(
+    const source = readFileSync(join(here, "style.css"), "utf8").replace(
         /url\("font:([^"]+)"\)/g,
         (_, path) => `url("data:font/woff2;base64,${readFileSync(join(root, "node_modules", path)).toString("base64")}")`,
     );
-    const page = readFileSync(join(here, "index.html"), "utf8");
-    const html = page
-        .replace("<!-- build:style -->", () => `<style>\n${css}</style>`)
-        .replace("<!-- build:script -->", () => `<script>${code}</script>`);
+    const css = transformSync(source, { loader: "css", minify: true }).code;
+    const page = minifyPage(readFileSync(join(here, "index.html"), "utf8"));
+    const html = page.replace("<!-- build:style -->", () => `<style>${css}</style>`).replace("<!-- build:script -->", () => `<script>${code}</script>`);
     writeFileSync(widgetFile, html);
     console.log(`widget.html: ${(html.length / 1024).toFixed(0)} KB`);
+}
+
+/**
+ * Drops the page's comments (except the build markers) and indentation. Each line break
+ * stays as a single whitespace character, so spaces between inline elements still show.
+ */
+function minifyPage(page) {
+    return page
+        .replace(/<!--(?! build:)[\s\S]*?-->/g, "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n");
 }
 
 if (process.argv.includes("--watch")) {

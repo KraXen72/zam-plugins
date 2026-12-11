@@ -9,6 +9,7 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | Command | What it does |
 | --- | --- |
 | `npm run build:wyrm-hunt` | Builds `widgets/com.zam.wyrm-hunt/widget.html` from this folder. |
+| `NOMINIFY=1 npm run build:wyrm-hunt` | Builds with a readable script, for debugging. |
 | `npm run build:wyrm-hunt -- --watch` | Rebuilds on every change to the scripts. Changes to `style.css` or `index.html` need a plain rebuild. |
 | `npm run build:widgets` | Updates `index.json` with the widget's hash and size. Run it before committing. |
 | `npm test` | Runs the repo's tests. |
@@ -19,7 +20,7 @@ To try the widget outside Zam, serve the repo (for example `python3 -m http.serv
 python3 -m http.server 8765 --bind 127.0.0.1 --directory ~/sand/wyrm-assets
 ```
 
-The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them. Later builds reuse that cache until `build.mjs` changes.
+The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
 
 ## Files
 
