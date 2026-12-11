@@ -10,6 +10,10 @@ import { turnAngle, yawTowards, smooth, hexCentre, aimBone } from "./geometry.js
 const LIE_EDGE = 0.5;
 const LIE_LENGTH = 0.7;
 const LIE_END = 1.6;
+// the body has fallen far enough to roll from LIE_ROLL_START seconds; it turns about a line
+// LIE_RADIUS above the ground (about half its thickness)
+const LIE_ROLL_START = 0.45;
+const LIE_RADIUS = 0.12;
 // a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
 const DIVE_DOWN = 0.25;
 const DIVE_UP = 0.55;
@@ -350,20 +354,30 @@ export const dwarfMethods = {
         const yaw = Math.atan2(away.z, -away.x);
         const facing = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
         const spot = away.multiplyScalar(LIE_EDGE).addScaledVector(facing, LIE_LENGTH / 2);
-        d.lie = { t: now ? LIE_END : 0, yaw, spot };
+        d.lie = { t: now ? LIE_END : 0, yaw, spot, away: away.clone().normalize() };
         d.yaw = yaw;
         if (now) d.root.rotation.y = yaw;
     },
 
-    /** One frame of a dead dwarf settling at the edge of its hex (see lieDown). */
+    /**
+     * One frame of a dead dwarf settling at the edge of its hex (see lieDown). Once he is down
+     * he rolls over once on his way to the edge, turning about the middle of his body, and
+     * comes to rest on his back.
+     */
     animateLying(d, dt) {
         const L = d.lie;
         L.t = Math.min(LIE_END, L.t + dt);
         d.yaw = L.yaw;
-        const slide = smooth((L.t - 0.15) / 1.1);
+        const slide = smooth((L.t - LIE_ROLL_START) / (LIE_END - LIE_ROLL_START - 0.1));
         const sink = smooth((L.t - 0.3) / 0.6);
-        d.root.position.set(L.spot.x * slide, 0.09 * (1 - sink), L.spot.z * slide);
+        const roll = 2 * Math.PI * slide;
+        // the body's middle stays LIE_RADIUS above the ground while it turns: shift the root,
+        // which sits on the ground, to keep it there. The roll turns towards `away`.
+        const across = -LIE_RADIUS * Math.sin(roll);
+        const up = LIE_RADIUS * (1 - Math.cos(roll));
+        d.root.position.set(L.spot.x * slide + L.away.x * across, 0.09 * (1 - sink) + up, L.spot.z * slide + L.away.z * across);
         d.root.rotation.x = 0;
+        d.root.rotation.z = roll;
         d.base.scale.set(1 - sink, 1 - sink, 1 - sink);
         d.base.visible = sink < 1;
     },
@@ -374,6 +388,7 @@ export const dwarfMethods = {
         d.base.visible = true;
         d.base.scale.setScalar(1);
         d.root.position.set(0, 0.09, 0);
+        d.root.rotation.z = 0;
     },
 
     /**
