@@ -29,6 +29,13 @@ THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 // ---- Board -------------------------------------------------------------------------------
 
+// the dwarves' attacks on the dragon, which wait for its answer before they play out
+const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
+// how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
+const PAN_LIMIT = 2.6;
+// on a tall screen, how far the picture shifts down, as a share of the screen's height
+const PORTRAIT_SHIFT = 0.07;
+
 /**
  * Creates the board inside `stage` and resolves once the models are loaded.
  *
@@ -440,15 +447,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 
     /**
      * Right-drag (or one finger) turns the camera around the board centre; the wheel (or a
-     * pinch) zooms. Left clicks and taps stay free for picking hexes.
+     * pinch) zooms. Two fingers also slide the view across the board, within PAN_LIMIT of its
+     * centre, for action at the edge of a phone screen. Left clicks and taps stay free for
+     * picking hexes.
      */
     addControls() {
         const c = new OrbitControls(this.camera, this.canvas);
-        c.enablePan = false;
+        c.enablePan = true;
+        c.screenSpacePanning = false; // slide along the ground, never into it
         c.enableDamping = true;
         c.dampingFactor = 0.3;
         c.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-        c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+        c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
         c.minPolarAngle = 0.12;
         c.maxPolarAngle = 1.2;
         c.target.set(0, 0, 0.3);
@@ -491,6 +501,16 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return true;
     }
 
+    /** Keeps the point the camera looks at within PAN_LIMIT of the board's centre. */
+    limitPan() {
+        const target = this.controls.target;
+        const offset = Math.hypot(target.x, target.z);
+        if (offset <= PAN_LIMIT && target.y === 0) return;
+        const back = new THREE.Vector3(target.x, 0, target.z).multiplyScalar(Math.min(1, PAN_LIMIT / offset)).sub(target);
+        target.add(back);
+        this.camera.position.add(back);
+    }
+
     /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
     keepCameraClear() {
         const target = this.controls.target;
@@ -521,6 +541,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.style.height = h + "px";
         const aspect = w / h;
         this.camera.aspect = aspect;
+        // on a tall screen the HUD covers the top, so the picture shifts down: the board
+        // sits lower without moving the centre the camera turns around
+        if (aspect < 0.8) this.camera.setViewOffset(w, h, 0, -h * PORTRAIT_SHIFT, w, h);
+        else this.camera.clearViewOffset();
         this.camera.updateProjectionMatrix();
         // the first fit keeps the whole board in view; later the player's camera stays put
         const portrait = aspect < 0.8;
@@ -533,9 +557,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (this.fitted) return;
         this.fitted = true;
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
-        // on a tall screen the HUD covers the top, so the board sits a little lower
-        if (portrait) this.controls.target.set(0, 0, -1);
-        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + 0.3 + this.controls.target.z);
+        // the camera turns around the board's centre; on a tall screen it looks there head on
+        if (portrait) this.controls.target.set(0, 0, 0);
+        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + this.controls.target.z);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
         this.fitFog();
@@ -555,10 +579,14 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      *
      * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
-     *          targetHexes: number[][], targetDwarves: number[], hover: number[] | null}} view
+     *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
+     *          hover: number[] | null}} view
+     *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
+     *   instead of the pulsing ring that marks a dwarf you can pick
      */
     update(view) {
         const first = !this.view || view.snap;
+        const picked = view.pickedDwarves || [];
         this.view = view;
         const D = this.dragon;
         D.figure.visible = !!view.dragon;
@@ -624,15 +652,17 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.standUp(d);
                 this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
-            d.ring.visible = view.targetDwarves.includes(i);
+            d.ring.visible = view.targetDwarves.includes(i) && !picked.includes(i);
         });
 
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
+        const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
         const hover = view.hover ? view.hover[0] + "," + view.hover[1] : null;
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
+            tile.picked = pickedHexes.has(key);
             tile.hover = key === hover;
-            tile.fill.visible = tile.target || tile.hover;
+            tile.fill.visible = tile.target || tile.picked || tile.hover;
         }
     }
 
@@ -664,23 +694,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 for (const f of outcomes) handled.add(f);
                 this.pendingAttack = null;
             } else if (attack) this.dragonInhale(pa.dir);
+        } else if (pa && DWARF_ATTACKS.has(pa.k)) {
+            // the dwarves strike or shoot once the dragon has answered: it guards, or takes wounds
+            const guarded = list.some((f) => f.t === "block" && f.target === -1);
+            if (guarded || list.some((f) => f.t === "wound")) {
+                delay = this.dwarvesStrike(pa, !attack, guarded);
+                this.pendingAttack = null;
+            } else if (attack) this.dwarvesReady(pa);
         } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
         let wounds = 0;
         for (const f of list) {
             if (handled.has(f)) continue;
             if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
-            else if (f.t === "attack") {
-                if (f.k === "bite" || f.k === "fire") continue;
-                for (const i of f.by || []) {
-                    this.faceDragon(i, true);
-                    // the Archer raises the crossbow to aim before the shot
-                    if (f.k === "crossbow") {
-                        this.playDwarf(i, "2H_Ranged_Aiming", { then: "2H_Ranged_Shoot" });
-                        this.shootBolt(i, 0.55);
-                    } else this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
-                }
-                delay = 0.45;
-            } else if (f.t === "net") {
+            else if (f.t === "attack") continue;
+            else if (f.t === "net") {
                 this.faceDragon(2, true);
                 this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
             } else if (f.t === "hit")
@@ -720,6 +747,37 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             // with every card spent, the hunt is over: the dragon leaves the valley
             if (reason === "time") this.later(2.4, () => this.dragonLeave());
         }
+    }
+
+    /** The dwarves of `attack` turn to the dragon and get ready while it decides whether to guard; the Archer takes aim. */
+    dwarvesReady(attack) {
+        for (const i of attack.by) {
+            this.faceDragon(i, true);
+            if (attack.k === "crossbow") this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
+            else this.playDwarf(i, "2H_Melee_Idle", { loop: true });
+        }
+    }
+
+    /**
+     * The dwarves of `attack` strike, or the Archer shoots. `aimed` says they got ready while
+     * the dragon decided, so the Archer shoots at once; `guarded` says the dragon guards. Returns
+     * the seconds until the blow lands.
+     */
+    dwarvesStrike(attack, aimed, guarded) {
+        for (const i of attack.by) {
+            this.faceDragon(i, true);
+            if (attack.k !== "crossbow") this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
+            else if (aimed) {
+                this.playDwarf(i, "2H_Ranged_Shoot", { then: DWARF_IDLE[i] });
+                this.shootBolt(i, 0.1, guarded);
+            } else {
+                // the Archer raises the crossbow to aim before the shot
+                this.playDwarf(i, "2H_Ranged_Aiming", { then: "2H_Ranged_Shoot" });
+                this.shootBolt(i, 0.55, guarded);
+            }
+        }
+        // a bolt flies for 0.3 s after it leaves the crossbow
+        return attack.k === "crossbow" && !aimed ? 0.85 : 0.45;
     }
 
     /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
@@ -793,6 +851,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (!this.stage.clientWidth) return;
         const zoomed = this.stepZoom(dt);
         if (this.controls.update(dt) || zoomed) {
+            this.limitPan();
             this.keepCameraClear();
             this.fitFog();
         }
@@ -811,6 +870,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
         for (const tile of this.tiles.values()) {
             if (!tile.fill.visible) continue;
+            // a picked dwarf's hex: a steady gold glow
+            if (tile.picked) {
+                tile.fill.material.color.set("#ffc94a");
+                tile.fill.material.opacity = 0.55;
+                continue;
+            }
             tile.fill.material.color.set(
                 tile.target ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
             );
@@ -829,12 +894,17 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const w = this.stage.clientWidth;
         const h = this.stage.clientHeight;
         const at = new THREE.Vector3();
+        const base = new THREE.Vector3();
+        // a label sits straight above its figure on screen: across from the figure's base, up
+        // at `height`. Seen from above at an angle, the point `height` above the base drifts
+        // outward from the screen's centre, the more the higher it is.
         const put = (label, figure, height) => {
             if (label.hidden) return;
+            base.copy(figure.position).project(this.camera);
             at.copy(figure.position);
             at.y += height;
             at.project(this.camera);
-            label.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -100%)`;
+            label.style.transform = `translate(${((base.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -100%)`;
         };
         put(this.dragon.label, this.dragon.figure, 2.3);
         for (const p of this.pops) put(p.el, p.figure, p.height);

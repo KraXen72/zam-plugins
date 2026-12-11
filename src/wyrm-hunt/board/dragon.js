@@ -91,6 +91,7 @@ export const dragonMethods = {
             move: null,
             act: null,
             hurt: 0,
+            hurtRed: false,
             fall: 0,
             label: this.makeLabel("dragon"),
         };
@@ -227,10 +228,10 @@ export const dragonMethods = {
             }
         }
 
-        // a red flash and a shake when wounded
+        // a shake, with a red flash when wounded
         if (D.hurt > 0) {
             D.hurt = Math.max(0, D.hurt - dt);
-            const glow = D.hurt * 1.5;
+            const glow = D.hurtRed ? D.hurt * 1.5 : 0;
             for (const mat of D.materials)
                 if (mat.name !== "Yellow")
                     mat.emissive.setRGB(glow, glow * 0.1, 0);
@@ -392,7 +393,7 @@ export const dragonMethods = {
                 at: 0.55,
                 run: () => {
                     const d = this.dwarves[target];
-                    this.dragonFlinch(0.4);
+                    this.dragonFlinch(0.4, false);
                     // the dwarf is shoved back behind the shield but holds; sparks fly off it
                     this.knockBack(target, 0.55);
                     const toDragon = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
@@ -442,7 +443,7 @@ export const dragonMethods = {
     /**
      * Breathes fire in direction `dir`. `outcomes` are the hit and block effects for the
      * dwarves in the line: each reacts when the flames reach him (see fireReactions). A dwarf
-     * with others behind him ducks under the fire; the last one in the line raises his guard
+     * with others behind him dives flat under the fire; the last one in the line raises his guard
      * and the fire parts around him. Returns the seconds until the fire has reached the last
      * of them.
      */
@@ -479,7 +480,7 @@ export const dragonMethods = {
             last = Math.max(last, at);
             if (reactions[k] === "duck") {
                 this.later(Math.max(0, at - 0.35), () => this.duckDwarf(f.target, 0.9));
-                this.later(at, () => this.popText(d.figure, DWARF_HEIGHT + 0.3, "Ducked", "blocked"));
+                this.later(at, () => this.popText(d.figure, DWARF_HEIGHT + 0.3, "Dodged", "blocked"));
             } else if (reactions[k] === "deflect") {
                 this.later(Math.max(0, at - 0.3), () => this.blockDwarf(f.target, 0.9));
                 this.later(at, () => {
@@ -497,8 +498,10 @@ export const dragonMethods = {
         return last;
     },
 
-    dragonFlinch(strength) {
+    /** The dragon shakes; `wounded` adds a red flash, kept for blows that wound it. */
+    dragonFlinch(strength, wounded = true) {
         this.dragon.hurt = 0.6 * strength;
+        this.dragon.hurtRed = wounded;
     },
 
     dragonRoar() {

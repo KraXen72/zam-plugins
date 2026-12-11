@@ -37,7 +37,8 @@ export function startBoard() {
             if (new URLSearchParams(location.search).has("perf")) window.wyrmBoard = ui.board3d;
             if (view.gid) refresh();
             // a frame of the valley stays behind the lobby, then the loop rests until a game opens
-            else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(false)));
+            // (unless a game has opened in the meantime)
+            else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(!!view.gid)));
         })
         .catch((e) => {
             console.warn("Wyrm Hunt: no 3D board", e);
@@ -100,6 +101,7 @@ export function draw() {
         }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),
         targetDwarves: Array.from(T.dwarves),
+        pickedDwarves: sel.picks,
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
     });
 }

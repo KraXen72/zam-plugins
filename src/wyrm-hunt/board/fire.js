@@ -23,7 +23,8 @@ export function fireTexture() {
  * says whether the i-th dwarf in the line blocks. A dwarf who blocks with someone behind him
  * ducks, and the fire passes over his head on to them; the last dwarf in the line turns the
  * fire aside to both sides when he blocks. A dwarf who does not block is hit, and the fire
- * goes on through him.
+ * goes on through him. A ducking dwarf throws himself flat on his stomach, and the fire passes
+ * over him.
  *
  * @param {boolean[]} blocked
  * @returns {("hit" | "duck" | "deflect")[]}
@@ -33,9 +34,9 @@ export function fireReactions(blocked) {
 }
 
 /**
- * A short burst of fire particles from `from` towards `to`. Fire that reaches a ducking dwarf
- * rises over his head; at a dwarf who turns it aside it parts and flows on in two streams on
- * either side of him.
+ * A short burst of fire particles from `from` towards `to`. Fire passes straight over a dwarf
+ * lying flat; at a dwarf who turns it aside it parts and flows on in two streams on either
+ * side of him.
  */
 export class FireBurst {
     constructor(scene, texture) {
@@ -66,7 +67,7 @@ export class FireBurst {
         ]);
         this.t = -1;
     }
-    /** Starts a burst; `blockers` are the dwarves in its way, as { pos, duck }. */
+    /** Starts a burst; `blockers` are the dwarves in its way, as { pos, duck } (duck: lying flat under it). */
     start(from, to, blockers = []) {
         this.from = from.clone();
         this.dir = to.clone().sub(from);
@@ -103,12 +104,8 @@ export class FireBurst {
             let lateral = sx * spread;
             let rise = 0;
             for (const b of this.blockers) {
-                if (b.duck) {
-                    // the flame lifts over the ducking dwarf's head and settles again behind him
-                    const near = 1 - Math.min(1, Math.abs(along - b.at) / 0.12);
-                    rise += 0.45 * near * near * (3 - 2 * near);
-                    continue;
-                }
+                // the flame goes straight over a dwarf lying flat
+                if (b.duck) continue;
                 // from just in front of the dwarf, the flame is pushed out to his sides
                 const past = along - (b.at - 0.07);
                 if (past <= 0) continue;

@@ -10,6 +10,11 @@ import { turnAngle, yawTowards, smooth, hexCentre, aimBone } from "./geometry.js
 const LIE_EDGE = 0.5;
 const LIE_LENGTH = 0.7;
 const LIE_END = 1.6;
+// a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
+const DIVE_DOWN = 0.25;
+const DIVE_UP = 0.55;
+// lying flat: a little short of a right angle, so the head stays off the ground
+const DIVE_ANGLE = 1.45;
 
 export const dwarfMethods = {
     addDwarves(m) {
@@ -25,6 +30,8 @@ export const dwarfMethods = {
             const box = new THREE.Box3().setFromObject(root, true);
             const k = DWARF_HEIGHT / (box.max.y - box.min.y);
             root.scale.setScalar(k);
+            // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
+            root.rotation.order = "YXZ";
             root.position.y = 0.09;
             const figure = new THREE.Group();
             const base = miniBase(0.4, info.colour);
@@ -156,42 +163,49 @@ export const dwarfMethods = {
         });
     },
 
-    /** Dwarf i crouches with his arms over his head for `hold` seconds, while fire passes over him. */
+    /**
+     * Dwarf i throws himself flat on his stomach, towards the dragon, while fire passes over
+     * him; after `hold` seconds he pushes himself back up.
+     */
     duckDwarf(i, hold) {
-        this.dwarves[i].duck = { t: 0, len: hold + 0.5 };
+        this.dwarves[i].duck = { t: 0, len: DIVE_DOWN + hold + DIVE_UP };
     },
 
     /**
-     * One frame of a duck (see duckDwarf): the knees bend, the body leans forward and the arms
-     * cover the head. The feet stay on the base. The pose goes on top of the current clip.
+     * One frame of a dive (see duckDwarf): the body tips forward over the feet until it lies
+     * face down with the arms stretched out past the head, then rises again. The pose goes
+     * on top of the current clip.
      */
     duckPose(d, dt) {
         const p = d.duck;
         p.t += dt;
+        const root = d.root;
         if (p.t >= p.len) {
             d.duck = null;
-            d.root.position.y = 0.09;
+            root.rotation.x = 0;
+            root.position.y = 0.09;
             return;
         }
-        const weight = smooth(p.t / 0.18) * (1 - smooth((p.t - p.len + 0.3) / 0.3));
+        // down fast, as if thrown; up again more slowly, with a little overshoot past upright
+        const down = smooth(p.t / DIVE_DOWN);
+        const rise = (p.t - (p.len - DIVE_UP)) / DIVE_UP;
+        const up = rise <= 0 ? 0 : smooth(rise) + 0.12 * Math.sin(Math.PI * Math.min(1, rise));
+        const flat = down * (1 - up);
+        // tip over the feet; lift the body by its thickness so the belly rests on the base
+        root.rotation.x = DIVE_ANGLE * flat;
+        root.position.y = 0.09 + 0.16 * Math.max(0, flat);
         const b = d.bones;
-        const facing = d.root.getWorldQuaternion(new THREE.Quaternion());
-        const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(facing);
-        const footBefore = b.footl.getWorldPosition(new THREE.Vector3()).y;
-        // the character faces +Z with its left side on +X
+        const body = root.getWorldQuaternion(new THREE.Quaternion());
+        const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(body);
+        const weight = Math.min(1, Math.max(0, flat));
+        // the character faces +Z with its left side on +X; its head is +Y
         for (const [side, s] of [
             ["l", 1],
             ["r", -1],
         ]) {
-            aimBone(b["upperleg" + side], b["lowerleg" + side], dir(s * 0.25, -0.3, 1), weight);
-            aimBone(b["lowerleg" + side], b["foot" + side], dir(0, -1, -0.45), weight);
-            aimBone(b["upperarm" + side], b["lowerarm" + side], dir(s * 0.35, 0.9, 0.45), weight);
-            aimBone(b["lowerarm" + side], b["wrist" + side], dir(-s * 0.9, 0.25, 0.3), weight);
+            aimBone(b["upperarm" + side], b["lowerarm" + side], dir(s * 0.35, 1, 0.15), weight);
+            aimBone(b["lowerarm" + side], b["wrist" + side], dir(s * 0.15, 1, 0.1), weight);
         }
-        aimBone(b.chest, b.head, dir(0, 0.55, 1), weight);
-        // the bent legs lift the feet: lower the body until they touch the base again
-        const footAfter = b.footl.getWorldPosition(new THREE.Vector3()).y;
-        d.root.position.y = 0.09 - (footAfter - footBefore);
     },
 
     /** Two blue circles spread out under each of the given dwarves, one after the other. */
@@ -451,7 +465,8 @@ export const dwarfMethods = {
     },
 
     /** A crossbow bolt from dwarf i to the dragon, loosed after `delay` seconds. */
-    shootBolt(i, delay = 0.35) {
+    /** The Archer's bolt flies at the dragon; it wounds it, or (`guarded`) glances off its guard. */
+    shootBolt(i, delay = 0.35, guarded = false) {
         const d = this.dwarves[i];
         const bolt = new THREE.Mesh(
             new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6),
@@ -468,7 +483,7 @@ export const dwarfMethods = {
         holder.lookAt(to);
         holder.visible = false;
         this.scene.add(holder);
-        this.bolts.push({ holder, from, to, t: -delay / 0.3 });
+        this.bolts.push({ holder, from, to, t: -delay / 0.3, guarded });
     },
 
     animateBolts(dt) {
@@ -480,7 +495,8 @@ export const dwarfMethods = {
             b.holder.position.y += Math.sin(Math.PI * Math.min(1, b.t)) * 0.3;
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
-            this.dragonFlinch(0.6);
+            if (b.guarded) this.sparkBurst(b.to, b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
+            else this.dragonFlinch(0.6);
             return false;
         });
     },
