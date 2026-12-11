@@ -186,8 +186,8 @@
             "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.wyrm-hunt/widget.html",
-            "sha256": "c0c63fdab5180e70f75ffcc1cfa4a9ca1a9292a789cea3c4fdb533bb0cf58df5",
-            "size": 4756578
+            "sha256": "32d47dddf2be71c6c0bbe9caf1cdd15870003686d318aa8040caf8714d112d62",
+            "size": 4758040
         }
     ]
 }

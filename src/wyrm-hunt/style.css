@@ -33,7 +33,7 @@
     --moss: #6f8b3c;
     --dragon: #a8291d;
     --dwarves: #3e6e8c;
-    --card-w: clamp(74px, 19vw, 138px);
+    --card-w: clamp(78px, 21vw, 138px);
     --card-h: calc(var(--card-w) * 1.4);
     --frame-radius: 6px;
     font-family: "Almendra", Georgia, serif;
@@ -1258,9 +1258,21 @@ select {
     }
     .hud {
         top: 146px;
-        width: 150px;
+        width: calc(50% - 12px);
         padding: 6px 7px;
         font-size: 13px;
+    }
+    .hud h3 {
+        font-size: 15px;
+    }
+    .rules-open {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+        font-size: 0;
+    }
+    .timer-note {
+        font-size: 11px;
     }
     .hud-row {
         height: 22px;
@@ -1286,8 +1298,9 @@ select {
     .hint {
         font-size: 14px;
     }
+    /* the board needs the room on a phone; the latest move shows in the banner already */
     .log {
-        height: 20px;
+        display: none;
     }
     .split {
         flex-direction: column;
@@ -1571,4 +1584,16 @@ select {
 }
 .music-toggle.off .slash {
     display: inline;
+}
+
+/* phone overrides for rules defined after the main small-screen block */
+@media (max-width: 640px) {
+    .opt-medal {
+        width: 19px;
+        height: 19px;
+    }
+    .opt-medal .icon {
+        width: 12px;
+        height: 12px;
+    }
 }

@@ -956,7 +956,7 @@ function renderHand(g) {
     }
     const discarding = st.needDiscard && st.turn === slot && actorOf(st) === slot;
     const myTurn = st.winner === -1 && actorOf(st) === slot && !st.pending && !discarding && st.phase !== "setup";
-    const artReady = board3d ? "1" : "0";
+    const artReady = board3d && board3d.artDone ? "1" : "0";
     for (const id of ids) {
         const flags = {
             sel: view.card === id,
@@ -1874,7 +1874,11 @@ function startBoard() {
         letter: DWARF_LETTER[i],
         colour: DWARF_COLOUR[i],
     }));
-    createBoard3d($("stage"), { dwarves })
+    // the card pictures finish baking after the board appears; redraw the hand with them
+    const onArt = () => {
+        if (view.gid) renderGame();
+    };
+    createBoard3d($("stage"), { dwarves, onArt })
         .then((b) => {
             board3d = b;
             board3d.setTheme(

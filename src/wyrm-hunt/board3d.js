@@ -586,7 +586,14 @@ class Board {
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
         this.setTheme(true);
-        this.art = this.bakeArt(m);
+        // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
+        this.art = {};
+        const shots = this.artShots(m);
+        for (let i = 0; i < 2; i++) {
+            const [kind, url] = shots.next().value;
+            this.art[kind] = url;
+        }
+        this.bakeCardArt(shots);
         this.addPostprocessing();
         // only the valley casts sun shadows, and it never moves: draw the shadow map once.
         // The figures stand on their own contact shadows instead.
@@ -629,16 +636,32 @@ class Board {
         this.composer = composer;
     }
 
+    /** Bakes the remaining pictures one at a time between frames, then tells the game. */
+    bakeCardArt(shots) {
+        const step = () => {
+            const next = shots.next();
+            if (next.done) {
+                this.artDone = true;
+                if (this.options.onArt) this.options.onArt();
+                return;
+            }
+            this.art[next.value[0]] = next.value[1];
+            setTimeout(step, 20);
+        };
+        setTimeout(step, 50);
+    }
+
     /** The baked picture for a card option or a side ("side0", "side1"), as a data URL. */
     cardArt(kind) {
         return this.art[kind] || null;
     }
 
     /**
-     * Renders a picture for every card option and both sides from the game's own models,
-     * posed mid-action on a transparent background, once at startup.
+     * Renders a picture for both sides and every card option from the game's own models,
+     * posed mid-action. A generator: each step bakes one picture and yields [kind, data URL],
+     * so the caller can spread the work over several frames. The sides come first.
      */
-    bakeArt(m) {
+    *artShots(m) {
         const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
@@ -695,6 +718,8 @@ class Board {
 
         // each shot: what to show, where the camera looks from, and how tight the frame is
         const shots = {
+            side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
+            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
             move: [() => [dragon(0, 0)], [1, 0.35, 0.3], 1.05],
             flight: [() => [dragon(0.25, -0.5)], [0.2, -0.25, 1], 1.0],
             bite: [() => [dragon(0.8, 0)], [0.25, 0.15, 1], 0.55, [0, 1.1, 0.8]],
@@ -707,56 +732,63 @@ class Board {
             crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [0.5, 0.2, 1], 1.15],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
-            side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
-            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
         };
-        const out = {};
-        for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
-            const side = kind.startsWith("side");
-            // sides fill half the lobby screen; cards show at up to ~280 device pixels wide
-            const w = side ? 1200 : 384;
-            const h = side ? 1500 : 384;
-            const px = side ? w / 480 : w / 256; // outline width, scaled from the old bake sizes
-            r.setSize(w, h, false);
-            cam.aspect = w / h;
-            const group = new THREE.Group();
-            group.add(...build());
-            scene.add(group);
-            group.updateMatrixWorld(true);
-            const box = boundsOf(group);
-            const centre = look ? new THREE.Vector3(...look) : box.getCenter(new THREE.Vector3());
-            const size = box.getSize(new THREE.Vector3());
-            const span = look ? 1.2 : Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
-            const dist = ((span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * tight) / (side ? 0.8 : 1);
-            cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
-            cam.lookAt(centre);
-            cam.updateProjectionMatrix();
-            // first the figures alone, to outline them; then the backdrop behind them
-            r.render(scene, cam);
-            const figures = document.createElement("canvas");
-            figures.width = w;
-            figures.height = h;
-            figures.getContext("2d").drawImage(r.domElement, 0, 0);
-            scene.remove(group);
-            const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
-            const backdrop = this.artBackdrop(m, box, cam, dragonSide);
-            scene.add(backdrop);
-            scene.background = backdrop.userData.sky;
-            r.render(scene, cam);
-            scene.remove(backdrop);
-            scene.background = null;
-            const out2d = document.createElement("canvas");
-            out2d.width = w;
-            out2d.height = h;
-            const g = out2d.getContext("2d");
-            g.drawImage(r.domElement, 0, 0);
-            g.filter = `drop-shadow(0 0 ${1.5 * px}px #140b06) drop-shadow(0 0 ${px}px #140b06)`;
-            g.drawImage(figures, 0, 0);
-            out[kind] = out2d.toDataURL("image/jpeg", 0.9);
+        // a side fills half the lobby (all of its width on a phone); cards show at up to ~280 device pixels wide
+        const dpr = window.devicePixelRatio || 1;
+        const portrait = window.innerWidth < window.innerHeight;
+        const sideW = Math.min(1200, Math.max(480, Math.ceil(window.innerWidth * dpr * (portrait ? 1 : 0.5))));
+        try {
+            for (const [kind, [build, dir, tight, look]] of Object.entries(shots)) {
+                yield [kind, this.bakeShot(r, scene, cam, m, kind, build, dir, tight, look, sideW)];
+            }
+        } finally {
+            r.dispose();
+            r.forceContextLoss();
         }
-        r.dispose();
-        r.forceContextLoss();
-        return out;
+    }
+
+    /** Renders one picture: the figures alone for their outline, then over a backdrop. */
+    bakeShot(r, scene, cam, m, kind, build, dir, tight, look, sideW) {
+        const side = kind.startsWith("side");
+        const w = side ? sideW : 384;
+        const h = side ? Math.round(sideW * 1.25) : 384;
+        const px = side ? w / 480 : w / 256; // outline width, scaled from the old bake sizes
+        r.setSize(w, h, false);
+        cam.aspect = w / h;
+        const group = new THREE.Group();
+        group.add(...build());
+        scene.add(group);
+        group.updateMatrixWorld(true);
+        const box = boundsOf(group);
+        const centre = look ? new THREE.Vector3(...look) : box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const span = look ? 1.2 : Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
+        const dist = ((span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * tight) / (side ? 0.8 : 1);
+        cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
+        cam.lookAt(centre);
+        cam.updateProjectionMatrix();
+        // first the figures alone, to outline them; then the backdrop behind them
+        r.render(scene, cam);
+        const figures = document.createElement("canvas");
+        figures.width = w;
+        figures.height = h;
+        figures.getContext("2d").drawImage(r.domElement, 0, 0);
+        scene.remove(group);
+        const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
+        const backdrop = this.artBackdrop(m, box, cam, dragonSide);
+        scene.add(backdrop);
+        scene.background = backdrop.userData.sky;
+        r.render(scene, cam);
+        scene.remove(backdrop);
+        scene.background = null;
+        const out2d = document.createElement("canvas");
+        out2d.width = w;
+        out2d.height = h;
+        const g = out2d.getContext("2d");
+        g.drawImage(r.domElement, 0, 0);
+        g.filter = `drop-shadow(0 0 ${1.5 * px}px #140b06) drop-shadow(0 0 ${px}px #140b06)`;
+        g.drawImage(figures, 0, 0);
+        return out2d.toDataURL("image/jpeg", 0.9);
     }
 
     /** A ground tile, a mountain and a coloured sky behind a card's figures. */
@@ -1271,6 +1303,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const sky = new THREE.Color(dark ? "#141b22" : "#c9d6dc");
         this.scene.background = sky;
         this.scene.fog = new THREE.Fog(sky, 16, 34);
+        this.fitFog();
         this.hemi.intensity = dark ? 1.3 : 1.8;
     }
 
@@ -1324,7 +1357,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.camera.aspect = aspect;
         this.camera.updateProjectionMatrix();
         // the first fit keeps the whole board in view; later the player's camera stays put
-        const fitWidth = 8.6;
+        const portrait = aspect < 0.8;
+        const fitWidth = portrait ? 7.4 : 8.6;
         const fitHeight = 7.8;
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
         const dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * 1.2;
@@ -1332,10 +1366,22 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.controls.maxDistance = dist * 1.35;
         if (this.fitted) return;
         this.fitted = true;
-        const tilt = THREE.MathUtils.degToRad(58);
-        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + 0.3);
+        const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
+        // on a tall screen the HUD covers the top, so the board sits a little lower
+        if (portrait) this.controls.target.set(0, 0, -1);
+        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + 0.3 + this.controls.target.z);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
+        this.fitFog();
+    }
+
+    /** Fog starts just past the board, wherever the camera is; a tall phone screen sits much farther back. */
+    fitFog() {
+        // the first resize can come before setTheme creates the fog
+        if (!this.scene.fog) return;
+        const d = this.camera.position.distanceTo(this.controls.target);
+        this.scene.fog.near = d;
+        this.scene.fog.far = d + 18;
     }
 
     /**
@@ -1709,7 +1755,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.lastFrame = now;
         this.time += dt;
         if (!this.stage.clientWidth) return;
-        if (this.controls.update(dt)) this.keepCameraClear();
+        if (this.controls.update(dt)) {
+            this.keepCameraClear();
+            this.fitFog();
+        }
         this.animateDragon(dt);
         this.animateDwarves(dt);
         this.animateHexes();
