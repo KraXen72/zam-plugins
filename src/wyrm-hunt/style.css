@@ -951,12 +951,6 @@ select {
     font-weight: 400;
     opacity: 0.8;
 }
-.card .cost {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    z-index: 1;
-}
 .card .badge {
     position: absolute;
     top: 4px;
@@ -993,7 +987,9 @@ select {
 }
 .card.discard {
     border-color: var(--blood);
-    box-shadow: 0 0 16px rgba(200, 30, 40, 0.6);
+    box-shadow:
+        0 0 32px 4px rgba(200, 30, 40, 0.7),
+        0 6px 16px rgba(0, 0, 0, 0.6);
 }
 
 .deck {
@@ -1029,11 +1025,6 @@ select {
 }
 .deck .count {
     font: 700 15px "Almendra", serif;
-}
-.deck .cost {
-    position: absolute;
-    top: 4px;
-    left: 4px;
 }
 .deck.ready:hover {
     transform: translateY(-6px);
@@ -1359,7 +1350,7 @@ select {
 /* one medallion per option down the card's left edge: the option's icon and its value */
 .opt-medals {
     position: absolute;
-    top: 32px;
+    top: 5px;
     left: 4px;
     z-index: 1;
     display: flex;
@@ -1714,4 +1705,19 @@ select {
         opacity: 0;
         transform: translateX(10%);
     }
+}
+
+/* breaking free takes both actions: two orbs on a button centred above the hand */
+.break-free {
+    min-height: 46px;
+    gap: 6px;
+    font-size: 18px;
+}
+.break-free[hidden] {
+    display: none;
+}
+.break-free > span[data-icon] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }

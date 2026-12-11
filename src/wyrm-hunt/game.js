@@ -899,8 +899,8 @@ function cardEl(id, { sel, dim, discard }) {
         "data-id": String(id),
         title: card.opts.map(optName).join(" or ") + (reaction ? " (reaction, no action)" : " (one action)"),
     });
+    // every card costs one action, so only the free reactions are marked
     if (reaction) btn.appendChild(el("span", { className: "badge" }, "Reaction"));
-    else btn.appendChild(el("span", { className: "cost" }, "1"));
     // like the original cards: one picture, with a medallion per option (icon and value)
     const art = el("span", { className: "art" });
     art.appendChild(cardArt(card.opts[0].k));
@@ -1061,7 +1061,7 @@ function layoutHand(hoverId) {
     if (!n) return;
     const w = cards[0].offsetWidth;
     const step = n > 1 ? Math.min(w * 1.1, (hand.clientWidth - w) / (n - 1)) : 0;
-    const radius = w * 18;
+    const radius = w * 32; // a shallow arc keeps the outer cards on screen
     const hi = cards.findIndex((c) => Number(c.dataset.id) === hoverId);
     cards.forEach((c, i) => {
         let x = (i - (n - 1) / 2) * step;
@@ -1070,6 +1070,7 @@ function layoutHand(hoverId) {
         const y = radius * (1 - Math.cos(angle));
         let lift = i === hi ? w * 0.16 : 0;
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.2);
+        if (c.classList.contains("discard")) lift = Math.max(lift, w * 0.12);
         const tx = x + Math.sin(angle) * lift;
         const ty = y - Math.cos(angle) * lift;
         c.style.transform = `translate(${tx}px, ${ty}px) rotate(${angle}rad)`;
@@ -1084,6 +1085,8 @@ function renderActions(g) {
     const orbs = $("orbs");
     const bar = $("actions");
     const deck = $("deck");
+    const free = $("break-free");
+    free.hidden = true;
     orbs.textContent = "";
     bar.textContent = "";
     deck.textContent = "";
@@ -1099,18 +1102,17 @@ function renderActions(g) {
         const canDraw = mine && st.decks[slot].length > 0 && st.actionsUsed < st.actionsMax;
         deck.disabled = !canDraw;
         deck.classList.toggle("ready", canDraw);
-        deck.append(el("span", { className: "cost" }, "1"), icon("deck"), el("span", { className: "count" }, String(st.decks[slot].length)));
+        deck.append(icon("deck"), el("span", { className: "count" }, String(st.decks[slot].length)));
         deck.hidden = false;
     } else deck.hidden = true;
     if (!mine) return;
-    const acts = [];
-    if (slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2) acts.push([{ t: "breakfree" }, "breakfree", "Break free", "2"]);
-    if (slot === 1 && canFury(st)) acts.push([{ t: "fury" }, "fury", "Fury", "+1"]);
-    for (const [act, ic, label, cost] of acts) {
+    // breaking free sits in the middle above the hand, in the same tray as Cancel and Play
+    free.hidden = !(slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2);
+    if (slot === 1 && canFury(st)) {
         const b = el("button", { type: "button", className: "btn" });
-        b.append(el("span", { className: "cost" }, cost), icon(ic), label);
-        b.title = ic === "fury" ? "The Warden loses 1 health; the dwarves get a third action" : "Uses your whole turn";
-        b.addEventListener("click", () => sendAct(act));
+        b.append(el("span", { className: "cost" }, "+1"), icon("fury"), "Fury");
+        b.title = "The Warden loses 1 health; the dwarves get a third action";
+        b.addEventListener("click", () => sendAct({ t: "fury" }));
         bar.appendChild(b);
     }
 }
@@ -2000,6 +2002,7 @@ stage.addEventListener("pointerup", (e) => {
     if (moved < 8) boardPick(e.clientX, e.clientY);
 });
 $("deck").addEventListener("click", () => sendAct({ t: "draw" }));
+$("break-free").addEventListener("click", () => sendAct({ t: "breakfree" }));
 mountIcons(document);
 
 // ---- Resign, rematch, delete, join ------------------------------------------------------

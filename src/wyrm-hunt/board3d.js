@@ -663,6 +663,7 @@ class Board {
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
         this.pops = [];
+        this.sparks = [];
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -1242,9 +1243,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             ["L", 1],
             ["R", -1],
         ]) {
-            rotateWorld(bones["Arm" + side], AXIS_Z, -s * 0.7);
-            rotateWorld(bones["Forearm" + side], AXIS_Z, s * 1.5);
-            rotateWorld(bones["Forearm" + side], AXIS_Y, s * 0.5);
+            rotateWorld(bones["Arm" + side], AXIS_Z, -s * 2.0);
+            rotateWorld(bones["Forearm" + side], AXIS_Z, s * 0.8);
         }
         const netted = {};
         for (const [name, bone] of Object.entries(bones)) {
@@ -1719,8 +1719,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const d = this.dwarves[target];
         if (!d) return 0.5;
         D.targetYaw = yawTowards(D.figure.position, d.figure.position);
-        // the head sits about 0.85 in front of the body's centre
-        return Math.min(1.1, Math.max(0.2, D.figure.position.distanceTo(d.figure.position) - 0.85));
+        // the jaws sit about 0.85 in front of the body's centre; stopping 0.3 short of the
+        // dwarf's centre puts them on its shoulder instead of through it
+        return Math.min(1.1, Math.max(0.2, D.figure.position.distanceTo(d.figure.position) - 1.15));
     }
 
     /** Rears up with wings raised and jaws open, holding until the bite is resolved. */
@@ -1742,8 +1743,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (blocked) {
             this.later(Math.max(0, contact - 0.25), () => this.playDwarf(target, "Block", { then: DWARF_IDLE[target] }));
             this.later(contact, () => {
+                const d = this.dwarves[target];
                 this.dragonFlinch(0.4);
-                this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+                // the dwarf is shoved back behind the shield but holds; sparks fly off it
+                this.knockBack(target, 0.55);
+                const toDragon = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
+                this.sparkBurst(d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6), toDragon);
+                this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
             });
         } else
             this.later(contact, () => {
@@ -1791,11 +1797,50 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /** A bitten or burnt dwarf rocks back on its base and finds its footing again. */
-    knockBack(i) {
+    knockBack(i, strength = 1) {
         const d = this.dwarves[i];
         if (!d || !this.dragon.pos) return;
         const away = d.figure.position.clone().sub(this.dragon.figure.position).setY(0).normalize();
-        d.knock = { t: 0, away };
+        d.knock = { t: 0, away, strength };
+    }
+
+    /** A spray of sparks, e.g. where the dragon's teeth meet a shield. */
+    sparkBurst(at, toward) {
+        const count = 28;
+        const pos = new Float32Array(count * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: fireTexture(), color: "#ffd890", size: 0.22, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        points.frustumCulled = false;
+        this.scene.add(points);
+        const vel = [];
+        for (let i = 0; i < count; i++) {
+            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).multiplyScalar(3.2);
+            if (toward) v.addScaledVector(toward, 1.6);
+            vel.push(v);
+        }
+        this.sparks.push({ points, pos, vel, at: at.clone(), t: 0 });
+    }
+
+    animateSparks(dt) {
+        for (let k = this.sparks.length - 1; k >= 0; k--) {
+            const s = this.sparks[k];
+            s.t += dt;
+            for (let i = 0; i < s.vel.length; i++) {
+                const v = s.vel[i];
+                s.pos[i * 3] = s.at.x + v.x * s.t;
+                s.pos[i * 3 + 1] = s.at.y + v.y * s.t - 4.5 * s.t * s.t;
+                s.pos[i * 3 + 2] = s.at.z + v.z * s.t;
+            }
+            s.points.geometry.attributes.position.needsUpdate = true;
+            s.points.material.opacity = Math.max(0, 1 - s.t / 0.5);
+            if (s.t > 0.5) {
+                this.scene.remove(s.points);
+                s.points.geometry.dispose();
+                s.points.material.dispose();
+                this.sparks.splice(k, 1);
+            }
+        }
     }
 
     dragonFire(dir) {
@@ -1897,6 +1942,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.animateHexes();
         this.fire.tick(dt);
         this.animateBolts(dt);
+        this.animateSparks(dt);
         if (this.windTime) this.windTime.value = this.time;
         this.composer.render(dt);
         this.placeLabels();
@@ -2038,6 +2084,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     biteMotion(a, B) {
         const D = this.dragon;
         const t = a.kind === "rear" ? Math.min(a.t, 0.33) : a.t;
+        // waiting for the defender: neck drawn back, swaying, ready to strike
+        if (a.kind === "rear") {
+            const ready = smooth(Math.min(1, a.t / 0.4));
+            rotateLocal(B.Spine005, AXIS_X, (-0.2 + Math.sin(a.t * 3.1) * 0.07) * ready);
+            if (B.Spine008) rotateLocal(B.Spine008, AXIS_Z, Math.sin(a.t * 2.3) * 0.18 * ready);
+        }
         const rear = smooth(t / 0.35) * (1 - smooth((t - 0.35) / 0.2));
         // a blocked lunge stops at the shield and snaps back; a bite follows through
         const lunge = a.blocked
@@ -2090,10 +2142,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             // knocked back: slide away from the dragon and tip over a little, then recover
             if (d.knock) {
                 d.knock.t += dt;
+                const s = d.knock.strength;
                 const k = Math.sin(Math.PI * Math.min(1, d.knock.t / 0.9)) * (1 - Math.min(1, d.knock.t / 0.9) * 0.3);
-                body.position.x = d.knock.away.x * 0.22 * k;
-                body.position.z = d.knock.away.z * 0.22 * k;
-                body.rotation.x = -0.35 * k;
+                // a weaker push (a blocked bite) braces and trembles instead of tipping over
+                const tremble = s < 1 ? Math.sin(d.knock.t * 70) * 0.025 * k : 0;
+                body.position.x = d.knock.away.x * (0.22 * s * k + tremble);
+                body.position.z = d.knock.away.z * (0.22 * s * k + tremble);
+                body.rotation.x = -0.35 * s * k;
                 if (d.knock.t >= 0.9) {
                     d.knock = null;
                     body.position.x = body.position.z = 0;
