@@ -15,6 +15,7 @@ import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferG
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import * as models from "wyrm-assets";
+import { AREAS } from "./rules.js";
 
 const SQRT3 = Math.sqrt(3);
 /** Radius of the hexes the game is played on; the valley around them reaches this far. */
@@ -661,6 +662,7 @@ class Board {
         this.addDwarves(m);
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
+        this.pops = [];
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -1551,12 +1553,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             const target = pa.targets[0];
             const outcome = list.find((f) => (f.t === "hit" || f.t === "block") && f.target === target);
             if (outcome) {
-                this.resolveBite(target, outcome.t === "block");
+                this.resolveBite(target, outcome.t === "block", outcome.dmg);
                 handled.add(outcome);
                 this.pendingAttack = null;
             } else if (attack) this.dragonRear(target);
         } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
         let delay = 0;
+        let wounds = 0;
         for (const f of list) {
             if (handled.has(f)) continue;
             if (f.t === "dragon") this.dragon.nextFly = !!f.fly;
@@ -1584,19 +1587,30 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 this.later(delay, () => {
                     this.knockBack(f.target);
                     this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
+                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
             else if (f.t === "dead")
                 this.later(delay + 0.3, () =>
                     this.playDwarf(f.target, "Death_A", { hold: true }),
                 );
             else if (f.t === "block")
-                this.later(delay, () =>
-                    f.target >= 0
-                        ? this.playDwarf(f.target, "Block", { then: DWARF_IDLE[f.target] })
-                        : this.dragonFlinch(0.5),
-                );
-            else if (f.t === "wound")
-                this.later(delay, () => this.dragonFlinch(1));
+                this.later(delay, () => {
+                    if (f.target >= 0) {
+                        this.playDwarf(f.target, "Block", { then: DWARF_IDLE[f.target] });
+                        this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+                    } else {
+                        this.dragonFlinch(0.5);
+                        this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
+                    }
+                });
+            else if (f.t === "wound") {
+                // several wounds from one hit rise one after another
+                const n = wounds++;
+                this.later(delay + n * 0.18, () => {
+                    this.dragonFlinch(1);
+                    this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
+                });
+            }
             else if (f.t === "free" || f.t === "fury") this.dragonRoar();
         }
         if (winner === DWARVES_SIDE) this.later(1.6, () => this.celebrate());
@@ -1718,7 +1732,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      * it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the dwarf,
      * which rocks back and recovers.
      */
-    resolveBite(target, blocked) {
+    resolveBite(target, blocked, dmg) {
         const D = this.dragon;
         // an already rearing dragon goes straight into the lunge
         const t = D.act && D.act.kind === "rear" ? 0.3 : 0;
@@ -1726,12 +1740,30 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const contact = 0.55 - t;
         if (blocked) {
             this.later(Math.max(0, contact - 0.25), () => this.playDwarf(target, "Block", { then: DWARF_IDLE[target] }));
-            this.later(contact, () => this.dragonFlinch(0.4));
+            this.later(contact, () => {
+                this.dragonFlinch(0.4);
+                this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
+            });
         } else
             this.later(contact, () => {
                 this.knockBack(target);
                 this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
+                this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
             });
+    }
+
+    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
+    popText(figure, height, text, kind) {
+        const el = document.createElement("div");
+        el.className = "pop-text " + kind;
+        el.textContent = text;
+        this.labels.appendChild(el);
+        const pop = { el, figure, height };
+        this.pops.push(pop);
+        setTimeout(() => {
+            el.remove();
+            this.pops.splice(this.pops.indexOf(pop), 1);
+        }, 1400);
     }
 
     /** A bitten or burnt dwarf rocks back on its base and finds its footing again. */
@@ -2074,6 +2106,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             label.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -100%)`;
         };
         put(this.dragon.label, this.dragon.figure, 2.3);
+        for (const p of this.pops) put(p.el, p.figure, p.height);
         this.dwarves.forEach((d) =>
             put(d.label, d.figure, DWARF_HEIGHT + 0.25),
         );

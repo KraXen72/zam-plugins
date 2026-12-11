@@ -1801,8 +1801,25 @@ function playFx(fx, winner) {
     }
     const g = curGame();
     const reason = g && g.state ? g.state.reason : undefined;
+    const turn = (fx || []).find((f) => f.t === "turn");
+    if (turn && g && (winner === undefined || winner === null || winner === -1)) turnSplash(g, turn.side);
     if (winner !== undefined && winner !== null && winner !== -1) endingAt = performance.now() + ENDING_DELAY;
     if (board3d) board3d.play(fx, winner === -1 ? undefined : winner, reason);
+}
+
+/** A banner across the middle when the turn passes, so nobody misses whose move it is. */
+let splashTimer = 0;
+function turnSplash(g, side) {
+    const slot = seatOf(g, me);
+    const box = $("turn-splash");
+    const mine = side === slot;
+    box.textContent = mine ? "Your turn" : side === 0 ? "The dragon's turn" : "The dwarves' turn";
+    box.className = "turn-splash" + (mine ? " mine" : "");
+    void box.offsetWidth; // restarts the animation
+    box.classList.add("show");
+    clearTimeout(splashTimer);
+    splashTimer = setTimeout(() => box.classList.remove("show"), 1500);
+    if (mine) sound("lock", { v: 0.5, rate: 0.8 });
 }
 
 // ---- Ending ---------------------------------------------------------------------------

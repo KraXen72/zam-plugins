@@ -1624,3 +1624,93 @@ select {
 .topbar {
     will-change: transform;
 }
+
+/* damage and block call-outs that rise from a figure */
+.pop-text {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font: 700 26px Georgia, serif;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow:
+        0 2px 0 #000,
+        0 0 10px rgba(0, 0, 0, 0.8);
+}
+.pop-text.hurt {
+    font: 400 28px "Almendra SC", serif;
+    color: #ff5a4a;
+}
+.pop-text.blocked {
+    font: 400 24px "Almendra SC", serif;
+    color: #9fd0ff;
+}
+/* the rise sits on an inner animation: placeLabels sets the outer transform every frame */
+.pop-text {
+    animation: pop-rise 1.4s ease-out both;
+}
+@keyframes pop-rise {
+    0% {
+        opacity: 0;
+        translate: 0 10px;
+        scale: 0.5;
+    }
+    15% {
+        opacity: 1;
+        translate: 0 -6px;
+        scale: 1.25;
+    }
+    30% {
+        scale: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        translate: 0 -46px;
+    }
+}
+
+/* whose turn it is, swept across the middle of the board */
+.turn-splash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 42%;
+    z-index: 7;
+    padding: 10px 0;
+    text-align: center;
+    font: 400 clamp(30px, 6vw, 52px) / 1 "Almendra SC", serif;
+    color: var(--parchment);
+    text-shadow: 0 3px 8px #000;
+    background: linear-gradient(90deg, transparent, rgba(12, 8, 5, 0.75) 25%, rgba(12, 8, 5, 0.75) 75%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+}
+.turn-splash.mine {
+    color: var(--gold);
+}
+.turn-splash.show {
+    visibility: visible;
+    animation: splash 1.5s ease-in-out both;
+}
+@keyframes splash {
+    0% {
+        opacity: 0;
+        transform: translateX(-12%) scaleY(0.6);
+    }
+    18% {
+        opacity: 1;
+        transform: translateX(0) scaleY(1);
+    }
+    78% {
+        opacity: 1;
+        transform: translateX(1%);
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(10%);
+    }
+}
