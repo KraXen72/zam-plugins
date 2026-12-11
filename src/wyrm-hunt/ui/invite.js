@@ -17,42 +17,139 @@ import {
     CARD_REL,
     LAUNCH_KEY,
     me,
+    ui,
     WIDGET_BUNDLE_ID,
 } from "./state.js";
 
-// The card is drawn here, so there is no image to ship. A card already posted in this room is
+const CARD_W = 800;
+const CARD_H = 420;
+
+/** Loads a data URL as an image, or resolves null without one. */
+function loadImage(url) {
+    if (!url) return Promise.resolve(null);
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+}
+
+/** A card-shaped picture in a gilt frame, turned by `angle` around its centre. */
+function framedArt(c, img, x, y, w, h, angle, edge) {
+    c.save();
+    c.translate(x + w / 2, y + h / 2);
+    c.rotate(angle);
+    c.shadowColor = "rgba(0, 0, 0, 0.7)";
+    c.shadowBlur = 24;
+    c.shadowOffsetY = 8;
+    c.fillStyle = "#1d1611";
+    c.beginPath();
+    c.roundRect(-w / 2, -h / 2, w, h, 12);
+    c.fill();
+    c.shadowColor = "transparent";
+    c.lineWidth = 4;
+    c.strokeStyle = edge;
+    c.stroke();
+    c.save();
+    c.beginPath();
+    c.roundRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 8);
+    c.clip();
+    const back = c.createRadialGradient(0, -h * 0.1, 10, 0, 0, h * 0.7);
+    back.addColorStop(0, "#5a4430");
+    back.addColorStop(1, "#16100c");
+    c.fillStyle = back;
+    c.fillRect(-w / 2, -h / 2, w, h);
+    if (img) {
+        // cover the frame, like object-fit: cover
+        const k = Math.max((w - 14) / img.width, (h - 14) / img.height);
+        c.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
+    }
+    c.restore();
+    c.lineWidth = 1.5;
+    c.strokeStyle = "rgba(226, 180, 82, 0.7)";
+    c.beginPath();
+    c.roundRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14, 8);
+    c.stroke();
+    c.restore();
+}
+
+// The card is drawn here from the board's own rendered pictures: the dragon on the left, the
+// three dwarves on the right, the title between them. A card already posted in this room is
 // reused when its bytes match; otherwise one is uploaded and pointed at, as Four in a Row does.
-function drawInviteCard() {
+async function drawInviteCard() {
     const cv = document.createElement("canvas");
-    cv.width = 600;
-    cv.height = 320;
+    cv.width = CARD_W;
+    cv.height = CARD_H;
     const c = cv.getContext("2d");
-    const grad = c.createLinearGradient(0, 0, 600, 320);
-    grad.addColorStop(0, "#1c2a22");
-    grad.addColorStop(1, "#3b2418");
-    c.fillStyle = grad;
-    c.fillRect(0, 0, 600, 320);
-    c.fillStyle = "#b8432c";
+    const art = (kind) => (ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null);
+    const [dragon, dwarves] = await Promise.all([loadImage(art("side0")), loadImage(art("side1"))]);
+    await document.fonts.load('400 60px "Almendra SC"').catch(() => {});
+
+    // a dark valley lit by the dragon's fire from the left and cold daylight from the right
+    c.fillStyle = "#120d0a";
+    c.fillRect(0, 0, CARD_W, CARD_H);
+    const fire = c.createRadialGradient(170, 250, 20, 170, 250, 420);
+    fire.addColorStop(0, "rgba(200, 70, 25, 0.55)");
+    fire.addColorStop(1, "rgba(200, 70, 25, 0)");
+    c.fillStyle = fire;
+    c.fillRect(0, 0, CARD_W, CARD_H);
+    const day = c.createRadialGradient(640, 230, 20, 640, 230, 420);
+    day.addColorStop(0, "rgba(70, 120, 150, 0.45)");
+    day.addColorStop(1, "rgba(70, 120, 150, 0)");
+    c.fillStyle = day;
+    c.fillRect(0, 0, CARD_W, CARD_H);
+    // embers drifting up from the dragon's side
+    for (let i = 0; i < 60; i++) {
+        const x = (i * 97) % 420;
+        const y = CARD_H - ((i * 151) % 360);
+        const r = 1 + ((i * 7) % 3);
+        c.fillStyle = `rgba(255, ${150 + ((i * 13) % 80)}, 60, ${0.25 + ((i * 17) % 50) / 100})`;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+    }
+
+    framedArt(c, dragon, 36, 70, 230, 310, -0.07, "#a8291d");
+    framedArt(c, dwarves, CARD_W - 266, 70, 230, 310, 0.07, "#3e6e8c");
+
+    // the title and the challenge between the two sides
+    c.textAlign = "center";
+    c.shadowColor = "rgba(0, 0, 0, 0.9)";
+    c.shadowBlur = 10;
+    c.shadowOffsetY = 3;
+    const gold = c.createLinearGradient(0, 120, 0, 190);
+    gold.addColorStop(0, "#fff1c4");
+    gold.addColorStop(1, "#e2b452");
+    c.fillStyle = gold;
+    c.font = '400 58px "Almendra SC", Georgia, serif';
+    c.fillText("Wyrm", CARD_W / 2, 150);
+    c.fillText("Hunt", CARD_W / 2, 206);
+    c.fillStyle = "#e9dcc0";
+    c.font = '400 20px "Almendra", Georgia, serif';
+    c.fillText("One dragon.", CARD_W / 2, 262);
+    c.fillText("Three dwarves.", CARD_W / 2, 288);
+    c.fillText("Who leaves the valley?", CARD_W / 2, 314);
+    c.shadowColor = "transparent";
+    // a thin gilt rule under the title
+    c.strokeStyle = "rgba(226, 180, 82, 0.6)";
+    c.lineWidth = 1.5;
     c.beginPath();
-    c.ellipse(150, 170, 80, 96, 0, 0, Math.PI * 2);
-    c.fill();
+    c.moveTo(CARD_W / 2 - 80, 228);
+    c.lineTo(CARD_W / 2 + 80, 228);
+    c.stroke();
+    c.fillStyle = "#e2b452";
     c.beginPath();
-    c.moveTo(130, 110);
-    c.lineTo(20, 40);
-    c.lineTo(110, 160);
+    c.moveTo(CARD_W / 2, 222);
+    c.lineTo(CARD_W / 2 + 6, 228);
+    c.lineTo(CARD_W / 2, 234);
+    c.lineTo(CARD_W / 2 - 6, 228);
     c.fill();
-    c.beginPath();
-    c.moveTo(170, 110);
-    c.lineTo(280, 40);
-    c.lineTo(190, 160);
-    c.fill();
-    c.fillStyle = "#f4e7c5";
-    c.font = "700 52px sans-serif";
-    c.fillText("Wyrm Hunt", 300, 150);
-    c.font = "24px sans-serif";
-    c.fillText("One dragon against three dwarves", 300, 196);
     return new Promise((resolve) => cv.toBlob(resolve, "image/png"));
 }
+// ?perf exposes the card drawing, to look at the card from the console
+if (new URLSearchParams(location.search).has("perf")) window.wyrmInviteCard = drawInviteCard;
+
 async function inviteFile() {
     const blob = await drawInviteCard();
     if (!blob) throw new Error("no image");
@@ -222,8 +319,8 @@ export async function postInvite(gid, opponent, side) {
                 url,
                 info: {
                     mimetype: "image/png",
-                    w: 600,
-                    h: 320,
+                    w: CARD_W,
+                    h: CARD_H,
                     size: file.size,
                 },
             };
