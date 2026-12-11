@@ -254,6 +254,11 @@ function writeWidget(code) {
  * The script, gzipped and inlined as base64, with a small loader that unpacks it with the
  * browser's DecompressionStream and runs it. The code shrinks to about a quarter. The
  * licence notices of the bundled libraries stay readable in a plain-text block beside it.
+ *
+ * Unpacking finishes after the iframe's load event, and Zam sends its first widget API
+ * request (`capabilities`) on that event. The loader keeps every message that arrives while
+ * it unpacks and hands them to the script's own listeners once the script has run.
+ * Without this, Zam's request times out and the widget gets no capabilities.
  */
 function packScript(code) {
     // esbuild keeps comments that start with /*! or mention @license or @preserve
@@ -262,9 +267,11 @@ function packScript(code) {
     if (notices.includes("</script")) throw new Error("licence notices contain </script");
     const packed = gzipSync(Buffer.from(code), { level: 9 }).toString("base64");
     const loader =
-        `(async()=>{const b=atob("${packed}"),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);` +
+        `(async()=>{const q=[],k=(e)=>q.push(e);addEventListener("message",k);` +
+        `const b=atob("${packed}"),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);` +
         `const t=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text();` +
-        `const s=document.createElement("script");s.textContent=t;document.body.appendChild(s)})()`;
+        `const s=document.createElement("script");s.textContent=t;document.body.appendChild(s);removeEventListener("message",k);` +
+        `for(const e of q)dispatchEvent(new MessageEvent("message",{data:e.data,origin:e.origin,source:e.source,ports:[...e.ports]}))})()`;
     return `<script type="text/plain" id="third-party-licenses">\n${notices}\n</script><script>${loader}</script>`;
 }
 

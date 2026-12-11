@@ -35,8 +35,10 @@ const NET_FLIGHT = 0.5;
 const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
 const PAN_LIMIT = 2.6;
-// on a tall screen, how far the picture shifts down, as a share of the screen's height
+// how far the picture shifts, as a share of the screen's height: down on a tall screen, below
+// the HUD, and up on a wide one, above the hand
 const PORTRAIT_SHIFT = 0.07;
+const LANDSCAPE_SHIFT = 0.03;
 
 /**
  * Creates the board inside `stage` and resolves once the models are loaded.
@@ -463,7 +465,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
         c.minPolarAngle = 0.12;
         c.maxPolarAngle = 1.2;
-        c.target.set(0, 0, 0.3);
+        c.target.set(0, 0, 0);
         this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
         this.controls = c;
         this.addSmoothZoom();
@@ -543,10 +545,10 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.style.height = h + "px";
         const aspect = w / h;
         this.camera.aspect = aspect;
-        // on a tall screen the HUD covers the top, so the picture shifts down: the board
-        // sits lower without moving the centre the camera turns around
-        if (aspect < 0.8) this.camera.setViewOffset(w, h, 0, -h * PORTRAIT_SHIFT, w, h);
-        else this.camera.clearViewOffset();
+        // the camera turns around the middle hex's centre; the picture shifts instead, so the
+        // board clears the HUD: down on a tall screen, up a little above the hand on a wide one
+        const shift = aspect < 0.8 ? -PORTRAIT_SHIFT : LANDSCAPE_SHIFT;
+        this.camera.setViewOffset(w, h, 0, h * shift, w, h);
         this.camera.updateProjectionMatrix();
         // the first fit keeps the whole board in view; later the player's camera stays put
         const portrait = aspect < 0.8;
@@ -558,10 +560,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.controls.maxDistance = dist * 1.35;
         if (this.fitted) return;
         this.fitted = true;
+        // a tall screen looks at the board head on
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
-        // the camera turns around the board's centre; on a tall screen it looks there head on
-        if (portrait) this.controls.target.set(0, 0, 0);
-        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist + this.controls.target.z);
+        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
         this.fitFog();
