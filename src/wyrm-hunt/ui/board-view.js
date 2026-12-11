@@ -1,0 +1,117 @@
+// The 3D board in the game screen: starting it, drawing the current game on it, and hex hover previews.
+import {
+    WOUNDS,
+    DWARVES,
+    onBoard,
+    hk,
+    ALL_HEXES,
+    totalWounds,
+} from "../rules.js";
+import { create as createBoard3d } from "../board3d.js";
+import { targetsNow } from "./choices.js";
+import { $ } from "./dom.js";
+import { renderGame } from "./hud.js";
+import { curGame, refresh } from "./screens.js";
+import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
+
+let board3dGame = null;
+export function startBoard() {
+    const dwarves = DWARVES.map((d, i) => ({
+        name: d.name,
+        letter: DWARF_LETTER[i],
+        colour: DWARF_COLOUR[i],
+    }));
+    // the card pictures finish baking after the board appears; redraw the hand with them
+    const onArt = () => {
+        if (view.gid) renderGame();
+    };
+    createBoard3d($("stage"), { dwarves, onArt })
+        .then((b) => {
+            ui.board3d = b;
+            ui.board3d.setTheme(
+                document.documentElement.getAttribute("data-theme") === "dark",
+            );
+            for (const side of [0, 1]) $("art-side-" + side).src = ui.board3d.cardArt("side" + side) || "";
+            resize();
+            // ?perf exposes the board for profiling from the console
+            if (new URLSearchParams(location.search).has("perf")) window.wyrmBoard = ui.board3d;
+            if (view.gid) refresh();
+            // a frame of the valley stays behind the lobby, then the loop rests until a game opens
+            else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(false)));
+        })
+        .catch((e) => {
+            console.warn("Wyrm Hunt: no 3D board", e);
+            $("stage").classList.add("no-3d");
+        });
+}
+/** The on-board hex under a pointer, or null. */
+export function worldHex(clientX, clientY) {
+    const h = ui.board3d ? ui.board3d.hexAt(clientX, clientY) : null;
+    return h && onBoard(h[0], h[1]) ? h : null;
+}
+export function resize() {
+    if (!ui.board3d) return;
+    ui.board3d.resize();
+    draw();
+}
+export function draw() {
+    if (!ui.board3d) return;
+    const g = curGame();
+    const st = g && g.state;
+    const snap = board3dGame !== (g && g.gid);
+    board3dGame = g && g.gid;
+    if (!st) {
+        ui.board3d.showHint(null);
+        ui.board3d.update({
+            snap,
+            dragon: null,
+            dwarves: DWARVES.map(() => ({ pos: null, hp: 0, alive: false })),
+            targetHexes: [],
+            targetDwarves: [],
+            hover: null,
+        });
+        return;
+    }
+    const T = targetsNow(st);
+    const setup = st.phase === "setup";
+    // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
+    const hovered = setup ? hoveredTarget(T) : null;
+    const onPlaced = hovered && view.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
+    ui.board3d.showHint(onPlaced ? hovered : null, "Pick up");
+    ui.board3d.update({
+        snap,
+        dragon: {
+            pos: st.dragon.pos,
+            netted: st.dragon.netted,
+            left: WOUNDS - totalWounds(st),
+        },
+        dwarves: st.dwarves.map((d, i) => {
+            // while placing, the next dwarf shows see-through on the hovered hex
+            const ghost = !onPlaced && setup && i === view.place.indexOf(null) && hovered;
+            return {
+                pos: setup ? view.place[i] || ghost || null : d.pos,
+                ghost: !!ghost && !view.place[i],
+                preview: setup ? null : movePreview(i, T),
+                hp: d.hp,
+                alive: d.alive,
+            };
+        }),
+        targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),
+        targetDwarves: Array.from(T.dwarves),
+        hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
+    });
+}
+/**
+ * Where a planned Step or March would take dwarf i: the hovered hex while choosing its
+ * destination, or the hex already picked for it. Null when it is not moving.
+ */
+function movePreview(i, T) {
+    if (view.cur === i) return hoveredTarget(T);
+    const picked = view.seq.filter((m) => m[0] === i).pop();
+    return picked ? [picked[1], picked[2]] : null;
+}
+/** The hovered hex, when it is one of the current targets. */
+function hoveredTarget(T) {
+    const h = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover);
+    return h && T.hexes.has(hk(h[0], h[1])) ? h : null;
+}

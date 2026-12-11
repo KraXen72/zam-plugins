@@ -27,10 +27,11 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | --- | --- |
 | `index.html` | The page: launch screen, game HUD and rules. |
 | `style.css` | All styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
-| `game.js` | Entry point: room events, lobby, HUD, hand, practice games. |
+| `game.js` | Entry point: wires the buttons, room sync and start-up. |
+| `ui/` | The widget's screens, one module per part: `state.js` (shared state), `room.js` (room events), `lobby.js`, `hud.js`, `hand.js` and `wheel.js` (the hand, and the phone's card wheel), `panel.js`, `choices.js` (picking cards, hexes and dwarves), `moves.js`, `practice.js`, `ending.js`, `board-view.js`, `invite.js` and smaller helpers. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
-| `ai.js` | The computer player for practice games. |
-| `board3d.js` | The 3D board: valley, figures, animations, camera, effects, and the card pictures. |
+| `ai.js` | The computer player for practice games, at three strengths. |
+| `board3d.js` | The 3D board: scene, camera, update and play. Its parts live in `board/`: `geometry.js`, `models.js`, `dragon.js`, `dwarves.js`, `effects.js`, `fire.js` and `card-art.js` (the card pictures). |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js` | Sound effects and the Matrix widget API client shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models, then bundles everything into the widget. |

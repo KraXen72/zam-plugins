@@ -1,0 +1,333 @@
+// Board methods for the dwarf miniatures: building, poses, animation, bolts and the
+// victory celebration (mixed into Board.prototype by board3d.js).
+
+import * as THREE from "three";
+import { DWARF_IDLE, miniBase, DWARF_SHIELD, DWARF_PARTS, addHorns, assembleDwarf, DWARF_HEIGHT } from "./models.js";
+import { turnAngle, yawTowards, smooth, hexCentre, aimBone } from "./geometry.js";
+
+export const dwarfMethods = {
+    addDwarves(m) {
+        const clips = {};
+        for (const clip of m.barbarian.animations) clips[clip.name] = clip;
+        const build = (i, info) => {
+            const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
+            if (i === 1) addHorns(bones);
+            const box = new THREE.Box3().setFromObject(root, true);
+            const k = DWARF_HEIGHT / (box.max.y - box.min.y);
+            root.scale.setScalar(k);
+            root.position.y = 0.09;
+            const figure = new THREE.Group();
+            figure.add(miniBase(0.4, info.colour));
+            figure.add(root);
+            figure.visible = false;
+            this.scene.add(figure);
+            const mixer = new THREE.AnimationMixer(root);
+            const actions = {};
+            for (const [name, clip] of Object.entries(clips))
+                actions[name] = mixer.clipAction(clip);
+            const idle = actions[DWARF_IDLE[i]];
+            idle.play();
+            idle.time = Math.random() * idle.getClip().duration;
+            return { figure, root, bones, mixer, actions, current: idle };
+        };
+        this.dwarves = this.options.dwarves.map((info, i) => {
+            const d = build(i, info);
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.5, 0.62, 48),
+                new THREE.MeshBasicMaterial({
+                    color: "#ffd36e",
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    side: THREE.DoubleSide,
+                }),
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.03;
+            ring.visible = false;
+            d.figure.add(ring);
+            d.figure.add(this.pickProxy(0.45, 1.3));
+            // a see-through copy that shows where a move would take this dwarf
+            const preview = build(i, info);
+            this.setGhost(preview, true);
+            return Object.assign(d, {
+                ring,
+                preview,
+                pos: null,
+                yaw: 0,
+                alive: true,
+                dead: false,
+                move: null,
+                label: this.makeLabel("dwarf", info),
+            });
+        });
+    },
+
+    playDwarf(i, name, { loop = false, then = null, hold = false } = {}) {
+        const d = this.dwarves[i];
+        const next = d.actions[name];
+        if (!next || (d.dead && name !== "Death_A")) return;
+        next.reset();
+        next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+        next.clampWhenFinished = hold;
+        if (d.current !== next) next.crossFadeFrom(d.current, 0.2, false);
+        next.play();
+        d.current = next;
+        d.then = then;
+        d.mixer.removeEventListener("finished", d.onFinished);
+        d.onFinished = (e) => {
+            if (e.action !== next || !d.then) return;
+            // a follow-up move plays once and then returns to idle; idle loops
+            const idle = DWARF_IDLE[i];
+            this.playDwarf(i, d.then, d.then === idle ? { loop: true } : { then: idle });
+        };
+        d.mixer.addEventListener("finished", d.onFinished);
+    },
+
+    holdDeath(i) {
+        const d = this.dwarves[i];
+        const pose = d.actions.Death_A_Pose || d.actions.Death_A;
+        d.current.stop();
+        pose.reset();
+        pose.setLoop(THREE.LoopOnce, 1);
+        pose.clampWhenFinished = true;
+        pose.time = pose.getClip().duration;
+        pose.play();
+        d.current = pose;
+    },
+
+    faceDragon(i, now) {
+        const d = this.dwarves[i];
+        if (!this.dragon.pos) return;
+        d.yaw = yawTowards(d.figure.position, this.dragon.figure.position);
+        // the body turns towards d.yaw every frame (animateDwarves); its parent must stay unrotated
+        if (now) d.root.rotation.y = d.yaw;
+    },
+
+    /** Dwarf i blocks: the Warden raises his shield, the others sweep their weapon up in both hands. */
+    blockDwarf(i) {
+        if (DWARF_SHIELD[i]) this.playDwarf(i, "Block", { then: DWARF_IDLE[i] });
+        else this.dwarves[i].parry = { t: 0 };
+    },
+
+    /** Shows dwarf i's see-through copy on hex `at` (a planned move), or hides it when `at` is null. */
+    showPreview(i, at) {
+        const p = this.dwarves[i].preview;
+        p.figure.visible = !!at;
+        if (!at) return;
+        p.figure.position.copy(hexCentre(at[0], at[1]));
+        if (this.dragon.pos) p.root.rotation.y = yawTowards(p.figure.position, this.dragon.figure.position);
+    },
+
+    /**
+     * Shows a dwarf as a see-through preview, e.g. on the hovered hex while placing it.
+     * Each figure gets its own copies of its materials the first time, since the dwarves
+     * are built from shared parts.
+     */
+    setGhost(d, on) {
+        if (!!d.ghost === on) return;
+        d.ghost = on;
+        if (!d.ownMaterials) {
+            d.ownMaterials = [];
+            d.figure.traverse((o) => {
+                if (!o.isMesh || o === d.ring) return;
+                o.material = o.material.clone();
+                // keep each material's own transparency and opacity (the contact shadow is a soft texture)
+                o.material.userData.base = { transparent: o.material.transparent, opacity: o.material.opacity };
+                d.ownMaterials.push(o.material);
+            });
+        }
+        for (const m of d.ownMaterials) {
+            const base = m.userData.base;
+            m.transparent = on || base.transparent;
+            m.opacity = base.opacity * (on ? 0.8 : 1);
+        }
+        // drawn after the glowing hex fill, which would otherwise wash the preview out
+        d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
+    },
+
+    /** A bitten or burnt dwarf rocks back on its base and finds its footing again. */
+    knockBack(i, strength = 1) {
+        const d = this.dwarves[i];
+        if (!d || !this.dragon.pos) return;
+        const away = d.figure.position.clone().sub(this.dragon.figure.position).setY(0).normalize();
+        d.knock = { t: 0, away, strength };
+    },
+
+    animateDwarves(dt) {
+        for (let i = 0; i < this.dwarves.length; i++) {
+            const d = this.dwarves[i];
+            if (!d.figure.visible) continue;
+            if (d.move) {
+                const mv = d.move;
+                mv.t +=
+                    dt / (0.55 * Math.max(1, mv.from.distanceTo(mv.to) / 1.7));
+                d.figure.position.lerpVectors(
+                    mv.from,
+                    mv.to,
+                    Math.min(1, mv.t),
+                );
+                d.yaw = yawTowards(mv.from, mv.to);
+                if (mv.t >= 1) {
+                    d.figure.position.copy(mv.to);
+                    d.move = null;
+                    if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
+                }
+            } else if (!d.dead && this.dragon.pos && !d.meet)
+                d.yaw = yawTowards(
+                    d.figure.position,
+                    this.dragon.figure.position,
+                );
+            const body = d.root;
+            body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * 6);
+            // celebrating: walk in towards the other survivors
+            if (d.meet) {
+                d.meet.t += dt;
+                d.figure.position.lerpVectors(d.meet.from, d.meet.to, smooth(d.meet.t / d.meet.walk));
+            }
+            // knocked back: slide away from the dragon and tip over a little, then recover
+            if (d.knock) {
+                d.knock.t += dt;
+                const s = d.knock.strength;
+                const k = Math.sin(Math.PI * Math.min(1, d.knock.t / 0.9)) * (1 - Math.min(1, d.knock.t / 0.9) * 0.3);
+                // a weaker push (a blocked bite) braces and trembles instead of tipping over
+                const tremble = s < 1 ? Math.sin(d.knock.t * 70) * 0.025 * k : 0;
+                body.position.x = d.knock.away.x * (0.22 * s * k + tremble);
+                body.position.z = d.knock.away.z * (0.22 * s * k + tremble);
+                body.rotation.x = -0.35 * s * k;
+                if (d.knock.t >= 0.9) {
+                    d.knock = null;
+                    body.position.x = body.position.z = 0;
+                    body.rotation.x = 0;
+                }
+            }
+            d.mixer.update(dt);
+            if (d.parry) this.parryPose(d, dt);
+            if (d.highFive) this.highFivePose(d, dt);
+            if (d.preview.figure.visible) d.preview.mixer.update(dt);
+        }
+    },
+
+    /**
+     * A dwarf without a shield blocks with its weapon: both hands sweep it up from low in
+     * front to above the face, hold it there against the jaws, then let it down again.
+     * The pose goes on top of the idle clip.
+     */
+    parryPose(d, dt) {
+        const p = d.parry;
+        p.t += dt;
+        if (p.t >= 1) {
+            d.parry = null;
+            return;
+        }
+        const weight = smooth(p.t / 0.12) * (1 - smooth((p.t - 0.7) / 0.3));
+        const up = smooth((p.t - 0.05) / 0.2);
+        const facing = d.root.getWorldQuaternion(new THREE.Quaternion());
+        for (const [side, s] of [
+            ["l", 1],
+            ["r", -1],
+        ]) {
+            // the character faces +Z with its left hand on +X; the forearms meet in front
+            const upper = new THREE.Vector3(s * 0.3, -0.3 + 0.8 * up, 0.85).normalize().applyQuaternion(facing);
+            const fore = new THREE.Vector3(-s * (0.4 + 0.15 * up), -0.2 + 1.05 * up, 0.9 - 0.65 * up).normalize().applyQuaternion(facing);
+            aimBone(d.bones["upperarm" + side], d.bones["lowerarm" + side], upper, weight);
+            aimBone(d.bones["lowerarm" + side], d.bones["wrist" + side], fore, weight);
+        }
+    },
+
+    /** Raises the right arm towards the meeting point above the survivors, for the high five. */
+    highFivePose(d, dt) {
+        const h = d.highFive;
+        h.t += dt;
+        if (h.t >= 1.7) {
+            d.highFive = null;
+            return;
+        }
+        const weight = smooth((h.t - 0.5) / 0.3) * (1 - smooth((h.t - 1.3) / 0.4));
+        if (weight <= 0) return;
+        const shoulder = d.bones.upperarmr.getWorldPosition(new THREE.Vector3());
+        const reach = h.point.clone().sub(shoulder).normalize();
+        aimBone(d.bones.upperarmr, d.bones.lowerarmr, reach, weight);
+        aimBone(d.bones.lowerarmr, d.bones.wristr, reach, weight);
+    },
+
+    /**
+     * The surviving dwarves celebrate. Two or three walk in to meet each other and slap
+     * their raised hands together above the middle, then cheer; a lone survivor jumps with
+     * a fist in the air.
+     */
+    celebrate() {
+        const alive = this.dwarves.filter((d) => !d.dead);
+        if (alive.length === 1) {
+            const d = alive[0];
+            const i = this.dwarves.indexOf(d);
+            this.playDwarf(i, "Jump_Full_Short", { then: "Cheer" });
+            return;
+        }
+        const centre = new THREE.Vector3();
+        for (const d of alive) centre.add(d.figure.position);
+        centre.divideScalar(alive.length);
+        // meet beside the fallen dragon, not on top of it
+        if (this.dragon.pos) {
+            const away = centre.clone().sub(this.dragon.figure.position).setY(0);
+            if (away.length() < 1.3) {
+                if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
+                centre.copy(this.dragon.figure.position).setY(0).addScaledVector(away.normalize(), 1.3);
+            }
+        }
+        const meetingPoint = centre.clone().setY(DWARF_HEIGHT * 1.05);
+        // whole figures walk in, base and all, until their bases nearly touch; the farthest
+        // walker sets when the hands go up
+        const reachOf = (d) => Math.max(0, centre.clone().sub(d.figure.position).setY(0).length() - 0.48);
+        const walk = Math.max(0.6, ...alive.map((d) => reachOf(d) / 1.6));
+        for (const d of alive) {
+            const i = this.dwarves.indexOf(d);
+            const toward = centre.clone().sub(d.figure.position).setY(0).normalize();
+            const from = d.figure.position.clone();
+            d.meet = { t: 0, walk, from, to: from.clone().addScaledVector(toward, reachOf(d)) };
+            d.yaw = yawTowards(d.figure.position, centre);
+            // the arm goes up as the walk ends (see highFivePose)
+            d.highFive = { t: 0.6 - walk, point: meetingPoint };
+            if (reachOf(d) > 0.05) this.playDwarf(i, "Walking_A", { loop: true });
+            this.later(walk, () => this.playDwarf(i, DWARF_IDLE[i], { loop: true }));
+            this.later(walk + 0.75, () => this.playDwarf(i, "Cheer", { then: "Cheer" }));
+        }
+        // the hands meet at the top of the swing
+        this.later(walk + 0.22, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
+    },
+
+    /** A crossbow bolt from dwarf i to the dragon, loosed after `delay` seconds. */
+    shootBolt(i, delay = 0.35) {
+        const d = this.dwarves[i];
+        const bolt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6),
+            new THREE.MeshStandardMaterial({ color: "#d8cdb8" }),
+        );
+        bolt.rotation.x = Math.PI / 2;
+        const holder = new THREE.Group();
+        holder.add(bolt);
+        const from = d.figure.position.clone();
+        from.y = 0.65;
+        const to = this.dragon.figure.position.clone();
+        to.y = 0.9;
+        holder.position.copy(from);
+        holder.lookAt(to);
+        holder.visible = false;
+        this.scene.add(holder);
+        this.bolts.push({ holder, from, to, t: -delay / 0.3 });
+    },
+
+    animateBolts(dt) {
+        this.bolts = this.bolts.filter((b) => {
+            b.t += dt / 0.3;
+            if (b.t < 0) return true;
+            b.holder.visible = true;
+            b.holder.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
+            b.holder.position.y += Math.sin(Math.PI * Math.min(1, b.t)) * 0.3;
+            if (b.t < 1) return true;
+            this.scene.remove(b.holder);
+            this.dragonFlinch(0.6);
+            return false;
+        });
+    },
+};
