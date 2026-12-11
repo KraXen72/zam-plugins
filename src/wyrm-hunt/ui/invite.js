@@ -126,10 +126,11 @@ async function drawInviteCard() {
     c.fillText("Wyrm", CARD_W / 2, 150);
     c.fillText("Hunt", CARD_W / 2, 206);
     c.fillStyle = "#e9dcc0";
-    c.font = '400 20px "Almendra", Georgia, serif';
-    c.fillText("One dragon.", CARD_W / 2, 262);
-    c.fillText("Three dwarves.", CARD_W / 2, 288);
-    c.fillText("Who leaves the valley?", CARD_W / 2, 314);
+    c.font = '400 24px "Almendra", Georgia, serif';
+    c.fillText("Dragon vs. dwarves", CARD_W / 2, 272);
+    c.fillStyle = "#b9a98c";
+    c.font = '400 18px "Almendra", Georgia, serif';
+    c.fillText("A card game for two", CARD_W / 2, 302);
     c.shadowColor = "transparent";
     // a thin gilt rule under the title
     c.strokeStyle = "rgba(226, 180, 82, 0.6)";
