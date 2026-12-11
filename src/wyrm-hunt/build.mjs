@@ -13,8 +13,8 @@
 // inlined as base64. The music, sounds and fonts are already compressed formats, which gzip
 // shrinks by a few per cent at most, so they go in as they are.
 //
-// The script, the styles and the page are minified. NOMINIFY=1 keeps the script readable,
-// for debugging.
+// The script, the styles and the page are minified, and the script is gzipped behind a small
+// loader (see packScript). NOMINIFY=1 keeps the script readable and unpacked, for debugging.
 
 import { build, context, transformSync } from "esbuild";
 import { createHash } from "node:crypto";
@@ -244,9 +244,28 @@ function writeWidget(code) {
     );
     const css = transformSync(source, { loader: "css", minify: true }).code;
     const page = minifyPage(readFileSync(join(here, "index.html"), "utf8"));
-    const html = page.replace("<!-- build:style -->", () => `<style>${css}</style>`).replace("<!-- build:script -->", () => `<script>${code}</script>`);
+    const script = process.env.NOMINIFY ? `<script>${code}</script>` : packScript(code);
+    const html = page.replace("<!-- build:style -->", () => `<style>${css}</style>`).replace("<!-- build:script -->", () => script);
     writeFileSync(widgetFile, html);
     console.log(`widget.html: ${(html.length / 1024).toFixed(0)} KB`);
+}
+
+/**
+ * The script, gzipped and inlined as base64, with a small loader that unpacks it with the
+ * browser's DecompressionStream and runs it. The code shrinks to about a quarter. The
+ * licence notices of the bundled libraries stay readable in a plain-text block beside it.
+ */
+function packScript(code) {
+    // esbuild keeps comments that start with /*! or mention @license or @preserve
+    const legal = /\/\*!(?:(?!\*\/)[\s\S])*\*\/|\/\*(?:(?!\*\/)[\s\S])*?@(?:license|preserve)(?:(?!\*\/)[\s\S])*\*\//g;
+    const notices = [...new Set(code.match(legal) || [])].join("\n");
+    if (notices.includes("</script")) throw new Error("licence notices contain </script");
+    const packed = gzipSync(Buffer.from(code), { level: 9 }).toString("base64");
+    const loader =
+        `(async()=>{const b=atob("${packed}"),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);` +
+        `const t=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text();` +
+        `const s=document.createElement("script");s.textContent=t;document.body.appendChild(s)})()`;
+    return `<script type="text/plain" id="third-party-licenses">\n${notices}\n</script><script>${loader}</script>`;
 }
 
 /**
