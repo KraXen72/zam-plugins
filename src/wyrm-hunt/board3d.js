@@ -1710,7 +1710,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const d = this.dwarves[i];
         if (!this.dragon.pos) return;
         d.yaw = yawTowards(d.figure.position, this.dragon.figure.position);
-        if (now) d.root.parent.rotation.y = d.yaw;
+        // the body turns towards d.yaw every frame (animateDwarves); its parent must stay unrotated
+        if (now) d.root.rotation.y = d.yaw;
     }
 
     /** How far the dragon must lunge for its jaws to reach dwarf i. */
