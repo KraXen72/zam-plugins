@@ -28,6 +28,7 @@ export function flash(text) {
     flashed = { text, until: performance.now() + 2600 };
     $("status").textContent = text;
     $("status").className = "status warn";
+    $("banner").classList.remove("hinted");
     clearTimeout(flash.timer);
     flash.timer = setTimeout(refresh, 2600);
 }
@@ -80,7 +81,7 @@ function hintText(g) {
     const sel = picks();
     switch (turnState()) {
         case "hands":
-            return "You may exchange your whole hand for four new cards, once.";
+            return "Keep your hand, or swap it for four new cards once.";
         case "placing": {
             const next = sel.place.indexOf(null);
             return next === -1 ? "All placed. Confirm, or tap a dwarf to pick it up." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
@@ -92,7 +93,7 @@ function hintText(g) {
         case "ready":
             if (slot === 0 && st.dragon.netted) return "You are netted. Break free, or play a card.";
             if (!st.hands[slot].some((id) => playOptions(st, slot, id).length)) return "No card can be played now: tap your deck to draw two.";
-            return "Play a card, or tap your deck to draw two.";
+            return "";
         case "option":
             return "Pick one of the card's options.";
         case "confirm":
@@ -108,7 +109,7 @@ function targetHint(st, sel) {
     const T = targetsNow();
     if (T.dwarves.size && !T.hexes.size) {
         if (k === "bite") return "Tap the dwarf to bite.";
-        if (k === "strike" || k === "crossbow" || k === "rally") return "Tap the dragon, or a glowing dwarf to choose who strikes.";
+        if (k === "strike" || k === "crossbow" || k === "rally") return "Tap the dragon, or a dwarf to choose who strikes.";
         return "Tap a glowing dwarf.";
     }
     if (k === "fire") return "Tap a glowing hex to breathe fire that way.";
@@ -135,7 +136,10 @@ export function renderGame() {
     const [text, cls] = flashing ? [flashed.text, "warn"] : statusText(g);
     $("status").textContent = text;
     $("status").className = "status" + (cls ? " " + cls : "");
-    $("hint").textContent = hintText(g);
+    const hint = hintText(g);
+    $("hint").textContent = hint;
+    // on a phone the hint takes the status line's place (the player chips show whose turn it is)
+    $("banner").classList.toggle("hinted", !!hint && !flashing);
 
     const finished = isDone(g);
     renderEnding(g);

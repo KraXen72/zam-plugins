@@ -1277,6 +1277,23 @@ select {
 .hunt-timer[hidden] {
     display: none;
 }
+/* on a phone the note under the bar moves into it, in a few words */
+.timer-goal {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    font: 400 11px/14px "Almendra", serif;
+    text-align: center;
+    color: #fff4dc;
+    /* a dark outline keeps it readable over the gold fill and the dark empty bar alike */
+    text-shadow:
+        0 0 2px #000,
+        0 0 2px #000,
+        0 0 3px #000,
+        0 1px 2px #000;
+    pointer-events: none;
+}
 .timer-label {
     display: flex;
     align-items: center;
@@ -1804,8 +1821,17 @@ select {
         flex-wrap: wrap;
         row-gap: 6px;
     }
-    .top-tools {
-        margin-left: auto;
+    /* the buttons share one row: back and Rules (named) on the left, the toggles on the right */
+    .topbar .top-tools {
+        display: contents;
+    }
+    #rules-btn {
+        height: 40px;
+        width: auto;
+        margin-right: auto;
+        padding: 0 14px 0 10px;
+        gap: 8px;
+        font-size: 16px;
     }
     .players {
         order: 3;
@@ -1827,15 +1853,40 @@ select {
     .player .cards {
         display: inline;
     }
+    /* one line of text, then the timer bar on its own line, then the mats */
     .banner {
-        top: 100px;
+        top: 98px;
+        height: 24px;
+    }
+    .banner .status,
+    .banner .hint {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .banner.hinted .status {
+        display: none;
+    }
+    .banner.hinted .hint {
+        font-size: 15px;
+        color: var(--gold);
     }
     .hunt-timer {
-        top: 152px;
+        top: 128px;
+    }
+    .timer-label {
+        font-size: 0;
+    }
+    .timer-note {
+        display: none;
+    }
+    .timer-goal {
+        display: block;
     }
     .mats {
         position: absolute;
-        top: 196px;
+        top: 160px;
         left: 8px;
         right: 8px;
         display: grid;
@@ -1891,6 +1942,15 @@ select {
     }
     .lobby-buttons [data-sfx-toggle] {
         grid-area: sound;
+    }
+}
+/* a very narrow phone: Rules shows only its icon, centred */
+@media (max-width: 340px) {
+    #rules-btn {
+        width: 40px;
+        padding: 0;
+        gap: 0;
+        font-size: 0;
     }
 }
 /* a narrow phone: the buttons on the left share the width, so the strength choice fits */

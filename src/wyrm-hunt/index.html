@@ -103,13 +103,13 @@
                     <button class="btn icon-btn" id="delete" type="button" title="Delete this game" data-icon="delete" hidden></button>
                 </div>
             </header>
-            <div class="banner" aria-live="polite">
+            <div class="banner" id="banner" aria-live="polite">
                 <div class="status" id="status"></div>
                 <div class="hint" id="hint"></div>
             </div>
             <div class="hunt-timer" id="hunt-timer">
                 <span class="timer-label" data-icon="wait">Dwarf cards</span>
-                <span class="timer-bar"><span class="timer-fill" id="timer-fill"></span><span class="timer-sparks" id="timer-sparks"></span></span>
+                <span class="timer-bar"><span class="timer-fill" id="timer-fill"></span><span class="timer-goal">Dwarf cards left; at zero the dragon wins</span><span class="timer-sparks" id="timer-sparks"></span></span>
                 <span class="timer-count" id="timer-count"></span>
                 <span class="timer-note">When the dwarves have spent every card, the dragon wins.</span>
             </div>
