@@ -163,19 +163,19 @@ export const KIND_NAME = {
 };
 // [side, options as [kind, n] pairs, copies]
 // The decks follow the original game. The German rulebook (p. 6 and p. 9) prints how many
-// cards carry each symbol, and photos of the cards (a review photo of the whole dwarf deck
-// in piles, the publisher's card spreads) show which symbols share a card, the values, and
-// the dwarf pile sizes. Where neither shows something, it is our guess:
-// - the split of the dragon's Bite/Move cards into Bite 2 / Move 1 and Bite 1 / Move 2;
+// cards carry each symbol, and photos of both decks laid out in piles (BoardGameGeek
+// gallery) give the pile sizes; close-ups from a video show the values. Where neither
+// shows something, it is our guess:
+// - the split of the dragon's 14 Bite/Move cards into Bite 2 / Move 1 and Bite 1 / Move 2
+//   (the video showed three of the first kind to one of the second);
 // - which dwarf Step/Shield cards step 2 and which single Strikes hit for 2.
 export const CARD_SPEC = [
     [SIDE_DRAGON, [["flight", 0]], 5],
-    [SIDE_DRAGON, [["move", 1]], 1],
-    [SIDE_DRAGON, [["move", 2]], 2],
+    [SIDE_DRAGON, [["move", 2]], 3],
     [SIDE_DRAGON, [["guard", 0]], 5],
     [SIDE_DRAGON, [["move", 1], ["guard", 0]], 3],
-    [SIDE_DRAGON, [["bite", 2], ["move", 1]], 7],
-    [SIDE_DRAGON, [["bite", 1], ["move", 2]], 7],
+    [SIDE_DRAGON, [["bite", 2], ["move", 1]], 9],
+    [SIDE_DRAGON, [["bite", 1], ["move", 2]], 5],
     [SIDE_DRAGON, [["fire", 1]], 3],
     [SIDE_DRAGON, [["fire", 2]], 2],
     [SIDE_DRAGON, [["bite", 3]], 3],
