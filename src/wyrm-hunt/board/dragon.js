@@ -8,6 +8,10 @@ import { rotateWorld, turnAngle, AXIS_Y, AXIS_Z, rotateLocal, AXIS_X, yawTowards
 import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, poseDragon, miniBase, DRAGON_LENGTH, recolourDragon, FALL_END, DWARF_HEIGHT } from "./models.js";
 
+// the guard pose (see guardMotion): how far the dragon lurches back, how far it rears and
+// tucks its head, and how far each wing swings forward, drops and folds its tip in (radians)
+const GUARD = { lurch: 0.22, rear: -0.3, duck: 0.35, sweep: 1.9, lower: 1.0, fold: 1.5 };
+
 export const dragonMethods = {
     addDragon(m) {
         const root = cloneSkinned(m.dragon.scene);
@@ -260,29 +264,38 @@ export const dragonMethods = {
     },
 
     /**
-     * Shrugs off a guarded hit from `from`: the dragon turns a little away and sweeps the
-     * wing on that side out towards the attacker, as if brushing the blow aside.
+     * Guards against a blow from `from`: the dragon turns to face it, lurches back and wraps
+     * its wings around its face and body (see guardMotion).
      */
     dragonGuard(from) {
         const D = this.dragon;
-        const toward = from.clone().sub(D.figure.position).setY(0);
-        // the model's left wing points along its local +X: (cos yaw, 0, -sin yaw) in the world
-        const left = toward.x * Math.cos(D.yaw) - toward.z * Math.sin(D.yaw);
-        const side = left >= 0 ? 1 : -1;
-        D.targetYaw = yawTowards(D.figure.position, from) - side * 1.1;
-        D.act = { kind: "guard", t: 0, side };
+        D.targetYaw = yawTowards(D.figure.position, from);
+        D.act = { kind: "guard", t: 0 };
     },
 
+    /**
+     * One frame of a guard: a quick lurch backwards that eases off, while both wings swing
+     * forward and fold around the body and the head ducks behind them. The wings open again
+     * from 0.75 s.
+     */
     guardMotion(a, B) {
-        const sweep = smooth(a.t / 0.3) * (1 - smooth((a.t - 0.55) / 0.6));
-        const s = a.side;
-        const arm = B[s > 0 ? "ArmL" : "ArmR"];
-        const fore = B[s > 0 ? "ForearmL" : "ForearmR"];
-        rotateLocal(arm, AXIS_Z, -s * 0.9 * sweep);
-        rotateLocal(arm, AXIS_Y, s * 0.7 * sweep);
-        if (fore) rotateLocal(fore, AXIS_Z, s * 0.4 * sweep);
-        // the head ducks away from the blow
-        if (B.Spine008) rotateLocal(B.Spine008, AXIS_Z, -s * 0.25 * sweep);
+        const D = this.dragon;
+        const cover = smooth(a.t / 0.2) * (1 - smooth((a.t - 0.75) / 0.45));
+        const lurch = smooth(a.t / 0.12) * (1 - smooth((a.t - 0.2) / 0.6));
+        // back, away from the way the dragon faces
+        D.model.position.x = -Math.sin(D.yaw) * GUARD.lurch * lurch;
+        D.model.position.z = -Math.cos(D.yaw) * GUARD.lurch * lurch;
+        rotateLocal(B.Spine005, AXIS_X, GUARD.rear * lurch);
+        if (B.Spine008) rotateLocal(B.Spine008, AXIS_X, GUARD.duck * cover);
+        for (const [arm, fore, s] of [
+            [B.ArmL, B.ForearmL, 1],
+            [B.ArmR, B.ForearmR, -1],
+        ]) {
+            // the left wing turns the other way round each axis
+            rotateLocal(arm, AXIS_Y, -s * GUARD.sweep * cover);
+            rotateLocal(arm, AXIS_Z, -s * GUARD.lower * cover);
+            if (fore) rotateLocal(fore, AXIS_Y, -s * GUARD.fold * cover);
+        }
     },
 
     /**
