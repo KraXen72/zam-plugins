@@ -1470,6 +1470,9 @@ function pickDwarf(i) {
             (c) => (c.target !== undefined ? c.target : c.dwarves[0]) === i,
         );
         if (o) choose(o);
+    } else if (k === "fire") {
+        const o = view.cands.find((c) => c.hits.some((h) => h.target === i));
+        if (o) choose(o);
     } else if (k === "rally") {
         let picks = view.picks.slice();
         if (picks.indexOf(i) !== -1) picks = picks.filter((x) => x !== i);
