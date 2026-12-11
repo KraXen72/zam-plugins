@@ -92,7 +92,8 @@ export class DragonRig {
             at: pos(this.B["Foot" + s]),
             q: this.B["Foot" + s].getWorldQuaternion(new THREE.Quaternion()),
         }));
-        this.mouthRest = pos(this.B.Jaw002);
+        // the body's centre line (x); the model is not centred on the origin
+        this.mid = pos(this.B.Spine001).x;
         this.springs = new Map();
         this.dt = 1 / 30;
         // set by a pose for the frame: the feet hang free instead of staying planted
@@ -212,23 +213,45 @@ export class DragonRig {
      * current wing pose (0, e.g. spread for flight) to the full stance (1).
      */
     wingFoot(side, at, weight = 1) {
-        if (weight <= 0) return;
+        this.placeWing(side, at, (i) => this.foldedFinger(side, i), this.foldedEdge(side), weight);
+    }
+
+    /** Where finger i of a folded wing points in the stance: back and up along the flank. */
+    foldedFinger(side, i) {
         const s = side === "L" ? 1 : -1;
+        return new THREE.Vector3(s * (0.08 - i * 0.03), 0.62 - i * 0.07, -1).normalize();
+    }
+
+    /** Where a folded wing's inner edge runs to in the stance: the flank behind the shoulder. */
+    foldedEdge(side) {
+        const s = side === "L" ? 1 : -1;
+        return new THREE.Vector3(this.mid + s * 0.26, 0.8, -0.3);
+    }
+
+    /**
+     * Places a wing by its wrist: the arm bends (two-joint IK) so the wrist claw reaches `at`,
+     * finger i points along `fingerDir(i)`, and the membrane's inner edge runs from the elbow
+     * towards `edgeTo`, which keeps it on its own side of the body. `weight` blends from the
+     * current pose (0) to the placed one (1); `fingerWeight` does the same for the fingers, so
+     * they can fold or unfold before the arm moves.
+     */
+    placeWing(side, at, fingerDir, edgeTo, weight = 1, fingerWeight = weight) {
+        if (weight <= 0 && fingerWeight <= 0) return;
         const arm = this.B["Arm" + side];
         const forearm = this.B["Forearm" + side];
         const wrist = this.B["Claw" + side];
-        const goal = pos(wrist).lerp(at, weight);
-        twoBoneIK(arm, forearm, wrist, goal);
-        // the fingers point back and up along the flank, fanned so the membrane stays taut
+        if (weight > 0) twoBoneIK(arm, forearm, wrist, pos(wrist).lerp(at, weight));
         const base = pos(wrist);
         FINGERS.forEach((f, i) => {
             const root = this.B[f + side + "001"];
             const mid = this.B[f + side + "002"];
             const tip = this.B[f + side + "003"];
-            const dir = new THREE.Vector3(s * (0.08 - i * 0.03), 0.62 - i * 0.07, -1).normalize();
-            aim(root, pos(mid), base.clone().add(dir), weight);
-            aim(mid, pos(tip), pos(mid).add(dir), weight);
+            const dir = fingerDir(i).normalize();
+            aim(root, pos(mid), base.clone().add(dir), fingerWeight);
+            aim(mid, pos(tip), pos(mid).add(dir), fingerWeight);
         });
+        const edge = this.B["Elbow" + side + "001"];
+        aim(edge, pos(this.B["Elbow" + side + "002"]), edgeTo, weight);
     }
 
     /** The wing's plane normal: across the arm and the hand, pointing the same way for both wings after mirroring. */

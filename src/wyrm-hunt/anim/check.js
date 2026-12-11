@@ -10,6 +10,7 @@
 // the skeleton. Contacts that already exist in the rest pose (the model's own folds) are
 // subtracted, so only what the animation adds is reported.
 import * as THREE from "three";
+import { ExtendedTriangle, MeshBVH } from "three-mesh-bvh";
 import { FPS } from "./bake.js";
 
 /** The body part a bone belongs to, for grouping the report. */
@@ -120,6 +121,12 @@ export function checkClip(dragon, mixer, clip) {
     const restContacts = frame();
     let restLow = Infinity;
     for (const v of verts) restLow = Math.min(restLow, vertexWorld(v, p).y);
+    // thin parts (the wing membranes) pass through each other without any capsule noticing:
+    // test their surfaces for crossing. The rest pose is no baseline here: its raised wings
+    // already cross each other behind the back.
+    const surfaces = regionSurfaces(verts);
+    const crossings = () => SURFACE_PAIRS.filter(([a, b]) => surfaces.has(a) && surfaces.has(b) && surfacesCross(surfaces.get(a), surfaces.get(b)));
+    const crossTime = new Map(); // fault -> { value: seconds crossed, t: first time }
 
     const action = mixer.clipAction(clip);
     action.play();
@@ -136,19 +143,30 @@ export function checkClip(dragon, mixer, clip) {
         const t = f / FPS;
         mixer.setTime(t);
         dragon.model.updateMatrixWorld(true);
+        for (const pair of crossings()) {
+            const key = "clipping: " + pair[0] + " through " + pair[1] + " (seconds)";
+            const c = crossTime.get(key) || { value: 0, t, hits: 0, where: "" };
+            c.value += 1 / FPS;
+            const found = crossingBones(surfaces.get(pair[0]), surfaces.get(pair[1]));
+            if (found.hits > c.hits) Object.assign(c, { t, hits: found.hits, where: found.where });
+            crossTime.set(key, c);
+        }
         for (const [key, depth] of frame()) {
             const extra = depth - (restContacts.get(key) || 0);
             if (extra > 0.01) note("clipping: " + key, extra, t);
         }
-        for (const v of verts) {
-            const sink = restLow - vertexWorld(v, p).y;
-            if (sink > 0.01) note("ground: " + regionOf(v.bone.name) + " below the base", sink, t);
+        // a clip in the air has no ground to sink into and no planted feet
+        if (!clip.userData.airborne) {
+            for (const v of verts) {
+                const sink = restLow - vertexWorld(v, p).y;
+                if (sink > 0.01) note("ground: " + regionOf(v.bone.name) + " (" + v.bone.name + ") below the base", sink, t);
+            }
+            planted.forEach((bone, i) => {
+                const at = bone.getWorldPosition(new THREE.Vector3());
+                if (f === 0) start[i] = at;
+                else if (at.distanceTo(start[i]) > 0.01) note("sliding: " + bone.name, at.distanceTo(start[i]), t);
+            });
         }
-        planted.forEach((bone, i) => {
-            const at = bone.getWorldPosition(new THREE.Vector3());
-            if (f === 0) start[i] = at;
-            else if (at.distanceTo(start[i]) > 0.01) note("sliding: " + bone.name, at.distanceTo(start[i]), t);
-        });
         for (const bone of bones) {
             const wq = bone.getWorldQuaternion(new THREE.Quaternion());
             if (prevQ.has(bone)) {
@@ -163,7 +181,100 @@ export function checkClip(dragon, mixer, clip) {
         }
     }
     mixer.stopAllAction();
+    for (const [key, c] of crossTime) worst.set(key, c);
     return [...worst.entries()]
-        .map(([fault, { value, t }]) => ({ fault, value: +value.toFixed(3), t: +t.toFixed(2) }))
+        .map(([fault, { value, t, where }]) => ({ fault: where ? fault + " at " + where : fault, value: +value.toFixed(3), t: +t.toFixed(2) }))
         .sort((x, y) => y.value - x.value);
+}
+
+/** Pairs of body parts whose surfaces must never cross. */
+const SURFACE_PAIRS = [
+    ["wingL", "wingR"],
+    ["wingL", "head"],
+    ["wingR", "head"],
+    ["wingL", "neck"],
+    ["wingR", "neck"],
+    ["wingL", "legL"],
+    ["wingR", "legR"],
+    ["wingL", "tail"],
+    ["wingR", "tail"],
+];
+
+/** Each body part's surface: the triangles whose corners all belong to it, as a geometry that surfacesCross keeps up to date. */
+function regionSurfaces(verts) {
+    const byMesh = new Map();
+    for (const v of verts) {
+        if (!byMesh.has(v.mesh)) byMesh.set(v.mesh, []);
+        byMesh.get(v.mesh)[v.i] = v;
+    }
+    const tris = new Map();
+    for (const [mesh, list] of byMesh) {
+        const index = mesh.geometry.index;
+        for (let k = 0; k < index.count; k += 3) {
+            const tri = [list[index.getX(k)], list[index.getX(k + 1)], list[index.getX(k + 2)]];
+            const region = regionOf(tri[0].bone.name);
+            if (tri.some((v) => regionOf(v.bone.name) !== region)) continue;
+            if (!tris.has(region)) tris.set(region, []);
+            tris.get(region).push(tri);
+        }
+    }
+    const out = new Map();
+    for (const [region, list] of tris) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(list.length * 9), 3));
+        out.set(region, { tris: list, geometry });
+    }
+    return out;
+}
+
+const corner = new THREE.Vector3();
+function updateSurface(s) {
+    const pos = s.geometry.attributes.position;
+    s.tris.forEach((tri, k) => tri.forEach((v, j) => pos.setXYZ(k * 3 + j, ...vertexWorld(v, corner).toArray())));
+    pos.needsUpdate = true;
+}
+
+/** Whether two surfaces cross in the current pose. */
+function surfacesCross(a, b) {
+    updateSurface(a);
+    updateSurface(b);
+    return new MeshBVH(b.geometry).intersectsGeometry(a.geometry, new THREE.Matrix4());
+}
+
+/**
+ * Where two surfaces cross (positions already updated by surfacesCross): the number of
+ * crossing triangle pairs, and the bones that move the crossing triangles most often.
+ */
+function crossingBones(a, b) {
+    const bvh = new MeshBVH(b.geometry);
+    const pos = a.geometry.attributes.position;
+    const tri = new ExtendedTriangle();
+    const box = new THREE.Box3();
+    const counts = new Map();
+    let hits = 0;
+    for (let k = 0; k < a.tris.length; k++) {
+        tri.a.fromBufferAttribute(pos, k * 3);
+        tri.b.fromBufferAttribute(pos, k * 3 + 1);
+        tri.c.fromBufferAttribute(pos, k * 3 + 2);
+        tri.needsUpdate = true;
+        box.setFromPoints([tri.a, tri.b, tri.c]);
+        bvh.shapecast({
+            intersectsBounds: (bounds) => bounds.intersectsBox(box),
+            intersectsTriangle: (other, index) => {
+                if (!other.intersectsTriangle(tri)) return false;
+                hits++;
+                // the BVH reorders its index; each triangle's first corner gives its original slot
+                const first = b.geometry.index ? b.geometry.index.getX(index * 3) : index * 3;
+                const name = a.tris[k][0].bone.name + " x " + b.tris[Math.floor(first / 3)][0].bone.name;
+                counts.set(name, (counts.get(name) || 0) + 1);
+                return false;
+            },
+        });
+    }
+    const where = [...counts.entries()]
+        .sort((x, y) => y[1] - x[1])
+        .slice(0, 3)
+        .map(([n]) => n)
+        .join(", ");
+    return { hits, where };
 }

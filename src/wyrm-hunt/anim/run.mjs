@@ -2,7 +2,7 @@
 // headless Chromium and calls one of its commands. Output goes to _artifacts/anim/.
 //
 //   node src/wyrm-hunt/anim/run.mjs rig [clip] [t]       bone positions in the rest pose, or in a clip at time t, as JSON
-//   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); FRAMES=n SIZE=px env vars
+//   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); env FRAMES=n SIZE=px, or AT=seconds for one moment
 //   node src/wyrm-hunt/anim/run.mjs check <clip>          clipping, ground, sliding and jerk faults, worst first
 //   node src/wyrm-hunt/anim/run.mjs viewer                writes the live viewer page and prints its address on the dev server
 //
@@ -96,7 +96,7 @@ async function main() {
             console.log(path);
         } else if (command === "sheet") {
             const views = extra ? extra.split(",") : undefined;
-            const options = { views, frames: Number(process.env.FRAMES) || undefined, size: Number(process.env.SIZE) || undefined };
+            const options = { views, frames: Number(process.env.FRAMES) || undefined, size: Number(process.env.SIZE) || undefined, at: process.env.AT ? Number(process.env.AT) : undefined };
             const url = await page.evaluate(([name, o]) => window.harness.sheet(name, JSON.parse(o)), [clip || null, JSON.stringify(options)]);
             console.log(savePng("sheet-" + (clip || "rest"), url));
         } else if (command === "check") {

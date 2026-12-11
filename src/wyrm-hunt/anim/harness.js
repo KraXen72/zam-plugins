@@ -85,10 +85,10 @@ function render(view, width, height) {
  * A contact sheet of clip `name`: one row per view, one column per sampled time, each cell
  * labelled with its time. Returns a PNG data URL.
  */
-function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260 } = {}) {
+function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260, at = null } = {}) {
     const clip = name ? clips[name] : null;
     const duration = clip ? clip.duration : 0;
-    const count = clip ? frames : 1;
+    const count = clip && at === null ? frames : 1;
     const out = document.createElement("canvas");
     out.width = size * count;
     out.height = size * views.length;
@@ -96,7 +96,7 @@ function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260 
     g.font = "bold 15px sans-serif";
     for (let col = 0; col < count; col++) {
         // a loop's end is its start again, so its columns stop short of it
-        const t = clip ? (duration * col) / (loops.has(name) ? count : count - 1) : 0;
+        const t = !clip ? 0 : at !== null ? at : (duration * col) / (loops.has(name) ? count : Math.max(1, count - 1));
         pose(name, t);
         views.forEach((view, row) => {
             g.drawImage(render(view, size, size), col * size, row * size);

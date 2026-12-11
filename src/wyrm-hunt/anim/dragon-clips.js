@@ -10,6 +10,8 @@ import { keys } from "./bake.js";
 /** How far ahead a dwarf on the next hex stands, and where on him a bite lands (model frame, before the x offset). */
 const NEXT_HEX = Math.sqrt(3);
 const BITE_AT = new THREE.Vector3(0, 0.72, NEXT_HEX - 0.3);
+/** Where a wrist claw stands in the stance, for the body's centre line `mid` and side `s` (1 left, -1 right). */
+const STANCE_WRIST = (mid, s) => [mid + s * 0.36, 0.185, 0.55];
 const SIDES = [
     ["L", 1],
     ["R", -1],
@@ -27,14 +29,15 @@ const SIDES = [
  */
 function stand(rig, o = {}) {
     const { forward = 0, lift = 0, pitch = 0, neck = {}, jaw = 0, wrists = 1, wings = null, breath = 0, sway = 0, step = 0 } = o;
-    const mid = rig.mid ?? (rig.mid = rig.B.Spine001.getWorldPosition(new THREE.Vector3()).x);
+    const mid = rig.mid;
     rig.body({ forward, pitch: -0.16 + pitch + breath * 0.02, lift: -0.03 + lift + breath * 0.012, side: sway * 0.03, roll: -sway * 0.03 });
     rig.back({ pitch: breath * 0.03 });
     rig.neck({ pitch: 0.3 + (neck.pitch || 0), yaw: sway * 0.05 + (neck.yaw || 0), roll: neck.roll || 0 });
     rig.jaw(0.3 - jaw * 0.9);
     for (const [side, s] of SIDES) {
         if (wings) rig.wing(side, wings);
-        rig.wingFoot(side, new THREE.Vector3(mid + s * 0.36, 0.185 + 0.4 * step * (1 - step), 0.55 + 0.2 * step), wrists);
+        const [x, y, z] = STANCE_WRIST(mid, s);
+        rig.wingFoot(side, new THREE.Vector3(x, y + 0.4 * step * (1 - step) + 0.03 * step, z + 0.2 * step), wrists);
     }
 }
 
@@ -94,24 +97,42 @@ export const bite = { name: "bite", duration: 1.3, loop: false, pose: (t, rig) =
 export const biteBlocked = { name: "biteBlocked", duration: 1.3, loop: false, pose: (t, rig) => bitePose(t, rig, true) };
 
 /**
- * Guarding: the dragon lurches back, lifts its wings off the ground and wraps them forward
- * around its face and chest (cover by 0.2 s), ducks its head behind them, and opens up again
- * from 0.75 s.
+ * Guarding: the dragon lurches back, tucks its head down and folds its wings across its
+ * front like a cloak, the right wing over the left, so the blow meets membrane instead of
+ * face (covered by 0.2 s). It opens up again from 0.75 s. Each wrist crosses to the other
+ * side; the fingers hang down from it, so the membranes overlap without passing through
+ * each other.
  */
 export const guard = {
     name: "guard",
     duration: 1.2,
     loop: false,
     pose(t, rig) {
-        const cover = keys(t, [[0, 0], [0.2, 1], [0.75, 1], [1.2, 0]]);
+        const cover = keys(t, [[0, 0], [0.2, 1], [0.8, 1], [1.2, 0]]);
+        // the fingers drop once the wrists are up, and fold back once the wrists have swung out again
+        const drape = keys(t, [[0.08, 0], [0.24, 1], [0.82, 1], [1.0, 0]]);
         const lurch = keys(t, [[0, 0], [0.12, 1], [0.8, 0]]);
-        stand(rig, {
-            forward: -0.2 * lurch,
-            pitch: 0.2 * cover,
-            neck: { pitch: -0.45 * cover },
-            wrists: 1 - cover,
-            wings: { raise: -0.2 * cover, sweep: 1.2 * cover, fold: 1.8 * cover, spread: -0.6 * cover },
-        });
+        // the head stays tucked until the wings have opened again
+        const tuck = keys(t, [[0, 0], [0.15, 1], [0.95, 1], [1.2, 0]]);
+        stand(rig, { forward: -0.15 * lurch, pitch: 0.12 * cover, neck: { pitch: -0.3 * tuck } });
+        const m = rig.mid;
+        // the head draws back and down behind the wings, its snout against the chest
+        rig.reach(new THREE.Vector3(m, 0.95, 0.58), tuck);
+        // the wrists swing out and up around the head, meet in front of it (the right one over
+        // the left, which lies closer to the chest), and swing out again on the way down
+        const wrists = {
+            L: [STANCE_WRIST(m, 1), [m + 0.55, 1.45, 0.8], [m + 0.04, 1.3, 0.66]],
+            R: [STANCE_WRIST(m, -1), [m - 0.55, 1.45, 0.95], [m + 0.1, 1.36, 0.98]],
+        };
+        for (const [side, s] of SIDES) {
+            const [down, out, closed] = wrists[side];
+            const at = new THREE.Vector3(...keys(t, [[0, down], [0.1, out], [0.2, closed], [0.8, closed], [0.95, out], [1.02, out], [1.2, down]]));
+            // the fingers swing from their folded stance to hanging down, and back
+            const hang = (i) => new THREE.Vector3(s * (0.05 + i * 0.13), -0.6, 0.35 - i * 0.1).normalize();
+            const fingers = (i) => rig.foldedFinger(side, i).lerp(hang(i), drape);
+            const edge = rig.foldedEdge(side).lerp(new THREE.Vector3(m + s * 0.3, 0.7, 0.1), cover);
+            rig.placeWing(side, at, fingers, edge);
+        }
         rig.tail({ sway: 0.25 * cover, lift: -0.1 * cover });
     },
 };
@@ -121,13 +142,14 @@ export const fly = {
     name: "fly",
     duration: 0.5,
     loop: true,
+    airborne: true,
     pose(t, rig) {
         const beat = Math.sin((t / 0.5) * Math.PI * 2);
         rig.airborne = true;
         rig.body({ pitch: -0.05 + beat * 0.04, lift: beat * 0.03 });
         rig.neck({ pitch: 0.15 - beat * 0.05 });
         rig.jaw(0.3);
-        for (const [side] of SIDES) rig.wing(side, { raise: 0.55 * beat - 0.35, twist: 0.25 * Math.cos((t / 0.5) * Math.PI * 2), spread: 0.3 });
+        for (const [side] of SIDES) rig.wing(side, { raise: 0.45 * beat - 0.65, twist: 0.25 * Math.cos((t / 0.5) * Math.PI * 2), spread: 0.3 });
         rig.tail({ lift: -0.05 * beat, wave: (t / 0.5) * Math.PI * 2, waveSize: 0.08 });
     },
 };
