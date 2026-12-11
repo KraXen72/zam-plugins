@@ -750,10 +750,25 @@ select {
     border-color: #ffd28a;
     background: radial-gradient(circle at 35% 30%, #fff6d6, #f5b245 40%, #a3430e 100%);
     box-shadow: 0 0 14px var(--ember-glow);
+}
+/* the pulse fades a glow layer in and out: an opacity animation runs on the compositor,
+   where an animated box-shadow would repaint the orb every frame */
+.orb {
+    position: relative;
+}
+.orb.on::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    box-shadow: 0 0 22px rgba(255, 170, 80, 0.9);
+    opacity: 0;
     animation: orb-pulse 2.2s ease-in-out infinite;
 }
-.orbs.theirs .orb.on {
+.orbs.theirs .orb.on::after {
     animation: none;
+}
+.orbs.theirs .orb.on {
     filter: saturate(0.4) brightness(0.8);
 }
 .orbs .label {
@@ -764,7 +779,7 @@ select {
 }
 @keyframes orb-pulse {
     50% {
-        box-shadow: 0 0 22px rgba(255, 170, 80, 0.9);
+        opacity: 1;
     }
 }
 
@@ -1233,7 +1248,7 @@ select {
 }
 @keyframes timer-pulse {
     50% {
-        filter: brightness(1.35);
+        opacity: 0.7;
     }
 }
 
@@ -1596,4 +1611,16 @@ select {
         width: 12px;
         height: 12px;
     }
+}
+
+/* the HUD sits over a canvas that redraws every frame: give each panel its own layer
+   so the browser reuses its pixels instead of painting it again */
+.hud,
+.hunt-timer,
+.banner,
+.orbs,
+.deck,
+.actions,
+.topbar {
+    will-change: transform;
 }

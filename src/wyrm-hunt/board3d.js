@@ -13,7 +13,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflare.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import * as models from "wyrm-assets";
 
 const SQRT3 = Math.sqrt(3);
@@ -99,20 +99,25 @@ async function loadModels() {
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);
+    simplifyMaterials(scenery.scene);
     weather(scenery.scene);
     return { dragon, barbarian, knight, rogue, pieces };
 }
 
 /**
- * Breaks up the flat colours of the hexagon pack: world-space noise darkens and lightens
- * every surface in patches, and upward-facing ground gets blotches of dry earth and stone.
+ * Breaks up the flat colours of the hexagon pack: noise darkens and lightens every surface
+ * in patches, and upward-facing ground gets blotches of dry earth and stone. The noise is
+ * baked once into a small tiling texture; computing it per pixel cost several ms a frame
+ * on integrated graphics.
  */
 function weather(scene) {
+    const noise = weatherTexture();
     const done = new Set();
     scene.traverse((o) => {
         if (!o.isMesh || done.has(o.material)) return;
         done.add(o.material);
         o.material.onBeforeCompile = (shader) => {
+            shader.uniforms.wTex = { value: noise };
             shader.vertexShader = shader.vertexShader
                 .replace("#include <common>", "#include <common>\nvarying vec3 vWeatherPos;\nvarying vec3 vWeatherNormal;")
                 .replace(
@@ -123,29 +128,100 @@ function weather(scene) {
                 .replace(
                     "#include <common>",
                     `#include <common>
+uniform sampler2D wTex;
 varying vec3 vWeatherPos;
-varying vec3 vWeatherNormal;
-float wHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float wNoise(vec3 p) {
-    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(wHash(i), wHash(i + vec3(1,0,0)), f.x), mix(wHash(i + vec3(0,1,0)), wHash(i + vec3(1,1,0)), f.x), f.y),
-               mix(mix(wHash(i + vec3(0,0,1)), wHash(i + vec3(1,0,1)), f.x), mix(wHash(i + vec3(0,1,1)), wHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-float wFbm(vec3 p) { return 0.55 * wNoise(p) + 0.3 * wNoise(p * 2.7) + 0.15 * wNoise(p * 7.3); }`,
+varying vec3 vWeatherNormal;`,
                 )
                 .replace(
                     "#include <map_fragment>",
                     `#include <map_fragment>
-float wGrain = wFbm(vWeatherPos * 2.2);
+// height shifts the lookup, so cliff faces do not repeat the ground above them
+vec3 wN = texture2D(wTex, (vWeatherPos.xz + vWeatherPos.y * vec2(0.31, 0.17)) / ${WEATHER_TILE}.0).rgb;
+float wGrain = wN.r;
 diffuseColor.rgb *= mix(0.72, 1.12, wGrain);
 float wUp = smoothstep(0.75, 0.95, vWeatherNormal.y) * step(-0.1, vWeatherPos.y); // the pond surface sits lower and stays clear
-float wPatch = smoothstep(0.58, 0.72, wFbm(vWeatherPos * 0.9 + 3.1));
+float wPatch = smoothstep(0.58, 0.72, wN.g);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.3, 0.22) * mix(0.8, 1.1, wGrain), wUp * wPatch * 0.75);
-float wSpeck = step(0.86, wNoise(vWeatherPos * 9.0));
+float wSpeck = step(0.86, wN.b);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.41, 0.38), wUp * wSpeck * 0.3);`,
                 );
         };
     });
+}
+
+/**
+ * Gives the scenery Lambert materials. The pack's materials are fully rough and not
+ * metallic, so they look the same, and the cheaper lighting matters: the valley covers
+ * most of the screen.
+ */
+function simplifyMaterials(scene) {
+    const swapped = new Map();
+    scene.traverse((o) => {
+        if (!o.isMesh) return;
+        let lambert = swapped.get(o.material);
+        if (!lambert) {
+            const m = o.material;
+            lambert = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, transparent: m.transparent, opacity: m.opacity, side: m.side, name: m.name });
+            swapped.set(m, lambert);
+        }
+        o.material = lambert;
+    });
+}
+
+/** World units covered by one repeat of the weathering texture. */
+const WEATHER_TILE = 8;
+
+/**
+ * Tiling value noise for weather(): red is fine grain, green large patches of earth,
+ * blue small specks of stone. Each octave's lattice period divides the texture evenly,
+ * so the texture repeats without seams.
+ */
+function weatherTexture() {
+    const size = 256;
+    const lattice = (period, seed) => {
+        const values = new Float32Array(period * period);
+        let s = seed;
+        for (let i = 0; i < values.length; i++) {
+            s = (s * 16807) % 2147483647;
+            values[i] = s / 2147483647;
+        }
+        return (x, y) => {
+            const fx = (x / size) * period;
+            const fy = (y / size) * period;
+            const ix = Math.floor(fx);
+            const iy = Math.floor(fy);
+            let tx = fx - ix;
+            let ty = fy - iy;
+            tx = tx * tx * (3 - 2 * tx);
+            ty = ty * ty * (3 - 2 * ty);
+            const at = (a, b) => values[(b % period) * period + (a % period)];
+            const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx;
+            const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
+            return top + (bottom - top) * ty;
+        };
+    };
+    // periods: about 2.2, 0.9 and 9 cycles per world unit, as the per-pixel noise had
+    const grain = [lattice(18, 11), lattice(48, 12), lattice(130, 13)];
+    const patch = [lattice(7, 21), lattice(19, 22), lattice(52, 23)];
+    const speck = lattice(72, 31);
+    const fbm = (octaves, x, y) => 0.55 * octaves[0](x, y) + 0.3 * octaves[1](x, y) + 0.15 * octaves[2](x, y);
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const i = (y * size + x) * 4;
+            data[i] = fbm(grain, x, y) * 255;
+            data[i + 1] = fbm(patch, x, y) * 255;
+            data[i + 2] = speck(x, y) * 255;
+            data[i + 3] = 255;
+        }
+    }
+    const texture = new THREE.DataTexture(data, size, size);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.needsUpdate = true;
+    return texture;
 }
 
 /**
@@ -627,12 +703,13 @@ class Board {
         composer.addPass(
             new EffectPass(
                 this.camera,
-                new BloomEffect({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true }),
+                new BloomEffect({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 5, resolutionScale: 0.5 }),
                 new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
                 new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
             ),
         );
-        composer.addPass(new EffectPass(this.camera, new SMAAEffect()));
+        // FXAA smooths edges at about a third of SMAA's cost on integrated graphics
+        composer.addPass(new EffectPass(this.camera, new FXAAEffect()));
         this.composer = composer;
     }
 
