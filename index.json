@@ -182,12 +182,12 @@
         {
             "id": "com.zam.wyrm-hunt",
             "name": "Wyrm Hunt",
-            "version": "1.12.0",
+            "version": "1.13.0",
             "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.wyrm-hunt/widget.html",
-            "sha256": "b30897e14655ea98f20366a60f19da15f617296a60f3b0eb23c69b1e277c22ff",
-            "size": 4067519
+            "sha256": "32a7d6f4321bac829331b7dee5adf96bd3caa4d8315123129dda34658ee4cc2d",
+            "size": 2692368
         }
     ]
 }
