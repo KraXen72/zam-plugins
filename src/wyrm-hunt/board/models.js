@@ -260,9 +260,10 @@ export function addHorns(bones) {
 }
 
 /**
- * Pulls the front of a head's beard up and back, so it stays under a closed helmet's chin
- * guard instead of poking through it. The head's geometry is copied first, since the other
- * dwarves share it. The beard is found by position: the lowest 40% of the head, at the front.
+ * Keeps the tip of a head's beard inside a closed helmet's chin guard. The beard keeps its
+ * shape; only its lower front is drawn back a little, the more the lower and further forward
+ * it is, so the goatee does not poke through the guard. The head's geometry is copied first,
+ * since the other dwarves share it.
  */
 export function tuckBeard(head) {
     if (!head) return;
@@ -270,17 +271,25 @@ export function tuckBeard(head) {
     const pos = geo.attributes.position;
     geo.computeBoundingBox();
     const { min, max } = geo.boundingBox;
-    const chin = min.y + 0.4 * (max.y - min.y);
-    const front = min.z + 0.72 * (max.z - min.z);
+    const height = max.y - min.y;
+    const depth = max.z - min.z;
+    const chin = min.y + BEARD_TUCK.below * height;
+    const front = min.z + BEARD_TUCK.behind * depth;
     for (let i = 0; i < pos.count; i++) {
         const y = pos.getY(i);
         const z = pos.getZ(i);
         if (y >= chin || z <= front) continue;
-        pos.setY(i, chin - (chin - y) * 0.4);
-        pos.setZ(i, front + (z - front) * 0.3);
+        const low = (chin - y) / (chin - min.y);
+        const forward = (z - front) / (max.z - front);
+        const pull = BEARD_TUCK.pull * low * forward;
+        pos.setZ(i, z - (z - front) * pull);
+        pos.setY(i, y + (chin - y) * pull * 0.5);
     }
     head.geometry = geo;
 }
+// the beard's part below `below` of the head's height and in front of `behind` of its depth
+// is drawn back by up to `pull` of its distance to that line
+const BEARD_TUCK = { below: 0.3, behind: 0.6, pull: 0.6 };
 
 /**
  * A rolled-up net slung across the Netter's back, so it is clear who throws the net. It is
