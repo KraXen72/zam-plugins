@@ -3,7 +3,7 @@
  * UI sounds are short CC0 recordings (Kenney's Casino, RPG, Interface and UI audio packs).
  * Music is two CC0 loops by RandomMind on OpenGameArt: one for the lobby, one for games.
  * Everything is inlined as data URLs and decoded on the first user gesture.
- * The shared sound toggle (Sfx.muted) mutes both; music also has its own toggle.
+ * The sound toggle (Sfx.muted) mutes the UI sounds; music has its own toggle.
  */
 import { Sfx } from "./sfx.js";
 import hover from "./sounds/hover.mp3";
@@ -117,7 +117,7 @@ export function setMusicEnabled(on) {
 
 async function syncMusic() {
     if (!ac) return;
-    const target = musicOn && !Sfx.muted ? wantTrack : null;
+    const target = musicOn ? wantTrack : null;
     if (playing && playing.name === target) return;
     if (playing) {
         const old = playing;
@@ -129,7 +129,7 @@ async function syncMusic() {
     const buffer = buffers.get(target) || (await decode(target, MUSIC[target]).catch(() => null));
     // the wanted track may have changed while it was decoding
     if (!buffer || wantTrack !== target || (playing && playing.name === target)) return;
-    if (!musicOn || Sfx.muted) return;
+    if (!musicOn) return;
     const source = ac.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
@@ -143,5 +143,3 @@ async function syncMusic() {
     playing = { name: target, source, gain };
 }
 
-// the shared mute button also silences the music
-for (const b of document.querySelectorAll("[data-sfx-toggle]")) b.addEventListener("click", () => setTimeout(syncMusic, 0));
