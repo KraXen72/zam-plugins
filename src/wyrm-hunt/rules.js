@@ -166,14 +166,16 @@ export const KIND_NAME = {
 // (BoardGameGeek gallery), checked against the German rulebook's count of cards per symbol
 // (p. 6 and p. 9) and close-ups from a video. See _artifacts/drako-rules.md.
 // One dragon card is missing from the tally; the symbol counts make it a fourteenth
-// Bite 2 / Move 2 card.
+// Bite 2 / Move 2 card. The photo shows two Fire 1 and two Fire 2 cards; the fifth fire
+// card is hidden, and we count it as Fire 1.
 export const CARD_SPEC = [
     [SIDE_DRAGON, [["flight", 0]], 5],
     [SIDE_DRAGON, [["move", 2]], 3],
     [SIDE_DRAGON, [["guard", 0]], 5],
     [SIDE_DRAGON, [["move", 1], ["guard", 0]], 3],
     [SIDE_DRAGON, [["bite", 2], ["move", 2]], 14],
-    [SIDE_DRAGON, [["fire", 2]], 5],
+    [SIDE_DRAGON, [["fire", 1]], 3],
+    [SIDE_DRAGON, [["fire", 2]], 2],
     [SIDE_DRAGON, [["bite", 3]], 3],
     [SIDE_DWARVES, [["march", 1]], 2],
     [SIDE_DWARVES, [["strike", 1], ["step", 1]], 5],
