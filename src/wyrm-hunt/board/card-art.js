@@ -98,7 +98,9 @@ export const cardArtMethods = {
         };
 
         // each shot: what to show, where the camera looks from, how tight the frame is, and
-        // optionally a bone to centre on and { air: true } for a figure high above the ground
+        // optionally a bone to centre on and { air: true } for a figure high above the ground.
+        // The dwarves' poses follow the original cards: an axe raised overhead, a crossbow
+        // aimed, a dwarf crouched behind his shield.
         const shots = {
             side0: [() => [dragon(0.45, 0.1)], [0.55, 0.25, 1], 0.95],
             side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1], 1.0],
@@ -109,11 +111,11 @@ export const cardArtMethods = {
             guard: [() => [dragon(0, 0.5)], [0.35, 0.2, 1], 0.95],
             step: [() => [dwarf(0, "Walking_A", 0.3)], [0.6, 0.25, 1], 1.15],
             march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1], 1.0],
-            strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.42)], [0.7, 0.25, 1], 0.95],
+            strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.28)], [0.6, -0.05, 1], 0.9],
             rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Chop", 0.45, 0.9, -0.3)], [0.3, 0.2, 1], 1.0],
-            crossbow: [() => [dwarf(0, "2H_Ranged_Shoot", 0.25)], [0.5, 0.2, 1], 1.3],
+            crossbow: [() => [dwarf(0, "2H_Ranged_Aiming", 0.5)], [0.45, 0.1, 1], 1.1],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1], 1.1],
-            shield: [() => [dwarf(1, "Block", 0.5)], [0.3, 0.15, 1], 0.95],
+            shield: [() => [dwarf(1, "Block", 0.5)], [0.2, 0.05, 1], 0.85],
         };
         // a side fills half the lobby (all of its width on a phone); cards show at up to ~280 device pixels wide
         const dpr = window.devicePixelRatio || 1;
