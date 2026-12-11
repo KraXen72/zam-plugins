@@ -105,8 +105,9 @@ export function renderHand(g) {
         const node = cardEl(id, flags);
         node.dataset.art = artReady;
         node.addEventListener("pointerenter", () => {
+            // a re-render moves the card in the DOM, which fires pointerenter again under a still pointer
+            if (ui.handHover !== id) sound("hover", { v: 0.25, gap: 60 });
             layoutHand(id);
-            sound("hover", { v: 0.25, gap: 60 });
         });
         node.addEventListener("pointerleave", () => layoutHand(-1));
         if (old) node.style.transform = old.style.transform;

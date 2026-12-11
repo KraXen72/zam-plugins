@@ -1053,6 +1053,16 @@ select {
         border-color 0.18s,
         filter 0.2s;
 }
+/* the hovered card rises; this strip keeps the spot it rose from part of the card, so a pointer
+   near its bottom edge does not drop it back down and hover it again */
+.hand.arc .card:hover::before {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--card-w) * 0.2);
+}
 .card .badge {
     position: absolute;
     top: 4px;
