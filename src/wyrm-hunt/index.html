@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Wyrm Hunt</title>
+        <script type="application/json" id="zam-widget">
+            {
+                "format": 1,
+                "id": "com.zam.wyrm-hunt",
+                "name": "Wyrm Hunt",
+                "version": "1.13.0",
+                "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
+                "author": "Zam",
+                "capabilities": [
+                    "org.matrix.msc2762.send.event:moe.crafty.wyrmhunt",
+                    "org.matrix.msc2762.receive.event:moe.crafty.wyrmhunt",
+                    "org.matrix.msc2762.send.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.event:m.room.message#m.image",
+                    "org.matrix.msc2762.receive.state_event:m.room.create",
+                    "org.matrix.msc2762.send.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.receive.event:moe.crafty.invite_card",
+                    "org.matrix.msc2762.send.event:m.room.message#m.text",
+                    "org.matrix.msc4039.upload_file",
+                    "org.matrix.msc2762.send.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.event:m.room.redaction",
+                    "org.matrix.msc2762.receive.state_event:m.room.member",
+                    "org.matrix.msc4039.download_file"
+                ]
+            }
+        </script>
+        <!-- build:style -->
+    </head>
+    <body>
+        <div id="stage" aria-label="Wyrm Hunt board. Pick a card, then a glowing hex or dwarf. Drag with the right mouse button or one finger to turn the view."></div>
+
+        <section class="view" id="lobby">
+            <h1 class="title">Wyrm Hunt</h1>
+            <div class="split" role="radiogroup" aria-label="Play as">
+                <label class="side-card dragon">
+                    <input type="radio" name="side" value="0" checked />
+                    <img class="side-art" id="art-side-0" alt="" />
+                    <span class="side-text">
+                        <span class="side-name">The Dragon</span>
+                        <span class="side-blurb">Trapped in the valley. Burn, bite and fly until the hunters break.</span>
+                    </span>
+                </label>
+                <span class="versus" aria-hidden="true">vs</span>
+                <label class="side-card dwarves">
+                    <input type="radio" name="side" value="1" />
+                    <img class="side-art" id="art-side-1" alt="" />
+                    <span class="side-text">
+                        <span class="side-name">The Dwarves</span>
+                        <span class="side-blurb">Archer, Warden and Netter. Pin the beast down and bleed it dry.</span>
+                    </span>
+                </label>
+            </div>
+            <div class="lobby-bar frame">
+                <div class="lobby-buttons">
+                    <button class="btn primary" id="practice" type="button" title="A game against the computer on this device only">Practice</button>
+                    <span class="level-pick" role="radiogroup" aria-label="Computer strength" title="How well the computer plays in practice games">
+                        <label><input type="radio" name="level" value="easy" checked /><span>Easy</span></label>
+                        <label><input type="radio" name="level" value="medium" /><span>Medium</span></label>
+                        <label><input type="radio" name="level" value="hard" /><span>Hard</span></label>
+                    </span>
+                    <button class="btn" id="new-game" type="button">Challenge the room</button>
+                    <label class="opt"><input type="checkbox" id="post-invite" checked /> Post an invite</label>
+                    <span class="spacer"></span>
+                    <button class="btn rules-open" id="lobby-rules" type="button" data-icon="rules">Rules</button>
+                    <button class="btn icon-btn music-toggle" data-music-toggle type="button" aria-label="Music"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+                    <button class="btn icon-btn" data-sfx-toggle type="button"></button>
+                </div>
+                <p class="note" id="lobby-note" hidden></p>
+                <div class="lobby-lists">
+                    <section>
+                        <h2>Your games</h2>
+                        <ul class="games" id="my-games"></ul>
+                        <p class="empty" id="my-empty">No games yet.</p>
+                    </section>
+                    <section>
+                        <h2>Open challenges</h2>
+                        <ul class="games" id="open-games"></ul>
+                        <p class="empty" id="open-empty">Nobody is waiting for a player.</p>
+                    </section>
+                    <section>
+                        <h2>Finished</h2>
+                        <ul class="games" id="done-games"></ul>
+                        <p class="empty" id="done-empty">No finished games.</p>
+                    </section>
+                </div>
+            </div>
+        </section>
+
+        <section class="view" id="game" hidden>
+            <header class="topbar">
+                <button class="btn icon-btn" id="back" type="button" title="Back to the games" data-icon="back"></button>
+                <div class="players" id="players"></div>
+                <div class="top-tools">
+                    <button class="btn rules-open" id="rules-btn" type="button" data-icon="rules">Rules</button>
+                    <button class="btn icon-btn music-toggle" data-music-toggle type="button" aria-label="Music"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+                    <button class="btn icon-btn" data-sfx-toggle type="button"></button>
+                    <button class="btn icon-btn" id="resign" type="button" title="Resign" data-icon="resign"></button>
+                    <button class="btn icon-btn" id="delete" type="button" title="Delete this game" data-icon="delete" hidden></button>
+                </div>
+            </header>
+            <div class="banner" id="banner" aria-live="polite">
+                <div class="status" id="status"></div>
+                <div class="hint" id="hint"></div>
+            </div>
+            <div class="hunt-timer" id="hunt-timer">
+                <span class="timer-label" data-icon="wait">Dwarf cards</span>
+                <span class="timer-bar"><span class="timer-fill" id="timer-fill"></span><span class="timer-goal">Dwarf cards left; at zero the dragon wins</span><span class="timer-sparks" id="timer-sparks"></span></span>
+                <span class="timer-count" id="timer-count"></span>
+                <span class="timer-note">When the dwarves have spent every card, the dragon wins.</span>
+            </div>
+            <div class="mats">
+                <aside class="hud frame" id="mat" aria-label="Dragon wounds"></aside>
+                <aside class="hud frame" id="dwarves" aria-label="Dwarves"></aside>
+            </div>
+            <ol class="log" id="log"></ol>
+            <div class="orbs" id="orbs" aria-label="Actions left this turn"></div>
+            <div class="tray" id="tray">
+                <button class="btn primary break-free" id="break-free" type="button" title="Uses your whole turn" hidden><span class="cost"></span><span class="cost"></span><span data-icon="breakfree">Break free</span></button>
+                <div class="panel frame" id="panel" hidden></div>
+                <div class="after" id="after" hidden>
+                    <button class="btn" id="cancel-plan" type="button" hidden>Cancel</button>
+                    <button class="btn primary" id="play" type="button" hidden>Play</button>
+                    <button class="btn primary" id="join" type="button" hidden>Join this game</button>
+                    <button class="btn primary" id="rematch" type="button" hidden>Play again</button>
+                </div>
+            </div>
+            <div class="actions" id="actions"></div>
+            <div class="hand" id="hand" role="group" aria-label="Your hand"></div>
+            <button class="deck" id="deck" type="button" title="Draw two cards (one action)"></button>
+            <div class="hand-count" id="hand-count" hidden></div>
+            <div class="turn-splash" id="turn-splash" aria-hidden="true"></div>
+            <div class="ending" id="ending" hidden>
+                <div class="ending-burst" id="ending-burst"></div>
+                <h2 class="ending-title" id="ending-title"></h2>
+                <p class="ending-sub" id="ending-sub"></p>
+                <div class="ending-buttons">
+                    <button class="btn primary" id="ending-again" type="button">Play again</button>
+                    <button class="btn" id="ending-view" type="button">View board</button>
+                    <button class="btn" id="ending-exit" type="button">Exit</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="rules" id="rules" hidden>
+            <header><h2>How to play</h2><button class="btn icon-btn" id="rules-close" type="button" title="Close" data-icon="close"></button></header>
+            <div class="rule-cards">
+                <article class="rule-card">
+                    <h3>Goal</h3>
+                    <ul>
+                        <li>Dwarves: fill all 11 wounds on the dragon.</li>
+                        <li>Dragon: survive until the dwarves have spent all their cards (the Dwarf cards bar), or slay all three.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Your turn</h3>
+                    <ul>
+                        <li>Two actions (the glowing orbs). The dragon's very first turn has one.</li>
+                        <li>An action is: draw two cards from your deck, or play one card.</li>
+                        <li>Hold at most six cards.</li>
+                        <li>Before play, each side may exchange its whole starting hand once: the dragon first, then the dwarves before they take position.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Dragon cards</h3>
+                    <ul>
+                        <li>Move: up to N hexes, or stay put. Flight: to any empty hex.</li>
+                        <li>Bite: hit an adjacent dwarf.</li>
+                        <li>Fire: hit every dwarf in one straight line.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Dwarf cards</h3>
+                    <ul>
+                        <li>Step: move one dwarf. March: move one or two. Moving fewer hexes, or none, is allowed.</li>
+                        <li>Strike: hit the dragon from next to it. Rally: two dwarves strike.</li>
+                        <li>Crossbow: the Archer shoots along a straight line.</li>
+                        <li>Net: the Netter pins the dragon. Breaking free takes its whole turn.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Blocking</h3>
+                    <ul>
+                        <li>Guard (dragon) and Shield (dwarves) block one hit each.</li>
+                        <li>Blocking is free: it costs no action.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Wounds</h3>
+                    <ul>
+                        <li>The dragon's first 4 wounds go to armour.</li>
+                        <li>Then the dwarves pick: Flight, Fire or Move. A full row loses that power.</li>
+                        <li>Archer 5, Warden 6, Netter 4 health.</li>
+                        <li>Fury: once a game the Warden takes a wound for a third action.</li>
+                    </ul>
+                </article>
+                <article class="rule-card">
+                    <h3>Controls</h3>
+                    <ul>
+                        <li>Tap a card, then a glowing hex or dwarf.</li>
+                        <li>Right-drag or one finger turns the view; scroll or pinch zooms.</li>
+                        <li>Practice plays the computer on this device only.</li>
+                    </ul>
+                </article>
+                <article class="rule-card credits">
+                    <h3>Credits</h3>
+                    <ul>
+                        <li>Dwarves, hexes, scenery: KayKit packs by Kay Lousberg, CC0.</li>
+                        <li>Dragon: "Dragon Rigged" by na3ee1 (poly.pizza), CC BY 3.0.</li>
+                        <li>Icons: game-icons.net (Lorc, Delapouite, Skoll, Carl Olsen, faithtoken), CC BY 3.0.</li>
+                        <li>Font: Almendra by Ana Sanfelippo, OFL. three.js, postprocessing, three-mesh-bvh: MIT.</li>
+                        <li>Sounds: Kenney (kenney.nl) Casino, RPG, Interface and UI audio, CC0.</li>
+                        <li>Music: "The Bard's Tale" and "Medieval: Battle" by RandomMind (OpenGameArt), CC0.</li>
+                    </ul>
+                </article>
+            </div>
+        </section>
+        <!-- build:script -->
+    </body>
+</html>

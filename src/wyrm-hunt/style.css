@@ -1,0 +1,2099 @@
+/* Wyrm Hunt: the board fills the widget; the game's controls float over it. */
+
+@font-face {
+    font-family: "Almendra";
+    font-weight: 400;
+    src: url("font:@fontsource/almendra/files/almendra-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Almendra";
+    font-weight: 700;
+    src: url("font:@fontsource/almendra/files/almendra-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+    font-family: "Almendra SC";
+    font-weight: 400;
+    src: url("font:@fontsource/almendra-sc/files/almendra-sc-latin-400-normal.woff2") format("woff2");
+}
+
+:root {
+    --night: #120e0b;
+    --soot: rgba(20, 15, 11, 0.86);
+    --soot-soft: rgba(20, 15, 11, 0.6);
+    --iron: #4a4038;
+    --iron-light: #8a7a68;
+    --bone: #efe3c8;
+    --parchment: #d9c59b;
+    --muted: #b3a283;
+    --ember: #e0632a;
+    --ember-glow: rgba(255, 140, 60, 0.65);
+    --gold: #e2b452;
+    --blood: #b3121c;
+    --blood-dark: #4a0a0d;
+    --moss: #6f8b3c;
+    --dragon: #a8291d;
+    --dwarves: #3e6e8c;
+    /* bigger cards on large screens, up to about a seventh of the screen's height */
+    --card-w: clamp(78px, min(21vw, 14vh), 152px);
+    --card-h: calc(var(--card-w) * 1.4);
+    --frame-radius: 6px;
+    font-family: "Almendra", Georgia, serif;
+    color: var(--bone);
+}
+
+* {
+    box-sizing: border-box;
+}
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--night);
+    -webkit-tap-highlight-color: transparent;
+}
+button,
+input,
+select {
+    font: inherit;
+    color: inherit;
+}
+[hidden] {
+    display: none !important;
+}
+
+/* ---- Shared pieces ------------------------------------------------------------------ */
+
+/* a dark iron-bound frame with a thin bright inner edge */
+.frame {
+    background:
+        radial-gradient(120% 80% at 50% 0%, rgba(255, 220, 160, 0.06), transparent 60%),
+        var(--soot);
+    border: 1px solid var(--iron);
+    border-radius: var(--frame-radius);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 230, 190, 0.07),
+        0 6px 24px rgba(0, 0, 0, 0.55);
+}
+
+.icon {
+    display: inline-block;
+    width: 1.15em;
+    height: 1.15em;
+    flex: none;
+    vertical-align: -0.2em;
+}
+.icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--iron-light);
+    border-radius: 4px;
+    background: linear-gradient(#3a302a, #231c17);
+    color: var(--bone);
+    font-size: 16px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 230, 190, 0.12),
+        0 2px 6px rgba(0, 0, 0, 0.45);
+    transition:
+        filter 0.15s,
+        transform 0.1s;
+}
+.btn:hover {
+    filter: brightness(1.2);
+}
+.btn:active {
+    transform: translateY(1px);
+}
+.btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+    filter: none;
+}
+.btn.primary {
+    border-color: #f3a35a;
+    background: linear-gradient(#c0541f, #7a2c12);
+    color: #fff4e0;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+.btn[aria-pressed="true"] {
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px var(--gold),
+        0 0 14px rgba(226, 180, 82, 0.45);
+}
+.icon-btn {
+    width: 40px;
+    padding: 0;
+}
+.icon-btn .icon {
+    width: 22px;
+    height: 22px;
+}
+.icon-btn.armed {
+    border-color: var(--ember);
+    color: #ffb27a;
+    box-shadow: 0 0 12px var(--ember-glow);
+}
+
+/* the cost of an action: one glowing orb with the number of actions inside */
+.cost {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3c9, #f0a73a 45%, #8a3c0c 100%);
+    box-shadow:
+        0 0 8px var(--ember-glow),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+    color: #3a1604;
+    font: 700 13px/1 "Almendra", serif;
+}
+
+/* ---- The board ---------------------------------------------------------------------- */
+
+#stage {
+    position: fixed;
+    inset: 0;
+}
+#stage canvas.board3d {
+    position: absolute;
+    inset: 0;
+    display: block;
+    touch-action: none;
+}
+#stage.no-3d::after {
+    content: "This device cannot show the 3D board (WebGL is off).";
+    position: absolute;
+    inset: 40% 10% auto;
+    text-align: center;
+    color: var(--muted);
+}
+.board3d-labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.board3d-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 7px 1px 2px;
+    border: 1px solid rgba(255, 230, 190, 0.18);
+    border-radius: 999px;
+    background: rgba(18, 13, 10, 0.8);
+    color: var(--bone);
+    font: 700 13px/18px "Almendra", serif;
+    white-space: nowrap;
+}
+.board3d-label b {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--dwarf);
+    color: #fff;
+    font-size: 11px;
+}
+.board3d-label .icon {
+    width: 13px;
+    height: 13px;
+    color: #e0313a;
+}
+.board3d-label.dragon {
+    padding: 1px 8px 1px 5px;
+}
+/* a word with a down arrow over a hex, bobbing up and down (e.g. "Pick up" over a placed
+   dwarf). The bob is on the inner animation: placeLabels sets the outer transform */
+.board-hint {
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--gold);
+    font: 400 20px/1 "Almendra SC", serif;
+    text-align: center;
+    white-space: nowrap;
+    text-shadow: 0 2px 4px #000;
+    animation: hint-bob 1.1s ease-in-out infinite;
+}
+/* an upward arrow with a shaft under the word: lift the dwarf off the board */
+.board-hint::after {
+    content: "";
+    display: block;
+    width: 22px;
+    height: 30px;
+    margin: 4px auto 0;
+    background: var(--gold);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 0 22 12H15V30H7V12H0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 30'%3E%3Cpath d='M11 0 22 12H15V30H7V12H0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.board-hint {
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+}
+@keyframes hint-bob {
+    50% {
+        translate: 0 -9px;
+    }
+}
+
+/* while a finger turns the phone hand's wheel, the cards follow it directly */
+.hand.turning .card {
+    transition: none;
+}
+.hand .card {
+    touch-action: none;
+}
+
+.view {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+.view > * {
+    pointer-events: auto;
+}
+
+/* ---- Lobby: dragon or dwarves --------------------------------------------------------- */
+
+#lobby {
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(130% 90% at 50% 35%, transparent 30%, rgba(8, 6, 4, 0.75));
+}
+.title {
+    margin: 14px 0 0;
+    text-align: center;
+    font: 400 clamp(34px, 8vw, 64px) / 1 "Almendra SC", serif;
+    color: var(--gold);
+    letter-spacing: 0.04em;
+    text-shadow:
+        0 2px 0 #5a3410,
+        0 0 24px rgba(240, 150, 60, 0.45),
+        0 4px 18px rgba(0, 0, 0, 0.9);
+    pointer-events: none;
+}
+.split {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 10px;
+    padding: 12px 12px 10px;
+}
+.side-card {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    border: 1px solid var(--iron);
+    border-radius: var(--frame-radius);
+    cursor: pointer;
+    transition:
+        border-color 0.2s,
+        box-shadow 0.2s;
+}
+.side-card.dragon {
+    background: radial-gradient(90% 70% at 50% 40%, rgba(170, 40, 20, 0.55), rgba(25, 8, 5, 0.85));
+}
+.side-card.dwarves {
+    background: radial-gradient(90% 70% at 50% 40%, rgba(60, 100, 130, 0.5), rgba(6, 12, 18, 0.85));
+}
+.side-card input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+/* the halves stay 50/50: hover draws a gold outline, the picked side also glows inside.
+   The glow sits on ::before above the picture, which would otherwise cover an inset shadow */
+.side-card:hover,
+.side-card:focus-within,
+.side-card:has(input:checked) {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 1px var(--gold);
+}
+.side-card:has(input:checked)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow:
+        inset 0 0 0 2px var(--gold),
+        inset 0 0 56px rgba(226, 180, 82, 0.6);
+    pointer-events: none;
+}
+.side-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(0.85) brightness(0.8);
+}
+/* brightening the hovered picture fades in a light overlay; a filter change would repaint the image every frame */
+.side-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(70% 60% at 50% 40%, rgba(255, 230, 190, 0.14), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+}
+.side-card:hover::after,
+.side-card:has(input:checked)::after {
+    opacity: 1;
+}
+.side-text {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    padding: 40px 16px 16px;
+    background: linear-gradient(transparent, rgba(8, 5, 3, 0.92) 55%);
+}
+.side-name {
+    font: 400 clamp(24px, 5vw, 38px) / 1 "Almendra SC", serif;
+    letter-spacing: 0.03em;
+}
+.dragon .side-name {
+    color: #ff9a6a;
+}
+.dwarves .side-name {
+    color: #a9d1ea;
+}
+.side-blurb {
+    color: var(--parchment);
+    font-size: 15px;
+    max-width: 34ch;
+}
+.versus {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    transform: translate(-50%, -50%);
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--gold);
+    border-radius: 50%;
+    background: radial-gradient(#3a2614, #140c06);
+    color: var(--gold);
+    font: 400 22px/1 "Almendra SC", serif;
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    /* above the picked side's glow layer (z-index 2) */
+    z-index: 3;
+}
+.lobby-bar {
+    margin: 0 12px 12px;
+    padding: 10px 12px;
+    max-height: 40vh;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.lobby-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.lobby-buttons .spacer {
+    flex: 1;
+}
+.opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 15px;
+}
+/* the computer's strength for practice games: three joined toggle buttons */
+.level-pick {
+    display: inline-flex;
+    border: 1px solid var(--iron-light);
+    border-radius: 6px;
+    overflow: hidden;
+}
+.level-pick input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+.level-pick span {
+    display: block;
+    padding: 6px 10px;
+    font-size: 14px;
+    color: var(--muted);
+    cursor: pointer;
+}
+.level-pick label + label span {
+    border-left: 1px solid var(--iron);
+}
+.level-pick input:checked + span {
+    background: rgba(226, 180, 82, 0.18);
+    color: var(--gold);
+}
+.level-pick input:focus-visible + span {
+    outline: 2px solid var(--gold);
+    outline-offset: -2px;
+}
+/* how many cards are picked to throw away, of how many the hand limit asks for */
+.discard-count {
+    margin: 0;
+    font: 700 30px/1 Georgia, serif;
+    color: var(--bone);
+    text-shadow: 0 2px 4px #000;
+}
+.lobby-lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 4px 14px;
+    overflow-y: auto;
+    min-height: 0;
+}
+.lobby-lists h2 {
+    margin: 4px 0;
+    font: 400 15px "Almendra SC", serif;
+    color: var(--gold);
+    letter-spacing: 0.06em;
+}
+.games {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+.games button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: rgba(255, 230, 190, 0.05);
+    text-align: left;
+    cursor: pointer;
+}
+.games button:hover {
+    border-color: var(--iron-light);
+}
+.games .vs {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.games .tag {
+    color: var(--muted);
+    font-size: 14px;
+}
+.games .tag.go {
+    color: var(--gold);
+}
+.empty {
+    margin: 2px 0;
+    color: var(--muted);
+    font-size: 14px;
+}
+.note {
+    margin: 0;
+    color: var(--parchment);
+}
+.note.err {
+    color: #ff8f7a;
+}
+.avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    overflow: hidden;
+    color: #fff;
+    font-size: 13px;
+}
+.avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* ---- Game HUD ------------------------------------------------------------------------- */
+
+.topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: linear-gradient(rgba(8, 5, 3, 0.75), transparent);
+}
+.top-tools {
+    display: flex;
+    gap: 6px;
+}
+.players {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+}
+.player {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 10px 0 6px;
+    border: 1px solid var(--iron);
+    border-radius: 999px;
+    background: var(--soot-soft);
+    transition:
+        border-color 0.3s,
+        box-shadow 0.3s;
+}
+.player .side-icon {
+    width: 26px;
+    height: 26px;
+}
+.player.side0 .side-icon {
+    color: #ff7b55;
+}
+.player.side1 .side-icon {
+    color: #8fc3e3;
+}
+.player .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+}
+.player .cards {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.player.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 14px rgba(226, 180, 82, 0.5);
+}
+
+.banner {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(560px, calc(100% - 16px));
+    height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+    text-shadow:
+        0 1px 2px #000,
+        0 0 12px rgba(0, 0, 0, 0.9);
+}
+.status {
+    font: 400 21px/1.15 "Almendra SC", serif;
+    color: var(--bone);
+}
+.status.mine {
+    color: var(--gold);
+}
+.status.warn {
+    color: #ffae7a;
+}
+.hint {
+    font-size: 15px;
+    line-height: 1.2;
+    color: var(--parchment);
+}
+
+.hud {
+    position: absolute;
+    top: 118px;
+    width: 300px;
+    padding: 10px 12px;
+    font-size: 16px;
+}
+#mat {
+    left: 8px;
+}
+#dwarves {
+    right: 8px;
+}
+.hud h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 6px;
+    font: 400 16px "Almendra SC", serif;
+    color: var(--gold);
+}
+.hud h3 .icon {
+    width: 22px;
+    height: 22px;
+}
+.hud h3 .big {
+    margin-left: auto;
+    font: 700 20px "Almendra", serif;
+    color: var(--bone);
+}
+.hud-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+}
+.hud-row .count {
+    min-width: 34px;
+    text-align: right;
+    font: 700 16px Georgia, serif;
+    color: var(--bone);
+}
+.hud-row > .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--parchment);
+}
+.hud-row .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.hud-row.lost {
+    opacity: 0.5;
+}
+.hud-row.lost .label {
+    text-decoration: line-through;
+}
+/* round wound spaces with a faint drop; a wound is a red token stamped on top */
+.slots {
+    display: flex;
+    gap: 3px;
+}
+.slot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border: 1.5px solid rgba(255, 230, 190, 0.35);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+}
+.slot > .icon {
+    width: 12px;
+    height: 12px;
+    color: rgba(255, 230, 190, 0.22);
+}
+.token {
+    position: absolute;
+    inset: -2px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #e8434a, #8e0f16 70%);
+    box-shadow:
+        inset 0 -2px 3px rgba(0, 0, 0, 0.45),
+        0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.token .icon {
+    width: 12px;
+    height: 12px;
+    color: #ffd6cf;
+}
+.token.new {
+    animation: token-stamp 0.55s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+@keyframes token-stamp {
+    0% {
+        transform: scale(2.6) translateY(-10px);
+        opacity: 0;
+    }
+    55% {
+        transform: scale(1.5) translateY(-4px);
+        opacity: 1;
+        box-shadow: 0 10px 14px rgba(0, 0, 0, 0.5);
+    }
+    80% {
+        transform: scale(0.88);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+.medal {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--dwarf);
+    color: #fff;
+    font: 700 12px "Almendra", serif;
+    box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.35);
+}
+.hud-row.down {
+    opacity: 0.4;
+}
+
+.log {
+    position: absolute;
+    left: 8px;
+    bottom: calc(var(--card-h) + 64px);
+    width: min(300px, 45vw);
+    height: 60px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--parchment);
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+.log li {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.log li:not(:last-child) {
+    opacity: 0.55;
+}
+
+.orbs {
+    position: absolute;
+    left: 10px;
+    bottom: calc(var(--card-h) + 24px);
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.orb {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #5a4a3c, #241a13 70%);
+    border: 1px solid #5a4a3c;
+    transition:
+        background 0.3s,
+        box-shadow 0.3s;
+}
+.orb.on {
+    border-color: #ffd28a;
+    background: radial-gradient(circle at 35% 30%, #fff6d6, #f5b245 40%, #a3430e 100%);
+    box-shadow: 0 0 14px var(--ember-glow);
+}
+/* the pulse fades a glow layer in and out: an opacity animation runs on the compositor,
+   where an animated box-shadow would repaint the orb every frame */
+.orb {
+    position: relative;
+}
+.orb.on::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: 50%;
+    box-shadow: 0 0 22px rgba(255, 170, 80, 0.9);
+    opacity: 0;
+    animation: orb-pulse 2.2s ease-in-out infinite;
+}
+.orbs.theirs .orb.on::after {
+    animation: none;
+}
+.orbs.theirs .orb.on {
+    filter: saturate(0.4) brightness(0.8);
+}
+.orbs .label {
+    margin-left: 4px;
+    font-size: 14px;
+    color: var(--parchment);
+    text-shadow: 0 1px 2px #000;
+}
+@keyframes orb-pulse {
+    50% {
+        opacity: 1;
+    }
+}
+
+.tray {
+    position: absolute;
+    left: 50%;
+    /* clears a lifted, selected card; higher still when its option buttons show */
+    bottom: calc(var(--card-h) * 1.3 + 28px);
+    transform: translateX(-50%);
+    width: min(520px, calc(100% - 16px));
+    z-index: 6;
+    transition: bottom 0.2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+#game:has(.opt-pop) .tray {
+    bottom: calc(var(--card-h) * 1.3 + 130px);
+}
+.tray > * {
+    pointer-events: auto;
+}
+.panel {
+    width: 100%;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+    text-align: center;
+}
+.panel .row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+.after {
+    display: flex;
+    gap: 8px;
+}
+.after .btn {
+    min-width: 110px;
+    min-height: 44px;
+    font-size: 17px;
+}
+
+.actions {
+    position: absolute;
+    right: 10px;
+    bottom: calc(var(--card-h) + 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+.actions .btn {
+    padding: 0 10px 0 6px;
+}
+
+.hand {
+    position: absolute;
+    left: 8px;
+    right: calc(var(--card-w) * 0.8 + 24px);
+    bottom: 10px;
+    height: var(--card-h);
+    pointer-events: none;
+}
+.hand .empty {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 40%;
+    margin: 0;
+    text-align: center;
+    text-shadow: 0 1px 2px #000;
+}
+
+/* a card: iron frame, painted picture, cost orb top left, name scroll at the bottom.
+   game.js places each card on the arc with a transform; the transition eases every move */
+.card {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: var(--card-w);
+    height: var(--card-h);
+    margin-left: calc(var(--card-w) / -2);
+    padding: 0;
+    border: 2px solid #6d5d4c;
+    border-radius: 7px;
+    background: #1d1611;
+    box-shadow:
+        inset 0 0 0 2px #2a211a,
+        0 6px 16px rgba(0, 0, 0, 0.6);
+    overflow: visible;
+    cursor: pointer;
+    pointer-events: auto;
+    transform-origin: 50% 100%;
+    transition:
+        transform 0.24s cubic-bezier(0.25, 0.1, 0.25, 1),
+        box-shadow 0.18s,
+        border-color 0.18s,
+        filter 0.2s;
+}
+.card.arriving {
+    transition:
+        transform 0.7s cubic-bezier(0.22, 0.9, 0.25, 1),
+        box-shadow 0.18s;
+}
+.card.sel {
+    border-color: var(--gold);
+    box-shadow:
+        0 0 0 1px var(--gold),
+        0 0 20px rgba(226, 180, 82, 0.55),
+        0 10px 22px rgba(0, 0, 0, 0.7);
+}
+.card.side0 {
+    border-color: #7a3a2a;
+}
+.card.side1 {
+    border-color: #3e5a6d;
+}
+.card.sel.side0,
+.card.sel.side1 {
+    border-color: var(--gold);
+}
+.card .art {
+    position: absolute;
+    inset: 3px 3px 30% 3px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #4a3a2c, #16100c);
+}
+/* a painted-frame look: a thin gilt edge and a soft dark vignette over the picture */
+.card .art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+        inset 0 0 0 1px rgba(226, 180, 82, 0.45),
+        inset 0 0 18px 4px rgba(10, 6, 3, 0.55);
+    pointer-events: none;
+}
+.card .art img,
+.card .art canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.card .art .icon {
+    position: absolute;
+    inset: 22%;
+    width: auto;
+    height: auto;
+    color: rgba(255, 230, 190, 0.7);
+}
+.card .names {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 3px;
+    height: calc(30% - 6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: linear-gradient(#d9c59b, #b49a6b);
+    color: #2a1d10;
+    font: 700 clamp(11px, calc(var(--card-w) * 0.1), 18px) / 1.05 "Almendra", serif;
+    text-align: center;
+}
+.card .names small {
+    font-size: 0.82em;
+    font-weight: 400;
+    opacity: 0.8;
+}
+/* a short explanation under the name, e.g. what Rally does */
+.card .names .help {
+    margin-top: 2px;
+    padding: 0 2px;
+    font-size: 0.64em;
+    line-height: 1.1;
+    opacity: 0.85;
+}
+/* on the arc the cards ease along the curve in JS (see layoutHand); only a card flying in
+   from the deck moves by CSS transition */
+.hand.arc .card:not(.arriving) {
+    transition:
+        box-shadow 0.18s,
+        border-color 0.18s,
+        filter 0.2s;
+}
+.card .badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(18, 13, 10, 0.85);
+    color: var(--parchment);
+    font-size: 11px;
+}
+.card .num {
+    position: absolute;
+    bottom: 3px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1px solid #c9a86a;
+    background: #2a1f17;
+    color: var(--bone);
+    font: 700 13px "Almendra", serif;
+}
+.card .num.a {
+    left: 3px;
+}
+.card .num.b {
+    right: 3px;
+}
+.card.dim {
+    filter: grayscale(0.6) brightness(0.65);
+}
+.card.discard {
+    border-color: var(--blood);
+    box-shadow:
+        0 0 32px 4px rgba(200, 30, 40, 0.7),
+        0 6px 16px rgba(0, 0, 0, 0.6);
+}
+
+.deck {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: calc(var(--card-w) * 0.8);
+    height: calc(var(--card-h) * 0.8);
+    padding: 0;
+    border: 2px solid #6d5d4c;
+    border-radius: 7px;
+    background:
+        repeating-linear-gradient(45deg, rgba(255, 220, 160, 0.05) 0 6px, transparent 6px 12px),
+        radial-gradient(circle at 50% 45%, #4a2a1a, #1a110c);
+    box-shadow:
+        3px 3px 0 #2a211a,
+        6px 6px 0 #1a140f,
+        0 8px 18px rgba(0, 0, 0, 0.6);
+    color: var(--parchment);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    transition:
+        transform 0.15s,
+        box-shadow 0.2s;
+}
+.deck .icon {
+    width: 40%;
+    height: auto;
+}
+.deck .count {
+    font: 700 15px "Almendra", serif;
+}
+.deck.ready:hover {
+    transform: translateY(-6px);
+}
+.deck.ready {
+    border-color: var(--gold);
+}
+.deck:disabled {
+    cursor: default;
+    filter: brightness(0.65);
+}
+.deck:disabled .cost {
+    display: none;
+}
+/* how many cards are in hand, of the most allowed, above the deck */
+.hand-count {
+    position: absolute;
+    right: 10px;
+    bottom: calc(var(--card-h) * 0.8 + 18px);
+    width: calc(var(--card-w) * 0.8);
+    color: var(--parchment);
+    font: 700 clamp(11px, calc(var(--card-w) * 0.1), 18px) / 1 "Almendra", serif;
+    text-align: center;
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+.hand-count b {
+    font-family: Georgia, serif;
+}
+.hand-count.full b {
+    color: #ffb37a;
+}
+
+/* ---- Rules ---------------------------------------------------------------------------- */
+
+.rules {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 12px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(18, 14, 11, 0.7), rgba(8, 6, 4, 0.94));
+    z-index: 10;
+}
+.rules header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: min(980px, 100%);
+    padding: 0 4px 10px;
+}
+.rules h2 {
+    margin: 0;
+    font: 400 30px "Almendra SC", serif;
+    color: var(--gold);
+    text-shadow: 0 2px 6px #000;
+}
+.rule-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+    width: min(980px, 100%);
+    overflow-y: auto;
+    padding: 6px 4px 20px;
+}
+/* a scrap of old parchment with torn edges (clip-path) and burnt, stained corners */
+.rule-card {
+    padding: 16px 18px 18px;
+    color: #3a2a18;
+    background:
+        radial-gradient(circle at 12% 8%, rgba(110, 70, 30, 0.35), transparent 30%),
+        radial-gradient(circle at 92% 94%, rgba(90, 50, 20, 0.45), transparent 32%),
+        radial-gradient(ellipse at 50% 50%, #e8d5a8 40%, #c9ab72 100%);
+    box-shadow: inset 0 0 26px rgba(80, 45, 15, 0.55);
+    filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.6));
+    clip-path: polygon(0% 3%, 6% 0%, 18% 2%, 31% 0%, 47% 2.5%, 60% 0.5%, 74% 2%, 88% 0%, 100% 2%, 98.5% 18%, 100% 36%, 98% 55%, 100% 74%, 98.5% 90%, 100% 98%, 86% 100%, 70% 97.5%, 55% 100%, 40% 98%, 24% 100%, 9% 97.5%, 0% 100%, 1.5% 82%, 0% 63%, 2% 44%, 0% 25%);
+    animation: rule-rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.rule-card:nth-child(even) {
+    transform: rotate(0.8deg);
+}
+.rule-card:nth-child(3n) {
+    transform: rotate(-1deg);
+}
+.rule-card h3 {
+    margin: 0 0 8px;
+    font: 400 22px "Almendra SC", serif;
+    color: #6a1b10;
+    border-bottom: 1px solid rgba(106, 27, 16, 0.35);
+}
+.rule-card ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 16px;
+    line-height: 1.38;
+}
+.rule-card li + li {
+    margin-top: 5px;
+}
+.rule-card.credits ul {
+    font-size: 13px;
+}
+@keyframes rule-rise {
+    from {
+        opacity: 0;
+        translate: 0 60px;
+    }
+}
+.rules-open {
+    height: 44px;
+    padding: 0 16px 0 12px;
+    gap: 8px;
+    font: 400 19px "Almendra SC", serif;
+}
+.rules-open .icon {
+    width: 26px;
+    height: 26px;
+}
+
+/* the hunt timer: the dwarves' cards left; embers fly off as it burns down */
+.hunt-timer {
+    position: absolute;
+    top: 116px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(460px, calc(100% - 630px));
+    min-width: 220px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: auto;
+}
+.hunt-timer {
+    flex-wrap: wrap;
+    row-gap: 2px;
+}
+.timer-note {
+    width: 100%;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    text-shadow: 0 1px 3px #000;
+}
+.hunt-timer.low .timer-note {
+    color: #ffb27a;
+}
+.hunt-timer[hidden] {
+    display: none;
+}
+/* on a phone the note under the bar moves into it, in a few words */
+.timer-goal {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    font: 400 11px/14px "Almendra", serif;
+    text-align: center;
+    color: #fff4dc;
+    /* a dark outline keeps it readable over the gold fill and the dark empty bar alike */
+    text-shadow:
+        0 0 2px #000,
+        0 0 2px #000,
+        0 0 3px #000,
+        0 1px 2px #000;
+    pointer-events: none;
+}
+.timer-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font: 400 16px "Almendra SC", serif;
+    color: var(--parchment);
+    text-shadow: 0 1px 3px #000;
+    white-space: nowrap;
+}
+.timer-label .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--gold);
+}
+.timer-bar {
+    position: relative;
+    flex: 1;
+    height: 18px;
+    border: 2px solid #6d5d4c;
+    border-radius: 9px;
+    background: linear-gradient(#0d0907, #261b13);
+    box-shadow:
+        inset 0 2px 5px #000,
+        0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.timer-fill {
+    position: absolute;
+    inset: 2px auto 2px 2px;
+    max-width: calc(100% - 4px);
+    border-radius: 6px;
+    background: linear-gradient(#ffd27a, #e2b452 45%, #a8661c);
+    box-shadow: 0 0 12px rgba(255, 190, 90, 0.6);
+    transition: width 0.7s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+.hunt-timer.low .timer-fill {
+    background: linear-gradient(#ff9a6a, var(--ember) 45%, #8a1d10);
+    box-shadow: 0 0 14px var(--ember-glow);
+    animation: timer-pulse 1.1s ease-in-out infinite;
+}
+.timer-sparks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.spark {
+    position: absolute;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px;
+    border-radius: 50%;
+    background: #ffd27a;
+    box-shadow: 0 0 6px 2px rgba(255, 150, 60, 0.9);
+    animation: spark-fly 0.9s ease-out both;
+}
+.hunt-timer.hit .timer-bar {
+    animation: timer-shake 0.35s;
+}
+.timer-count {
+    min-width: 28px;
+    font: 700 22px Georgia, serif;
+    color: var(--bone);
+    text-shadow: 0 1px 3px #000;
+}
+@keyframes spark-fly {
+    to {
+        transform: translate(var(--dx), var(--dy)) scale(0.2);
+        opacity: 0;
+    }
+}
+@keyframes timer-shake {
+    25% {
+        transform: translateX(-3px);
+    }
+    50% {
+        transform: translateX(3px);
+    }
+    75% {
+        transform: translateX(-1px);
+    }
+}
+@keyframes timer-pulse {
+    50% {
+        opacity: 0.7;
+    }
+}
+
+/* ---- Small screens -------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+    .player .cards {
+        display: none;
+    }
+    .hunt-timer {
+        width: calc(100% - 16px);
+        min-width: 0;
+        top: 112px;
+    }
+    .timer-label span,
+    .rules-open {
+        font-size: 16px;
+    }
+    .hud-row .count {
+        min-width: 24px;
+        font-size: 13px;
+    }
+    .hud {
+        top: 146px;
+        width: calc(50% - 12px);
+        padding: 6px 7px;
+        font-size: 13px;
+    }
+    .hud h3 {
+        font-size: 15px;
+    }
+    .rules-open {
+        width: 44px;
+        padding: 0;
+        justify-content: center;
+        font-size: 0;
+    }
+    .timer-note {
+        font-size: 11px;
+    }
+    .hud-row {
+        height: 22px;
+    }
+    .hud .label {
+        display: none;
+    }
+    .slot {
+        width: 15px;
+        height: 15px;
+    }
+    .slot > .icon,
+    .token .icon {
+        width: 9px;
+        height: 9px;
+    }
+    .banner {
+        height: 50px;
+    }
+    .status {
+        font-size: 18px;
+    }
+    .hint {
+        font-size: 14px;
+    }
+    /* the board needs the room on a phone; the latest move shows in the banner already */
+    .log {
+        display: none;
+    }
+    .split {
+        flex-direction: column;
+    }
+    .side-blurb {
+        font-size: 14px;
+    }
+}
+@media (max-width: 400px) {
+    .top-tools .icon-btn {
+        width: 36px;
+    }
+    .players {
+        gap: 4px;
+    }
+    .player .name {
+        max-width: 70px;
+    }
+}
+
+/* Almendra's old-style figures read as letters ("11" looks like "II"), so numbers use a plain serif */
+.cost,
+.card .num,
+.hud h3 .big,
+.deck .count,
+.board3d-label {
+    font-family: Georgia, "Times New Roman", serif;
+}
+.card.two .art .icon {
+    position: static;
+    width: 70%;
+    height: auto;
+    margin: auto;
+}
+
+.card .art img {
+    object-fit: cover;
+}
+
+/* one medallion per option down the card's left edge: the option's icon and its value */
+.opt-medals {
+    position: absolute;
+    top: 5px;
+    left: 4px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.opt-medal {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid #c9a86a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #4a3626, #1a120c);
+    color: var(--parchment);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.opt-medal .icon {
+    width: 16px;
+    height: 16px;
+}
+.opt-medal b {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: #e9dcc0;
+    color: #2a1d10;
+    font: 700 11px/15px Georgia, serif;
+    text-align: center;
+}
+.hand {
+    bottom: 16px;
+}
+
+/* a selected card with two options shows them above it as round buttons that pop in */
+.opt-pop {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 12px);
+    transform: translateX(-50%);
+    display: flex;
+    gap: 14px;
+    z-index: 5;
+}
+.opt-choice {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #5a3e26, #1a100a);
+    color: var(--bone);
+    box-shadow:
+        0 0 14px rgba(226, 180, 82, 0.45),
+        0 6px 14px rgba(0, 0, 0, 0.6);
+    cursor: pointer;
+    animation: opt-pop-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+    transition:
+        transform 0.16s ease-out,
+        box-shadow 0.16s;
+}
+.opt-choice .icon {
+    width: 32px;
+    height: 32px;
+}
+.opt-choice .opt-label {
+    position: absolute;
+    bottom: calc(100% + 3px);
+    white-space: nowrap;
+    font: 700 13px "Almendra", serif;
+    text-shadow: 0 1px 2px #000;
+}
+.opt-choice:hover {
+    transform: scale(1.18);
+    box-shadow:
+        0 0 22px rgba(255, 196, 90, 0.8),
+        0 8px 18px rgba(0, 0, 0, 0.6);
+}
+@keyframes opt-pop-in {
+    from {
+        transform: scale(0.3) translateY(18px);
+        opacity: 0;
+    }
+}
+
+/* an option whose dwarf is dead: struck through with a red slash */
+.opt-medal.lost {
+    position: relative;
+    opacity: 0.55;
+    filter: grayscale(1);
+}
+.opt-medal.lost::after {
+    content: "";
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    height: 3px;
+    background: var(--blood);
+    transform: rotate(-40deg);
+    box-shadow: 0 0 3px #000;
+}
+.names > span.lost {
+    text-decoration: line-through;
+    text-decoration-color: var(--blood);
+    text-decoration-thickness: 2px;
+    opacity: 0.6;
+}
+
+.area-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+/* where a dragon wound goes past its armour: one round button per area */
+.area-pick {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+}
+.area-pick button {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 2px solid var(--iron-light);
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #4a3626, #1a120c);
+    color: var(--parchment);
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s,
+        transform 0.15s;
+}
+.area-pick button .icon {
+    width: 30px;
+    height: 30px;
+}
+.area-pick button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: var(--bone);
+}
+.area-pick button[aria-pressed="true"] {
+    border-color: var(--gold);
+    color: var(--bone);
+    box-shadow: 0 0 14px rgba(226, 180, 82, 0.55);
+}
+.area-pick button:disabled {
+    opacity: 0.35;
+    filter: grayscale(1);
+    cursor: default;
+}
+
+/* ---- Ending: grey picture, result in the middle ----------------------------------------- */
+#game canvas {
+    transition: filter 2.6s ease-in;
+}
+#game.ended canvas {
+    filter: grayscale(1) brightness(0.7);
+}
+.ending {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: radial-gradient(ellipse at 50% 48%, rgba(10, 7, 5, 0.25), rgba(10, 7, 5, 0.75));
+    animation: ending-fade 0.6s both;
+}
+.ending[hidden] {
+    display: none;
+}
+.ending-title {
+    margin: 0;
+    font: 400 clamp(54px, 13vw, 120px) / 1 "Almendra SC", serif;
+    color: #9a8f86;
+    text-shadow:
+        0 0 24px rgba(0, 0, 0, 0.9),
+        0 4px 0 #1a120c;
+    animation: ending-grow 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.ending.won .ending-title {
+    color: var(--gold);
+    text-shadow:
+        0 0 30px rgba(255, 190, 90, 0.65),
+        0 4px 0 #3a2410;
+}
+.ending-sub {
+    margin: 0;
+    max-width: 90%;
+    text-align: center;
+    font-size: 20px;
+    color: var(--parchment);
+    text-shadow: 0 2px 4px #000;
+    animation: ending-fade 0.6s 0.5s both;
+}
+.ending-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 14px;
+    animation: ending-rise 0.5s 0.9s both;
+}
+.ending-buttons .btn {
+    min-width: 130px;
+    min-height: 46px;
+    font-size: 18px;
+}
+.ending-burst {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    pointer-events: none;
+}
+.ember {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+    border-radius: 50%;
+    background: #b9b0a6;
+    box-shadow: 0 0 6px 2px rgba(200, 190, 180, 0.5);
+    animation: ember-fly 1.6s ease-out both;
+}
+.ending.won .ember {
+    background: #ffd27a;
+    box-shadow: 0 0 8px 3px rgba(255, 160, 60, 0.85);
+}
+@keyframes ember-fly {
+    from {
+        transform: translate(0, 0) scale(1.4);
+        opacity: 1;
+    }
+    to {
+        transform: translate(var(--x), var(--y)) scale(0.2);
+        opacity: 0;
+    }
+}
+@keyframes ending-grow {
+    from {
+        transform: scale(0.2);
+        opacity: 0;
+        letter-spacing: -0.1em;
+    }
+}
+@keyframes ending-fade {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes ending-rise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+}
+#game:has(#ending:not([hidden])) .tray {
+    visibility: hidden;
+}
+
+.music-toggle svg {
+    width: 22px;
+    height: 22px;
+}
+.music-toggle .slash {
+    display: none;
+}
+.music-toggle.off {
+    opacity: 0.65;
+}
+.music-toggle.off .slash {
+    display: inline;
+}
+
+/* on a wide screen the two mats sit in opposite corners; on a phone they share a row */
+.mats {
+    display: contents;
+}
+
+/* phone overrides for rules defined after the main small-screen block */
+@media (max-width: 640px) {
+    .opt-medal {
+        width: 19px;
+        height: 19px;
+    }
+    .opt-medal .icon {
+        width: 12px;
+        height: 12px;
+    }
+    /* the option's value sits beside its medallion, both centred on one line */
+    .opt-medal b {
+        top: 50%;
+        right: auto;
+        bottom: auto;
+        left: calc(100% + 2px);
+        min-width: 14px;
+        height: 14px;
+        padding: 0;
+        border-radius: 50%;
+        font-size: 10px;
+        line-height: 14px;
+        transform: translateY(-50%);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .card .names {
+        padding: 1px 3px;
+        font-size: 9.5px;
+        line-height: 1;
+    }
+    .card .names small {
+        font-size: 0.8em;
+    }
+
+    /* the players get a row of their own under the buttons, which scrolls sideways if needed */
+    .topbar {
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+    /* the buttons share one row: back and Rules (named) on the left, the toggles on the right */
+    .topbar .top-tools {
+        display: contents;
+    }
+    #rules-btn {
+        height: 40px;
+        width: auto;
+        margin-right: auto;
+        padding: 0 14px 0 10px;
+        gap: 8px;
+        font-size: 16px;
+    }
+    .players {
+        order: 3;
+        flex: 1 0 100%;
+        justify-content: flex-start;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .players::-webkit-scrollbar {
+        display: none;
+    }
+    .player {
+        flex: none;
+        height: 34px;
+    }
+    .player .name {
+        max-width: none;
+    }
+    .player .cards {
+        display: inline;
+    }
+    /* one line of text, then the timer bar on its own line, then the mats */
+    .banner {
+        top: 98px;
+        height: 24px;
+    }
+    .banner .status,
+    .banner .hint {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .banner.hinted .status {
+        display: none;
+    }
+    .banner.hinted .hint {
+        font-size: 15px;
+        color: var(--gold);
+    }
+    .hunt-timer {
+        top: 128px;
+    }
+    .timer-label {
+        font-size: 0;
+    }
+    .timer-note {
+        display: none;
+    }
+    .timer-goal {
+        display: block;
+    }
+    .mats {
+        position: absolute;
+        top: 160px;
+        left: 8px;
+        right: 8px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        align-items: stretch;
+    }
+    .mats .hud {
+        position: static;
+        width: auto;
+    }
+}
+
+/* the lobby's controls on a phone, one row each: practice, a room game, then the rules
+   (named, since they matter) with the music and sound toggles */
+@media (max-width: 640px) {
+    .lobby-buttons {
+        display: grid;
+        grid-template-columns: auto 1fr auto auto;
+        grid-template-areas:
+            "practice level level level"
+            "room invite invite invite"
+            "rules rules music sound";
+    }
+    .lobby-buttons .spacer {
+        display: none;
+    }
+    #practice {
+        grid-area: practice;
+    }
+    .level-pick {
+        grid-area: level;
+        display: flex;
+    }
+    .level-pick label {
+        flex: 1;
+        text-align: center;
+    }
+    #new-game {
+        grid-area: room;
+    }
+    .lobby-buttons .opt {
+        grid-area: invite;
+    }
+    #lobby-rules {
+        grid-area: rules;
+        width: auto;
+        padding: 0 16px 0 12px;
+        font-size: 17px;
+    }
+    .lobby-buttons [data-music-toggle] {
+        grid-area: music;
+    }
+    .lobby-buttons [data-sfx-toggle] {
+        grid-area: sound;
+    }
+}
+/* a very narrow phone: Rules shows only its icon, centred */
+@media (max-width: 340px) {
+    #rules-btn {
+        width: 40px;
+        padding: 0;
+        gap: 0;
+        font-size: 0;
+    }
+}
+/* a narrow phone: the buttons on the left share the width, so the strength choice fits */
+@media (max-width: 370px) {
+    .lobby-buttons {
+        grid-template-columns: minmax(0, 1fr) 1fr auto auto;
+    }
+    #new-game {
+        white-space: normal;
+        line-height: 1.1;
+    }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+    /* the cards sit above each other: the token sits in the gap between them */
+    .versus {
+        top: calc(50% + 1px);
+    }
+    /* a wide, short card crops the picture: show its lower part, where the dragon's head is */
+    .side-card.dragon .side-art {
+        object-position: 50% 85%;
+    }
+}
+
+/* the HUD sits over a canvas that redraws every frame: give each panel its own layer
+   so the browser reuses its pixels instead of painting it again */
+.hud,
+.hunt-timer,
+.banner,
+.orbs,
+.deck,
+.actions,
+.topbar {
+    will-change: transform;
+}
+
+/* damage and block call-outs that rise from a figure */
+.pop-text {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font: 700 26px Georgia, serif;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow:
+        0 2px 0 #000,
+        0 0 10px rgba(0, 0, 0, 0.8);
+}
+.pop-text.hurt {
+    font: 400 28px "Almendra SC", serif;
+    color: #ff5a4a;
+}
+.pop-text.blocked {
+    font: 400 24px "Almendra SC", serif;
+    color: #9fd0ff;
+}
+/* the rise sits on an inner animation: placeLabels sets the outer transform every frame */
+.pop-text {
+    animation: pop-rise 1.4s ease-out both;
+}
+@keyframes pop-rise {
+    0% {
+        opacity: 0;
+        translate: 0 10px;
+        scale: 0.5;
+    }
+    15% {
+        opacity: 1;
+        translate: 0 -6px;
+        scale: 1.25;
+    }
+    30% {
+        scale: 1;
+    }
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        translate: 0 -46px;
+    }
+}
+
+/* whose turn it is, swept across the middle of the board */
+.turn-splash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 42%;
+    z-index: 7;
+    padding: 10px 0;
+    text-align: center;
+    font: 400 clamp(30px, 6vw, 52px) / 1 "Almendra SC", serif;
+    color: var(--parchment);
+    text-shadow: 0 3px 8px #000;
+    background: linear-gradient(90deg, transparent, rgba(12, 8, 5, 0.75) 25%, rgba(12, 8, 5, 0.75) 75%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+}
+.turn-splash.mine {
+    color: var(--gold);
+}
+.turn-splash.show {
+    visibility: visible;
+    animation: splash 1.5s ease-in-out both;
+}
+@keyframes splash {
+    0% {
+        opacity: 0;
+        transform: translateX(-12%) scaleY(0.6);
+    }
+    18% {
+        opacity: 1;
+        transform: translateX(0) scaleY(1);
+    }
+    78% {
+        opacity: 1;
+        transform: translateX(1%);
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(10%);
+    }
+}
+
+/* breaking free takes both actions: two orbs on a button centred above the hand */
+.break-free {
+    min-height: 46px;
+    gap: 6px;
+    font-size: 18px;
+}
+.break-free[hidden] {
+    display: none;
+}
+.break-free > span[data-icon] {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.panel.bare {
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+}

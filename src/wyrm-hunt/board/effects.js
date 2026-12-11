@@ -1,0 +1,75 @@
+// Board methods for transient effects: floating text and spark bursts
+// (mixed into Board.prototype by board3d.js).
+
+import * as THREE from "three";
+import { puffTextureOf } from "./models.js";
+import { fireTexture } from "./fire.js";
+
+export const effectMethods = {
+    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
+    popText(figure, height, text, kind) {
+        const el = document.createElement("div");
+        el.className = "pop-text " + kind;
+        el.textContent = text;
+        this.labels.appendChild(el);
+        const pop = { el, figure, height };
+        this.pops.push(pop);
+        setTimeout(() => {
+            el.remove();
+            this.pops.splice(this.pops.indexOf(pop), 1);
+        }, 1400);
+    },
+
+    /**
+     * A spray of particles, e.g. sparks where the dragon's teeth meet a shield. With `dust`
+     * they are a slow, drifting cloud instead of glowing sparks.
+     */
+    sparkBurst(at, toward, { color = "#ffd890", count = 28, speed = 3.2, size = 0.22, life = 0.5, dust = false } = {}) {
+        const pos = new Float32Array(count * 3);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const material = new THREE.PointsMaterial({
+            map: dust ? puffTextureOf() : fireTexture(),
+            color,
+            size,
+            transparent: true,
+            depthWrite: false,
+            blending: dust ? THREE.NormalBlending : THREE.AdditiveBlending,
+        });
+        const points = new THREE.Points(geo, material);
+        points.frustumCulled = false;
+        this.scene.add(points);
+        const vel = [];
+        for (let i = 0; i < count; i++) {
+            const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * (dust ? 0.4 : 0.9), Math.random() - 0.5).multiplyScalar(speed);
+            if (toward) v.addScaledVector(toward, 1.6);
+            vel.push(v);
+        }
+        // dust hardly falls; sparks drop
+        const gravity = dust ? 0.15 : 4.5;
+        this.sparks.push({ points, pos, vel, at: at.clone(), t: 0, life, gravity, dust });
+    },
+
+    animateSparks(dt) {
+        for (let k = this.sparks.length - 1; k >= 0; k--) {
+            const s = this.sparks[k];
+            s.t += dt;
+            // dust drifts out ever more slowly
+            const travel = s.dust ? s.life * 0.4 * (1 - Math.exp(-s.t / (s.life * 0.35))) : s.t;
+            for (let i = 0; i < s.vel.length; i++) {
+                const v = s.vel[i];
+                s.pos[i * 3] = s.at.x + v.x * travel;
+                s.pos[i * 3 + 1] = s.at.y + v.y * travel - s.gravity * s.t * s.t;
+                s.pos[i * 3 + 2] = s.at.z + v.z * travel;
+            }
+            s.points.geometry.attributes.position.needsUpdate = true;
+            s.points.material.opacity = Math.max(0, 1 - s.t / s.life) * (s.dust ? 0.7 : 1);
+            if (s.t > s.life) {
+                this.scene.remove(s.points);
+                s.points.geometry.dispose();
+                s.points.material.dispose();
+                this.sparks.splice(k, 1);
+            }
+        }
+    },
+};
