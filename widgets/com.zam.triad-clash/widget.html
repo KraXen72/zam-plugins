@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.triad-clash",
                 "name": "Triad Clash",
-                "version": "1.3.0",
+                "version": "1.5.0",
                 "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -343,6 +343,8 @@
                 let ac = null;
                 let bus = null;
                 let noiseBuf = null;
+                let base = 0; // while rendering: the time of the cue being scheduled
+                let offline = false; // while rendering: ac is an OfflineAudioContext
                 let primed = false; // a user gesture has asked the audio to start
                 const timers = new Set();
                 const lastAt = new Map();
@@ -377,6 +379,7 @@
 
                 /** The context, when a sound can be heard now. Sounds before any gesture are dropped. */
                 function live() {
+                    if (offline) return ac;
                     if (muted || !ac || !primed) return null;
                     if (ac.state === "suspended") ac.resume().catch(() => {});
                     return ac.state === "closed" ? null : ac;
@@ -390,7 +393,7 @@
                 function tone(o) {
                     const c = live();
                     if (!c) return;
-                    const t = c.currentTime + (o.at || 0);
+                    const t = c.currentTime + base + (o.at || 0);
                     const d = o.d || 0.12;
                     const osc = c.createOscillator();
                     osc.type = o.type || "sine";
@@ -412,7 +415,7 @@
                         const ch = noiseBuf.getChannelData(0);
                         for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
                     }
-                    const t = c.currentTime + (o.at || 0);
+                    const t = c.currentTime + base + (o.at || 0);
                     const d = o.d || 0.15;
                     const src = c.createBufferSource();
                     src.buffer = noiseBuf;
@@ -481,6 +484,46 @@
                         fn(o);
                     } catch (e) {}
                 }
+                /**
+                 * Renders cues ({ t: seconds, name, o }) to an AudioBuffer of `duration` seconds, 48 kHz stereo,
+                 * with the same bus as the live sounds. Ignores the mute toggle. Resolves null when impossible.
+                 */
+                function render(cues, duration) {
+                    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                    if (!OC || !cues || !cues.length || !(duration > 0)) return Promise.resolve(null);
+                    const saved = { ac, bus, noiseBuf, base, offline };
+                    let job = null;
+                    try {
+                        const off = new OC(2, Math.ceil(duration * 48000), 48000);
+                        const comp = off.createDynamicsCompressor();
+                        comp.connect(off.destination);
+                        const oBus = off.createGain();
+                        oBus.gain.value = 0.55;
+                        oBus.connect(comp);
+                        ac = off;
+                        bus = oBus;
+                        noiseBuf = null;
+                        offline = true;
+                        for (const cue of cues) {
+                            const fn = sounds[cue.name];
+                            if (!fn) continue;
+                            base = cue.t || 0;
+                            try {
+                                fn(Object.assign({ v: 1 }, cue.o));
+                            } catch (e) {}
+                        }
+                        job = off.startRendering();
+                    } catch (e) {
+                        job = null;
+                    } finally {
+                        ac = saved.ac;
+                        bus = saved.bus;
+                        noiseBuf = saved.noiseBuf;
+                        base = saved.base;
+                        offline = saved.offline;
+                    }
+                    return job ? job.then((buf) => buf, () => null) : Promise.resolve(null);
+                }
                 function later(ms, name, o) {
                     if (muted) return;
                     if (ms <= 0) return play(name, o);
@@ -544,6 +587,7 @@
                     tone,
                     noise,
                     notes,
+                    render,
                     /** Adds game sounds: { name(o) { Sfx.tone(...) } }. */
                     define(map) {
                         Object.assign(sounds, map);
@@ -645,6 +689,44 @@
                 let idx = 0;
                 let loopStart = 0;
 
+                /** The compressor the mix goes through. The export runs its finished mix through the same settings. */
+                function compressor(c) {
+                    const comp = c.createDynamicsCompressor();
+                    comp.threshold.value = -16;
+                    comp.ratio.value = 3;
+                    return comp;
+                }
+                /**
+                 * The buses every note goes through, built in context c: master, hall and noise. The master feeds sink
+                 * if given, otherwise the compressor and then the destination.
+                 */
+                function makeBus(c, sink) {
+                    const master = c.createGain();
+                    master.gain.value = 0.0001;
+                    if (sink) master.connect(sink);
+                    else {
+                        const comp = compressor(c);
+                        comp.connect(c.destination);
+                        master.connect(comp);
+                    }
+                    // a short hall for the strings and brass
+                    const n = Math.floor(c.sampleRate * 1.8);
+                    const ir = c.createBuffer(2, n, c.sampleRate);
+                    for (let ch = 0; ch < 2; ch++) {
+                        const d = ir.getChannelData(ch);
+                        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+                    }
+                    const conv = c.createConvolver();
+                    conv.buffer = ir;
+                    const verb = c.createGain();
+                    verb.gain.value = 0.3;
+                    verb.connect(conv);
+                    conv.connect(master);
+                    const noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+                    const nd = noise.getChannelData(0);
+                    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+                    return { master, verb, noise };
+                }
                 function ensure() {
                     if (ac) return ac;
                     const C = window.AudioContext || window.webkitAudioContext;
@@ -654,29 +736,10 @@
                     } catch (e) {
                         return null;
                     }
-                    const comp = ac.createDynamicsCompressor();
-                    comp.threshold.value = -16;
-                    comp.ratio.value = 3;
-                    comp.connect(ac.destination);
-                    master = ac.createGain();
-                    master.gain.value = 0.0001;
-                    master.connect(comp);
-                    // a short hall for the strings and brass
-                    const n = Math.floor(ac.sampleRate * 1.8);
-                    const ir = ac.createBuffer(2, n, ac.sampleRate);
-                    for (let ch = 0; ch < 2; ch++) {
-                        const d = ir.getChannelData(ch);
-                        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
-                    }
-                    const conv = ac.createConvolver();
-                    conv.buffer = ir;
-                    verb = ac.createGain();
-                    verb.gain.value = 0.3;
-                    verb.connect(conv);
-                    conv.connect(master);
-                    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-                    const nd = noise.getChannelData(0);
-                    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+                    const bus = makeBus(ac);
+                    master = bus.master;
+                    verb = bus.verb;
+                    noise = bus.noise;
                     return ac;
                 }
                 function unlock() {
@@ -843,6 +906,116 @@
                     const game = document.getElementById("game");
                     return enabled && primed && !Sfx.muted && !!game && !game.hidden && document.visibilityState === "visible";
                 }
+                /**
+                 * One loop and a 2 s tail as two Float32Arrays at 48 kHz, at the live level. Each of the 16 bars is
+                 * rendered in its own short offline context (its events relative to the bar, no compressor), and the
+                 * bars are summed where their tails overlap. Cached, so a second export does not synthesise it again.
+                 */
+                let loopCache = null;
+                function renderLoop() {
+                    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                    if (!OC) return Promise.resolve(null);
+                    const RATE = 48000;
+                    const barSec = 16 * S16;
+                    const tailSec = 2;
+                    const total = Math.ceil((LEN * S16 + tailSec) * RATE);
+                    const saved = { ac, master, verb, noise };
+                    const jobs = [];
+                    let ok = true;
+                    try {
+                        for (let bar = 0; bar < BARS.length; bar++) {
+                            const off = new OC(2, Math.ceil((barSec + tailSec) * RATE), RATE);
+                            const bus = makeBus(off, off.destination);
+                            ac = off;
+                            master = bus.master;
+                            verb = bus.verb;
+                            noise = bus.noise;
+                            master.gain.value = LEVEL;
+                            for (const e of events) if (Math.floor(e.step / 16) === bar) play(e, (e.step - bar * 16) * S16);
+                            jobs.push(off.startRendering());
+                        }
+                    } catch (e) {
+                        ok = false;
+                    } finally {
+                        ac = saved.ac;
+                        master = saved.master;
+                        verb = saved.verb;
+                        noise = saved.noise;
+                    }
+                    if (!ok) return Promise.resolve(null);
+                    return Promise.all(jobs).then((bufs) => {
+                        const out = [new Float32Array(total), new Float32Array(total)];
+                        bufs.forEach((b, bar) => {
+                            const start = Math.round(bar * barSec * RATE);
+                            for (let c = 0; c < 2; c++) {
+                                const src = b.getChannelData(c);
+                                const dst = out[c];
+                                const n = Math.min(src.length, total - start);
+                                for (let i = 0; i < n; i++) dst[start + i] += src[i];
+                            }
+                        });
+                        return out;
+                    });
+                }
+
+                /**
+                 * The music as an AudioBuffer of `duration` seconds, 48 kHz stereo, at the live level and through the
+                 * same compressor, whatever the toggles say. Copies of the loop are laid end to end (their tails
+                 * overlap), faded in over 1 s and out over the last 2 s, then the finished mix runs once through the
+                 * compressor offline. Resolves null where the browser cannot render. Live playback is not touched.
+                 */
+                function render(duration) {
+                    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                    if (!OC || !(duration > 0)) return Promise.resolve(null);
+                    const RATE = 48000;
+                    const loopSec = LEN * S16;
+                    if (!loopCache)
+                        loopCache = renderLoop()
+                            .catch(() => null)
+                            .then((loop) => {
+                                if (!loop) loopCache = null;
+                                return loop;
+                            });
+                    return loopCache
+                        .then((loop) => {
+                            if (!loop) return null;
+                            const total = Math.ceil(duration * RATE);
+                            const out = [new Float32Array(total), new Float32Array(total)];
+                            for (let k = 0; ; k++) {
+                                const start = Math.round(k * loopSec * RATE);
+                                if (start >= total) break;
+                                for (let c = 0; c < 2; c++) {
+                                    const src = loop[c];
+                                    const dst = out[c];
+                                    const n = Math.min(src.length, total - start);
+                                    for (let i = 0; i < n; i++) dst[start + i] += src[i];
+                                }
+                            }
+                            const fadeIn = RATE, fadeOut = 2 * RATE;
+                            for (let i = 0; i < total; i++) {
+                                let g = 1;
+                                if (i < fadeIn) g = i / fadeIn;
+                                if (total - i < fadeOut) g = Math.min(g, (total - i) / fadeOut);
+                                if (g !== 1) {
+                                    out[0][i] *= g;
+                                    out[1][i] *= g;
+                                }
+                            }
+                            const FO = new OC(2, total, RATE);
+                            const buf = FO.createBuffer(2, total, RATE);
+                            buf.copyToChannel(out[0], 0);
+                            buf.copyToChannel(out[1], 1);
+                            const src = FO.createBufferSource();
+                            src.buffer = buf;
+                            const comp = compressor(FO);
+                            src.connect(comp);
+                            comp.connect(FO.destination);
+                            src.start(0);
+                            return FO.startRendering();
+                        })
+                        .catch(() => null);
+                }
+
                 function update() {
                     const want = wanted();
                     if (want === playing || !ac) return paint();
@@ -893,7 +1066,7 @@
                 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
                 else mount();
 
-                return { update };
+                return { update, render };
             })();
         </script>
         <section class="view" id="lobby">
@@ -2169,6 +2342,7 @@
             function drawEmblem(c, e, cx, cy, s) {
                 c.save();
                 c.translate(cx, cy);
+                c.beginItem?.(); // the same picture wherever it is drawn at this size
                 c.lineJoin = "round";
                 c.lineCap = "round";
                 if (e === 0) {
@@ -2239,6 +2413,7 @@
                         c.stroke();
                     }
                 }
+                c.endItem?.();
                 c.restore();
             }
             /** A power's icon, centred on cx, cy, s across (a swap is wider). */
@@ -2305,7 +2480,7 @@
                 const r = w * 0.1;
                 const col = COLOURS[card.colour].hex;
                 const fx = card.fx;
-                const now = performance.now();
+                const now = o.now === undefined ? performance.now() : o.now;
                 c.save();
                 if (o.glow) {
                     c.shadowColor = o.glow;
@@ -2832,9 +3007,8 @@
                 }
                 return frozenBy(g.last) === slot ? { grow: 1, melt: 0 } : null;
             }
-            /** The pose of the fighter for `slot` at time now. */
-            function fighterPose(g, slot, now) {
-                const a = view.anim;
+            /** The pose of the fighter for `slot` at time now. a is the round animation { start, h } or null. */
+            function fighterPose(g, slot, now, a) {
                 if (a) {
                     const t = now - a.start;
                     const h = a.h;
@@ -2880,24 +3054,57 @@
                 const k = tf.dpr * tf.s;
                 const a = view.anim;
                 const t = a ? now - a.start : 0;
+                ctx.setTransform(k, 0, 0, k, tf.dpr * tf.ox, tf.dpr * tf.oy);
+                ctx.drawImage(bgLayer().cv, 0, 0, BW, BH);
+                paintArenaScene(ctx, g, { anim: a, now, mySlot: slotOf(g, me), sd: sides(g), names: names(g) });
+                // the tray: your hand
+                drawTray(g, a, t, now);
+            }
+
+            /** Draws fn with its origin at x, y, as one item of a replay recording (a plain canvas just draws it). */
+            function paintItem(c, x, y, fn) {
+                c.save();
+                c.translate(x, y);
+                c.beginItem?.();
+                fn();
+                c.endItem?.();
+                c.restore();
+            }
+            /** A deterministic pseudo-random value in [0, 1) for a time x, so a replay repeats exactly. */
+            function wobble(x) {
+                const s = Math.sin(x * 12.9898) * 43758.5453;
+                return s - Math.floor(s);
+            }
+            /**
+             * The arena's scene (banks, fighters, the cards and the attack) painted into c, which is already
+             * scaled to board units. The background is not included. o: { anim: { start, h } or null, now (ms),
+             * mySlot (-1 for a spectator), sd ([slot on the left, slot on the right]), names ([name0, name1]),
+             * drop (optional, 0 to 1: the face-down cards dropping into the middle) }. The result depends only
+             * on g and o, so the live game and the replay both use it.
+             */
+            function paintArenaScene(c, g, o) {
+                const a = o.anim;
+                const now = o.now;
+                const t = a ? now - a.start : 0;
+                const mySlot = o.mySlot;
+                const sd = o.sd;
+                const nm = o.names;
+                // the clock of the idle motion (sway, bob, sheen): a recording snaps it so that frames repeat
+                const tnow = c.snapClock ? c.snapClock(now) : now;
                 // a small shake when an attack lands
                 let shake = [0, 0];
                 if (a && a.h.winner !== -1) {
                     const hit = T_FX + IMPACT[a.h.eff[a.h.winner].el] * FX_DUR;
-                    if (t > hit && t < hit + 260) shake = [(Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6];
+                    if (t > hit && t < hit + 260) shake = [(wobble(t) - 0.5) * 8, (wobble(t + 1000) - 0.5) * 6];
                 }
-                ctx.setTransform(k, 0, 0, k, tf.dpr * tf.ox, tf.dpr * tf.oy);
-                ctx.drawImage(bgLayer().cv, 0, 0, BW, BH);
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(0, 0, BW, ARENA_H);
-                ctx.clip();
-                ctx.translate(shake[0], shake[1]);
-                const sd = sides(g);
-                const nm = names(g);
-                const mySlot = slotOf(g, me);
+                c.save();
+                c.beginPath();
+                c.rect(0, 0, BW, ARENA_H);
+                c.clip();
+                c.translate(shake[0], shake[1]);
 
                 // banks, in the top corners
+                c.layer?.("banks");
                 for (const side of [0, 1]) {
                     const slot = sd[side];
                     const bank = g.banks[slot];
@@ -2908,7 +3115,7 @@
                         if (hideLast && i === bank.length - 1) return;
                         const [x, y] = bankPos(side, card.el, counts[card.el]++);
                         const glow = winIdx && winIdx.indexOf(i) !== -1 ? "#fff3a0" : null;
-                        drawCard(ctx, card, x, y, TILE.w, TILE.h, { glow, dim: winIdx && !glow ? 0.45 : 0 });
+                        paintItem(c, x, y, () => drawCard(c, card, 0, 0, TILE.w, TILE.h, { glow, dim: winIdx && !glow ? 0.45 : 0, now: tnow }));
                     });
                 }
 
@@ -2917,86 +3124,90 @@
                 for (const side of [0, 1]) {
                     const slot = sd[side];
                     const f = side === 0 ? 1 : -1;
-                    const pose = fighterPose(g, slot, now);
+                    const pose = fighterPose(g, slot, now, a);
                     const ice = iceOn(g, slot, a, t);
                     // a frozen fighter stops swaying
                     const still = ice && ice.grow >= 1 && ice.melt < 0.6;
-                    ctx.globalAlpha = g.players[slot] ? 1 : 0.35;
-                    pts[side] = drawFighter(ctx, FIGHTER_X[side], GROUND, f, pose, BAND[slot], still ? 0 : now + side * 900);
-                    if (ice) drawIceBlock(ctx, FIGHTER_X[side], GROUND, f, ice.grow, ice.melt, now);
+                    c.layer?.("fighter" + side);
+                    c.globalAlpha = g.players[slot] ? 1 : 0.35;
+                    pts[side] = drawFighter(c, FIGHTER_X[side], GROUND, f, pose, BAND[slot], still ? 0 : c.snapClock ? c.snapClock(now + side * 900) : now + side * 900);
+                    if (ice) drawIceBlock(c, FIGHTER_X[side], GROUND, f, ice.grow, ice.melt, tnow);
                     // name under the feet
-                    ctx.font = "700 17px system-ui, sans-serif";
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
+                    c.font = "700 17px system-ui, sans-serif";
+                    c.textAlign = "center";
+                    c.textBaseline = "middle";
                     const label = g.players[slot] ? (slot === mySlot ? "You" : nm[slot]) : "Open seat";
-                    ctx.lineWidth = 4;
-                    ctx.strokeStyle = "rgba(15,8,25,0.75)";
-                    ctx.strokeText(label, FIGHTER_X[side], GROUND + 24);
-                    ctx.fillStyle = "#fff";
-                    ctx.fillText(label, FIGHTER_X[side], GROUND + 24);
-                    ctx.globalAlpha = 1;
+                    c.lineWidth = 4;
+                    c.strokeStyle = "rgba(15,8,25,0.75)";
+                    c.strokeText(label, FIGHTER_X[side], GROUND + 24);
+                    c.fillStyle = "#fff";
+                    c.fillText(label, FIGHTER_X[side], GROUND + 24);
+                    c.globalAlpha = 1;
                 }
 
                 // the cards in the middle
-                if (a) drawRound(g, a, t, sd, pts);
+                if (a) drawRound(c, g, a, t, sd, pts, { mySlot, now: tnow });
                 else if (g.seed && !ended(g)) {
-                    if (g.fx) banner(fxText(g, g.fx) + " this round", 0.92, g.fx);
+                    if (g.fx) banner(c, fxText(g, g.fx, mySlot) + " this round", 0.92, g.fx);
+                    c.layer?.("cards");
                     const cm = g.commits.get(g.round) || [null, null];
+                    const lift = o.drop === undefined ? 0 : (1 - o.drop) * 180;
                     for (const side of [0, 1]) {
                         const slot = sd[side];
                         const mine = slot === mySlot ? myCommittedCard(g) : null;
                         const x = MID.x[side];
-                        const y = MID.y + Math.sin(now / 420 + side) * 3;
-                        if (mine) drawCard(ctx, mine, x, y, MID.w, MID.h);
-                        else if (cm[slot]) drawBack(ctx, x, y, MID.w, MID.h);
+                        const y = MID.y - lift + Math.sin(tnow / 420 + side) * 3;
+                        if (mine) paintItem(c, x, y, () => drawCard(c, mine, 0, 0, MID.w, MID.h, { now: tnow }));
+                        else if (cm[slot]) paintItem(c, x, y, () => drawBack(c, 0, 0, MID.w, MID.h));
                         else {
                             // thinking: three dots above the fighter's head
                             const hp = pts[side].head;
                             for (let i = 0; i < 3; i++) {
                                 const on = Math.floor(now / 300) % 3 === i;
-                                ctx.beginPath();
-                                ctx.arc(hp[0] - 14 + i * 14, hp[1] - 36, on ? 5 : 4, 0, TAU);
-                                ctx.fillStyle = on ? "#fff" : "rgba(255,255,255,0.45)";
-                                ctx.fill();
+                                c.beginPath();
+                                c.arc(hp[0] - 14 + i * 14, hp[1] - 36, on ? 5 : 4, 0, TAU);
+                                c.fillStyle = on ? "#fff" : "rgba(255,255,255,0.45)";
+                                c.fill();
                             }
                         }
                     }
                 }
-                ctx.restore();
-
-                // the tray: your hand
-                drawTray(g, a, t, now);
+                c.restore();
             }
 
-            /** A line of words across the top of the arena, with a power's icon if given. */
-            function banner(text, alpha, fx) {
-                ctx.save();
-                ctx.globalAlpha = alpha;
+            /** A line of words across the top of the arena, with a power's icon if given. top is its top edge (46 by default). */
+            function banner(c, text, alpha, fx, top) {
+                const y0 = top === undefined ? 46 : top;
+                c.layer?.("banner");
+                c.save();
+                c.globalAlpha = alpha;
                 let size = 28;
-                ctx.font = "800 " + size + "px system-ui, sans-serif";
+                c.font = "800 " + size + "px system-ui, sans-serif";
                 const iw = fx ? fxIconWidth(fx, 34) + 12 : 0;
-                let tw = ctx.measureText(text).width;
+                let tw = c.measureText(text).width;
                 if (tw + iw + 40 > BW - 40) {
                     size = Math.floor((size * (BW - 80 - iw)) / tw);
-                    ctx.font = "800 " + size + "px system-ui, sans-serif";
-                    tw = ctx.measureText(text).width;
+                    c.font = "800 " + size + "px system-ui, sans-serif";
+                    tw = c.measureText(text).width;
                 }
                 const w = tw + iw + 40;
                 const left = BW / 2 - w / 2;
-                roundRect(ctx, left, 46, w, 46, 23);
-                ctx.fillStyle = "rgba(20,12,35,0.72)";
-                ctx.fill();
-                if (fx) drawFxIcon(ctx, fx, left + 20 + fxIconWidth(fx, 34) / 2, 69, 34);
-                ctx.textAlign = "left";
-                ctx.textBaseline = "middle";
-                ctx.fillStyle = "#fff4d6";
-                ctx.fillText(text, left + 20 + iw, 70);
-                ctx.restore();
+                roundRect(c, left, y0, w, 46, 23);
+                c.fillStyle = "rgba(20,12,35,0.72)";
+                c.fill();
+                if (fx) drawFxIcon(c, fx, left + 20 + fxIconWidth(fx, 34) / 2, y0 + 23, 34);
+                c.textAlign = "left";
+                c.textBaseline = "middle";
+                c.fillStyle = "#fff4d6";
+                c.fillText(text, left + 20 + iw, y0 + 24);
+                c.restore();
             }
 
-            function drawRound(g, a, t, sd, pts) {
+            /** The animated part of a round. o: { mySlot, now } (now is the clock the cards' sheen uses). */
+            function drawRound(c, g, a, t, sd, pts, o) {
                 const h = a.h;
-                const mySlot = slotOf(g, me);
+                const mySlot = o.mySlot;
+                c.layer?.("cards");
                 for (const side of [0, 1]) {
                     const slot = sd[side];
                     const card = h.cards[slot];
@@ -3016,9 +3227,9 @@
                             hh += (TILE.h - hh) * u;
                             if (t > T_BANK_END) continue;
                         } else {
-                            ctx.globalAlpha = 1 - u;
+                            c.globalAlpha = 1 - u;
                             if (u >= 1) {
-                                ctx.globalAlpha = 1;
+                                c.globalAlpha = 1;
                                 continue;
                             }
                         }
@@ -3027,53 +3238,57 @@
                     const flips = slot !== mySlot;
                     const fp = flips ? smooth((t - T_FLIP) / (T_FLIP_END - T_FLIP)) : 1;
                     const sx = Math.abs(Math.cos(fp * Math.PI));
-                    ctx.save();
-                    ctx.translate(x + w / 2, y + hh / 2);
-                    ctx.scale(Math.max(0.02, sx), 1 + 0.08 * Math.sin(fp * Math.PI));
-                    if (fp < 0.5) drawBack(ctx, -w / 2, -hh / 2, w, hh);
+                    c.save();
+                    c.translate(x + w / 2, y + hh / 2);
+                    c.scale(Math.max(0.02, sx), 1 + 0.08 * Math.sin(fp * Math.PI));
+                    // the card in its own coordinates: a flip or a flight only changes the transform
+                    c.beginItem?.();
+                    if (fp < 0.5) drawBack(c, -w / 2, -hh / 2, w, hh);
                     else {
                         const glow = t > T_FLIP_END + 200 && won ? ELEMENTS[card.el].glow : null;
                         const dim = t > T_FLIP_END + 200 && h.winner !== -1 && !won ? 0.45 : 0;
-                        drawCard(ctx, card, -w / 2, -hh / 2, w, hh, { glow, dim });
+                        drawCard(c, card, -w / 2, -hh / 2, w, hh, { glow, dim, now: o.now });
                     }
-                    ctx.restore();
+                    c.endItem?.();
+                    c.restore();
                     const ef = h.eff[slot];
                     if (fp >= 1 && t < T_BANK && (ef.el !== card.el || ef.power !== card.power)) {
-                        const tag = ef.el !== card.el ? ELEMENTS[card.el].name + " \u2192 " + ELEMENTS[ef.el].name : card.power + " \u2192 " + ef.power;
-                        ctx.save();
-                        ctx.font = "800 18px system-ui, sans-serif";
-                        ctx.textAlign = "center";
-                        ctx.textBaseline = "middle";
-                        const tw = ctx.measureText(tag).width + 22;
-                        roundRect(ctx, x + w / 2 - tw / 2, y + hh + 8, tw, 28, 14);
-                        ctx.fillStyle = "#1b1726";
-                        ctx.fill();
-                        ctx.lineWidth = 2;
-                        ctx.strokeStyle = "#ffd166";
-                        ctx.stroke();
-                        ctx.fillStyle = "#ffd166";
-                        ctx.fillText(tag, x + w / 2, y + hh + 23);
-                        ctx.restore();
+                        const tag = ef.el !== card.el ? ELEMENTS[card.el].name + " → " + ELEMENTS[ef.el].name : card.power + " → " + ef.power;
+                        c.save();
+                        c.font = "800 18px system-ui, sans-serif";
+                        c.textAlign = "center";
+                        c.textBaseline = "middle";
+                        const tw = c.measureText(tag).width + 22;
+                        roundRect(c, x + w / 2 - tw / 2, y + hh + 8, tw, 28, 14);
+                        c.fillStyle = "#1b1726";
+                        c.fill();
+                        c.lineWidth = 2;
+                        c.strokeStyle = "#ffd166";
+                        c.stroke();
+                        c.fillStyle = "#ffd166";
+                        c.fillText(tag, x + w / 2, y + hh + 23);
+                        c.restore();
                     }
-                    ctx.globalAlpha = 1;
+                    c.globalAlpha = 1;
                 }
                 // the attack
+                c.layer?.("effects");
                 if (h.winner !== -1 && t > T_FX && t < T_FX + FX_DUR) {
                     const ws = sd.indexOf(h.winner);
-                    drawAttack(ctx, h.eff[h.winner].el, pts[ws].hand, pts[1 - ws].chest, (t - T_FX) / FX_DUR, t);
+                    drawAttack(c, h.eff[h.winner].el, pts[ws].hand, pts[1 - ws].chest, (t - T_FX) / FX_DUR, t);
                 }
                 // a warm flash when a fireball lands
                 if (h.winner !== -1 && h.eff[h.winner].el === 0) {
                     const ft = (t - T_FX - IMPACT[0] * FX_DUR) / 220;
                     if (ft > 0 && ft < 1) {
-                        ctx.fillStyle = "rgba(255,190,110," + (0.3 * (1 - ft)).toFixed(3) + ")";
-                        ctx.fillRect(-20, -20, BW + 40, ARENA_H + 40);
+                        c.fillStyle = "rgba(255,190,110," + (0.3 * (1 - ft)).toFixed(3) + ")";
+                        c.fillRect(-20, -20, BW + 40, ARENA_H + 40);
                     }
                 }
                 // what happened, in words
                 if (t > T_FLIP_END + 150 && t < T_END) {
                     const al = Math.min(1, (t - T_FLIP_END - 150) / 200, (T_END - t) / 300);
-                    banner(roundText(g, h), al, h.next);
+                    banner(c, roundText(g, h, mySlot), al, h.next);
                 }
             }
 
@@ -3176,21 +3391,23 @@
                     Sfx.notes([[1319, 0, 0.12], [1760, 0.06, 0.25]], { type: "triangle", v: 0.13 * o.v });
                 },
             });
-            /** The sounds of one round, in step with its animation. */
-            function roundSounds(g, h) {
-                Sfx.later(T_FLIP, "flip");
-                if (h.winner === -1) Sfx.later(T_FX, "clash");
+            /** The sounds of one round as [ms from the round's start, name, options]. mine is the viewer's slot, -1 for none. */
+            function roundCues(g, h, mine) {
+                const out = [[T_FLIP, "flip"]];
+                if (h.winner === -1) out.push([T_FX, "clash"]);
                 else {
                     const e = h.eff[h.winner].el;
-                    Sfx.later(T_FX, "cast", { e });
-                    Sfx.later(T_FX + IMPACT[e] * FX_DUR, "impact", { e });
-                    if (h.next) Sfx.later(T_FX + FX_DUR, "power");
-                    Sfx.later(T_BANK_END, "bank");
+                    out.push([T_FX, "cast", { e }]);
+                    out.push([T_FX + IMPACT[e] * FX_DUR, "impact", { e }]);
+                    if (h.next) out.push([T_FX + FX_DUR, "power"]);
+                    out.push([T_BANK_END, "bank"]);
                 }
-                if (h.matchOver) {
-                    const mine = slotOf(g, me);
-                    Sfx.later(T_END, g.winner === 2 ? "draw" : mine === -1 || g.winner === mine ? "win" : "lose");
-                }
+                if (h.matchOver) out.push([T_END, g.winner === 2 ? "draw" : mine === -1 || g.winner === mine ? "win" : "lose"]);
+                return out;
+            }
+            /** The sounds of one round, in step with its animation. */
+            function roundSounds(g, h) {
+                for (const [ms, name, o] of roundCues(g, h, slotOf(g, me))) Sfx.later(ms, name, o);
             }
             function playLast(g) {
                 if (!g.last) return;
@@ -3575,8 +3792,8 @@
             // ---- Video export -------------------------------------------------------------------
             // The replay as an MP4 instead of an animated SVG, rendered in this browser with
             // WebCodecs. Offered only where the browser can encode H.264 and Zam allows m.video.
-            // svgvideo.js - animated SVG (SMIL) -> MP4 Blob via WebCodecs. No dependencies.
-            // Only two top-level names: svgVideoSupported(), svgToMp4(). Everything else lives inside them.
+            // Top-level names: svgVideoSupported(), makeCanvas(), framesToMp4(), videoInfo(). The other games feed
+            // the same encoder from an animated SVG; here the frames are painted straight onto a canvas.
 
             async function svgVideoSupported(width = 1280, height = 720) {
               try {
@@ -3597,13 +3814,33 @@
               }
             }
 
-            async function svgToMp4(svgText, opts) {
+            function makeCanvas(w, h) {
+              return typeof OffscreenCanvas === 'function'
+                ? new OffscreenCanvas(w, h)
+                : Object.assign(document.createElement('canvas'), { width: w, height: h });
+            }
+
+            /**
+             * Encodes frames to an MP4 Blob in this browser (WebCodecs, H.264, with AAC or Opus audio).
+             * source: { width, height, frames (how many), canvas (drawn for each frame), async render(i) }: render(i)
+             * draws frame i on canvas and resolves to false when the frame is identical to frame i - 1, which is then
+             * held. opts: fps, onProgress(0..1), audio (an AudioBuffer at 48 kHz, or a promise of one, optional).
+             * Resolves { blob, width, height, durationMs, thumbnail: { blob, width, height } | null }.
+             */
+            async function framesToMp4(source, opts) {
               opts = opts || {};
               const fps = opts.fps || 30;
-              const maxWidth = opts.maxWidth || 1280;
+              const W = source.width;
+              const H = source.height;
+              const N = source.frames;
+              const canvas = source.canvas;
+              const audio = opts.audio || null; // an AudioBuffer, or a promise of one
               const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : function () {};
               const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f', 'avc1.42e01e'];
-              const SVG_NS = 'http://www.w3.org/2000/svg';
+              const VTS = 90000; // video timescale
+              const ATS = 48000; // audio timescale
+              const MAX_RUN = Math.round(2 * fps); // one sample holds at most 2 s of frames
+              const KEY_GAP = Math.round(2 * fps); // a key frame at least every 2 s
 
               // ---- byte helpers (big-endian) ----
               const num = (v, n) => {
@@ -3629,159 +3866,28 @@
                 return cat(num(body.length + 8, 4), ascii(type), body);
               };
               const fbox = (type, flags, ...parts) => box(type, num(flags, 4), ...parts); // version 0
+              // MPEG-4 descriptor: tag, a 4-byte expandable length, body
+              const descr = (tag, body) => cat(
+                Uint8Array.of(tag,
+                  0x80 | ((body.length >>> 21) & 0x7f), 0x80 | ((body.length >>> 14) & 0x7f),
+                  0x80 | ((body.length >>> 7) & 0x7f), body.length & 0x7f),
+                body
+              );
               const toBytes = (d) => {
                 const u = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d);
                 return u.slice();
               };
-
-              // ---- number / duration parsing ----
-              const parseLen = (s) => {
-                if (s == null) return NaN;
-                const m = /^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*(px)?\s*$/i.exec(s);
-                return m ? parseFloat(m[1]) : NaN;
-              };
-              const parseDur = (s) => {
-                if (s == null) return NaN;
-                const m = /^\s*(\d+\.?\d*|\.\d+)\s*(ms|s|min|h)?\s*$/.exec(s);
-                if (!m) return NaN;
-                const v = parseFloat(m[1]);
-                const u = m[2] || 's';
-                return u === 'ms' ? v / 1000 : u === 'min' ? v * 60 : u === 'h' ? v * 3600 : v;
-              };
-
-              // ---- parse ----
-              let src = String(svgText);
-              if (!/\sxmlns\s*=/.test(src.slice(0, 2000))) {
-                src = src.replace(/<svg\b/, '<svg xmlns="' + SVG_NS + '"');
-              }
-              const doc = new DOMParser().parseFromString(src, 'image/svg+xml');
-              const root = doc.documentElement;
-              if (!root || root.localName !== 'svg' || root.namespaceURI !== SVG_NS) {
-                throw new Error('svgToMp4: input is not a valid SVG document');
-              }
-
-              // ---- size: explicit width/height, else viewBox; scale to maxWidth; even dimensions ----
-              let vbW = NaN, vbH = NaN;
-              const vb = root.getAttribute('viewBox');
-              if (vb) {
-                const p = vb.trim().split(/[\s,]+/).map(Number);
-                if (p.length === 4) { vbW = p[2]; vbH = p[3]; }
-              }
-              let w = parseLen(root.getAttribute('width'));
-              let h = parseLen(root.getAttribute('height'));
-              if (!(w > 0)) w = vbW;
-              if (!(h > 0)) h = vbH;
-              if (!(w > 0 && h > 0)) throw new Error('svgToMp4: SVG has no usable width/height or viewBox');
-              // Without a viewBox the content would not scale with the new width/height, so pin the original size.
-              if (!vb) root.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-              const even = (x) => Math.max(2, Math.round(x / 2) * 2);
-              const scale = Math.min(1, maxWidth / w);
-              const W = even(w * scale);
-              const H = even(h * scale);
-              root.setAttribute('width', String(W));
-              root.setAttribute('height', String(H));
-
-              // ---- collect animations, then detach them from the DOM ----
-              const nodes = [];
-              const all = doc.getElementsByTagName('*');
-              for (let i = 0; i < all.length; i++) {
-                const n = all[i];
-                if (n.localName === 'animate' || n.localName === 'animateTransform') nodes.push(n);
-              }
-              let D = 0;
-              const recs = [];
-              for (const n of nodes) {
-                const parent = n.parentNode;
-                if (!parent || parent.nodeType !== 1) continue;
-                const isT = n.localName === 'animateTransform';
-                const attr = isT ? 'transform' : n.getAttribute('attributeName');
-                const dur = parseDur(n.getAttribute('dur'));
-                if (!attr || !(dur > 0)) continue;
-
-                let vals = null;
-                const raw = n.getAttribute('values');
-                if (raw != null) {
-                  vals = raw.split(';').map((x) => x.trim()).filter((x) => x.length);
-                } else if (n.getAttribute('from') != null && n.getAttribute('to') != null) {
-                  vals = [n.getAttribute('from').trim(), n.getAttribute('to').trim()];
+              const sumOf = (a) => a.reduce((s, x) => s + x, 0);
+              // stts: run-length entries of [sample_count, sample_delta]
+              const sttsBox = (deltas) => {
+                const runs = [];
+                for (const d of deltas) {
+                  const last = runs[runs.length - 1];
+                  if (last && last[1] === d) last[0]++;
+                  else runs.push([1, d]);
                 }
-                if (!vals || !vals.length) continue;
-
-                let keys = null;
-                const kt = n.getAttribute('keyTimes');
-                if (kt != null) keys = kt.split(';').map((x) => x.trim()).filter((x) => x.length).map(Number);
-                if (!keys || keys.length !== vals.length || keys.some((k) => !isFinite(k))) {
-                  keys = vals.map((_, i) => (vals.length > 1 ? i / (vals.length - 1) : 0));
-                }
-
-                D = Math.max(D, dur);
-                recs.push({
-                  el: parent,
-                  attr,
-                  isT,
-                  type: isT ? (n.getAttribute('type') || 'translate') : null,
-                  dur,
-                  keys,
-                  vals,
-                  discrete: n.getAttribute('calcMode') === 'discrete'
-                });
-              }
-              for (const n of nodes) if (n.parentNode) n.parentNode.removeChild(n);
-              if (!(D > 0)) D = 1; // static SVG: encode one second of identical frames
-
-              // ---- value at time t (seconds) ----
-              const fmt = (x) => String(Math.round(x * 10000) / 10000);
-              const lerpStr = (a, b, f) => {
-                if (/^\s*#/.test(a)) return null;
-                const re = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
-                const na = a.match(re) || [];
-                const nb = b.match(re) || [];
-                if (!na.length || na.length !== nb.length) return null;
-                const ta = a.split(re);
-                let out = ta[0];
-                for (let i = 0; i < na.length; i++) {
-                  const x = parseFloat(na[i]);
-                  const y = parseFloat(nb[i]);
-                  out += fmt(x + (y - x) * f) + ta[i + 1];
-                }
-                return out;
+                return fbox('stts', 0, num(runs.length, 4), ...runs.map(([c, d]) => cat(num(c, 4), num(d, 4))));
               };
-              const valueAt = (r, t) => {
-                const p = (((t % r.dur) + r.dur) % r.dur) / r.dur;
-                let k = -1;
-                for (let i = 0; i < r.keys.length; i++) {
-                  if (r.keys[i] <= p) k = i; else break;
-                }
-                if (k < 0) return r.vals[0];
-                if (r.discrete || k >= r.keys.length - 1 || !(r.keys[k + 1] > r.keys[k])) return r.vals[k];
-                const f = (p - r.keys[k]) / (r.keys[k + 1] - r.keys[k]);
-                const v = lerpStr(r.vals[k], r.vals[k + 1], f);
-                return v == null ? r.vals[k] : v;
-              };
-
-              // group by element, then attribute, keeping document order
-              const groups = new Map();
-              for (const r of recs) {
-                if (!groups.has(r.el)) groups.set(r.el, new Map());
-                const byAttr = groups.get(r.el);
-                if (!byAttr.has(r.attr)) byAttr.set(r.attr, []);
-                byAttr.get(r.attr).push(r);
-              }
-              const applyFrame = (t) => {
-                for (const [el, byAttr] of groups) {
-                  for (const [attr, list] of byAttr) {
-                    let value;
-                    if (attr === 'transform' && list.some((r) => r.isT)) {
-                      // several transform animations on one element compose in document order (SMIL replace semantics)
-                      value = list.map((r) => (r.isT ? r.type + '(' + valueAt(r, t) + ')' : valueAt(r, t))).join(' ');
-                    } else {
-                      value = valueAt(list[list.length - 1], t);
-                    }
-                    el.setAttribute(attr, value);
-                  }
-                }
-              };
-
               // ---- encoder ----
               const bitrate = Math.max(300000, Math.round(2000000 * (W * H) / (1280 * 720)));
               let config = null;
@@ -3790,11 +3896,13 @@
                 const r = await VideoEncoder.isConfigSupported(cfg);
                 if (r && r.supported) { config = cfg; break; }
               }
-              if (!config) throw new Error('svgToMp4: no H.264 encoder available for ' + W + 'x' + H);
+              if (!config) throw new Error('framesToMp4: no H.264 encoder available for ' + W + 'x' + H);
 
               const chunks = [];
               let description = null;
               let encError = null;
+              const wakers = []; // resolved on the next dequeue (or error), so nothing polls with a timer
+              const wake = () => { while (wakers.length) wakers.shift()(); };
               const encoder = new VideoEncoder({
                 output(chunk, meta) {
                   if (!description && meta && meta.decoderConfig && meta.decoderConfig.description) {
@@ -3804,55 +3912,148 @@
                   chunk.copyTo(data);
                   chunks.push({ data, key: chunk.type === 'key' });
                 },
-                error(e) { encError = e; }
+                error(e) { encError = e; wake(); }
               });
+              encoder.addEventListener('dequeue', wake);
               encoder.configure(config);
 
-              // ---- render frames ----
-              const N = Math.max(1, Math.ceil(D * fps - 1e-6));
-              const serializer = new XMLSerializer();
-              const canvas = typeof OffscreenCanvas === 'function'
-                ? new OffscreenCanvas(W, H)
-                : Object.assign(document.createElement('canvas'), { width: W, height: H });
-              const ctx = canvas.getContext('2d');
-              const frameUs = Math.round(1e6 / fps);
-              const keyEvery = Math.max(1, Math.round(fps * 2));
-              const loadImage = (url) => new Promise((resolve, reject) => {
-                const img = new Image();
-                img.onload = () => resolve(img);
-                img.onerror = () => reject(new Error('svgToMp4: SVG failed to load as an image'));
-                img.src = url;
-              });
-
+              // ---- render: one sample per change, at most 2 s long ----
+              // durs[k] is how many frames encoded sample k stands for; the encoder keeps the order.
+              const durs = [];
+              let run = 0;
+              let lastKey = -Infinity;
               try {
                 for (let i = 0; i < N; i++) {
                   if (encError) throw encError;
-                  applyFrame(i / fps);
-                  const xml = serializer.serializeToString(root);
-                  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml));
-                  ctx.fillStyle = '#ffffff';
-                  ctx.fillRect(0, 0, W, H);
-                  ctx.drawImage(img, 0, 0, W, H);
-                  const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps), duration: frameUs });
-                  encoder.encode(frame, { keyFrame: i % keyEvery === 0 });
-                  frame.close();
-                  while (encoder.encodeQueueSize > 5) await new Promise((r) => setTimeout(r, 5));
+                  const changed = await source.render(i);
+                  if (i === 0 || changed || run >= MAX_RUN) {
+                    if (i > 0) durs.push(run);
+                    run = 0;
+                    const key = i - lastKey >= KEY_GAP;
+                    if (key) lastKey = i;
+                    while (!encError && encoder.encodeQueueSize > 5) await new Promise((r) => wakers.push(r));
+                    if (encError) throw encError;
+                    const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / fps) });
+                    encoder.encode(frame, { keyFrame: key });
+                    frame.close();
+                  }
+                  run++;
                   onProgress((i + 1) / N);
                 }
+                durs.push(run);
                 await encoder.flush();
                 if (encError) throw encError;
               } finally {
                 if (encoder.state !== 'closed') encoder.close();
               }
 
-              if (!chunks.length) throw new Error('svgToMp4: encoder produced no frames');
-              if (!description) throw new Error('svgToMp4: encoder produced no decoder configuration');
+              if (!chunks.length) throw new Error('framesToMp4: encoder produced no frames');
+              if (!description) throw new Error('framesToMp4: encoder produced no decoder configuration');
+              if (chunks.length !== durs.length) throw new Error('framesToMp4: encoder output does not match the frames');
+
+              // ---- thumbnail: the last composed frame, at most 640 wide ----
+              let thumbnail = null;
+              try {
+                const tw = Math.min(640, W);
+                const th = Math.max(2, Math.round(H * tw / W));
+                const tc = makeCanvas(tw, th);
+                tc.getContext('2d').drawImage(canvas, 0, 0, tw, th);
+                const blob = typeof tc.convertToBlob === 'function'
+                  ? await tc.convertToBlob({ type: 'image/jpeg', quality: 0.85 })
+                  : await new Promise((resolve, reject) => tc.toBlob(
+                    (b) => (b ? resolve(b) : reject(new Error('framesToMp4: thumbnail'))), 'image/jpeg', 0.85));
+                thumbnail = { blob, width: tw, height: th };
+              } catch (e) {
+                thumbnail = null;
+              }
+
+              // ---- audio: AAC, else Opus; any failure means a silent video ----
+              const encodeAudio = async (buf) => {
+                if (!buf || typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+                if (buf.sampleRate !== ATS || !(buf.length > 0)) return null;
+                const configs = [
+                  { codec: 'mp4a.40.2', sampleRate: ATS, numberOfChannels: 2, bitrate: 128000, aac: { format: 'aac' } },
+                  { codec: 'opus', sampleRate: ATS, numberOfChannels: 2, bitrate: 128000 }
+                ];
+                let cfg = null;
+                for (const c of configs) {
+                  try {
+                    const r = await AudioEncoder.isConfigSupported(c);
+                    if (r && r.supported) { cfg = c; break; }
+                  } catch (e) {}
+                }
+                if (!cfg) return null;
+
+                const isOpus = cfg.codec === 'opus';
+                const achunks = [];
+                let adesc = null;
+                let failed = null;
+                const awakers = [];
+                const awake = () => { while (awakers.length) awakers.shift()(); };
+                const aenc = new AudioEncoder({
+                  output(chunk, meta) {
+                    const d = meta && meta.decoderConfig && meta.decoderConfig.description;
+                    if (!adesc && d) adesc = toBytes(d);
+                    const data = new Uint8Array(chunk.byteLength);
+                    chunk.copyTo(data);
+                    achunks.push({ data, duration: chunk.duration });
+                  },
+                  error(e) { failed = e; awake(); }
+                });
+                aenc.addEventListener('dequeue', awake);
+                try {
+                  aenc.configure(cfg);
+                  const total = buf.length;
+                  const src = [0, 1].map((c) => buf.getChannelData(Math.min(c, buf.numberOfChannels - 1)));
+                  for (let pos = 0; pos < total; pos += 1024) {
+                    if (failed) throw failed;
+                    const n = Math.min(1024, total - pos);
+                    const planar = new Float32Array(n * 2);
+                    planar.set(src[0].subarray(pos, pos + n), 0);
+                    planar.set(src[1].subarray(pos, pos + n), n);
+                    const ad = new AudioData({
+                      format: 'f32-planar', sampleRate: ATS, numberOfFrames: n, numberOfChannels: 2,
+                      timestamp: Math.round(pos * 1e6 / ATS), data: planar
+                    });
+                    aenc.encode(ad);
+                    ad.close();
+                    while (!failed && aenc.encodeQueueSize > 8) await new Promise((r) => awakers.push(r));
+                  }
+                  await aenc.flush();
+                  if (failed) throw failed;
+                } finally {
+                  if (aenc.state !== 'closed') aenc.close();
+                }
+                if (!achunks.length || !adesc) return null;
+
+                // sample durations in 1/48000 s: the encoder's own, else the nominal frame size
+                const nominal = isOpus ? 960 : 1024;
+                const deltas = achunks.map((c) => (typeof c.duration === 'number' && c.duration > 0
+                  ? Math.round(c.duration * ATS / 1e6) : nominal));
+                let preSkip = 312;
+                if (isOpus && adesc.length >= 12 && String.fromCharCode(...adesc.subarray(0, 8)) === 'OpusHead') {
+                  preSkip = adesc[10] | (adesc[11] << 8); // OpusHead pre-skip, little-endian
+                }
+                return { isOpus, chunks: achunks, deltas, desc: adesc, preSkip };
+              };
+              let aud = null;
+              try {
+                aud = await encodeAudio(await audio);
+              } catch (e) {
+                aud = null;
+              }
 
               // ---- MP4 muxing (non-fragmented, moov before mdat) ----
-              const count = chunks.length;
-              const DELTA = Math.round(90000 / fps); // mdhd timescale 90000
-              const mdhdDuration = count * DELTA;
-              const durMs = Math.round(mdhdDuration * 1000 / 90000);
+              // Track 1 is video (timescale 90000), track 2 audio (timescale 48000). mdat holds all the
+              // video samples, then all the audio samples; each track's stco points at its own run.
+              const vTicks = durs.map((n) => Math.round(n * VTS / fps));
+              const vDur = sumOf(vTicks);
+              const vMs = Math.round(vDur * 1000 / VTS);
+              const vPayload = sumOf(chunks.map((c) => c.data.length));
+              const aDur = aud ? sumOf(aud.deltas) : 0;
+              const aMs = aud ? Math.round(aDur * 1000 / ATS) : 0;
+              const aPayload = aud ? sumOf(aud.chunks.map((c) => c.data.length)) : 0;
+              const movieMs = aud ? Math.max(vMs, aMs) : vMs;
               const MATRIX = cat(
                 num(0x10000, 4), num(0, 4), num(0, 4),
                 num(0, 4), num(0x10000, 4), num(0, 4),
@@ -3876,48 +4077,118 @@
                 num(0xffff, 2),                 // pre_defined = -1
                 avcC
               );
-              const stsd = fbox('stsd', 0, num(1, 4), avc1);
-              const stts = fbox('stts', 0, num(1, 4), num(count, 4), num(DELTA, 4));
+              const vStsd = fbox('stsd', 0, num(1, 4), avc1);
+              const vStts = sttsBox(vTicks);
               const keyIdx = [];
               chunks.forEach((c, i) => { if (c.key) keyIdx.push(i + 1); });
-              const stss = fbox('stss', 0, num(keyIdx.length, 4), ...keyIdx.map((v) => num(v, 4)));
-              const stsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(count, 4), num(1, 4));
-              const stsz = fbox('stsz', 0, num(0, 4), num(count, 4), ...chunks.map((c) => num(c.data.length, 4)));
-              let payloadLen = 0;
-              for (const c of chunks) payloadLen += c.data.length;
+              const vStss = fbox('stss', 0, num(keyIdx.length, 4), ...keyIdx.map((v) => num(v, 4)));
+              const vStsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(chunks.length, 4), num(1, 4));
+              const vStsz = fbox('stsz', 0, num(0, 4), num(chunks.length, 4), ...chunks.map((c) => num(c.data.length, 4)));
 
-              const buildMoov = (mdatPayloadOffset) => {
-                const stco = fbox('stco', 0, num(1, 4), num(mdatPayloadOffset, 4));
-                const stbl = box('stbl', stsd, stts, stss, stsc, stsz, stco);
+              // audio sample entry: 28 bytes of AudioSampleEntry, then the codec's own box
+              const audioEntry = (type, child) => box(type,
+                num(0, 6), num(1, 2),           // reserved, data_reference_index
+                num(0, 8),                      // reserved
+                num(2, 2), num(16, 2),          // channelcount, samplesize
+                num(0, 2), num(0, 2),           // pre_defined, reserved
+                num(ATS * 65536, 4),            // samplerate, 16.16 fixed point
+                child);
+              let aStsd = null, aStts = null, aStsc = null, aStsz = null;
+              if (aud) {
+                let entry;
+                if (!aud.isOpus) {
+                  // mp4a + esds: ES_Descriptor > DecoderConfigDescriptor (AAC, audio stream) > DecoderSpecificInfo
+                  const dsi = descr(0x05, aud.desc);
+                  const dcd = descr(0x04, cat(
+                    Uint8Array.of(0x40, 0x15, 0, 0, 0),  // MPEG-4 audio, audio stream, buffer size 0
+                    num(128000, 4), num(128000, 4),      // max and average bitrate
+                    dsi));
+                  const sl = descr(0x06, Uint8Array.of(0x02));
+                  const es = descr(0x03, cat(num(2, 2), Uint8Array.of(0), dcd, sl)); // ES_ID 2, no flags
+                  entry = audioEntry('mp4a', fbox('esds', 0, es));
+                } else {
+                  // Opus + dOps (big-endian fields, not the OpusHead bytes)
+                  const dOps = box('dOps',
+                    Uint8Array.of(0, 2),            // version 0, output channel count 2
+                    num(aud.preSkip, 2),            // pre-skip
+                    num(ATS, 4),                    // input sample rate
+                    num(0, 2),                      // output gain
+                    Uint8Array.of(0));              // channel mapping family 0
+                  entry = audioEntry('Opus', dOps);
+                }
+                aStsd = fbox('stsd', 0, num(1, 4), entry);
+                aStts = sttsBox(aud.deltas);
+                aStsc = fbox('stsc', 0, num(1, 4), num(1, 4), num(aud.chunks.length, 4), num(1, 4));
+                aStsz = fbox('stsz', 0, num(0, 4), num(aud.chunks.length, 4), ...aud.chunks.map((c) => num(c.data.length, 4)));
+              }
+
+              const buildMoov = (vOff, aOff) => {
                 const dinf = box('dinf', fbox('dref', 0, num(1, 4), fbox('url ', 1)));
-                const vmhd = fbox('vmhd', 1, num(0, 2), num(0, 6));
-                const minf = box('minf', vmhd, dinf, stbl);
-                const hdlr = fbox('hdlr', 0, num(0, 4), ascii('vide'), num(0, 12), ascii('VideoHandler'), num(0, 1));
-                const mdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(90000, 4), num(mdhdDuration, 4), num(0x55c4, 2), num(0, 2));
-                const mdia = box('mdia', mdhd, hdlr, minf);
-                const tkhd = fbox('tkhd', 3,
-                  num(0, 4), num(0, 4), num(1, 4), num(0, 4), num(durMs, 4),
+
+                const vStco = fbox('stco', 0, num(1, 4), num(vOff, 4));
+                const vStbl = box('stbl', vStsd, vStts, vStss, vStsc, vStsz, vStco);
+                const vMinf = box('minf', fbox('vmhd', 1, num(0, 2), num(0, 6)), dinf, vStbl);
+                const vHdlr = fbox('hdlr', 0, num(0, 4), ascii('vide'), num(0, 12), ascii('VideoHandler'), num(0, 1));
+                const vMdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(VTS, 4), num(vDur, 4), num(0x55c4, 2), num(0, 2));
+                const vTkhd = fbox('tkhd', 3,
+                  num(0, 4), num(0, 4), num(1, 4), num(0, 4), num(vMs, 4),
                   num(0, 8), num(0, 2), num(0, 2), num(0, 2), num(0, 2),
                   MATRIX, num(W * 65536, 4), num(H * 65536, 4));
-                const trak = box('trak', tkhd, mdia);
+                const traks = [box('trak', vTkhd, box('mdia', vMdhd, vHdlr, vMinf))];
+
+                if (aud) {
+                  const aStco = fbox('stco', 0, num(1, 4), num(aOff, 4));
+                  const aStbl = box('stbl', aStsd, aStts, aStsc, aStsz, aStco);
+                  const aMinf = box('minf', fbox('smhd', 0, num(0, 2), num(0, 2)), dinf, aStbl);
+                  const aHdlr = fbox('hdlr', 0, num(0, 4), ascii('soun'), num(0, 12), ascii('SoundHandler'), num(0, 1));
+                  const aMdhd = fbox('mdhd', 0, num(0, 4), num(0, 4), num(ATS, 4), num(aDur, 4), num(0x55c4, 2), num(0, 2));
+                  // volume 1.0 (0x0100), no width or height
+                  const aTkhd = fbox('tkhd', 3,
+                    num(0, 4), num(0, 4), num(2, 4), num(0, 4), num(aMs, 4),
+                    num(0, 8), num(0, 2), num(0, 2), num(0x0100, 2), num(0, 2),
+                    MATRIX, num(0, 4), num(0, 4));
+                  traks.push(box('trak', aTkhd, box('mdia', aMdhd, aHdlr, aMinf)));
+                }
+
                 const mvhd = fbox('mvhd', 0,
-                  num(0, 4), num(0, 4), num(1000, 4), num(durMs, 4),
+                  num(0, 4), num(0, 4), num(1000, 4), num(movieMs, 4),
                   num(0x10000, 4), num(0x0100, 2), num(0, 2), num(0, 8),
-                  MATRIX, num(0, 24), num(2, 4));
-                return box('moov', mvhd, trak);
+                  MATRIX, num(0, 24), num(3, 4)); // next_track_ID 3
+                return box('moov', mvhd, ...traks);
               };
-              const moovLen = buildMoov(0).length;
-              const moov = buildMoov(ftyp.length + moovLen + 8);
-              const mdatHeader = cat(num(payloadLen + 8, 4), ascii('mdat'));
-              const bytes = cat(ftyp, moov, mdatHeader, ...chunks.map((c) => c.data));
+              // the chunk offsets are fixed-size fields, so the moov length does not depend on them
+              const moovLen = buildMoov(0, 0).length;
+              const vOff = ftyp.length + moovLen + 8; // + the mdat header
+              const aOff = vOff + vPayload;
+              const moov = buildMoov(vOff, aOff);
+              const mdatHeader = cat(num(vPayload + aPayload + 8, 4), ascii('mdat'));
+              const parts = [ftyp, moov, mdatHeader, ...chunks.map((c) => c.data)];
+              if (aud) for (const c of aud.chunks) parts.push(c.data);
+              const bytes = cat(...parts);
 
               onProgress(1);
               return {
                 blob: new Blob([bytes], { type: 'video/mp4' }),
                 width: W,
                 height: H,
-                durationMs: Math.round(count * 1000 / fps)
+                durationMs: Math.round(N * 1000 / fps),
+                thumbnail
               };
+            }
+
+            /** The m.video info of a rendered video. Uploads its poster frame; without one if that fails. */
+            async function videoInfo(v, file, upload) {
+              const info = { mimetype: 'video/mp4', size: file.size, w: v.width, h: v.height, duration: v.durationMs };
+              if (!v.thumbnail) return info;
+              try {
+                const thumb = new File([v.thumbnail.blob], file.name.replace(/\.mp4$/, '') + '.jpg', { type: 'image/jpeg' });
+                const up = await upload(thumb);
+                if (up && typeof up.content_uri === 'string') {
+                  info.thumbnail_url = up.content_uri;
+                  info.thumbnail_info = { mimetype: 'image/jpeg', w: v.thumbnail.width, h: v.thumbnail.height, size: thumb.size };
+                }
+              } catch (e) {}
+              return info;
             }
 
             let videoOk = false;
@@ -3927,48 +4198,12 @@
             });
 
             // ---- Game export --------------------------------------------------------------------
-            // Every round of the game as one looping animated SVG, posted to the chat as a
-            // file: the widget's sandbox cannot download. Each round slides its two cards
-            // in, marks the winner (the loser is dimmed) and banks the winning card, while
-            // the caption says what happened. The last round stays up with the result.
-            const SVG_LEAD = 0.6; // seconds of the empty arena before the first round
-            const SVG_ROUND = 2.6; // seconds each round stays on screen
-            const SVG_IN = 0.35; // seconds for the cards to slide in
-            const SVG_MARK = 0.9; // seconds into a round when the winner is marked and banked
-            const SVG_HOLD = 2.5; // seconds the end position stays before looping
-            const SVG_CARD_W = 140;
-            const SVG_CARD_H = 196;
-            const SVG_CARD_X = [180, 480]; // left edge of each player's card
-            const SVG_CARD_Y = 118;
+            // The game posted to the chat as a file: the widget's sandbox cannot download. Both files are the
+            // replay of the game itself (replayTimeline): the MP4 with its sounds and music, the SVG animated
+            // from the same frames without sound (replaySvg).
 
             function num(v) {
                 return String(Math.round(v * 10) / 10);
-            }
-            /** A card at 0 0, drawn as drawCard() draws it: colour frame, element panel, power badge. */
-            function svgCard(card, w, h) {
-                const E = ELEMENTS[card.el];
-                const col = COLOURS[card.colour].hex;
-                const m = w * 0.075,
-                    r = w * 0.1,
-                    br = w * 0.16;
-                const bx = m + br * 1.1,
-                    by = m + br * 1.1;
-                let s = '<rect width="' + num(w) + '" height="' + num(h) + '" rx="' + num(r) + '" fill="' + col + '"/>';
-                s += '<rect x="' + num(m) + '" y="' + num(m) + '" width="' + num(w - 2 * m) + '" height="' + num(h - 2 * m) +
-                    '" rx="' + num(r * 0.6) + '" fill="url(#tb' + card.el + ')"/>';
-                s += '<circle cx="' + num(w / 2) + '" cy="' + num(h * 0.6) + '" r="' + num(w * 0.32) + '" fill="' + E.glow + '" fill-opacity=".3"/>';
-                if (card.fx)
-                    s += '<rect x="' + num(m) + '" y="' + num(m) + '" width="' + num(w - 2 * m) + '" height="' + num(h - 2 * m) +
-                        '" rx="' + num(r * 0.6) + '" fill="none" stroke="#ffd166" stroke-width="' + num(w * 0.03) + '"/>';
-                s += '<text x="' + num(w / 2) + '" y="' + num(h * 0.6) + '" font-size="' + num(w * 0.13) + '" font-weight="800" fill="' + E.glow +
-                    '" text-anchor="middle" dominant-baseline="central">' + E.name + "</text>";
-                s += '<circle cx="' + num(bx) + '" cy="' + num(by) + '" r="' + num(br) + '" fill="#fffaf0" stroke="' + col + '" stroke-width="' + num(w * 0.03) + '"/>';
-                s += '<text x="' + num(bx) + '" y="' + num(by + br * 0.08) + '" font-size="' + Math.round(br * 1.25) +
-                    '" font-weight="800" fill="#1b1726" text-anchor="middle" dominant-baseline="central">' + card.power + "</text>";
-                s += '<text x="' + num(w / 2) + '" y="' + num(h - m * 2.5) + '" font-size="' + num(w * 0.09) +
-                    '" fill="#fff8ec" fill-opacity=".85" text-anchor="middle" dominant-baseline="central">' +
-                    COLOURS[card.colour].name + (card.fx ? " · power card" : "") + "</text>";
-                return s;
             }
             /** The result in words, as resultText() puts it, for anyone who sees the file. */
             function exportResult(g) {
@@ -3983,148 +4218,644 @@
                 return msg + who + " wins.";
             }
 
-            function gameSvg(g) {
+            // ---- The replay ----------------------------------------------------------------------
+            // The game as it was, round by round, for the MP4: the empty arena with the title, then for each
+            // round the two face-down cards dropping into the middle (REPLAY_PRE) and the round's own animation,
+            // then the end position with the result. The spectator's view: both cards turn over, names only.
+            const REPLAY_LEAD = 800; // ms of the empty arena and the title before round 1
+            const REPLAY_PRE = 500; // ms for the face-down cards to drop into the middle
+            const REPLAY_HOLD = 3000; // ms the end position stays up
+            const RESULT_BANNER_TOP = 167; // the result banner's top edge in the end position: its centre is at y 190
+            /**
+             * The game as a timeline: { width, height (board units), duration (seconds), paint(c, t), cues }.
+             * paint(c, t) draws the arena at t seconds into c, which must already be scaled so that 1 unit is 1
+             * board unit. cues are the sounds on the same clock, [{ t (seconds), name, o }] for Sfx.render().
+             */
+            function replayTimeline(g) {
                 const hist = g.history;
+                const N = hist.length;
                 const nm = names(g);
-                const result = exportResult(g);
-                const starts = hist.map((_, k) => SVG_LEAD + k * SVG_ROUND);
-                const lastEnd = starts[starts.length - 1] + SVG_ROUND;
-                const dur = lastEnd + SVG_HOLD;
-                // a round's cards stay up until the next round; the last one until the end
-                const cardsEnd = (k) => (k + 1 < hist.length ? starts[k + 1] : dur);
-                // the caption of the last round gives way to the result, if there is one
-                const captionEnd = (k) => (k + 1 < hist.length ? starts[k + 1] : result ? lastEnd : dur);
+                const sd = [0, 1];
+                const ROUND = REPLAY_PRE + T_END; // ms per round: the drop, then the animation
+                const roundAt = (k) => REPLAY_LEAD + k * ROUND; // ms when round k's cards start to drop
+                const holdAt = REPLAY_LEAD + N * ROUND; // ms when the end position starts
+                const totalMs = holdAt + REPLAY_HOLD;
 
-                // [[sec, value]] in time order -> keyTimes from 0 to 1 that never go backwards
-                function track(pts) {
-                    const keys = [],
-                        vals = [];
-                    let prev = 0;
-                    const push = (sec, v) => {
-                        prev = Math.max(prev, Math.round((Math.min(Math.max(sec, 0), dur) / dur) * 1e4) / 1e4);
-                        keys.push(String(prev));
-                        vals.push(v);
-                    };
-                    if (pts[0][0] > 0) push(0, pts[0][1]);
-                    for (const p of pts) push(p[0], p[1]);
-                    if (prev < 1) push(dur, vals[vals.length - 1]);
-                    return { keys, vals };
-                }
-                const anim = (attr, type, tr, discrete) =>
-                    "<animate" + (type ? 'Transform type="' + type + '"' : "") + ' attributeName="' + attr +
-                    '" dur="' + num(dur) + 's" repeatCount="indefinite"' + (discrete ? ' calcMode="discrete"' : "") +
-                    ' keyTimes="' + tr.keys.join(";") + '" values="' + tr.vals.join(";") + '"/>';
-                /** Shown over the [from, to) spans, hidden otherwise. */
-                const shownOver = (spans) => {
-                    const pts = [];
-                    if (spans[0][0] > 0) pts.push([0, "0"]);
-                    for (const [a, b] of spans) {
-                        pts.push([a, "1"]);
-                        if (b < dur) pts.push([b, "0"]);
-                    }
-                    return pts.length > 1 ? anim("opacity", null, track(pts), true) : "";
-                };
-                /** Content shown over the spans only. */
-                const timed = (spans, inner) => "<g" + (spans[0][0] > 0 ? ' opacity="0"' : "") + ">" + inner + shownOver(spans) + "</g>";
-                /** [[sec, value]] -> one text per value, shown while that value holds. */
-                const valueTexts = (x, y, C, label) => {
-                    const spans = new Map();
-                    C.forEach(([sec, v], k) => {
-                        if (!spans.has(v)) spans.set(v, []);
-                        spans.get(v).push([sec, k + 1 < C.length ? C[k + 1][0] : dur]);
+                // states[k]: the game after k rounds, with their banks, history and last round as they stood then.
+                // Only the final state knows the winner, so the win shows once the game is over.
+                const states = [];
+                const banks = [[], []];
+                for (let k = 0; k <= N; k++) {
+                    if (k > 0 && hist[k - 1].winner !== -1) banks[hist[k - 1].winner].push(hist[k - 1].cards[hist[k - 1].winner]);
+                    const done = k === N;
+                    states.push({
+                        players: g.players,
+                        seed: g.seed,
+                        decks: g.decks,
+                        round: k < N ? hist[k].round : N ? hist[N - 1].round + 1 : 1,
+                        fx: k < N ? hist[k].fx : g.fx,
+                        banks: [banks[0].slice(), banks[1].slice()],
+                        history: hist.slice(0, k),
+                        last: k ? hist[k - 1] : null,
+                        commits: new Map(),
+                        reveals: new Map(),
+                        winner: done ? g.winner : -1,
+                        win: done ? g.win : null,
+                        cancelled: g.cancelled,
+                        msg: g.msg,
                     });
-                    let out = "";
-                    for (const [v, sp] of spans)
-                        out += timed(sp, '<text x="' + num(x) + '" y="' + num(y) + '">' + label(v) + "</text>");
-                    return out;
+                }
+                // before round k is shown, both cards are face down
+                for (let k = 0; k < N; k++) states[k].commits.set(states[k].round, [" ", " "]);
+                const lead = Object.assign({}, states[0], { seed: null });
+                const end = states[N];
+                const title = nm[0] + " vs " + nm[1];
+                const result = exportResult(g);
+
+                const paint = (c, t) => {
+                    const ms = t * 1000;
+                    const base = { mySlot: -1, sd, names: nm };
+                    c.save();
+                    c.layer?.("background");
+                    paintArena(c, BW, ARENA_H, GROUND);
+                    if (ms < REPLAY_LEAD) {
+                        paintArenaScene(c, lead, Object.assign({ anim: null, now: ms }, base));
+                        banner(c, title, Math.min(1, ms / 250, (REPLAY_LEAD - ms) / 250), null);
+                    } else if (ms < holdAt) {
+                        const k = Math.floor((ms - REPLAY_LEAD) / ROUND);
+                        const into = ms - roundAt(k);
+                        if (into < REPLAY_PRE) {
+                            paintArenaScene(c, states[k], Object.assign({ anim: null, now: into, drop: smooth(into / REPLAY_PRE) }, base));
+                        } else {
+                            paintArenaScene(c, states[k + 1], Object.assign({ anim: { start: 0, h: hist[k] }, now: into - REPLAY_PRE }, base));
+                        }
+                    } else {
+                        paintArenaScene(c, end, Object.assign({ anim: null, now: ms - holdAt }, base));
+                        // in the empty middle of the arena, clear of the winning cards in the banks
+                        if (result) banner(c, result, Math.min(1, (ms - holdAt) / 250), null, RESULT_BANNER_TOP);
+                    }
+                    c.restore();
                 };
 
-                // banked cards per player over time: one more each time a round is won
-                const banked = [[[0, 0]], [[0, 0]]];
-                hist.forEach((h, k) => {
-                    if (h.winner === -1) return;
-                    const C = banked[h.winner];
-                    C.push([starts[k] + SVG_MARK, C.length]);
+                // the sounds: each round's cards slap down as they land, then roundCues() as in the game
+                const cues = [];
+                for (let k = 0; k < N; k++) {
+                    const start = roundAt(k) + REPLAY_PRE; // the cards have landed; the animation starts
+                    cues.push({ t: start / 1000, name: "slap" });
+                    for (const [ms, name, o] of roundCues(g, hist[k], -1)) cues.push({ t: (start + ms) / 1000, name, o });
+                }
+                // a game that ended without a final animated round (a resignation, a forfeit) still plays its result
+                if (g.winner !== -1 && !(N && hist[N - 1].matchOver)) cues.push({ t: holdAt / 1000, name: g.winner === 2 ? "draw" : "win" });
+
+                return { width: BW, height: ARENA_H, duration: totalMs / 1000, paint, cues };
+            }
+
+            /** The replay as an MP4 at 30 fps, 1280 wide with the height scaled to even pixels. */
+            async function replayToMp4(replay, opts) {
+                const fps = 30;
+                const W = 1280;
+                const s = W / replay.width;
+                const H = Math.max(2, Math.round((replay.height * s) / 2) * 2);
+                const canvas = makeCanvas(W, H);
+                const c = canvas.getContext("2d");
+                const frames = Math.max(1, Math.ceil(replay.duration * fps - 1e-6));
+                return framesToMp4(
+                    {
+                        width: W,
+                        height: H,
+                        frames,
+                        canvas,
+                        // every frame is a new picture
+                        async render(i) {
+                            c.setTransform(1, 0, 0, 1, 0, 0);
+                            c.fillStyle = "#2c2133";
+                            c.fillRect(0, 0, W, H);
+                            c.setTransform(s, 0, 0, s, 0, 0);
+                            replay.paint(c, i / fps);
+                            return true;
+                        },
+                    },
+                    Object.assign({}, opts, { fps })
+                );
+            }
+
+            /** Adds two AudioBuffers (either may be null) sample by sample, clamped to [-1, 1]. */
+            function mixBuffers(a, b, duration) {
+                if (!a && !b) return null;
+                const RATE = 48000;
+                const total = Math.ceil(duration * RATE);
+                const out = new AudioBuffer({ numberOfChannels: 2, length: total, sampleRate: RATE });
+                for (let ch = 0; ch < 2; ch++) {
+                    const d = new Float32Array(total);
+                    for (const src of [a, b]) {
+                        if (!src) continue;
+                        const s = src.getChannelData(Math.min(ch, src.numberOfChannels - 1));
+                        const n = Math.min(s.length, total);
+                        for (let i = 0; i < n; i++) d[i] += s[i];
+                    }
+                    for (let i = 0; i < total; i++) d[i] = Math.max(-1, Math.min(1, d[i]));
+                    out.copyToChannel(d, ch);
+                }
+                return out;
+            }
+            /** The replay's sounds and music as one buffer, as a promise. Null where neither can be rendered. */
+            function replayAudio(replay) {
+                return Promise.all([Sfx.render(replay.cues, replay.duration), Music.render(replay.duration)])
+                    .then(([sfx, music]) => mixBuffers(sfx, music, replay.duration))
+                    .catch(() => null);
+            }
+
+            // ---- The replay as an animated SVG --------------------------------------------------
+            // replayTimeline(g) is painted into an SvgRecorder: a 2D context that writes SVG instead of pixels.
+            // c.layer(name) splits a frame into layers, in paint order (background, banks, fighters, cards, effects,
+            // banner); c.beginItem() and c.endItem() mark a part that moves as a whole (a card), whose picture is
+            // stored once in its own coordinates and placed with a transform. A layer's picture for a frame is
+            // stored once as well and shown for its frames with a discrete display animation, so the file loops
+            // with the frames of the MP4 and has no sound. A real canvas ignores all of these calls.
+            const SVG_FPS = 15;
+            // The idle clock (the sway and bob of a standing fighter, the sheen and glow of a power card) is snapped
+            // to this grid, so that frames repeat. The sheen cycle (2600 ms) is 5 steps; the sway is about 6 a period.
+            const SVG_CLOCK_STEP = 520;
+            const SVG_LAYERS = ["background", "banks", "fighter0", "fighter1", "cards", "effects", "banner", "misc"];
+            const SVG_IDENTITY = [1, 0, 0, 1, 0, 0];
+
+            const fmt3 = (v) => String(Math.round(v * 1000) / 1000);
+            /** A CSS colour as [#rrggbb, alpha], or null. Covers the forms the art uses. */
+            function svgColour(s) {
+                let m = /^#([0-9a-f]{3,8})$/i.exec(String(s));
+                if (m) {
+                    let h = m[1];
+                    if (h.length === 3 || h.length === 4) h = h.split("").map((x) => x + x).join("");
+                    if (h.length !== 6 && h.length !== 8) return null;
+                    return ["#" + h.slice(0, 6), h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1];
+                }
+                m = /^rgba?\(([^)]*)\)$/.exec(String(s));
+                if (m) {
+                    const p = m[1].split(",").map((x) => parseFloat(x));
+                    const hex = p.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+                    return ["#" + hex, p.length > 3 ? p[3] : 1];
+                }
+                return null;
+            }
+            /** A canvas font string as { weight, size, family }. */
+            function svgFont(font) {
+                const m = /^\s*(?:(\d{3}|bold|normal)\s+)?(\d+(?:\.\d+)?)px\s+(.*)$/.exec(font);
+                return m ? { weight: m[1] || "", size: +m[2], family: m[3] } : { weight: "", size: 10, family: "sans-serif" };
+            }
+            /** Two matrices [a, b, c, d, e, f] multiplied, as canvas composes transforms. */
+            function svgMul(m, n) {
+                return [
+                    m[0] * n[0] + m[2] * n[1],
+                    m[1] * n[0] + m[3] * n[1],
+                    m[0] * n[2] + m[2] * n[3],
+                    m[1] * n[2] + m[3] * n[3],
+                    m[0] * n[4] + m[2] * n[5] + m[4],
+                    m[1] * n[4] + m[3] * n[5] + m[5],
+                ];
+            }
+            function svgInv(m) {
+                const det = m[0] * m[3] - m[1] * m[2];
+                if (!det) return SVG_IDENTITY;
+                return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
+            }
+            function svgUnit(v) {
+                const l = Math.hypot(v[0], v[1]);
+                return l ? [v[0] / l, v[1] / l] : [0, 0];
+            }
+            /** The transform attribute for a matrix, or nothing for the identity. */
+            function svgXf(m) {
+                const s = m.map(fmt3);
+                return s.join() === SVG_IDENTITY.map(fmt3).join() ? "" : ' transform="matrix(' + s.join(" ") + ')"';
+            }
+            class SvgGradient {
+                constructor(kind, a) {
+                    this.kind = kind;
+                    this.a = a;
+                    this.stops = [];
+                }
+                addColorStop(offset, colour) {
+                    this.stops.push([offset, colour]);
+                }
+            }
+            const SVG_STATE = {
+                fillStyle: "#000000",
+                strokeStyle: "#000000",
+                lineWidth: 1,
+                globalAlpha: 1,
+                lineCap: "butt",
+                lineJoin: "miter",
+                font: "10px sans-serif",
+                textAlign: "start",
+                textBaseline: "alphabetic",
+                shadowBlur: 0,
+                shadowColor: "rgba(0,0,0,0)",
+                shadowOffsetX: 0,
+                shadowOffsetY: 0,
+            };
+
+            /**
+             * A 2D context that records SVG. Paths keep the coordinates they were given. Each element gets the
+             * transform that maps its coordinates to the frame, relative to the item it is in (if any). Clips are
+             * recorded with their matrix and written as clipPath defs in the coordinates they are used in. Only what
+             * the replay paints is implemented.
+             */
+            class SvgRecorder {
+                constructor() {
+                    this.measureCtx = document.createElement("canvas").getContext("2d");
+                    this.defs = [];
+                    this.defIds = new Map();
+                    this.mismatch = 0; // clips an item did not start with (should stay 0)
+                    this.reset();
+                }
+                reset() {
+                    this.st = Object.assign({ m: SVG_IDENTITY, clips: [] }, SVG_STATE);
+                    this.stack = [];
+                    this.path = [];
+                    this.sub = this.cur = null;
+                    this.segs = new Map(); // layer name -> { xml, open }
+                    this.layerSeg = null;
+                    this.items = []; // the items being drawn, innermost last: { m0, start, xml, open }
+                }
+                /** Paints one frame with paintFn(this). Returns the layer name -> markup the frame shows. */
+                capture(paintFn) {
+                    this.reset();
+                    paintFn(this);
+                    while (this.items.length) this.endItem();
+                    const out = new Map();
+                    for (const [name, seg] of this.segs) {
+                        const xml = seg.xml + "</g>".repeat(seg.open.length);
+                        if (xml) out.set(name, xml);
+                    }
+                    return out;
+                }
+                /** The clock the idle motion uses, snapped so that a standing figure's frames repeat. */
+                snapClock(t) {
+                    return Math.round(t / SVG_CLOCK_STEP) * SVG_CLOCK_STEP;
+                }
+                layer(name) {
+                    while (this.items.length) this.endItem();
+                    if (!this.segs.has(name)) this.segs.set(name, { xml: "", open: [] });
+                    this.layerSeg = this.segs.get(name);
+                }
+                beginItem() {
+                    if (!this.layerSeg) this.layer("misc");
+                    this.items.push({ m0: this.st.m, start: this.st.clips, xml: "", open: [] });
+                }
+                /** Stores the item's picture once and places it in its parent item, or in the layer. */
+                endItem() {
+                    const it = this.items.pop();
+                    if (!it) return;
+                    const xml = it.xml + "</g>".repeat(it.open.length);
+                    if (!xml) return;
+                    const picture = this.def("p", xml, (pid) => '<g id="' + pid + '">' + xml + "</g>");
+                    const parent = this.items[this.items.length - 1];
+                    if (parent)
+                        this.write(
+                            parent,
+                            it.start.slice(parent.start.length),
+                            '<use xlink:href="#' + picture + '"' + svgXf(svgMul(svgInv(parent.m0), it.m0)) + "/>",
+                            parent.m0
+                        );
+                    else this.write(this.layerSeg, it.start, '<use xlink:href="#' + picture + '"' + svgXf(it.m0) + "/>", SVG_IDENTITY);
+                }
+                /** The id of a def with this key, making it with make(id) the first time. */
+                def(prefix, key, make) {
+                    let id = this.defIds.get(key);
+                    if (!id) {
+                        id = prefix + this.defs.length;
+                        this.defIds.set(key, id);
+                        this.defs.push(make(id));
+                    }
+                    return id;
+                }
+                /** Appends markup to a layer or item target, inside the clip groups it is drawn under. */
+                write(t, clips, markup, m0) {
+                    let p = 0;
+                    while (p < t.open.length && p < clips.length && t.open[p] === clips[p]) p++;
+                    for (let i = t.open.length; i > p; i--) t.xml += "</g>";
+                    t.open.length = p;
+                    for (let i = p; i < clips.length; i++) {
+                        t.xml += '<g clip-path="url(#' + this.clipId(clips[i], m0) + ')">';
+                        t.open.push(clips[i]);
+                    }
+                    t.xml += markup;
+                }
+                put(markup) {
+                    const it = this.items[this.items.length - 1];
+                    if (it) {
+                        const n = it.start.length;
+                        if (this.st.clips.length < n || this.st.clips.slice(0, n).some((c, i) => c !== it.start[i])) this.mismatch++;
+                        this.write(it, this.st.clips.slice(n), markup, it.m0);
+                    } else {
+                        if (!this.layerSeg) this.layer("misc");
+                        this.write(this.layerSeg, this.st.clips, markup, SVG_IDENTITY);
+                    }
+                }
+                /** The transform of what is drawn now, relative to the innermost item it is in. */
+                xf() {
+                    const it = this.items[this.items.length - 1];
+                    return svgXf(svgMul(svgInv(it ? it.m0 : SVG_IDENTITY), this.st.m));
+                }
+                clipId(rec, m0) {
+                    const t = svgXf(svgMul(svgInv(m0), rec.m));
+                    return this.def("c", "c" + rec.d + t, (cid) => '<clipPath id="' + cid + '"><path d="' + rec.d + '"' + t + "/></clipPath>");
+                }
+                paintAttr(attr, style) {
+                    if (typeof style === "string") {
+                        const c = svgColour(style) || ["#000000", 1];
+                        return attr + '="' + c[0] + '"' + (c[1] < 1 ? " " + attr + '-opacity="' + fmt3(c[1]) + '"' : "");
+                    }
+                    const id = this.def("g", "g" + JSON.stringify([style.kind, style.a, style.stops]), (gid) => {
+                        const stops = style.stops
+                            .map(([o, col]) => {
+                                const c = svgColour(col) || ["#000000", 1];
+                                return '<stop offset="' + fmt3(o) + '" stop-color="' + c[0] + '" stop-opacity="' + fmt3(c[1]) + '"/>';
+                            })
+                            .join("");
+                        const a = style.a.map(fmt3);
+                        if (style.kind === "linear")
+                            return '<linearGradient id="' + gid + '" gradientUnits="userSpaceOnUse" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + a[2] + '" y2="' + a[3] + '">' + stops + "</linearGradient>";
+                        // createRadialGradient(x0, y0, r0, x1, y1, r1): the start circle is the focus
+                        return (
+                            '<radialGradient id="' + gid + '" gradientUnits="userSpaceOnUse" cx="' + a[3] + '" cy="' + a[4] + '" r="' + a[5] +
+                            '" fx="' + a[0] + '" fy="' + a[1] + '" fr="' + a[2] + '">' + stops + "</radialGradient>"
+                        );
+                    });
+                    return attr + '="url(#' + id + ')"';
+                }
+                /** The drop shadow canvas casts for the current shadow settings, as a filter attribute, or "". */
+                shadowAttr() {
+                    const st = this.st;
+                    const col = svgColour(st.shadowColor);
+                    if (!col || col[1] <= 0 || !(st.shadowBlur > 0 || st.shadowOffsetX || st.shadowOffsetY)) return "";
+                    const key = "f" + JSON.stringify([st.shadowBlur, st.shadowOffsetX, st.shadowOffsetY, col]);
+                    const id = this.def("f", key, (fid) =>
+                        '<filter id="' + fid + '" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="' + fmt3(st.shadowOffsetX) +
+                        '" dy="' + fmt3(st.shadowOffsetY) + '" stdDeviation="' + fmt3(st.shadowBlur / 2) + '" flood-color="' + col[0] +
+                        '" flood-opacity="' + fmt3(col[1]) + '"/></filter>'
+                    );
+                    return ' filter="url(#' + id + ')"';
+                }
+                /** Opacity and shadow shared by every element. */
+                common() {
+                    const a = this.st.globalAlpha;
+                    return (a < 1 ? ' opacity="' + fmt3(a) + '"' : "") + this.shadowAttr();
+                }
+                pathD(path) {
+                    return path.map((s) => s[0] + s.slice(1).map(num).join(" ")).join("");
+                }
+
+                // state
+                save() {
+                    this.stack.push(Object.assign({}, this.st));
+                }
+                restore() {
+                    const s = this.stack.pop();
+                    if (s) this.st = s;
+                }
+                translate(x, y) {
+                    this.st.m = svgMul(this.st.m, [1, 0, 0, 1, x, y]);
+                }
+                scale(x, y) {
+                    this.st.m = svgMul(this.st.m, [x, 0, 0, y, 0, 0]);
+                }
+                rotate(a) {
+                    const co = Math.cos(a), si = Math.sin(a);
+                    this.st.m = svgMul(this.st.m, [co, si, -si, co, 0, 0]);
+                }
+                transform(a, b, c, d, e, f) {
+                    this.st.m = svgMul(this.st.m, [a, b, c, d, e, f]);
+                }
+                setTransform(a, b, c, d, e, f) {
+                    this.st.m = [a, b, c, d, e, f];
+                }
+                createLinearGradient(x0, y0, x1, y1) {
+                    return new SvgGradient("linear", [x0, y0, x1, y1]);
+                }
+                createRadialGradient(x0, y0, r0, x1, y1, r1) {
+                    return new SvgGradient("radial", [x0, y0, r0, x1, y1, r1]);
+                }
+                measureText(s) {
+                    this.measureCtx.font = this.st.font;
+                    return this.measureCtx.measureText(s);
+                }
+                clip() {
+                    this.st.clips = this.st.clips.concat([{ d: this.pathD(this.path), m: this.st.m }]);
+                }
+
+                // the path, in the coordinates it was given
+                beginPath() {
+                    this.path = [];
+                    this.sub = this.cur = null;
+                }
+                moveTo(x, y) {
+                    this.path.push(["M", x, y]);
+                    this.sub = this.cur = [x, y];
+                }
+                lineTo(x, y) {
+                    if (!this.cur) return this.moveTo(x, y);
+                    this.path.push(["L", x, y]);
+                    this.cur = [x, y];
+                }
+                bezierCurveTo(x1, y1, x2, y2, x, y) {
+                    if (!this.cur) this.moveTo(x1, y1);
+                    this.path.push(["C", x1, y1, x2, y2, x, y]);
+                    this.cur = [x, y];
+                }
+                quadraticCurveTo(x1, y1, x, y) {
+                    if (!this.cur) this.moveTo(x1, y1);
+                    this.path.push(["Q", x1, y1, x, y]);
+                    this.cur = [x, y];
+                }
+                closePath() {
+                    if (!this.cur) return;
+                    this.path.push(["Z"]);
+                    this.cur = this.sub;
+                }
+                rect(x, y, w, h) {
+                    this.moveTo(x, y);
+                    this.lineTo(x + w, y);
+                    this.lineTo(x + w, y + h);
+                    this.lineTo(x, y + h);
+                    this.closePath();
+                }
+                /** Adds the arc of an ellipse from angle a0 through sweep radians, as cubic curves. */
+                sweepArc(x, y, rx, ry, rot, a0, sweep) {
+                    const n = Math.ceil(Math.abs(sweep) / (Math.PI / 2));
+                    const co = Math.cos(rot), si = Math.sin(rot);
+                    const P = (t) => [x + rx * co * Math.cos(t) - ry * si * Math.sin(t), y + rx * si * Math.cos(t) + ry * co * Math.sin(t)];
+                    const D = (t) => [-rx * co * Math.sin(t) - ry * si * Math.cos(t), -rx * si * Math.sin(t) + ry * co * Math.cos(t)];
+                    const p0 = P(a0);
+                    if (!this.cur) this.moveTo(p0[0], p0[1]);
+                    else this.lineTo(p0[0], p0[1]);
+                    for (let i = 0; i < n; i++) {
+                        const t1 = a0 + (sweep * i) / n,
+                            t2 = a0 + (sweep * (i + 1)) / n;
+                        const h = (4 / 3) * Math.tan((t2 - t1) / 4);
+                        const s = P(t1), e = P(t2), d1 = D(t1), d2 = D(t2);
+                        this.path.push(["C", s[0] + h * d1[0], s[1] + h * d1[1], e[0] - h * d2[0], e[1] - h * d2[1], e[0], e[1]]);
+                    }
+                    if (n) this.cur = P(a0 + sweep);
+                }
+                ellipse(x, y, rx, ry, rot, a0, a1, ccw) {
+                    const TAU2 = Math.PI * 2;
+                    let sweep;
+                    if (!ccw) sweep = a1 - a0 >= TAU2 ? TAU2 : (((a1 - a0) % TAU2) + TAU2) % TAU2;
+                    else sweep = a0 - a1 >= TAU2 ? -TAU2 : -((((a0 - a1) % TAU2) + TAU2) % TAU2);
+                    this.sweepArc(x, y, rx, ry, rot, a0, sweep);
+                }
+                arc(x, y, r, a0, a1, ccw) {
+                    this.ellipse(x, y, r, r, 0, a0, a1, ccw);
+                }
+                arcTo(x1, y1, x2, y2, r) {
+                    if (!this.cur) return this.moveTo(x1, y1);
+                    const p0 = this.cur;
+                    const u = svgUnit([p0[0] - x1, p0[1] - y1]), v = svgUnit([x2 - x1, y2 - y1]);
+                    const th = Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1])));
+                    if (!(r > 0) || th < 1e-6 || Math.PI - th < 1e-6) return this.lineTo(x1, y1);
+                    const td = r / Math.tan(th / 2);
+                    const t1 = [x1 + u[0] * td, y1 + u[1] * td], t2 = [x1 + v[0] * td, y1 + v[1] * td];
+                    const b = svgUnit([u[0] + v[0], u[1] + v[1]]);
+                    const dc = r / Math.sin(th / 2);
+                    const c = [x1 + b[0] * dc, y1 + b[1] * dc];
+                    const a0 = Math.atan2(t1[1] - c[1], t1[0] - c[0]);
+                    let sweep = Math.atan2(t2[1] - c[1], t2[0] - c[0]) - a0;
+                    while (sweep > Math.PI) sweep -= Math.PI * 2;
+                    while (sweep < -Math.PI) sweep += Math.PI * 2;
+                    this.sweepArc(c[0], c[1], r, r, 0, a0, sweep);
+                }
+
+                // painting
+                fill() {
+                    if (!this.path.length) return;
+                    this.put('<path d="' + this.pathD(this.path) + '" ' + this.paintAttr("fill", this.st.fillStyle) + this.xf() + this.common() + "/>");
+                }
+                stroke() {
+                    if (!this.path.length) return;
+                    const st = this.st;
+                    this.put(
+                        '<path d="' + this.pathD(this.path) + '" fill="none" ' + this.paintAttr("stroke", st.strokeStyle) +
+                            ' stroke-width="' + fmt3(st.lineWidth) + '" stroke-linecap="' + st.lineCap + '" stroke-linejoin="' + st.lineJoin +
+                            '" stroke-miterlimit="10"' + this.xf() + this.common() + "/>"
+                    );
+                }
+                fillRect(x, y, w, h) {
+                    if (w < 0) {
+                        x += w;
+                        w = -w;
+                    }
+                    if (h < 0) {
+                        y += h;
+                        h = -h;
+                    }
+                    this.put(
+                        '<rect x="' + num(x) + '" y="' + num(y) + '" width="' + num(w) + '" height="' + num(h) + '" ' +
+                            this.paintAttr("fill", this.st.fillStyle) + this.xf() + this.common() + "/>"
+                    );
+                }
+                text(s, x, y, stroked) {
+                    const st = this.st;
+                    const f = svgFont(st.font);
+                    const paint = stroked
+                        ? this.paintAttr("stroke", st.strokeStyle) + ' fill="none" stroke-width="' + fmt3(st.lineWidth) + '"'
+                        : this.paintAttr("fill", st.fillStyle);
+                    const anchor = st.textAlign === "center" ? "middle" : st.textAlign === "right" || st.textAlign === "end" ? "end" : "start";
+                    const base =
+                        st.textBaseline === "middle" ? "central" : st.textBaseline === "top" ? "hanging" : st.textBaseline === "bottom" ? "text-after-edge" : "alphabetic";
+                    this.put(
+                        '<text x="' + num(x) + '" y="' + num(y) + '"' + this.xf() + ' font-family="' + escapeHtml(f.family) + '" font-size="' +
+                            fmt3(f.size) + '"' + (f.weight ? ' font-weight="' + f.weight + '"' : "") + " " + paint + ' text-anchor="' + anchor +
+                            '" dominant-baseline="' + base + '"' + this.common() + ">" + escapeHtml(s) + "</text>"
+                    );
+                }
+                fillText(s, x, y) {
+                    this.text(s, x, y, false);
+                }
+                strokeText(s, x, y) {
+                    this.text(s, x, y, true);
+                }
+            }
+            for (const k of Object.keys(SVG_STATE))
+                Object.defineProperty(SvgRecorder.prototype, k, {
+                    get() {
+                        return this.st[k];
+                    },
+                    set(v) {
+                        this.st[k] = v;
+                    },
                 });
 
-                let rounds = "";
-                let captions = "";
-                hist.forEach((h, k) => {
-                    const t0 = starts[k];
-                    const ends = cardsEnd(k);
-                    let body = "";
-                    for (const side of [0, 1]) {
-                        const card = h.cards[side];
-                        const ef = h.eff[side];
-                        const x = SVG_CARD_X[side];
-                        // the cards slide up into place as they appear
-                        const enter = track([[t0, "0 22"], [t0 + SVG_IN, "0 0"], [ends, "0 0"]]);
-                        let inner = svgCard(card, SVG_CARD_W, SVG_CARD_H);
-                        if (h.winner !== -1 && h.winner !== side) {
-                            inner +=
-                                '<rect width="' + SVG_CARD_W + '" height="' + SVG_CARD_H + '" rx="' + num(SVG_CARD_W * 0.1) +
-                                '" fill="#0c0816" fill-opacity=".45">' + shownOver([[t0 + SVG_MARK, ends]]) + "</rect>";
+            /**
+             * The replay as an animated SVG: the same frames as the MP4 (replayTimeline), sampled at SVG_FPS and
+             * looping. Each layer's distinct pictures are stored once in defs, and each shows for its frames.
+             */
+            function replaySvg(g) {
+                const replay = replayTimeline(g);
+                const rec = new SvgRecorder();
+                const frames = Math.max(1, Math.ceil(replay.duration * SVG_FPS - 1e-6));
+                const dur = frames / SVG_FPS;
+                const pictures = new Map(); // layer -> Map(markup -> id)
+                const pick = []; // per frame: layer -> id
+                for (let i = 0; i < frames; i++) {
+                    const shown = rec.capture((c) => replay.paint(c, i / SVG_FPS));
+                    const chosen = new Map();
+                    for (const [name, xml] of shown) {
+                        if (!pictures.has(name)) pictures.set(name, new Map());
+                        const ids = pictures.get(name);
+                        if (!ids.has(xml)) ids.set(xml, name + "-" + ids.size);
+                        chosen.set(name, ids.get(xml));
+                    }
+                    pick.push(chosen);
+                }
+                // the frames each picture shows, as [from, to) runs
+                const runs = new Map();
+                const layerNames = SVG_LAYERS.concat([...pictures.keys()].filter((n) => !SVG_LAYERS.includes(n)));
+                for (const name of layerNames) {
+                    let last, from = 0;
+                    for (let i = 0; i <= frames; i++) {
+                        const id = i < frames ? pick[i].get(name) : undefined;
+                        if (id === last) continue;
+                        if (last !== undefined) {
+                            if (!runs.has(last)) runs.set(last, []);
+                            runs.get(last).push([from, i]);
                         }
-                        if (h.winner === side) {
-                            inner +=
-                                '<rect x="-6" y="-6" width="' + (SVG_CARD_W + 12) + '" height="' + (SVG_CARD_H + 12) +
-                                '" rx="16" fill="none" stroke="#ffd166" stroke-width="4">' + shownOver([[t0 + SVG_MARK, ends]]) + "</rect>";
+                        last = id;
+                        from = i;
+                    }
+                }
+                let defs = rec.defs.join("");
+                let body = "";
+                for (const name of layerNames) {
+                    for (const [xml, id] of pictures.get(name) || []) {
+                        defs += '<g id="' + id + '">' + xml + "</g>";
+                        const rs = runs.get(id) || [];
+                        if (rs.length === 1 && rs[0][0] === 0 && rs[0][1] === frames) {
+                            body += '<use xlink:href="#' + id + '"/>';
+                            continue;
                         }
-                        // a changed element or power shows what it became, as on the canvas
-                        const tag =
-                            ef.el !== card.el
-                                ? ELEMENTS[card.el].name + " → " + ELEMENTS[ef.el].name
-                                : ef.power !== card.power
-                                  ? card.power + " → " + ef.power
-                                  : "";
-                        if (tag) {
-                            const tw = tag.length * 9 + 22;
-                            inner +=
-                                '<rect x="' + num(SVG_CARD_W / 2 - tw / 2) + '" y="' + num(SVG_CARD_H + 10) + '" width="' + num(tw) +
-                                '" height="26" rx="13" fill="#1b1726" stroke="#ffd166" stroke-width="2"/>' +
-                                '<text x="' + num(SVG_CARD_W / 2) + '" y="' + num(SVG_CARD_H + 23) + '" font-size="15" font-weight="800" fill="#ffd166" ' +
-                                'text-anchor="middle" dominant-baseline="central">' + tag + "</text>";
+                        const kt = [], vs = [];
+                        if (rs.length && rs[0][0] > 0) {
+                            kt.push("0");
+                            vs.push("none");
+                        }
+                        for (const [a, b] of rs) {
+                            kt.push((a / frames).toFixed(4));
+                            vs.push("inline");
+                            if (b < frames) {
+                                kt.push((b / frames).toFixed(4));
+                                vs.push("none");
+                            }
                         }
                         body +=
-                            '<g transform="translate(' + x + " " + SVG_CARD_Y + ')"><g>' + anim("transform", "translate", enter) + inner + "</g></g>";
+                            '<use xlink:href="#' + id + '" display="none"><animate attributeName="display" calcMode="discrete" dur="' + fmt3(dur) +
+                            's" repeatCount="indefinite" keyTimes="' + kt.join(";") + '" values="' + vs.join(";") + '"/></use>';
                     }
-                    rounds += timed([[t0, ends]], body);
-
-                    const cap = "Round " + (k + 1) + ": " + roundText(g, h, -1);
-                    const fit = cap.length * 8.4 > 760 ? ' textLength="760" lengthAdjust="spacingAndGlyphs"' : "";
-                    captions +=
-                        timed([[t0, captionEnd(k)]], '<text x="400" y="392" font-size="16" fill="#e4dcef"' + fit + ">" + escapeHtml(cap) + "</text>");
-                });
-                if (result)
-                    captions += timed(
-                        [[lastEnd, dur]],
-                        '<text x="400" y="424" font-size="20" font-weight="800" fill="#ffd166">' + escapeHtml(result) + "</text>"
-                    );
-
+                }
+                const nm = names(g);
                 const title = "Triad Clash: " + nm[0] + " vs " + nm[1];
-                let defs = "";
-                for (let i = 0; i < ELEMENTS.length; i++)
-                    defs +=
-                        '<linearGradient id="tb' + i + '" x2="0" y2="1"><stop offset="0" stop-color="' + ELEMENTS[i].bg[0] +
-                        '"/><stop offset="1" stop-color="' + ELEMENTS[i].bg[1] + '"/></linearGradient>';
                 return (
-                    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">' +
-                    "<title>" + escapeHtml(title) + "</title><defs>" +
-                    '<linearGradient id="bg" x2="0" y2="1"><stop offset="0" stop-color="#251c4a"/>' +
-                    '<stop offset=".6" stop-color="#4a2c5e"/><stop offset="1" stop-color="#8c4a7a"/></linearGradient>' +
-                    defs + "</defs>" +
-                    '<rect width="800" height="450" fill="url(#bg)"/>' +
-                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' +
-                    '<text x="400" y="36" font-size="22" font-weight="700" fill="#f4eefc">' + escapeHtml(title) + "</text>" +
-                    '<text x="250" y="70" font-size="19" font-weight="700" fill="#f4eefc">' + escapeHtml(nm[0]) + "</text>" +
-                    '<text x="550" y="70" font-size="19" font-weight="700" fill="#f4eefc">' + escapeHtml(nm[1]) + "</text>" +
-                    '<text x="400" y="200" font-size="18" fill="#8f82a6">vs</text>' +
-                    valueTexts(250, 98, banked[0], (v) => '<tspan font-size="15" fill="#d9cfe8">Banked ' + v + "</tspan>") +
-                    valueTexts(550, 98, banked[1], (v) => '<tspan font-size="15" fill="#d9cfe8">Banked ' + v + "</tspan>") +
-                    "</g>" +
-                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' + rounds + "</g>" +
-                    '<g font-family="system-ui,sans-serif" text-anchor="middle" dominant-baseline="central">' + captions + "</g>" +
-                    "</svg>"
+                    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ' + BW + " " + ARENA_H +
+                    '" width="' + BW + '" height="' + ARENA_H + '"><title>' + escapeHtml(title) + "</title><defs>" + defs + "</defs>" + body + "</svg>"
                 );
             }
 
@@ -4137,7 +4868,6 @@
                 try {
                     const nm = names(g);
                     const base = ("triad-clash-" + nm[0] + "-vs-" + nm[1]).replace(/[^\w.-]+/g, "_");
-                    const svg = gameSvg(g);
                     if (video) {
                         const name = base + ".mp4";
                         let shown = -5;
@@ -4147,20 +4877,24 @@
                             shown = pct;
                             flashStatus("Rendering video... " + pct + "%");
                         };
-                        const v = await svgToMp4(svg, { fps: 30, maxWidth: 1280, onProgress });
+                        // the replay of the game itself; its sounds and music are rendered alongside the frames
+                        const replay = replayTimeline(g);
+                        const v = await replayToMp4(replay, { onProgress, audio: replayAudio(replay) });
                         // Zam uploads only a File, not a bare Blob.
                         const file = new File([v.blob], name, { type: "video/mp4" });
                         const up = await hostRequest(CAP_UPLOAD, { file });
                         if (!up || typeof up.content_uri !== "string") throw new Error("upload");
+                        const info = await videoInfo(v, file, (thumb) => hostRequest(CAP_UPLOAD, { file: thumb }));
                         await ZamWidget.sendEvent("m.room.message", {
                             msgtype: "m.video",
                             body: name,
                             filename: name,
                             url: up.content_uri,
-                            info: { mimetype: "video/mp4", size: file.size, w: v.width, h: v.height, duration: v.durationMs },
+                            info,
                             "m.mentions": {},
                         });
                     } else {
+                        const svg = replaySvg(g);
                         const name = base + ".svg";
                         // Zam uploads only a File, not a bare Blob.
                         const file = new File([svg], name, { type: "image/svg+xml" });

@@ -47,11 +47,11 @@
         {
             "id": "com.zam.bumper-links",
             "name": "Bumper Links",
-            "version": "1.2.0",
+            "version": "1.2.2",
             "description": "Top-down mini golf for up to eight players at once: everyone putts the same hole live, and balls knock each other around.",
             "author": "Zam",
             "path": "widgets/com.zam.bumper-links/widget.html",
-            "sha256": "b7966ff57b1853c7e2876d3b2ced434b7ab9f9e814098f097c7e0e431bad41a3",
+            "sha256": "f04ef0a7aec7db66bd45a3f6f1a7db1ce6e08f0d41dddb9fd928f1c2da90eb01",
             "size": 741703,
             "icon": {
                 "path": "widgets/com.zam.bumper-links/icon.png",
@@ -62,11 +62,11 @@
         {
             "id": "com.zam.daily-word",
             "name": "Daily Word",
-            "version": "1.5.0",
+            "version": "1.5.2",
             "description": "A five-letter word game with a shared room view and a share button.",
             "author": "Zam",
             "path": "widgets/com.zam.daily-word/widget.html",
-            "sha256": "ebee072812eac35adbb25b9f0360d866c7f1632329da75870f6926671a7b5935",
+            "sha256": "299435169d1f1564c93d42444ea6e561bf4153f76ba99259eb133db1e75adea4",
             "size": 163853,
             "icon": {
                 "path": "widgets/com.zam.daily-word/icon.png",
@@ -92,12 +92,12 @@
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.7.0",
+            "version": "1.8.0",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "6ae8c6e454f5eaa55e7daeee0c5149f4bf8454e86ba649026d0c9e5fdd4fc81f",
-            "size": 223051,
+            "sha256": "77ad1a15712a87a3dea6bd9fdacf4be946a19f2ba7c3b288974392bfd964d174",
+            "size": 253761,
             "icon": {
                 "path": "widgets/com.zam.eight-ball/icon.png",
                 "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
@@ -107,12 +107,12 @@
         {
             "id": "com.zam.four-in-a-row",
             "name": "Four in a Row",
-            "version": "1.5.0",
+            "version": "1.6.0",
             "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.four-in-a-row/widget.html",
-            "sha256": "55c4532b1fd603bdc4c60530558f96f44b5556c28bb2e493cd9d7a2490c36524",
-            "size": 164980,
+            "sha256": "3791c30ae2f2bfa24b42d4ce618297f03486e3324cde5bdeae37b623158ddec1",
+            "size": 195070,
             "icon": {
                 "path": "widgets/com.zam.four-in-a-row/icon.png",
                 "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
@@ -122,11 +122,11 @@
         {
             "id": "com.zam.last-card",
             "name": "Last Card",
-            "version": "1.0.2",
+            "version": "1.0.4",
             "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
             "author": "Zam",
             "path": "widgets/com.zam.last-card/widget.html",
-            "sha256": "0290929c578c934ac45b44e2bf56dafb5575fdb4ee43b2121199a496643ea63b",
+            "sha256": "629e527033e9892c01f9d58a96d560d10773ce27c99f4a2ca731143bfd71533e",
             "size": 159360,
             "icon": {
                 "path": "widgets/com.zam.last-card/icon.png",
@@ -137,11 +137,11 @@
         {
             "id": "com.zam.mahjong",
             "name": "Mahjong",
-            "version": "1.1.0",
+            "version": "1.1.2",
             "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
             "author": "Zam",
             "path": "widgets/com.zam.mahjong/widget.html",
-            "sha256": "e05ac44b92144412f1f53e64c40c0a1e795d46c22abcc27002509433fa3a89d7",
+            "sha256": "32092fa64e23d970e06217a54f44c57debd4375845c01516bd9e798a56beb90e",
             "size": 333234,
             "icon": {
                 "path": "widgets/com.zam.mahjong/icon.png",
@@ -152,12 +152,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.5.0",
+            "version": "1.6.0",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "ba052f8dccd22442b7c6cbb4cc441476f0282b988a626a9306f9fbd83bc89013",
-            "size": 188315,
+            "sha256": "d3c7480a7b1d6443a016dedf2ea5c22a22e312cfd938146c111f26285dafd79b",
+            "size": 218937,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
@@ -167,12 +167,12 @@
         {
             "id": "com.zam.triad-clash",
             "name": "Triad Clash",
-            "version": "1.3.0",
+            "version": "1.5.0",
             "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.triad-clash/widget.html",
-            "sha256": "b25e48db5cec7cf530892f91509ea321ba7279fcd4752723476394f7642ac757",
-            "size": 253367,
+            "sha256": "dd8efd09bc133088d5052ffe310ed80f91068bc0b4fc623aa5a65e5dbd247ec3",
+            "size": 293027,
             "icon": {
                 "path": "widgets/com.zam.triad-clash/icon.png",
                 "sha256": "ec445258ad8f08c44b5bdde817ec7c6f69a8a2ad43390953873be952a205d620",
