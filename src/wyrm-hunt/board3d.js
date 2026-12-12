@@ -799,8 +799,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     dwarvesStrike(attack, aimed, guarded) {
         for (const i of attack.by) {
             this.faceDragon(i, true);
-            if (attack.k !== "crossbow") this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
-            else if (aimed) {
+            if (attack.k !== "crossbow") {
+                this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
+                // he steps in to the dragon as he swings, so the blow reaches it
+                this.lungeDwarf(i, 0.5, 0.45);
+            } else if (aimed) {
                 this.playDwarf(i, "2H_Ranged_Shoot", { then: DWARF_IDLE[i] });
                 this.shootBolt(i, 0.1, guarded);
             } else {

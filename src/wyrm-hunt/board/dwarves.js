@@ -290,6 +290,17 @@ export const dwarfMethods = {
         this.dwarves[i].shake = { t: 0, len };
     },
 
+    /**
+     * Dwarf i steps in towards the dragon to strike, `reach` far by `hit` seconds (when the
+     * blow lands), and steps back to the middle of his hex after it.
+     */
+    lungeDwarf(i, reach, hit) {
+        const d = this.dwarves[i];
+        if (!this.dragon.pos) return;
+        const toward = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
+        d.lunge = { t: 0, reach, hit, toward };
+    },
+
     animateDwarves(dt) {
         for (let i = 0; i < this.dwarves.length; i++) {
             const d = this.dwarves[i];
@@ -320,6 +331,18 @@ export const dwarfMethods = {
             if (d.meet) {
                 d.meet.t += dt;
                 d.figure.position.lerpVectors(d.meet.from, d.meet.to, smooth(d.meet.t / d.meet.walk));
+            }
+            // stepping in to strike and back again
+            if (d.lunge && !d.knock) {
+                const l = d.lunge;
+                l.t += dt;
+                const k = l.t < l.hit ? smooth(l.t / l.hit) : 1 - smooth((l.t - l.hit - 0.15) / 0.45);
+                body.position.x = l.toward.x * l.reach * k;
+                body.position.z = l.toward.z * l.reach * k;
+                if (l.t >= l.hit + 0.6) {
+                    d.lunge = null;
+                    body.position.x = body.position.z = 0;
+                }
             }
             // knocked back: slide away from the dragon and tip over a little, then recover
             if (d.knock) {

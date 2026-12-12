@@ -13,9 +13,9 @@ import { X, Y, Z } from "./rig.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: his shoulder. */
+/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: his shoulder, below the big head of the miniature. */
 const NEXT_HEX = Math.sqrt(3);
-const BITE_AT = V(0, 0.72, NEXT_HEX - 0.36);
+const BITE_AT = V(0, 0.55, NEXT_HEX - 0.4);
 
 /** How far the body rears up in the stance (chest proud, hips low, sitting back on its haunches), and how high it holds itself. */
 const STANCE_PITCH = 0.42;
@@ -354,7 +354,7 @@ export const fall = {
         });
         rig.plant = 1 - keys(t, [[1.35, 0], [1.8, 1]]);
         // it comes to lie on its folded left wing
-        rig.fallOver(1.45 * down - bounce, 0.58, -0.65 * keys(t, [[1.35, 0], [FALL_IMPACT, 1]]));
+        rig.fallOver(1.45 * down - bounce, 0.7, -0.75 * keys(t, [[1.35, 0], [FALL_IMPACT, 1]]));
     },
 };
 

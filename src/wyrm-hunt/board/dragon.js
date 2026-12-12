@@ -214,10 +214,11 @@ export const dragonMethods = {
         // a shake, with a red flash when wounded
         if (D.hurt > 0) {
             D.hurt = Math.max(0, D.hurt - dt);
-            const glow = D.hurtRed ? D.hurt * 1.5 : 0;
+            // a deep red glow, not so bright that the whole dragon turns orange
+            const glow = D.hurtRed ? D.hurt * 0.7 : 0;
             for (const mat of D.materials)
                 if (mat.name !== "Yellow")
-                    mat.emissive.setRGB(glow, glow * 0.1, 0);
+                    mat.emissive.setRGB(glow, glow * 0.05, 0);
             D.model.position.x = Math.sin(t * 60) * 0.04 * D.hurt;
         }
 
