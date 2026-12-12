@@ -310,19 +310,25 @@ export class DragonRig {
     }
 
     /**
-     * Where finger i of a folded wing points in the stance: up and back from the wrist,
-     * fanning out a little behind the forearm, so the folded wing stands up over the
-     * shoulder like a sail and the lower fingers clear the thighs.
+     * Where finger i of a folded wing points: back along the forearm from the wrist towards
+     * the elbow, as a bat folds its hand, each finger fanned a little further back and a
+     * little further out than the one before. Folded in that order, the skin between two
+     * fingers lies between them and never crosses another finger's. Call it once the arm
+     * is placed (placeWing does).
      */
     foldedFinger(side, i) {
         const s = side === "L" ? 1 : -1;
-        return new THREE.Vector3(s * (0.08 + i * 0.05), 1 - i * 0.05, -0.3 + i * 0.07).normalize();
+        const along = pos(this.B["Forearm" + side]).sub(pos(this.B["Claw" + side])).normalize();
+        // backwards, square to the forearm
+        const back = new THREE.Vector3(0, 0, -1).addScaledVector(along, along.z).normalize();
+        const fan = 0.08 + 0.09 * i;
+        return along.multiplyScalar(Math.cos(fan)).addScaledVector(back, Math.sin(fan)).add(new THREE.Vector3(s * 0.05 * (i + 1), 0, 0)).normalize();
     }
 
-    /** Where a folded wing's inner edge runs to in the stance: the flank behind the shoulder. */
+    /** Where a folded wing's inner edge runs to in the stance: down the flank behind the shoulder, so the skin from the arm to the body lies flat along the side. */
     foldedEdge(side) {
         const s = side === "L" ? 1 : -1;
-        return new THREE.Vector3(this.mid + s * 0.26, 0.95, -0.25);
+        return new THREE.Vector3(this.mid + s * 0.24, 0.62, -0.45);
     }
 
     /** Which way a folded wing's elbow points in the stance: up and back over the shoulder, so the forearm slants like a front leg. */
