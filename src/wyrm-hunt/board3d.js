@@ -17,13 +17,13 @@ import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
-import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE, FALL_END } from "./board/models.js";
+import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cardArtMethods } from "./board/card-art.js";
-import { dragonMethods, FLIGHT_TIME } from "./board/dragon.js";
+import { dragonMethods, FLIGHT_TIME, glideTime } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
-import { GUARD_COVERED, WALK_SPEED } from "./anim/dragon-clips.js";
+import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -613,7 +613,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                     t: 0,
                     fly: D.nextFly,
                 };
-                D.states.send(D.nextFly ? "takeoff" : "walk");
+                if (D.nextFly) D.states.send("takeoff");
             }
             D.nextFly = false;
             D.pos = to;
@@ -621,7 +621,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.label.hidden = false;
             D.label.textContent = String(view.dragon.left);
             D.label.title = view.dragon.left + " wounds until the dragon falls";
-            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_END : 0.001;
+            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
         } else D.label.hidden = true;
         if (view.dragon) this.showThreats(D.label, threats.filter((t) => t.target === -1));
@@ -813,12 +813,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return attack.k === "crossbow" && !aimed ? 0.85 : 0.45;
     }
 
-    /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
+    /** Seconds until the dragon finishes the glide or flight it is on, 0 when it stands still. */
     dragonLandsIn() {
         const mv = this.dragon.move;
         if (!mv) return 0;
-        // a walk covers its distance at the walk clip's pace (see animateDragon)
-        const length = mv.fly ? FLIGHT_TIME : mv.from.distanceTo(mv.to) / WALK_SPEED;
+        const length = mv.fly ? FLIGHT_TIME : glideTime(mv.from.distanceTo(mv.to));
         return Math.max(0, 1 - mv.t) * length;
     }
 

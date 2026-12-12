@@ -48,6 +48,23 @@ function setWorldQuaternion(bone, q) {
 }
 const pos = (bone, out = new THREE.Vector3()) => bone.getWorldPosition(out);
 
+/** `count` points along the cubic Bézier curve from p0 to p3 with control points p1 and p2, without p0. */
+function bezier(p0, p1, p2, p3, count) {
+    const out = [];
+    for (let k = 1; k <= count; k++) {
+        const t = k / count;
+        const u = 1 - t;
+        out.push(
+            new THREE.Vector3()
+                .addScaledVector(p0, u * u * u)
+                .addScaledVector(p1, 3 * u * u * t)
+                .addScaledVector(p2, 3 * u * t * t)
+                .addScaledVector(p3, t * t * t),
+        );
+    }
+    return out;
+}
+
 /**
  * A damped spring towards a moving goal, for follow-through: a tail or wing tip that lags
  * behind the body and overshoots a little when it stops. `stiffness` is its natural
@@ -82,9 +99,24 @@ export class DragonRig {
     constructor(dragon) {
         this.root = dragon.root;
         this.B = dragon.bones;
+        // the hind legs are reverse-bent: their middle joint (the hock) points back and down
+        this.hock = new THREE.Vector3(0, -0.2, -1);
         this.bones = Object.values(dragon.bones);
         this.rest = this.bones.map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
         this.root.updateMatrixWorld(true);
+        // every bone's rest rotation and position in the Root bone's frame: the reference that
+        // chains and limbs are posed from, so a pose never depends on how a bone was turned
+        // earlier in the frame (which can flip a bone's twist when it turns far)
+        const rootQ = this.B.Root.getWorldQuaternion(new THREE.Quaternion()).invert();
+        const rootP = pos(this.B.Root);
+        this.restInRoot = new Map(
+            this.bones.map((bone) => [bone, { q: rootQ.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion())), p: pos(bone).sub(rootP).applyQuaternion(rootQ) }]),
+        );
+        this.limbs = {};
+        for (const s of ["L", "R"]) {
+            this.limbs["wing" + s] = limb(this.B["Arm" + s], this.B["Forearm" + s], this.B["Claw" + s]);
+            this.limbs["leg" + s] = limb(this.B["Thigh" + s], this.B["Shin" + s], this.B["Foot" + s]);
+        }
         this.feet = ["L", "R"].map((s) => ({
             side: s,
             thigh: this.B["Thigh" + s],
@@ -95,8 +127,10 @@ export class DragonRig {
             // set by a pose for the frame: where the foot is, relative to its planted spot
             offset: new THREE.Vector3(),
         }));
-        // the body's centre line (x); the model is not centred on the origin
+        // the body's centre line (x)
         this.mid = pos(this.B.Spine001).x;
+        // the head's rotation when it looks straight ahead, level: as in the rest pose
+        this.headLevel = this.B.SkullControl.getWorldQuaternion(new THREE.Quaternion());
         this.springs = new Map();
         this.dt = 1 / 30;
         // set by a pose for the frame: 1 keeps the hind feet on their planted spots, 0 lets
@@ -111,7 +145,18 @@ export class DragonRig {
         }
         this.root.updateMatrixWorld(true);
         this.plant = 1;
+        this.toppled = null;
         for (const f of this.feet) f.offset.set(0, 0, 0);
+    }
+
+    /**
+     * Tips the whole posed dragon over onto its left side by `angle`, about a line along the
+     * ground at `x` (to its left), and slides it `slide` along x, so it comes to lie on its
+     * own hex. The frame's pose is built upright; settle turns it over at the end, after the
+     * feet are placed.
+     */
+    fallOver(angle, x, slide = 0) {
+        this.toppled = { angle, pivot: new THREE.Vector3(x, 0, 0), slide };
     }
 
     /** A spring kept from frame to frame under `key`, stepped towards `goal`. */
@@ -155,35 +200,69 @@ export class DragonRig {
     }
 
     /**
-     * Bends the neck, more towards the head: `pitch` raises the head, `yaw` turns it left,
-     * `roll` tilts it. `curve` makes an S like a goose's: the lower neck rises by that much and
-     * the upper neck bends forward again by as much, so the head juts forward at the same
-     * angle.
+     * Lays the neck in a smooth curve from its base, at the shoulders, to where the head's
+     * pivot should be: `skull`, measured from the base (model frame). The neck leaves the
+     * chest rising by `rise` and arrives at the head moving forward, so a head held lower
+     * than the top of the neck makes an S like a goose's. The neck has a fixed length: the
+     * head ends where it runs out along the curve. `weight` blends from the current pose (0)
+     * to the laid neck (1).
      */
-    neck({ pitch = 0, yaw = 0, roll = 0, curve = 0 } = {}) {
-        const w = [1, 1.3, 1.6, 1.8, 1.6, 1.2];
-        this.bend(NECK, X, -pitch, w);
-        if (curve) {
-            this.bend(NECK.slice(0, 3), X, -curve);
-            this.bend(NECK.slice(3), X, curve);
-        }
-        this.bend(NECK, Y, yaw, w);
-        this.bend(NECK, Z, -roll, w);
+    neckTo(skull, { rise = 0.3, arrive = 0.25 } = {}, weight = 1) {
+        const base = pos(this.B[NECK[0]]);
+        const end = base.clone().add(skull);
+        // the head arrives heading forward, turned towards the side it has moved to
+        const towards = new THREE.Vector3(skull.x, 0, 0.35).normalize();
+        const c1 = base.clone().add(new THREE.Vector3(0, rise, 0)).addScaledVector(towards, rise * 0.1);
+        const c2 = end.clone().addScaledVector(towards, -arrive);
+        this.layChain(NECK.slice(0, -1), bezier(base, c1, c2, end, 12), weight);
     }
 
     /**
-     * Reaches the mouth (the tip of the lower jaw) towards `target` by bending the whole neck
-     * and the head. Each joint takes a share, so the neck curves instead of kinking. `weight`
-     * blends from the current pose (0) to the full reach (1).
+     * Turns the head to look along a direction in model space: `yaw` left, `pitch` up (both 0:
+     * straight ahead and level), `roll` tilted to its left. The head keeps that direction
+     * while the neck and body move beneath it, as an animal's does. `weight` blends from the
+     * current pose (0).
+     */
+    head({ pitch = 0, yaw = 0, roll = 0 } = {}, weight = 1) {
+        if (weight <= 0) return;
+        const look = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, -roll, "YXZ"));
+        const goal = look.multiply(this.headLevel);
+        const skull = this.B.SkullControl;
+        if (weight < 1) goal.slerp(skull.getWorldQuaternion(new THREE.Quaternion()), 1 - weight);
+        setWorldQuaternion(skull, goal);
+    }
+
+    /**
+     * Reaches the mouth (the tip of the lower jaw) towards `target` by bending the neck. Each
+     * joint takes a share, so the neck curves instead of kinking, and the head keeps the
+     * direction it looks in (see head). `weight` blends from the current pose (0) to the full
+     * reach (1).
      */
     reach(target, weight = 1) {
         if (weight <= 0) return;
-        const goal = this.mouth().lerp(target, weight);
-        const share = [0.25, 0.3, 0.35, 0.4, 0.45, 0.5];
+        const skull = this.B.SkullControl;
+        const look = skull.getWorldQuaternion(new THREE.Quaternion());
+        // with the head's direction kept, the mouth reaches the target when the skull reaches this
+        const goal = target.clone().sub(this.mouth().sub(pos(skull)));
+        goal.lerp(pos(skull), 1 - weight);
+        const chain = NECK.slice(0, -1);
+        const share = [0.25, 0.3, 0.35, 0.4, 0.45];
         for (let it = 0; it < 12; it++) {
-            for (let i = NECK.length - 1; i >= 0; i--) aim(this.B[NECK[i]], this.mouth(), goal, share[i]);
-            if (this.mouth().distanceTo(goal) < 0.005) break;
+            for (let i = chain.length - 1; i >= 0; i--) aim(this.B[chain[i]], pos(skull), goal, share[i]);
+            if (pos(skull).distanceTo(goal) < 0.005) break;
         }
+        setWorldQuaternion(skull, look);
+    }
+
+    /**
+     * Rolls the head and upper neck by `angle` (positive: to its left) about the line from the
+     * middle of the neck to the mouth, as an alligator twists what it has bitten: the mouth
+     * stays about where it is.
+     */
+    twistHead(angle) {
+        if (!angle) return;
+        const axis = this.mouth().sub(pos(this.B.Spine007)).normalize();
+        this.bend(["Spine008", "Spine009", "SkullControl"], axis, -angle, [1, 1.5, 2]);
     }
 
     /** Where the mouth is now. */
@@ -227,30 +306,41 @@ export class DragonRig {
      * current wing pose (0, e.g. spread for flight) to the full stance (1).
      */
     wingFoot(side, at, weight = 1) {
-        this.placeWing(side, at, (i) => this.foldedFinger(side, i), this.foldedEdge(side), weight);
+        this.placeWing(side, at, { fingers: (i) => this.foldedFinger(side, i), edge: this.foldedEdge(side), weight });
     }
 
-    /** Where finger i of a folded wing points in the stance: back and up along the flank. */
+    /**
+     * Where finger i of a folded wing points in the stance: up and back from the wrist,
+     * fanning out a little behind the forearm, so the folded wing stands up over the
+     * shoulder like a sail and the lower fingers clear the thighs.
+     */
     foldedFinger(side, i) {
         const s = side === "L" ? 1 : -1;
-        return new THREE.Vector3(s * (0.08 - i * 0.03), 0.62 - i * 0.07, -1).normalize();
+        return new THREE.Vector3(s * (0.08 + i * 0.05), 1 - i * 0.05, -0.3 + i * 0.07).normalize();
     }
 
     /** Where a folded wing's inner edge runs to in the stance: the flank behind the shoulder. */
     foldedEdge(side) {
         const s = side === "L" ? 1 : -1;
-        return new THREE.Vector3(this.mid + s * 0.26, 0.8, -0.3);
+        return new THREE.Vector3(this.mid + s * 0.26, 0.95, -0.25);
+    }
+
+    /** Which way a folded wing's elbow points in the stance: up and back over the shoulder, so the forearm slants like a front leg. */
+    foldedElbow(side) {
+        const s = side === "L" ? 1 : -1;
+        return new THREE.Vector3(s * 0.2, 0.8, -0.55);
     }
 
     /**
-     * Places a wing by its wrist: the arm bends (two-joint IK) so the wrist claw reaches `at`,
-     * finger i points along `fingerDir(i)`, and the membrane's inner edge runs from the elbow
-     * towards `edgeTo`, which keeps it on its own side of the body. `weight` blends from the
-     * current pose (0) to the placed one (1); on the way the wrist swings out to its own side,
-     * so the arms never cross over the back. `fingerWeight` does the same for the fingers, so
-     * they can fold or unfold before the arm moves.
+     * Places a wing by its wrist: the arm bends (two-joint IK) so the wrist claw reaches `at`
+     * with the elbow pointing towards `elbow` (a direction), finger i points along
+     * `fingers(i)`, and the membrane's inner edge runs from the elbow towards point `edge`,
+     * which keeps it on its own side of the body. `weight` blends from the current pose (0)
+     * to the placed one (1); on the way the wrist swings out to its own side, so the arms
+     * never cross over the back. `fingerWeight` does the same for the fingers, so they can
+     * fold or unfold before the arm moves.
      */
-    placeWing(side, at, fingerDir, edgeTo, weight = 1, fingerWeight = weight) {
+    placeWing(side, at, { fingers, edge, elbow = this.foldedElbow(side), weight = 1, fingerWeight = weight }) {
         if (weight <= 0 && fingerWeight <= 0) return;
         const s = side === "L" ? 1 : -1;
         const arm = this.B["Arm" + side];
@@ -259,19 +349,19 @@ export class DragonRig {
         if (weight > 0) {
             const goal = pos(wrist).lerp(at, weight);
             goal.x += s * 0.4 * 4 * weight * (1 - weight);
-            twoBoneIK(arm, forearm, wrist, goal);
+            const bend = pos(forearm).sub(pos(arm)).normalize().lerp(elbow.clone().normalize(), weight);
+            solveLimb(this.limbs["wing" + side], goal, bend);
         }
         const base = pos(wrist);
         FINGERS.forEach((f, i) => {
             const root = this.B[f + side + "001"];
             const mid = this.B[f + side + "002"];
             const tip = this.B[f + side + "003"];
-            const dir = fingerDir(i).normalize();
+            const dir = fingers(i).normalize();
             aim(root, pos(mid), base.clone().add(dir), fingerWeight);
             aim(mid, pos(tip), pos(mid).add(dir), fingerWeight);
         });
-        const edge = this.B["Elbow" + side + "001"];
-        aim(edge, pos(this.B["Elbow" + side + "002"]), edgeTo, weight);
+        aim(this.B["Elbow" + side + "001"], pos(this.B["Elbow" + side + "002"]), edge, weight);
     }
 
     /** The wing's plane normal: across the arm and the hand, pointing the same way for both wings after mirroring. */
@@ -301,8 +391,17 @@ export class DragonRig {
      * current pose (0) to the laid tail (1).
      */
     tailAlong(points, weight = 1) {
+        this.layChain(TAIL, points, weight);
+    }
+
+    /**
+     * Lays the bone chain `names` along a path from its first joint through `points` (see
+     * tailAlong). Each bone turns from its rest rotation the shortest way to its direction
+     * on the path, so its twist stays as in the rest pose however the chain curls.
+     */
+    layChain(names, points, weight = 1) {
         if (weight <= 0) return;
-        points = [pos(this.B[TAIL[0]]), ...points];
+        points = [pos(this.B[names[0]]), ...points];
         const lengths = [];
         for (let i = 1; i < points.length; i++) lengths.push(points[i].distanceTo(points[i - 1]));
         // the point `d` along the path from its start
@@ -314,14 +413,24 @@ export class DragonRig {
             const last = points.length - 1;
             return points[last].clone().add(points[last].clone().sub(points[last - 1]).normalize().multiplyScalar(d));
         };
+        const rootQ = this.B.Root.getWorldQuaternion(new THREE.Quaternion());
+        const restDir = new THREE.Vector3();
+        const toDir = new THREE.Vector3();
         let travelled = 0;
-        for (let i = 0; i < TAIL.length; i++) {
-            const bone = this.B[TAIL[i]];
-            const here = pos(bone);
-            // the last joint has no child: its tip lies one segment further along its own direction
-            const next = i + 1 < TAIL.length ? pos(this.B[TAIL[i + 1]]) : here.clone().add(here.clone().sub(pos(this.B[TAIL[i - 1]])));
-            travelled += here.distanceTo(next);
-            aim(bone, next, along(travelled), weight);
+        for (let i = 0; i < names.length; i++) {
+            const bone = this.B[names[i]];
+            const rest = this.restInRoot.get(bone);
+            // the chain's last joint reaches to its own child bone; without one (the tail's
+            // tip), it points on the way the joint before it does
+            const child = i + 1 < names.length ? this.B[names[i + 1]] : bone.children.find((c) => c.isBone);
+            const [from, to] = child ? [rest, this.restInRoot.get(child)] : [this.restInRoot.get(this.B[names[i - 1]]), rest];
+            restDir.subVectors(to.p, from.p);
+            travelled += child ? restDir.length() : 0;
+            restDir.normalize().applyQuaternion(rootQ);
+            toDir.subVectors(along(travelled), pos(bone)).normalize();
+            const goal = new THREE.Quaternion().setFromUnitVectors(restDir, toDir).multiply(rootQ.clone().multiply(rest.q));
+            if (weight < 1) goal.slerp(bone.getWorldQuaternion(new THREE.Quaternion()), 1 - weight);
+            setWorldQuaternion(bone, goal);
         }
     }
 
@@ -330,36 +439,77 @@ export class DragonRig {
         this.feet.find((f) => f.side === side).offset.copy(offset);
     }
 
-    /** Ends a frame: puts both hind feet on their planted spots (two-joint leg IK, feet kept flat), as far as `plant` says. */
+    /**
+     * Ends a frame: puts both hind feet on their planted spots (two-joint leg IK, feet kept
+     * flat), as far as `plant` says, then tips the dragon over if it is falling (see fallOver).
+     */
     settle() {
-        if (this.plant <= 0) return;
-        for (const f of this.feet) {
-            twoBoneIK(f.thigh, f.shin, f.foot, pos(f.foot).lerp(f.at.clone().add(f.offset), this.plant));
-            setWorldQuaternion(f.foot, f.q);
+        if (this.plant > 0) {
+            for (const f of this.feet) {
+                solveLimb(this.limbs["leg" + f.side], pos(f.foot).lerp(f.at.clone().add(f.offset), this.plant), this.hock);
+                setWorldQuaternion(f.foot, f.q);
+            }
         }
+        if (!this.toppled) return;
+        const { angle, pivot, slide } = this.toppled;
+        const R = this.B.Root;
+        const tip = new THREE.Quaternion().setFromAxisAngle(Z, -angle);
+        const at = pos(R).sub(pivot).applyQuaternion(tip).add(pivot);
+        at.x += slide;
+        setWorldQuaternion(R, tip.multiply(R.getWorldQuaternion(new THREE.Quaternion())));
+        R.position.copy(R.parent.worldToLocal(at));
+        R.updateMatrixWorld(true);
     }
 }
 
 /**
- * Two-joint IK: bends `upper` and `lower` so `end` reaches `target`, keeping the knee in the
- * plane it already bends in. A target out of reach is approached as far as the leg goes.
+ * A two-joint limb (`upper`, `lower`, ending at `end`) as it is in the rest pose: the
+ * lower bone's rest rotation, both bones' directions, and the hinge they bend about, in the
+ * upper bone's own frame.
  */
-export function twoBoneIK(upper, lower, end, target) {
-    const A = pos(upper, new THREE.Vector3());
-    const Bp = pos(lower, new THREE.Vector3());
-    const C = pos(end, new THREE.Vector3());
+function limb(upper, lower, end) {
+    const upperDir = lower.position.clone().normalize();
+    const lowerDir = end.position.clone().normalize().applyQuaternion(lower.quaternion);
+    const hinge = new THREE.Vector3().crossVectors(upperDir, lowerDir).normalize();
+    return { upper, lower, end, lowerRest: lower.quaternion.clone(), upperDir, hinge, bend: upperDir.angleTo(lowerDir) };
+}
+
+/** The rotation that turns the frame (x along `along`, y along `across`) to the world axes' frame. */
+function frame(along, across) {
+    const y = across.clone().addScaledVector(along, -across.dot(along)).normalize();
+    const m = new THREE.Matrix4().makeBasis(along, y, new THREE.Vector3().crossVectors(along, y));
+    return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+
+/**
+ * Two-joint IK: bends `l` (see limb) so its end reaches `target`, with the knee bending
+ * towards direction `pole` (by default, the way it already bends). The lower bone turns
+ * only about the limb's hinge, as a real elbow or knee does, so neither bone twists
+ * however far the limb swings. A target out of reach is approached as far as the limb goes.
+ */
+function solveLimb(l, target, pole = null) {
+    const A = pos(l.upper, new THREE.Vector3());
+    const Bp = pos(l.lower, new THREE.Vector3());
     const la = A.distanceTo(Bp);
-    const lb = Bp.distanceTo(C);
+    const lb = Bp.distanceTo(pos(l.end, new THREE.Vector3()));
     const toT = new THREE.Vector3().subVectors(target, A);
     const dist = THREE.MathUtils.clamp(toT.length(), Math.abs(la - lb) + 1e-4, la + lb - 1e-4);
     const dir = toT.normalize();
-    // the knee's current bend direction, square to the hip-target line
-    const pole = new THREE.Vector3().subVectors(Bp, A);
-    pole.addScaledVector(dir, -pole.dot(dir));
-    if (pole.lengthSq() < 1e-10) pole.set(0, 0, 1).addScaledVector(dir, -dir.z);
-    pole.normalize();
+    // the knee's bend direction, square to the hip-target line
+    const bend = pole ? pole.clone() : new THREE.Vector3().subVectors(Bp, A);
+    bend.addScaledVector(dir, -bend.dot(dir));
+    if (bend.lengthSq() < 1e-10) bend.set(0, 0, 1).addScaledVector(dir, -dir.z);
+    bend.normalize();
     const cosA = THREE.MathUtils.clamp((la * la + dist * dist - lb * lb) / (2 * la * dist), -1, 1);
-    const knee = A.clone().addScaledVector(dir, la * cosA).addScaledVector(pole, la * Math.sqrt(1 - cosA * cosA));
-    aim(upper, Bp, knee);
-    aim(lower, pos(end, new THREE.Vector3()), A.clone().addScaledVector(dir, dist));
+    const knee = A.clone().addScaledVector(dir, la * cosA).addScaledVector(bend, la * Math.sqrt(1 - cosA * cosA));
+    const upperDir = knee.clone().sub(A).normalize();
+    const lowerDir = A.clone().addScaledVector(dir, dist).sub(knee).normalize();
+    // the hinge in the world: square to both bones (for a straight limb, to the bend direction)
+    const hinge = new THREE.Vector3().crossVectors(upperDir, lowerDir);
+    if (hinge.lengthSq() < 1e-8) hinge.crossVectors(upperDir, bend);
+    hinge.normalize();
+    setWorldQuaternion(l.upper, frame(upperDir, hinge).multiply(frame(l.upperDir, l.hinge).invert()));
+    const turnAtKnee = new THREE.Quaternion().setFromAxisAngle(l.hinge, upperDir.angleTo(lowerDir) - l.bend);
+    l.lower.quaternion.copy(turnAtKnee.multiply(l.lowerRest));
+    l.lower.updateMatrixWorld(true);
 }

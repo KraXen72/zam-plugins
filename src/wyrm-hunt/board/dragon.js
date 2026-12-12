@@ -4,17 +4,18 @@
 import * as THREE from "three";
 import { turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { fireReactions } from "./fire.js";
-import { BASE_HEIGHT, DWARF_IDLE, buildDragon, miniBase, FALL_END, DWARF_HEIGHT } from "./models.js";
+import { DWARF_IDLE, buildDragon, miniBase, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
-import { BREATHE_FROM_INHALE, DRAGON_CLIPS, WALK_SPEED } from "../anim/dragon-clips.js";
+import { BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, CLIP_START_AFTER, DRAGON_CLIPS, FALL_IMPACT, FALL_TIME } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
 
-/** A bite that follows the rear skips the clip's own wind-up (its first 0.3 s). */
-const BITE_FROM_REAR = 0.3;
-/** Where each clip starts when it follows another: a bite after the rear, a breath after the inhale. */
-const START_AFTER = { "rear>bite": BITE_FROM_REAR, "rear>biteBlocked": BITE_FROM_REAR, "inhale>breathe": BREATHE_FROM_INHALE };
 /** How long a flight from hex to hex takes, in seconds. */
 export const FLIGHT_TIME = 1.3;
+
+/** How long the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
+export function glideTime(distance) {
+    return 0.55 * Math.max(1, distance / 1.7);
+}
 
 export const dragonMethods = {
     addDragon(m) {
@@ -57,7 +58,7 @@ export const dragonMethods = {
             baseMaterials,
             mixer,
             actions,
-            states: dragonStates((to, from) => this.playDragon(to, START_AFTER[from + ">" + to] || 0)),
+            states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
             figure,
             model,
@@ -134,38 +135,29 @@ export const dragonMethods = {
         const roll = this.dwarves[2].root.getObjectByName("net-roll");
         if (roll) roll.visible = !netted;
         // a fallen dragon lies still
-        if (D.fall > 0 && D.states.send("fall") && D.fall >= FALL_END) D.actions.fall.time = D.actions.fall.getClip().duration;
+        if (D.fall > 0 && D.states.send("fall") && D.fall >= FALL_TIME) D.actions.fall.time = D.actions.fall.getClip().duration;
         D.mixer.update(dt);
 
-        // walking or flying between hexes
+        // gliding on its base or flying between hexes
         let sink = 0;
-        let walking = 0;
         if (D.move) {
             const mv = D.move;
             D.targetYaw = yawTowards(mv.from, mv.to);
-            // a walk moves at the walk clip's pace, so the feet stay put on the ground; it
-            // starts once the dragon has turned the way it is going
+            // a glide starts once the dragon has turned the way it is going
             const facing = Math.abs(Math.atan2(Math.sin(D.targetYaw - D.yaw), Math.cos(D.targetYaw - D.yaw))) < 0.35;
-            const walkTime = mv.from.distanceTo(mv.to) / WALK_SPEED;
             if (mv.fly) mv.t += dt / FLIGHT_TIME;
-            else if (facing) mv.t += dt / Math.max(0.01, walkTime);
-            D.figure.position.lerpVectors(mv.from, mv.to, mv.fly ? smooth(mv.t) : Math.min(1, mv.t));
+            else if (facing) mv.t += dt / glideTime(mv.from.distanceTo(mv.to));
+            D.figure.position.lerpVectors(mv.from, mv.to, smooth(Math.min(1, mv.t)));
             if (mv.fly) {
                 D.figure.position.y = Math.sin(Math.PI * Math.min(1, mv.t)) * 1.6;
                 // the base sinks into the ground on take-off and rises again on landing
                 sink = smooth(Math.min(1, Math.min(mv.t, 1 - mv.t) * 5));
                 // the landing clip starts so that its feet touch down as the flight ends
                 if ((1 - mv.t) * FLIGHT_TIME <= D.actions.land.getClip().duration) D.states.send("land");
-            } else {
-                // the dragon steps off its base onto the board for the walk, and back on at the
-                // end: the base sinks away over the first and last quarter second
-                walking = smooth(Math.min(mv.t, 1 - mv.t) * (walkTime / 0.25));
-                sink = walking;
             }
             if (mv.t >= 1) {
                 D.figure.position.copy(mv.to);
                 D.move = null;
-                if (!mv.fly) D.states.send("arrive");
                 this.faceAct();
                 sink = 0;
             }
@@ -196,8 +188,6 @@ export const dragonMethods = {
         D.figure.getObjectByName("net").rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
-        // off its base, the dragon stands on the board itself, the base's height lower
-        D.model.position.y = -BASE_HEIGHT * walking;
 
         // acts; their events (a bite's contact) run on the same clock as their clips
         if (D.act) {
@@ -208,8 +198,10 @@ export const dragonMethods = {
                     e.done = true;
                     e.run();
                 }
-            // a rearing or inhaling dragon holds its pose until the defender answers (or gives up after 30 s)
-            const len = a.kind === "fire" ? 1.6 : a.kind === "roar" ? 1.4 : a.kind === "rear" || a.kind === "inhale" ? 30 : a.kind === "guard" ? 1.4 : 1.3;
+            // each act lasts as long as its clip; a rearing or inhaling dragon holds its pose
+            // until the defender answers (or gives up after 30 s)
+            const clip = { fire: "breathe", roar: "roar", guard: "guard", bite: a.blocked ? "biteBlocked" : "bite" }[a.kind];
+            const len = clip ? D.actions[clip].getClip().duration : 30;
             if (a.kind === "inhale") this.inhaleEmbers(a, B);
             if (a.t >= len) {
                 D.act = null;
@@ -230,17 +222,16 @@ export const dragonMethods = {
         }
 
         if (D.fall > 0) this.dragonFall(dt);
-        else if (D.model.rotation.z !== 0) {
-            // a new game after a fallen dragon: stand it up and light its eyes again
-            D.model.rotation.set(0, D.yaw, 0);
-            D.model.position.y = 0;
+        else if (D.dimmed) {
+            // a new game after a fallen dragon: light its eyes again
+            D.dimmed = false;
             for (const mat of D.materials) if (mat.name === "Yellow") mat.emissiveIntensity = 1.4;
         }
     },
 
     /**
      * Turns the dragon to the target of the attack it is making (and, for a bite, measures
-     * the lunge again). An attack can start while the dragon is still walking or flying,
+     * the lunge again). An attack can start while the dragon is still gliding or flying,
      * which turns it along its way; it faces the target once it has landed.
      */
     faceAct() {
@@ -272,32 +263,23 @@ export const dragonMethods = {
     },
 
     /**
-     * The dragon's death, on its own clock D.fall (seconds): it rears in agony with wings
-     * thrashing and jaws wide (to 0.7 s), its legs buckle (0.6 to 1.0 s), it topples onto
-     * its side and bounces once in a cloud of dust (impact at 1.5 s), then its wings, neck
-     * and jaw go slack and the glow fades from its eyes.
+     * The dragon's death, on its own clock D.fall (seconds): the fall clip roars one last
+     * time and topples it onto its side; here dust flies where it hits the ground
+     * (FALL_IMPACT) and the glow fades from its eyes.
      */
     dragonFall(dt) {
         const D = this.dragon;
         const before = D.fall;
-        D.fall = Math.min(FALL_END, D.fall + dt);
+        D.fall = Math.min(FALL_TIME, D.fall + dt);
         const s = D.fall;
-
-        // the fall clip moves the body; here the whole figure tips over onto its side
-
-        // falls with growing speed, like under gravity, then bounces once
-        const drop = Math.min(1, Math.max(0, (s - 0.8) / 0.7));
-        const bounce = s > 1.5 ? Math.sin(Math.PI * Math.min(1, (s - 1.5) / 0.35)) * 0.1 : 0;
-        const roll = 1.42 * drop * drop - bounce;
-        const buckle = smooth((s - 0.6) / 0.4);
-        D.model.rotation.set(0.12 * buckle * (1 - drop), D.yaw, roll);
+        D.dimmed = true;
         for (const mat of D.materials)
-            if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - 1.5) / 1.1)) + 0.05;
+            if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - FALL_IMPACT) / 1.1)) + 0.05;
 
-        if (before < 1.5 && s >= 1.5) {
-            // dust where the body hits the ground, on the side it falls to
+        if (before < FALL_IMPACT && s >= FALL_IMPACT) {
+            // dust where the body hits the ground, on its left, the side it falls to
             const side = new THREE.Vector3(Math.cos(D.yaw), 0, -Math.sin(D.yaw));
-            const at = D.figure.position.clone().addScaledVector(side, -0.55).setY(0.15);
+            const at = D.figure.position.clone().addScaledVector(side, 0.2).setY(0.15);
             this.sparkBurst(at, null, { color: "#9a8466", count: 40, speed: 2.2, size: 0.55, life: 1.6, dust: true });
         }
     },
@@ -320,20 +302,20 @@ export const dragonMethods = {
     /**
      * Lunges at dwarf `target`. A blocked bite meets the dwarf's shield or weapon: the dwarf
      * raises it as the jaws arrive and the dragon recoils. Otherwise the jaws close on the
-     * dwarf, which rocks back and recovers. Both happen on the bite's own clock (see
-     * animateDragon), so the dwarf reacts only when the teeth arrive. Returns the seconds
-     * until they do.
+     * dwarf, the dragon shakes him in its thrash and throws him back as it lets go. Both
+     * happen on the bite's own clock (see animateDragon), so the dwarf reacts only when the
+     * teeth arrive. Returns the seconds until they do.
      */
     resolveBite(target, blocked, dmg) {
         const D = this.dragon;
         // an already rearing dragon goes straight into the lunge
-        const t = D.act && D.act.kind === "rear" ? 0.3 : 0;
+        const t = D.act && D.act.kind === "rear" ? BITE_FROM_REAR : 0;
         const events = [];
         if (blocked) {
-            // the lunge stops at the shield at 0.55 s
-            events.push({ at: 0.3, run: () => this.blockDwarf(target) });
+            // the shield comes up while the jaws are on their way
+            events.push({ at: BITE_CONTACT - 0.25, run: () => this.blockDwarf(target) });
             events.push({
-                at: 0.55,
+                at: BITE_CONTACT,
                 run: () => {
                     const d = this.dwarves[target];
                     this.dragonFlinch(0.4, false);
@@ -344,20 +326,21 @@ export const dragonMethods = {
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 },
             });
-        } else
-            // the jaws close on the dwarf at 0.6 s
+        } else {
             events.push({
-                at: 0.6,
+                at: BITE_CONTACT,
                 run: () => {
-                    this.knockBack(target);
                     this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
+                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT);
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
+            events.push({ at: BITE_RELEASE, run: () => this.knockBack(target) });
+        }
         this.faceDwarf(target);
         D.act = { kind: "bite", t, blocked, events, target };
         D.states.send(blocked ? "biteBlocked" : "bite");
-        return (blocked ? 0.55 : 0.6) - t;
+        return BITE_CONTACT - t;
     },
 
     /** The far end of a fire burst in direction `dir` (an index into the six hex directions), on the ground. */

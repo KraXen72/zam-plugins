@@ -131,6 +131,11 @@ export function checkClip(dragon, mixer, clip) {
     const crossTime = new Map(); // fault -> { value: seconds crossed, t: first time }
 
     const action = mixer.clipAction(clip);
+    // a one-shot clip holds its last frame at its end, instead of wrapping round to its start
+    if (!clip.userData.loop) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+    }
     action.play();
     const frames = Math.round(clip.duration * FPS);
     const planted = ["FootL", "FootR", "ClawL", "ClawR"].map((n) => dragon.bones[n]);

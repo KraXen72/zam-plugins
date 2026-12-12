@@ -2,8 +2,7 @@
 // plays, and the board's events move it between them. A move that does not fit the current
 // state is ignored, e.g. a guard while flying.
 //
-//   idle         standing on its folded wings
-//   walk         walking to another hex (arrive: back to idle)
+//   idle         standing on its folded wings; it also glides to another hex on its base this way
 //   takeoff      crouch and first wing beats (finished: fly)
 //   fly          flying to another hex or out of the valley (land: landing)
 //   land         flaring the wings and touching down (finished: idle)
@@ -26,7 +25,7 @@ const reset = transition("reset", "idle");
 const back = transition("finished", "idle");
 const leave = transition("leave", "fly");
 const fall = transition("fall", "fall");
-const moves = [transition("walk", "walk"), transition("takeoff", "takeoff")];
+const moves = [transition("takeoff", "takeoff")];
 const attacks = [transition("rear", "rear"), transition("bite", "bite"), transition("biteBlocked", "biteBlocked"), transition("inhale", "inhale"), transition("breathe", "breathe")];
 const reactions = [transition("guard", "guard"), transition("hurt", "hurt"), transition("roar", "roar")];
 /** Everything a dragon standing on the ground can start, besides its own way out. */
@@ -34,7 +33,6 @@ const grounded = [reset, leave, fall, ...moves, ...attacks, ...reactions];
 
 const machine = createMachine("idle", {
     idle: state(...grounded),
-    walk: state(transition("arrive", "idle"), ...grounded),
     takeoff: state(reset, leave, fall, transition("finished", "fly"), transition("land", "land")),
     fly: state(reset, leave, fall, transition("land", "land")),
     land: state(back, ...grounded),

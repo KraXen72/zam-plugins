@@ -476,9 +476,6 @@ export function buildDragon(m) {
     return { model, root, bones };
 }
 
-/** How long the dragon's death takes, in seconds (see dragonFall). */
-export const FALL_END = 2.8;
-
 /**
  * A copy of a geometry with plain float position, normal and uv attributes. The
  * compressed models store them as quantized integers, which cannot be merged with others.

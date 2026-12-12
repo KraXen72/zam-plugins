@@ -3,7 +3,7 @@
 //
 //   node src/wyrm-hunt/anim/run.mjs rig [clip] [t]       bone positions in the rest pose, or in a clip at time t, as JSON
 //   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); env FRAMES=n SIZE=px, or AT=seconds for one moment
-//   node src/wyrm-hunt/anim/run.mjs check <clip>          clipping, ground, sliding and jerk faults, worst first
+//   node src/wyrm-hunt/anim/run.mjs check [clip]          clipping, ground, sliding and jerk faults, worst first (no clip: every clip; env LIMIT=n faults each)
 //   node src/wyrm-hunt/anim/run.mjs viewer                writes the live viewer page and prints its address on the dev server
 //
 // The game build (npm run build:wyrm-hunt) must have run once: it caches the models.
@@ -100,9 +100,14 @@ async function main() {
             const url = await page.evaluate(([name, o]) => window.harness.sheet(name, JSON.parse(o)), [clip || null, JSON.stringify(options)]);
             console.log(savePng("sheet-" + (clip || "rest"), url));
         } else if (command === "check") {
-            const faults = await page.evaluate((name) => window.harness.check(name), clip);
-            if (!faults.length) console.log("no faults");
-            for (const f of faults) console.log(`${f.fault}  ${f.value}  at ${f.t}s`);
+            const names = clip ? [clip] : await page.evaluate(() => Object.keys(window.harness.clips));
+            const limit = Number(process.env.LIMIT) || Infinity;
+            for (const name of names) {
+                const faults = await page.evaluate((n) => window.harness.check(n), name);
+                if (names.length > 1) console.log("== " + name);
+                if (!faults.length) console.log("no faults");
+                for (const f of faults.slice(0, limit)) console.log(`${f.fault}  ${f.value}  at ${f.t}s`);
+            }
         } else console.error("commands: rig, sheet, check");
     } finally {
         await browser.close();

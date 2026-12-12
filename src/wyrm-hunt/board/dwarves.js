@@ -281,6 +281,15 @@ export const dwarfMethods = {
         d.knock = { t: 0, away, strength };
     },
 
+    /**
+     * Dwarf i is held in the dragon's jaws for `len` seconds and shaken from side to side in
+     * time with its thrash (the bite clip rolls its head every 0.24 s, starting just after
+     * the jaws close).
+     */
+    shakeDwarf(i, len) {
+        this.dwarves[i].shake = { t: 0, len };
+    },
+
     animateDwarves(dt) {
         for (let i = 0; i < this.dwarves.length; i++) {
             const d = this.dwarves[i];
@@ -326,6 +335,16 @@ export const dwarfMethods = {
                     d.knock = null;
                     body.position.x = body.position.z = 0;
                     body.rotation.x = 0;
+                }
+            }
+            if (d.shake) {
+                const sh = d.shake;
+                sh.t += dt;
+                const held = Math.sin(Math.PI * Math.min(1, sh.t / sh.len));
+                body.rotation.z = 0.2 * held * Math.sin(((sh.t - 0.05) / 0.24) * Math.PI * 2);
+                if (sh.t >= sh.len) {
+                    d.shake = null;
+                    body.rotation.z = 0;
                 }
             }
             if (d.lie) this.animateLying(d, dt);
