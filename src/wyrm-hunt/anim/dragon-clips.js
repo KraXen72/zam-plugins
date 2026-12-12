@@ -345,8 +345,13 @@ export const fall = {
             tailWeight: down,
         });
         shake(rig, t, 0.1 * keys(t, [[0.45, 0], [0.55, 1], [1.05, 1], [1.15, 0]]), 26);
-        // the right wing, on top once it has fallen, comes loose and lies folded over the flank
-        rig.placeWing("R", V(-0.45, 0.3, 0.3), { fingers: (i) => V(-0.1 - 0.05 * i, -0.1 - 0.05 * i, -1), edge: V(-0.3, 0.8, -0.2), elbow: V(-0.6, 0.8, -0.3), weight: limp });
+        // the right wing, on top once it has fallen, comes loose and drapes back over its back
+        rig.placeWing("R", V(-0.12, 0.95, 0.3), {
+            fingers: (i) => V(0.06 * i, 0.12 + 0.04 * i, -1),
+            edge: V(-0.2, 0.8, -0.4),
+            elbow: V(-0.6, 1, -0.1),
+            weight: limp,
+        });
         rig.plant = 1 - keys(t, [[1.35, 0], [1.8, 1]]);
         // it comes to lie on its folded left wing
         rig.fallOver(1.45 * down - bounce, 0.58, -0.65 * keys(t, [[1.35, 0], [FALL_IMPACT, 1]]));
@@ -379,8 +384,10 @@ export const guard = {
         stand(rig, {
             forward: -0.25 * lurch,
             pitch: 0.2 * lurch + 0.12 * cover,
-            neck: [0, 0.08 * lurch - 0.12 * tuck, -0.06 * lurch - 0.2 * tuck],
-            head: { pitch: 0.3 * lurch * (1 - tuck) - 0.7 * tuck },
+            // the tall neck folds down, so the head hides behind the closed wings
+            neck: [0, 0.08 * lurch - 0.4 * tuck, -0.06 * lurch - 0.22 * tuck],
+            rise: -0.2 * tuck,
+            head: { pitch: 0.3 * lurch * (1 - tuck) - 0.6 * tuck },
             jaw: 0.3 * lurch,
         });
         const m = rig.mid;
