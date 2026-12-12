@@ -126,8 +126,15 @@ export function checkClip(dragon, mixer, clip) {
     // thin parts (the wing membranes) pass through each other without any capsule noticing:
     // test their surfaces for crossing. The rest pose is no baseline here: its raised wings
     // already cross each other behind the back.
-    const surfaces = regionSurfaces(verts);
-    const crossings = () => SURFACE_PAIRS.filter(([a, b]) => surfaces.has(a) && surfaces.has(b) && surfacesCross(surfaces.get(a), surfaces.get(b)));
+    const surfaces = regionSurfaces(verts, sameRegion);
+    const panels = regionSurfaces(verts, wingPanel);
+    // a wing's skin already meets itself at the wrist, where every finger starts: triangles
+    // crossing there in the rest pose are not faults
+    const restCross = new Map();
+    for (const [a, b] of WING_SELF_PAIRS)
+        if (panels.has(a) && panels.has(b) && surfacesCross(panels.get(a), panels.get(b))) restCross.set(a + "|" + b, crossingBones(panels.get(a), panels.get(b)).ids);
+    const surfacePairs = [...SURFACE_PAIRS.map(([a, b]) => [surfaces, a, b]), ...WING_SELF_PAIRS.map(([a, b]) => [panels, a, b])];
+    const crossings = () => surfacePairs.filter(([set, a, b]) => set.has(a) && set.has(b) && surfacesCross(set.get(a), set.get(b)));
     const crossTime = new Map(); // fault -> { value: seconds crossed, t: first time }
 
     const action = mixer.clipAction(clip);
@@ -153,11 +160,12 @@ export function checkClip(dragon, mixer, clip) {
         const t = f / FPS;
         mixer.setTime(t);
         dragon.model.updateMatrixWorld(true);
-        for (const pair of crossings()) {
-            const key = "clipping: " + pair[0] + " through " + pair[1] + " (seconds)";
+        for (const [set, a, b] of crossings()) {
+            const found = crossingBones(set.get(a), set.get(b), restCross.get(a + "|" + b));
+            if (!found.hits) continue;
+            const key = "clipping: " + a + " through " + b + " (seconds)";
             const c = crossTime.get(key) || { value: 0, t, hits: 0, where: "" };
             c.value += 1 / FPS;
-            const found = crossingBones(surfaces.get(pair[0]), surfaces.get(pair[1]));
             if (found.hits > c.hits) Object.assign(c, { t, hits: found.hits, where: found.where });
             crossTime.set(key, c);
         }
@@ -233,8 +241,46 @@ const SURFACE_PAIRS = [
     ["tail", "body"],
 ];
 
-/** Each body part's surface: the triangles whose corners all belong to it, as a geometry that surfacesCross keeps up to date. */
-function regionSurfaces(verts) {
+/** A triangle's body part when all its corners belong to it (else null): the surfaces tested against each other in SURFACE_PAIRS. */
+function sameRegion(tri) {
+    const region = regionOf(tri[0].bone.name);
+    return tri.every((v) => regionOf(v.bone.name) === region) ? region : null;
+}
+
+/**
+ * The parts of a wing: the upper arm, the forearm, the four fingers and the inner edge that
+ * runs to the body. Skin joins them where their bones meet, so two triangles moved by the
+ * same part are neighbours in the skin; triangles that share no part must never cross.
+ */
+const WING_PARTS = [
+    ["arm", /^(Arm|Shoulder)/],
+    ["fore", /^(Forearm|Claw|Bone002)/],
+    ["f1", /^Finger1/],
+    ["f2", /^Finger2/],
+    ["f3", /^Finger3/],
+    ["f4", /^Finger4/],
+    ["edge", /^Elbow/],
+];
+const wingPart = (name) => WING_PARTS.findIndex(([, re]) => re.test(name));
+
+/** A wing triangle's panel, named by the first wing part among its corners (e.g. "wingR f2"), or null for the rest of the body. */
+function wingPanel(tri) {
+    const region = sameRegion(tri);
+    if (!region || !region.startsWith("wing")) return null;
+    const first = Math.min(...tri.map((v) => wingPart(v.bone.name)));
+    return first < 0 ? null : region + " " + WING_PARTS[first][0];
+}
+
+/** The wing parts that move a triangle's corners, as bits (see WING_PARTS). */
+function partsOf(tri) {
+    return tri.reduce((bits, v) => (wingPart(v.bone.name) >= 0 ? bits | (1 << wingPart(v.bone.name)) : bits), 0);
+}
+
+/** Every pair of panels of one wing, for a wing folding through itself (crossingBones leaves out triangles that share a part). */
+const WING_SELF_PAIRS = ["wingL", "wingR"].flatMap((wing) => WING_PARTS.flatMap(([a], i) => WING_PARTS.slice(i + 1).map(([b]) => [wing + " " + a, wing + " " + b])));
+
+/** Triangles grouped into surfaces by `keyOf(tri)` (null leaves a triangle out), each as a geometry that surfacesCross keeps up to date. */
+function regionSurfaces(verts, keyOf) {
     const byMesh = new Map();
     for (const v of verts) {
         if (!byMesh.has(v.mesh)) byMesh.set(v.mesh, []);
@@ -245,8 +291,8 @@ function regionSurfaces(verts) {
         const index = mesh.geometry.index;
         for (let k = 0; k < index.count; k += 3) {
             const tri = [list[index.getX(k)], list[index.getX(k + 1)], list[index.getX(k + 2)]];
-            const region = regionOf(tri[0].bone.name);
-            if (tri.some((v) => regionOf(v.bone.name) !== region)) continue;
+            const region = keyOf(tri);
+            if (!region) continue;
             if (!tris.has(region)) tris.set(region, []);
             tris.get(region).push(tri);
         }
@@ -276,15 +322,19 @@ function surfacesCross(a, b) {
 
 /**
  * Where two surfaces cross (positions already updated by surfacesCross): the number of
- * crossing triangle pairs, and the bones that move the crossing triangles most often.
+ * crossing triangle pairs, the bones that move the crossing triangles most often, and the
+ * pairs themselves (`ids`, as "a:b" triangle numbers). Pairs in `skip` are left out, and so
+ * are triangles moved by a common wing part (neighbours in a wing's skin, see WING_PARTS).
  */
-function crossingBones(a, b) {
+function crossingBones(a, b, skip = null) {
     const bvh = new MeshBVH(b.geometry);
     const pos = a.geometry.attributes.position;
     const tri = new ExtendedTriangle();
     const box = new THREE.Box3();
     const counts = new Map();
-    let hits = 0;
+    const ids = new Set();
+    a.parts ??= a.tris.map(partsOf);
+    b.parts ??= b.tris.map(partsOf);
     for (let k = 0; k < a.tris.length; k++) {
         tri.a.fromBufferAttribute(pos, k * 3);
         tri.b.fromBufferAttribute(pos, k * 3 + 1);
@@ -295,10 +345,14 @@ function crossingBones(a, b) {
             intersectsBounds: (bounds) => bounds.intersectsBox(box),
             intersectsTriangle: (other, index) => {
                 if (!other.intersectsTriangle(tri)) return false;
-                hits++;
                 // the BVH reorders its index; each triangle's first corner gives its original slot
                 const first = b.geometry.index ? b.geometry.index.getX(index * 3) : index * 3;
-                const name = a.tris[k][0].bone.name + " x " + b.tris[Math.floor(first / 3)][0].bone.name;
+                const j = Math.floor(first / 3);
+                const id = k + ":" + j;
+                if (a.parts[k] & b.parts[j]) return false;
+                if (skip && skip.has(id)) return false;
+                ids.add(id);
+                const name = a.tris[k][0].bone.name + " x " + b.tris[j][0].bone.name;
                 counts.set(name, (counts.get(name) || 0) + 1);
                 return false;
             },
@@ -309,5 +363,5 @@ function crossingBones(a, b) {
         .slice(0, 3)
         .map(([n]) => n)
         .join(", ");
-    return { hits, where };
+    return { hits: ids.size, where, ids };
 }

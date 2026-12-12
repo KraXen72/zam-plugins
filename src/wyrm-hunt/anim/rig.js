@@ -311,18 +311,21 @@ export class DragonRig {
 
     /**
      * Where finger i of a folded wing points: back along the forearm from the wrist towards
-     * the elbow, as a bat folds its hand, each finger fanned a little further back and a
-     * little further out than the one before. Folded in that order, the skin between two
-     * fingers lies between them and never crosses another finger's. Call it once the arm
-     * is placed (placeWing does).
+     * the elbow, as a bat folds its hand, and fanned out backwards and down over the flank so
+     * the skin hangs low like a cloak. The fingers keep the order they have in the open wing:
+     * the fourth lies next to the forearm, the first (the wing's leading edge) fans out
+     * furthest. Folded in that order, the skin between two fingers lies between them and
+     * never crosses another finger's. Call it once the arm is placed (placeWing does).
      */
-    foldedFinger(side, i) {
+    foldedFinger(side, i, spread = 1) {
         const s = side === "L" ? 1 : -1;
         const along = pos(this.B["Forearm" + side]).sub(pos(this.B["Claw" + side])).normalize();
-        // backwards, square to the forearm
-        const back = new THREE.Vector3(0, 0, -1).addScaledVector(along, along.z).normalize();
-        const fan = 0.08 + 0.09 * i;
-        return along.multiplyScalar(Math.cos(fan)).addScaledVector(back, Math.sin(fan)).add(new THREE.Vector3(s * 0.05 * (i + 1), 0, 0)).normalize();
+        // backwards and down, square to the forearm, without flaring out to the side
+        const back = new THREE.Vector3(0, -1, -0.8).normalize();
+        back.addScaledVector(along, -back.dot(along)).setX(0).normalize();
+        const fan = (0.2 + 0.15 * (3 - i)) * spread;
+        // the fan lies along the flank, each finger a little further out than the one inside it
+        return along.multiplyScalar(Math.cos(fan)).addScaledVector(back, Math.sin(fan)).setX(s * (0.12 + 0.03 * (3 - i))).normalize();
     }
 
     /** Where a folded wing's inner edge runs to in the stance: down the flank behind the shoulder, so the skin from the arm to the body lies flat along the side. */

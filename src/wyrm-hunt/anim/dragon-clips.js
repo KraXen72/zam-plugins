@@ -229,15 +229,38 @@ export const breathe = {
     },
 };
 
-/** The roar's wings, by `weight` from the stance: the wrists come off the ground and the wings rise in a V behind the head, fanned open. */
+/**
+ * Where the fingers of a raised wing point, finger 1 to 4: fanned in order from forward and
+ * up (next to the forearm, which reaches forward and down to the wrist) round to back
+ * (next to the skin that runs to the body), so no finger's skin crosses another's.
+ */
+const RAISED_FINGERS = [
+    [0.5, 0.8, 0.35],
+    [0.45, 1, 0.05],
+    [0.35, 1, -0.3],
+    [0.25, 0.7, -0.7],
+];
+
+/**
+ * The roar's wings, by `weight` from the stance: the wrists come off the ground and the
+ * wings rise in a V behind the head, fanned open. On the way the folded fingers first draw
+ * together along the forearm, keeping their order, then fan out into the raised wing, so
+ * they never sweep through each other or the arm.
+ */
 function raiseWings(rig, weight) {
     if (weight <= 0) return;
     for (const [side, s] of SIDES) {
+        const fingers = (i) => {
+            if (weight < 0.4) return rig.foldedFinger(side, i, 1 - 0.5 * (weight / 0.4));
+            return rig.foldedFinger(side, i, 0.5).lerp(V(s * RAISED_FINGERS[i][0], RAISED_FINGERS[i][1], RAISED_FINGERS[i][2]).normalize(), (weight - 0.4) / 0.6);
+        };
         rig.placeWing(side, V(s * 0.55, 0.75, 0.5), {
-            fingers: (i) => V(s * (0.25 + 0.15 * i), 1 - 0.08 * i, -0.15 - 0.12 * i),
-            edge: V(s * 0.3, 0.9, -0.1),
+            fingers,
+            // the skin from the elbow to the body runs down the flank, behind the arm
+            edge: rig.foldedEdge(side),
             elbow: V(s * 0.7, 0.7, -0.2),
             weight,
+            fingerWeight: 1,
         });
     }
 }
@@ -305,25 +328,28 @@ export const fall = {
         // the head drops as the roar gives out, and the body goes slack as it falls
         const sag = keys(t, [[1.1, 0], [1.6, 1]]);
         const limp = keys(t, [[1.35, 0], [2.1, 1]]);
+        // it falls with growing speed, like under gravity, and bounces once
+        const drop = Math.min(1, Math.max(0, (t - 1.35) / (FALL_IMPACT - 1.35)));
+        const down = drop * drop;
+        const bounce = 0.08 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - FALL_IMPACT) / 0.3)));
         roaring(rig, up, keys(t, [[0, 0], [0.35, 1], [1.15, 1], [1.5, 0.6], [2.2, 0.35]]), {
             pitch: 0.12 * up - 0.17 * limp,
             lift: 0.02 * up - 0.1 * limp,
             roll: 0.06 * sag * (1 - limp),
-            // the dead head lies on the ground beside it (to its left, which becomes down)
-            neck: [0.3 * limp, 0.06 * up - 0.12 * sag - 0.77 * limp, 0.02 * up + 0.3 * limp],
+            // the head and tail come to lie on the ground as the body tips over onto its left
+            // side, which becomes the ground: they go there only as fast as it falls
+            neck: [0.3 * down, 0.06 * up - 0.12 * sag - 0.77 * down, 0.02 * up + 0.3 * down],
             rise: 0.05 * up - 0.3 * limp,
             head: { pitch: 0.5 * up - 0.3 * sag + 0.1 * limp, roll: 0.2 * limp },
             tail: DEAD_TAIL,
-            tailWeight: limp,
+            tailWeight: down,
         });
         shake(rig, t, 0.1 * keys(t, [[0.45, 0], [0.55, 1], [1.05, 1], [1.15, 0]]), 26);
         // the right wing, on top once it has fallen, comes loose and lies folded over the flank
         rig.placeWing("R", V(-0.45, 0.3, 0.3), { fingers: (i) => V(-0.1 - 0.05 * i, -0.1 - 0.05 * i, -1), edge: V(-0.3, 0.8, -0.2), elbow: V(-0.6, 0.8, -0.3), weight: limp });
-        // it falls with growing speed, like under gravity, and bounces once
-        const drop = Math.min(1, Math.max(0, (t - 1.35) / (FALL_IMPACT - 1.35)));
-        const bounce = 0.08 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - FALL_IMPACT) / 0.3)));
         rig.plant = 1 - keys(t, [[1.35, 0], [1.8, 1]]);
-        rig.fallOver(1.45 * drop * drop - bounce, 0.45, -0.55 * keys(t, [[1.35, 0], [FALL_IMPACT, 1]]));
+        // it comes to lie on its folded left wing
+        rig.fallOver(1.45 * down - bounce, 0.58, -0.65 * keys(t, [[1.35, 0], [FALL_IMPACT, 1]]));
     },
 };
 
