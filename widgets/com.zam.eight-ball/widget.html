@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.2",
+                "version": "1.9.3",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -5546,8 +5546,8 @@
                 // one caption per shot, shown while it plays
                 const nm = names(g);
                 const capOf = (rec) =>
-                    nm[0] + " vs " + nm[1] + " Â· shot " + rec.n + " by " + nameOf(rec.sender) +
-                    (rec.to && rec.to.msg ? " Â· " + rec.to.msg : "");
+                    nm[0] + " vs " + nm[1] + " · shot " + rec.n + " by " + nameOf(rec.sender) +
+                    (rec.to && rec.to.msg ? " · " + rec.to.msg : "");
                 let captions = "";
                 segs.forEach((s, si) => {
                     let a = "";
@@ -5565,7 +5565,7 @@
                 });
                 const title =
                     segs.length > 1
-                        ? nm[0] + " vs " + nm[1] + " Â· shots " + segs[0].rec.n + "â€“" + segs[segs.length - 1].rec.n
+                        ? nm[0] + " vs " + nm[1] + "  · shots " + segs[0].rec.n + "–" + segs[segs.length - 1].rec.n
                         : capOf(segs[0].rec);
 
                 return (

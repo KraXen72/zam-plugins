@@ -108,12 +108,12 @@
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.9.2",
+            "version": "1.9.3",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "30e0d2da0d5be7aac5954851dc27298c7d482bf6764d6915c96f16ba5b06df83",
-            "size": 301214,
+            "sha256": "e3644dce837f95e1bc5978a28196676aaa483ea0480a0fb92bf03dcd4e9ed9a4",
+            "size": 301204,
             "icon": {
                 "path": "widgets/com.zam.eight-ball/icon.png",
                 "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
