@@ -225,6 +225,30 @@ export interface RoomActionItem {
         isSpace: boolean;
     }): void | Promise<void>;
 }
+/** A colour for a mention badge: "accent" (brand), "success", "warning" or
+ *  "muted". */
+export type MentionBadgeColor = "accent" | "success" | "warning" | "muted";
+/** What a mention badge's `match()` is given for one timeline event. */
+export interface MentionBadgeEvent {
+    /** The decrypted content. */
+    content: unknown;
+    sender: string;
+    /** Origin server timestamp, ms. */
+    ts: number;
+    /** The event type, e.g. "m.room.message". */
+    type: string;
+}
+/** A second counter beside the red mention badge. Zam counts the unread,
+ *  loaded events that mention you and that `match` accepts; those leave the
+ *  red count and show on this badge (`label` as the tooltip). An event counts
+ *  for the first badge that matches it. A throwing `match` counts as no
+ *  match. Needs the "messages:read" capability. */
+export interface MentionBadgeSpec {
+    id?: string;
+    label: string;
+    color: MentionBadgeColor;
+    match(event: MentionBadgeEvent): boolean;
+}
 /** Renders timeline events Zam has no view of its own for: a custom event
  *  type (`eventType`, e.g. "com.example.superreact"), or a custom `msgtype`
  *  of `m.room.message`. Zam's own types can't be taken over. */
@@ -291,6 +315,12 @@ export type SwipeHandler = (ctx: {
     canEdit: boolean;
     threshold: SwipeThreshold;
 }) => void;
+export interface SwipeOptions {
+    /** Share of the screen width (0-100) a leftward swipe must reach to count as
+     *  the far (edit) threshold. Read at each gesture start; core falls back to
+     *  its default when no plugin supplies one. */
+    editDistancePercent?: () => number;
+}
 export type PluginEventName = "message" | "message-sent" | "timeline" | "reaction-added" | "member-join" | "typing" | "room-enter" | "room-update" | "notification" | "sync";
 /** A timeline event as plugins see it: a plain copy, never a MatrixEvent. */
 export interface PluginTimelineEvent {
@@ -877,7 +907,7 @@ export interface ZamPluginApi {
         /** Fired when a message row is swiped left past a threshold (item 6).
          *  short = reply intent, far = edit intent (gated on canEdit: your own
          *  editable text message). Detection stays core; the action is the plugin's. */
-        onSwipe(handler: SwipeHandler): Disposable;
+        onSwipe(handler: SwipeHandler, options?: SwipeOptions): Disposable;
         addAction(action: MessageActionItem): Disposable;
         decorate(fn: MessageDecorator): Disposable;
         /** Text under a voice message (`m.audio`) with the sender's waveform,
@@ -907,6 +937,10 @@ export interface ZamPluginApi {
     rooms: {
         /** An entry in a room's context menu. */
         addAction(action: RoomActionItem): Disposable;
+        /** A counter beside the red mention badge in the room list and space
+         *  bar, for the mentions `match` accepts. Needs the "messages:read"
+         *  capability. */
+        addMentionBadge(spec: MentionBadgeSpec): Disposable;
     };
     /** The member list and profile cards. */
     members: {

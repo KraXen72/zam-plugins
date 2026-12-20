@@ -109,6 +109,13 @@ It synthesises every sound with Web Audio, so there are no audio files to inline
 
 Browsers start audio only after a user gesture, so sounds before the first click or key press are skipped.
 
+## Blue pings
+
+A turn notice or other message that should draw attention can be tagged with a top-level
+`moe.crafty.matrix.blue_ping: true` key next to its normal `m.mentions`, so every client pings
+for it as usual. Zam shows such a message on a blue badge instead of the red mention badge, but
+only when the Blue Pings plugin (`com.zam.blue-pings`) is enabled. Other clients ignore the key.
+
 ## Live updates
 
 Turn-based widgets send each move as a room event. A real-time game (several players
