@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.5",
+                "version": "1.9.6",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -2595,7 +2595,17 @@
             // event id -> gid of each "new", and the games a player deleted.
             const gameEvents = new Map();
             const newEventGame = new Map();
-            const deleted = new Set();
+            // Remembered on this device too: after the widget is reopened Zam can serve a
+            // deleted game's events again before the redactions, which brought the game back.
+            const deletedNow = new Set();
+            const deletedKey = (gid) => "eightball.deleted." + me + "." + gid;
+            const deleted = {
+                has: (gid) => deletedNow.has(gid) || storeGet(deletedKey(gid)) === "1",
+                add: (gid) => {
+                    deletedNow.add(gid);
+                    storeSet(deletedKey(gid), "1");
+                },
+            };
             function recordEvent(gid, id, sender, kind) {
                 if (!id) return;
                 let list = gameEvents.get(gid);
