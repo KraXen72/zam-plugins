@@ -18,15 +18,6 @@
             "path": "plugins/com.zam.emoji-stealer"
         },
         {
-            "id": "com.zam.example-theme",
-            "name": "Example Theme",
-            "version": "1.0.1",
-            "description": "An example theme: pick a colour scheme, and see how a plugin ships its own CSS. Copy it to make your own.",
-            "author": "az4521",
-            "path": "plugins/com.zam.example-theme",
-            "category": "theme"
-        },
-        {
             "id": "com.zam.dpdfnet",
             "name": "DPDFNet noise filter",
             "version": "1.2.1",
@@ -223,6 +214,68 @@
                 "path": "widgets/com.zam.wyrm-hunt/icon.png",
                 "sha256": "4bb091777f9f8519481c0a02d6f5b8b827d0fdebb18075ea07dc67500da396d0",
                 "size": 91504
+            }
+        }
+    ],
+    "themes": [
+        {
+            "id": "com.zam.forest",
+            "name": "Forest",
+            "version": "1.0.0",
+            "description": "Dark green backgrounds with a leafy green accent.",
+            "author": "az4521",
+            "path": "themes/com.zam.forest/theme.json",
+            "sha256": "a88af89276ddaf295552279a052e8102ac125327fc78a3add0231ff9f0b529fa",
+            "size": 321,
+            "base": "dark",
+            "colors": {
+                "accent": "#4fbf7f",
+                "background": "#16211b",
+                "backgroundSecondary": "#101a15",
+                "backgroundTertiary": "#0b120e",
+                "backgroundHover": "#1d2c24",
+                "backgroundSelected": "#25382d",
+                "divider": "#2f4538"
+            }
+        },
+        {
+            "id": "com.zam.midnight",
+            "name": "Midnight",
+            "version": "1.0.0",
+            "description": "A deep blue night theme with indigo accents.",
+            "author": "az4521",
+            "path": "themes/com.zam.midnight/theme.json",
+            "sha256": "50524b74446146643b60fcef8d0b4003177acfacdabc47586c82e5bf70e5c7cb",
+            "size": 323,
+            "base": "dark",
+            "colors": {
+                "accent": "#7c8cff",
+                "background": "#0f1220",
+                "backgroundSecondary": "#0b0e1a",
+                "backgroundTertiary": "#070914",
+                "backgroundHover": "#171b30",
+                "backgroundSelected": "#1e2340",
+                "divider": "#262b47"
+            }
+        },
+        {
+            "id": "com.zam.rose",
+            "name": "Rose",
+            "version": "1.0.0",
+            "description": "Dark plum backgrounds with a pink accent and rounder corners.",
+            "author": "az4521",
+            "path": "themes/com.zam.rose/theme.json",
+            "sha256": "3e5cbd168dab2658e6dd178c4776e7c48d85fee87948b5800e68b569dd5a3f5e",
+            "size": 402,
+            "base": "dark",
+            "colors": {
+                "accent": "#ff6b9a",
+                "background": "#261a20",
+                "backgroundSecondary": "#1e1419",
+                "backgroundTertiary": "#150d11",
+                "backgroundHover": "#31222a",
+                "backgroundSelected": "#3b2a33",
+                "divider": "#4a3540"
             }
         }
     ]

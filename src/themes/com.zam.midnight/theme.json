@@ -1,0 +1,16 @@
+{
+    "name": "Midnight",
+    "version": "1.0.0",
+    "description": "A deep blue night theme with indigo accents.",
+    "author": "az4521",
+    "base": "dark",
+    "colors": {
+        "accent": "#7c8cff",
+        "background": "#0f1220",
+        "backgroundSecondary": "#0b0e1a",
+        "backgroundTertiary": "#070914",
+        "backgroundHover": "#171b30",
+        "backgroundSelected": "#1e2340",
+        "divider": "#262b47"
+    }
+}

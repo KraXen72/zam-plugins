@@ -8,10 +8,12 @@ to use for what (settings tabs, member list, custom events, overlays, DOM).
 
 ## Layout
 
-    index.json            the catalogue (schema 1): plugins, widgets
+    index.json            the catalogue (schema 1): plugins, widgets, themes
     plugins/<id>/         each published plugin: manifest.json (every file with
                           its size and SHA-256), the entry bundle, its files
     widgets/<id>/         each bundle widget: one self-contained widget.html
+    themes/<id>/          each published theme: theme.json (colours and CSS)
+    src/themes/<id>/      source of the themes built here: theme.json, theme.css
     loader/widget.html    the widget loader and store page served at
                           https://zam.crafty.moe/widget.html
     src/<name>/           source of the plugins built here (src/dpdfnet:
@@ -20,11 +22,11 @@ to use for what (settings tabs, member list, custom events, overlays, DOM).
                           Java interfaces Android native hosts implement),
                           copied from Zam by scripts/sync-zam-api.mjs
 
-There are three categories. Plugins are the `plugins` array of index.json.
-Themes are plugins with `"category": "theme"`, which Zam lists under Themes.
-Widgets are the `widgets` array, one HTML file each, which you add to a room
-as a widget. Settings → Plugins has Plugins, Themes and Widgets tabs. See
-[WIDGETS.md](WIDGETS.md) for the widget format.
+There are three kinds of entry. Plugins are the `plugins` array of index.json.
+Themes are the `themes` array: a colour palette with optional CSS, see
+[THEMES.md](THEMES.md). Widgets are the `widgets` array, one HTML file each,
+which you add to a room as a widget. Settings → Plugins has Plugins, Themes and
+Widgets tabs. See [WIDGETS.md](WIDGETS.md) for the widget format.
 
 ## Widgets in other Matrix clients
 
@@ -45,6 +47,15 @@ then copy it to the web server.
                          widgets array in index.json (sha256 and size)
 
 Add `widgets/<id>/widget.html`, run the build, then commit both.
+
+## Working on a theme
+
+    pnpm build:themes    checks src/themes/*/ and writes themes/<id>/theme.json
+                         and the themes array in index.json (sha256 and size)
+
+Add `src/themes/<id>/theme.json` (and optionally `theme.css`), run the build,
+then commit the source, `themes/` and `index.json` together. See
+[THEMES.md](THEMES.md).
 
 ## Working on a plugin
 

@@ -1,0 +1,14 @@
+{
+    "name": "Rose",
+    "base": "dark",
+    "colors": {
+        "accent": "#ff6b9a",
+        "background": "#261a20",
+        "backgroundSecondary": "#1e1419",
+        "backgroundTertiary": "#150d11",
+        "backgroundHover": "#31222a",
+        "backgroundSelected": "#3b2a33",
+        "divider": "#4a3540"
+    },
+    "css": "button,\ninput,\ntextarea,\nselect {\n    border-radius: 0.75rem;\n}"
+}
