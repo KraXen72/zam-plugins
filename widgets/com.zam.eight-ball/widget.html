@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.4",
+                "version": "1.9.5",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -776,6 +776,7 @@
                 <p class="empty" id="done-empty">No finished games.</p>
             </div>
             <div class="section">
+                <details id="dbg"><summary>Debug</summary><pre id="dbg-out" style="font-size:10px;white-space:pre-wrap;user-select:all"></pre></details>
                 <button class="btn" id="board-toggle" type="button" aria-expanded="false">
                     Show leaderboard
                 </button>
@@ -2727,7 +2728,25 @@
                     }
                 })();
             }
+            // Debug trail for the lobby's debug box: what became of each event.
+            let why = "";
+            const trail = [];
             function ingest(ev, live) {
+                why = "";
+                const r = ingestCore(ev, live);
+                if (ev && ev.type === EVENT_TYPE) {
+                    const c = ev.content || {};
+                    trail.push(
+                        (ev.event_id || "?").slice(-6) +
+                            " game " + String(ZamGames.gameIdOf(ev) || "?").slice(-6) +
+                            " " + (c.kind || "?") + " v" + c.v + " n" + c.n +
+                            " " + (r ? "ok" : "dropped " + why),
+                    );
+                    if (trail.length > 400) trail.shift();
+                }
+                return r;
+            }
+            function ingestCore(ev, live) {
                 if (!ev || ev.type !== EVENT_TYPE) return null;
                 // Every event of this type feeds the DAG, so later links see its heads.
                 ZamGames.note(ev);
@@ -2755,6 +2774,7 @@
                         !genesisOk.has(gid0)
                     ) {
                         if (!deleted.has(gid0)) verifyGenesis(gid0);
+                        why = "waiting for genesis";
                         return null;
                     }
                 }
@@ -2823,8 +2843,12 @@
                         !validSnap(c.to) ||
                         !c.shot ||
                         !Array.isArray(c.players)
-                    )
+                    ) {
+                        why =
+                            "bad shot: " +
+                            ["n", Number.isInteger(c.n), "from", !!validSnap(c.from), "to", !!validSnap(c.to), "shot", !!c.shot, "players", Array.isArray(c.players)].join(" ");
                         return null;
+                    }
                     if (!g) {
                         g = {
                             gid: gid,
@@ -2842,11 +2866,17 @@
                         if (!g.players[0]) return null;
                         games.set(gid, g);
                     }
-                    if (c.n <= g.n || g.snap.winner !== -1) return null;
+                    if (c.n <= g.n || g.snap.winner !== -1) {
+                        why = c.n <= g.n ? "stale n " + c.n + " <= " + g.n : "game already over";
+                        return null;
+                    }
                     const slot = c.n === g.n + 1 ? g.snap.turn : c.from.turn;
                     // The shooter must hold the slot whose turn it is (or take the
                     // empty second seat).
-                    if (g.players[slot] && g.players[slot] !== sender) return null;
+                    if (g.players[slot] && g.players[slot] !== sender) {
+                        why = "wrong shooter for slot " + slot;
+                        return null;
+                    }
                     if (!g.players[slot]) {
                         if (slot !== 1 || sender === g.players[0]) return null;
                         g.players[1] = sender;
@@ -2964,6 +2994,21 @@
                 )
                     .map((r) => games.get(r.gid))
                     .filter(Boolean);
+                {
+                    const out = $("dbg-out");
+                    if (out)
+                        out.textContent =
+                            list
+                                .map(
+                                    (g) =>
+                                        String(g.gid).slice(-6) + " n=" + g.n + " winner=" + g.snap.winner +
+                                        " turn=" + g.snap.turn + " cancelled=" + !!g.snap.cancelled +
+                                        " merged=" + (g.merged || "-") + " ts=" + new Date(g.ts).toISOString() +
+                                        " players=" + g.players.join(","),
+                                )
+                                .join("\n") +
+                            "\n\n" + trail.slice(-120).join("\n");
+                }
                 fillList($("my-games"), $("my-empty"), mine);
                 fillList($("open-games"), $("open-empty"), open);
                 fillList($("live-games"), $("live-empty"), live, true);
