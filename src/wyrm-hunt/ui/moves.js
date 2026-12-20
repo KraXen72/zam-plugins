@@ -75,7 +75,7 @@ export async function sendAct(act) {
     const end = next.winner !== -1 ? { winners: [g.players[next.winner]] } : null;
     const who =
         next.winner !== -1 ? g.players[1 - slot] : g.players[actorOf(next)];
-    addMention(content, who, nameOf(me) + " moved in Wyrm Hunt. Your turn.");
+    addMention(content, who, nameOf(me) + " moved in Wyrm Hunt. Your turn.", true);
     const saved = {
         state: g.state,
         n: g.n,

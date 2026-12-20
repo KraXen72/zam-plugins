@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.last-card",
                 "name": "Last Card",
-                "version": "1.2.1",
+                "version": "1.2.2",
                 "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
                 "author": "Zam",
                 "capabilities": [
@@ -3159,10 +3159,12 @@
             }
             // Matrix notifies a user named in m.mentions of any event type. Events that
             // should not notify anyone say so with an empty m.mentions.
-            function addMention(content, users, body) {
+            // `blue` marks a turn notice: Zam counts it as a blue ping; other clients ignore the key.
+            function addMention(content, users, body, blue) {
                 const list = (Array.isArray(users) ? users : [users]).filter((u) => u && u !== me);
                 if (list.length) {
                     content["m.mentions"] = { user_ids: list };
+                    if (blue) content["moe.crafty.matrix.blue_ping"] = true;
                     if (body) content.body = body;
                 } else content["m.mentions"] = {};
                 return content;
@@ -3211,7 +3213,7 @@
                 content.n = g.n;
                 const end = endOfMove(g, content);
                 const next = turnAfter(g, content);
-                addMention(content, next, nameOf(me) + " made a move. Your turn in " + GAME + ".");
+                addMention(content, next, nameOf(me) + " made a move. Your turn in " + GAME + ".", true);
                 view.busy = true;
                 renderGameUi();
                 try {
@@ -3305,6 +3307,7 @@
                     { v: 1, kind: "catch", game: g.gid, n: g.n, target: g.players[p] },
                     g.players[p],
                     nameOf(me) + " caught you in " + GAME + ": you didn't call your last card. Draw two!",
+                    true,
                 );
                 sendAndTake(content).catch(() => flashStatus("Could not reach the room."));
             }
