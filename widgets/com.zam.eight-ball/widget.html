@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.3",
+                "version": "1.9.4",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -2700,6 +2700,33 @@
             // The shot being sent, so a failed send whose event reached the room anyway
             // (a slow send, a lost reply) is not rolled back.
             let inFlight = null;
+            // v2 games whose genesis was read from the room, and the checks under way
+            // or lately failed (gid -> time), so a phantom is not re-read every round.
+            const genesisOk = new Set();
+            const genesisChecks = new Map();
+            function verifyGenesis(gid) {
+                const t = genesisChecks.get(gid);
+                if (t === true || (typeof t === "number" && Date.now() - t < 60000)) return;
+                genesisChecks.set(gid, true);
+                (async () => {
+                    let evs = [];
+                    try {
+                        evs = await ZamGames.readGame(gid);
+                    } catch (_) {
+                        /* treated as not found */
+                    }
+                    const gen = evs.find((e) => e && e.event_id === gid);
+                    const gc = gen && gen.content;
+                    if (gc && gc.v === 1 && gc.kind === "new" && !deleted.has(gid)) {
+                        genesisOk.add(gid);
+                        genesisChecks.delete(gid);
+                        evs.forEach((e) => ingest(e, false));
+                        renderLobby();
+                    } else {
+                        genesisChecks.set(gid, Date.now());
+                    }
+                })();
+            }
             function ingest(ev, live) {
                 if (!ev || ev.type !== EVENT_TYPE) return null;
                 // Every event of this type feeds the DAG, so later links see its heads.
@@ -2714,6 +2741,23 @@
                     });
                 }
                 if (c.v !== 1) return null;
+                {
+                    // A game exists only while its "new" event does. Shots, resigns and
+                    // the like that survive a deleted game (the other player's, the ones
+                    // a failed redaction left) must not bring it back: until the genesis
+                    // is read from the room, they wait unseen.
+                    const gid0 = ZamGames.gameIdOf(ev);
+                    if (
+                        gid0 &&
+                        c.kind !== "new" &&
+                        ZamGames.isV2Id(gid0) &&
+                        !games.has(gid0) &&
+                        !genesisOk.has(gid0)
+                    ) {
+                        if (!deleted.has(gid0)) verifyGenesis(gid0);
+                        return null;
+                    }
+                }
                 // The game id: a v2 genesis is named by its own event id, later v2 events
                 // by m.relates_to, v1 events by content.game (ZamGames.gameIdOf reads all three).
                 const gid = ZamGames.gameIdOf(ev);
