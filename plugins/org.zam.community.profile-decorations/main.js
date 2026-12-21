@@ -1703,7 +1703,7 @@ function installOverlays(zam, store) {
     disarmVideoHover(el);
     if (el.hasAttribute?.("data-pd-np")) {
       el.removeAttribute("data-pd-np");
-      el.querySelectorAll("[data-pd-np-text]").forEach((t) => t.removeAttribute("data-pd-np-text"));
+      unmarkNameplateText(el);
     }
     unliftRowChildren(el);
     positioned.delete(el);
@@ -1922,6 +1922,18 @@ function installOverlays(zam, store) {
       if (bg && bg !== "transparent" && !/rgba\(.*,\s*0\)$/.test(bg)) continue;
       el.setAttribute("data-pd-np-text", "");
     }
+    // Name over preview: the name box's bottom corners and the preview
+    // box's top-start corner are square, so the two read as one shape.
+    const marked = row.querySelectorAll("[data-pd-np-text]");
+    marked.forEach((t, i) => {
+      const role = marked.length < 2 ? "" : i === 0 ? "top" : i === 1 ? "next" : "";
+      if (t.getAttribute("data-pd-np-text") !== role) t.setAttribute("data-pd-np-text", role);
+    });
+  }
+  function unmarkNameplateText(row) {
+    row.querySelectorAll("[data-pd-np-text]").forEach((t) => {
+      t.removeAttribute("data-pd-np-text");
+    });
   }
   function nameplateUrl(decorations) {
     const plate = decorations?.nameplate;
@@ -2043,7 +2055,7 @@ function installOverlays(zam, store) {
       }
         unliftRowChildren(row);
         row.removeAttribute("data-pd-np");
-        row.querySelectorAll("[data-pd-np-text]").forEach((t) => t.removeAttribute("data-pd-np-text"));
+        unmarkNameplateText(row);
         return;
       }
       const still = store.videoPosterUrl(video.mxc) ?? BLANK_POSTER;
@@ -3571,20 +3583,28 @@ var PROFILE_DECORATIONS_CSS = `
    behind each run of text (markNameplateText), so the theme's text colours
    read as usual: dark box in dark themes, light box in light ones. The rest
    of the plate shows untouched. Block text hugs its content (fit-content);
-   the box-shadow pads it without moving anything. */
+   sideways padding is cancelled by a negative margin, so nothing moves, and
+   stacked lines' boxes meet without overlapping. */
 [data-pd-np-text] {
     background-color: rgba(0, 0, 0, 0.7);
     background-color: color-mix(in srgb, var(--zam-bg) 85%, transparent);
-    box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.7);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--zam-bg) 85%, transparent);
-    border-radius: 3px;
+    padding-inline: 4px;
+    margin-inline: -4px;
+    border-radius: 4px;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+}
+[data-pd-np-text="top"] {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+}
+[data-pd-np-text="next"] {
+    border-start-start-radius: 0;
 }
 div[data-pd-np-text],
 p[data-pd-np-text] {
     width: fit-content;
-    max-width: 100%;
+    max-width: calc(100% + 8px);
 }
 .zam-pd-nameplate-video {
     position: absolute;
