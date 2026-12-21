@@ -3582,12 +3582,12 @@ var PROFILE_DECORATIONS_CSS = `
 /* Contrast over nameplates: a box in the theme's own background colour
    behind each run of text (markNameplateText), so the theme's text colours
    read as usual: dark box in dark themes, light box in light ones. The rest
-   of the plate shows untouched. Block text hugs its content (fit-content);
+   of the plate shows untouched. Text hugs its content (fit-content, whatever its tag or flex sizing);
    sideways padding is cancelled by a negative margin, so nothing moves, and
    stacked lines' boxes meet without overlapping. */
 [data-pd-np-text] {
-    background-color: rgba(0, 0, 0, 0.7);
-    background-color: color-mix(in srgb, var(--zam-bg) 85%, transparent);
+    background-color: rgba(0, 0, 0, 0.5);
+    background-color: color-mix(in srgb, var(--zam-bg) 60%, transparent);
     padding-inline: 4px;
     margin-inline: -4px;
     border-radius: 4px;
@@ -3601,10 +3601,10 @@ var PROFILE_DECORATIONS_CSS = `
 [data-pd-np-text="next"] {
     border-start-start-radius: 0;
 }
-div[data-pd-np-text],
-p[data-pd-np-text] {
-    width: fit-content;
-    max-width: calc(100% + 8px);
+[data-pd-np-text] {
+    width: fit-content !important;
+    max-width: calc(100% + 8px) !important;
+    flex-grow: 0 !important;
 }
 .zam-pd-nameplate-video {
     position: absolute;
