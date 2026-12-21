@@ -669,6 +669,25 @@ var DecorationStore = class {
     return entry.promise;
   }
   /**
+   * The original file of a decoration, fetched with the session token (see
+   * videoBlobUrl() for why), for the Download button. Rejects on failure.
+   */
+  async fetchOriginal(mxc) {
+    const src = this.httpUrl(mxc);
+    if (!src) throw new Error("no media URL");
+    const headers = {};
+    try {
+      const token = unsafeClientOf(this.zam)?.getAccessToken?.();
+      if (typeof token === "string" && token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+    }
+    const res = await fetch(src, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    if (!blob.size) throw new Error("empty file");
+    return blob;
+  }
+  /**
    * Source for a video nameplate: its blob: URL (see videoBlobUrl()). Null
    * while it is being fetched (the store notifies when it is ready); the
    * plain download URL if the fetch failed, for clients that add the token.
@@ -2921,18 +2940,78 @@ function paintPreview2(thumbs, note, count, userId, decorations, store) {
       img.draggable = false;
       cell.appendChild(img);
     }
-    if (canTake) thumbs.appendChild(takeItem(cell, slot, value, store));
-    else thumbs.appendChild(cell);
+    thumbs.appendChild(decorationItem(cell, slot, value, store, canTake));
   }
 }
+var MIME_EXTENSIONS = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/jxl": "jxl",
+  "image/svg+xml": "svg",
+  "video/webm": "webm"
+};
+/** A file name for a downloaded decoration: its name, with an extension. */
+function decorationFileName(value, slot) {
+  let name = (value.name || slot).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim() || slot;
+  const ext = MIME_EXTENSIONS[value.mime];
+  if (ext && !name.toLowerCase().endsWith(`.${ext}`) && !(ext === "jpg" && /\.jpeg$/i.test(name))) name += `.${ext}`;
+  return name;
+}
+/** The download button: fetches the original file and saves it. */
+function downloadButton(slot, value, store) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "zam-pd-dlbtn";
+  const idle = () => {
+    button.disabled = false;
+    button.textContent = "\u2193";
+  };
+  idle();
+  button.title = `Download this ${(slotLabel(slot) ?? slot).toLowerCase()}`;
+  button.setAttribute("aria-label", button.title);
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = "\u2026";
+    store.fetchOriginal(value.mxc).then(
+      (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = decorationFileName(value, slot);
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 6e4);
+        if (button.isConnected) idle();
+      },
+      (error) => {
+        console.warn("[profile-decorations] could not download decoration", error);
+        if (!button.isConnected) return;
+        button.textContent = "!";
+        window.setTimeout(() => {
+          if (button.isConnected) idle();
+        }, 2500);
+      }
+    );
+  });
+  return button;
+}
 /**
- * A decoration thumb on someone else's card with a button that copies it
- * into your own slot. Replacing something you already have asks first (a
- * second click); copying what you already wear just says so.
+ * A decoration thumb on a profile card with its buttons: Download always,
+ * and on someone else's card Use, which copies it into your own slot.
+ * Replacing something you already have asks first (a second click); copying
+ * what you already wear just says so.
  */
-function takeItem(cell, slot, value, store) {
+function decorationItem(cell, slot, value, store, canTake) {
   const item = document.createElement("div");
   item.className = "zam-pd-take";
+  item.append(cell, downloadButton(slot, value, store));
+  if (!canTake) return item;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "zam-pd-takebtn";
@@ -2977,7 +3056,7 @@ function takeItem(cell, slot, value, store) {
       }
     );
   });
-  item.append(cell, button);
+  item.appendChild(button);
   return item;
 }
 function ctxNote(userId, has) {
@@ -3411,6 +3490,7 @@ var PROFILE_DECORATIONS_CSS = `
     min-width: 0;
 }
 .zam-pd-take {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -3431,6 +3511,30 @@ var PROFILE_DECORATIONS_CSS = `
     cursor: pointer;
     color: #fff;
     background: var(--zam-accent, #5865f2);
+}
+/* Download: a small badge on the thumb's top-end corner. */
+.zam-pd-dlbtn {
+    position: absolute;
+    top: 3px;
+    inset-inline-end: 3px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    font: inherit;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+    cursor: pointer;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+}
+.zam-pd-dlbtn:hover:not(:disabled) {
+    background: var(--zam-accent, #5865f2);
+}
+.zam-pd-dlbtn:disabled {
+    cursor: default;
 }
 .zam-pd-takebtn:hover:not(:disabled) {
     filter: brightness(1.1);
@@ -3663,24 +3767,28 @@ var PROFILE_DECORATIONS_CSS = `
     object-fit: cover;
     pointer-events: none;
 }
-/* Account panel buttons over a nameplate: a dark backdrop while hovered,
+/* Account panel buttons over a nameplate: a frosted backdrop in the theme's
+   background colour while hovered (dark in dark themes, white in light),
    for mouse pointers only so a tap on a touch screen doesn't leave it on. */
 @media (hover: hover) and (pointer: fine) {
     [data-pd-dim]:hover {
-        background-color: rgba(0, 0, 0, 0.7) !important;
+        background-color: rgba(0, 0, 0, 0.55) !important;
+        background-color: color-mix(in srgb, var(--zam-bg) 55%, transparent) !important;
         backdrop-filter: blur(4px);
         -webkit-backdrop-filter: blur(4px);
     }
 }
-/* Contrast over nameplates: a box in the theme's own background colour
-   behind each run of text (markNameplateText), so the theme's text colours
-   read as usual: dark box in dark themes, light box in light ones. The rest
-   of the plate shows untouched. Text hugs its content (fit-content, whatever its tag or flex sizing);
+/* Contrast over nameplates: behind each run of text (markNameplateText), the
+   same frosted backdrop as the account panel's button hover ([data-pd-dim]):
+   the theme's background colour, blurred, so it is dark in dark themes and
+   white in light ones and the theme's own text colours read on it. The rest of the plate shows untouched. Text hugs its content (fit-content, whatever its tag or flex sizing);
    sideways padding is cancelled by a negative margin, so nothing moves, and
    stacked lines' boxes meet without overlapping. */
 [data-pd-np-text] {
-    background-color: rgba(0, 0, 0, 0.5);
-    background-color: color-mix(in srgb, var(--zam-bg) 60%, transparent);
+    background-color: rgba(0, 0, 0, 0.55);
+    background-color: color-mix(in srgb, var(--zam-bg) 55%, transparent);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     padding-inline: 4px;
     margin-inline: -4px;
     border-radius: 4px;
