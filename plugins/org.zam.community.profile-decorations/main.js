@@ -1701,6 +1701,7 @@ function installOverlays(zam, store) {
   };
   const clearStyles = (el) => {
     disarmVideoHover(el);
+    if (el.hasAttribute?.("data-pd-np")) el.removeAttribute("data-pd-np");
     unliftRowChildren(el);
     positioned.delete(el);
     const applied = inlineStyles.get(el);
@@ -1892,6 +1893,8 @@ function installOverlays(zam, store) {
     }
     queuePlacement(overlay, box, anchor, decorationScale(decorations.avatarDecoration));
   }
+  // Darkest under the avatar and name, lighter toward the end of the row.
+  const NAMEPLATE_SCRIM = "linear-gradient(to right, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3))";
   function nameplateUrl(decorations) {
     const plate = decorations?.nameplate;
     if (!plate || isVideoValue(plate)) return null;
@@ -1985,6 +1988,9 @@ function installOverlays(zam, store) {
       return;
     }
     ensurePositioned(row);
+    // Text over a nameplate: light, shadowed, over a scrim (see the
+    // [data-pd-np] rules), so a busy or bright plate can't drown it out.
+    if (!row.hasAttribute("data-pd-np")) row.setAttribute("data-pd-np", "");
     if (image) {
       if (existing) {
         existing.remove();
@@ -1992,7 +1998,7 @@ function installOverlays(zam, store) {
       }
       unliftRowChildren(row);
       trackStyle(row, {
-        "background-image": `url("${cssString(image)}")`,
+        "background-image": `${NAMEPLATE_SCRIM}, url("${cssString(image)}")`,
         "background-size": "cover",
         "background-position": "center",
         // Member and DM rows are floating pills; the account panel
@@ -2009,6 +2015,7 @@ function installOverlays(zam, store) {
         disarmVideoHover(row);
       }
         unliftRowChildren(row);
+        row.removeAttribute("data-pd-np");
         return;
       }
       const still = store.videoPosterUrl(video.mxc) ?? BLANK_POSTER;
@@ -3532,7 +3539,21 @@ var PROFILE_DECORATIONS_CSS = `
         -webkit-backdrop-filter: blur(4px);
     }
 }
+/* Contrast over nameplates: light text with a dark halo. The image plate gets
+   its scrim as an extra background layer (NAMEPLATE_SCRIM); the video plate,
+   which paints above the row's background, is dimmed instead. */
+[data-pd-np] {
+    color: #fff;
+}
+[data-pd-np],
+[data-pd-np] *:not(.zam-pd-nameplate-video) {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.6) !important;
+}
+[data-pd-np] :is(span, p, time, h1, h2, h3, h4, h5, h6, a, button, div):not([data-pd-avatar], [data-pd-avatar] *) {
+    color: rgba(255, 255, 255, 0.95) !important;
+}
 .zam-pd-nameplate-video {
+    filter: brightness(0.6);
     position: absolute;
     inset: 0;
     width: 100%;
