@@ -2900,11 +2900,15 @@ function paintPreview2(thumbs, note, count, userId, decorations, store) {
     thumbs.appendChild(empty);
     return;
   }
-  note.textContent = ctxNote(userId, true);
+  // Someone else's card: each decoration can be copied into your own set
+  // (the same mxc:// media, so nothing is re-uploaded).
+  const self = selfUserId(store.zam);
+  const canTake = !!self && userId !== self;
+  note.textContent = canTake ? "Equipped flair, rendered by this plugin. Use copies one into your own decorations." : ctxNote(userId, true);
   for (const [slot, value] of slots) {
     const cell = document.createElement("div");
     cell.className = "zam-pd-preview";
-    cell.title = slot;
+    cell.title = slotLabel(slot) ?? slot;
     const width = slot === "avatarDecoration" || slot === "profileEffect" ? 0 : 96;
     const url = store.previewUrl(value, width);
     if (!url) continue;
@@ -2917,8 +2921,64 @@ function paintPreview2(thumbs, note, count, userId, decorations, store) {
       img.draggable = false;
       cell.appendChild(img);
     }
-    thumbs.appendChild(cell);
+    if (canTake) thumbs.appendChild(takeItem(cell, slot, value, store));
+    else thumbs.appendChild(cell);
   }
+}
+/**
+ * A decoration thumb on someone else's card with a button that copies it
+ * into your own slot. Replacing something you already have asks first (a
+ * second click); copying what you already wear just says so.
+ */
+function takeItem(cell, slot, value, store) {
+  const item = document.createElement("div");
+  item.className = "zam-pd-take";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "zam-pd-takebtn";
+  const label = slotLabel(slot) ?? slot;
+  const mine = () => store.getOwn()[slot];
+  const idle = () => {
+    const current = mine();
+    button.disabled = current?.mxc === value.mxc;
+    button.textContent = button.disabled ? "Equipped" : "Use";
+    button.title = button.disabled ? `Already your ${label.toLowerCase()}` : current ? `Replace your ${label.toLowerCase()} with this one` : `Use as your ${label.toLowerCase()}`;
+    delete button.dataset.confirm;
+  };
+  idle();
+  let resetTimer = null;
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    const current = mine();
+    if (current && button.dataset.confirm !== "yes") {
+      button.dataset.confirm = "yes";
+      button.textContent = "Replace?";
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        if (button.isConnected && button.dataset.confirm === "yes") idle();
+      }, 4e3);
+      return;
+    }
+    window.clearTimeout(resetTimer);
+    button.disabled = true;
+    button.textContent = "Saving\u2026";
+    store.saveSlot(slot, value).then(
+      () => {
+        if (button.isConnected) idle();
+      },
+      (error) => {
+        console.warn("[profile-decorations] could not copy decoration", error);
+        if (!button.isConnected) return;
+        button.disabled = false;
+        button.textContent = "Failed";
+        resetTimer = window.setTimeout(() => {
+          if (button.isConnected) idle();
+        }, 2500);
+      }
+    );
+  });
+  item.append(cell, button);
+  return item;
 }
 function ctxNote(userId, has) {
   void userId;
@@ -3350,6 +3410,39 @@ var PROFILE_DECORATIONS_CSS = `
     gap: 8px;
     min-width: 0;
 }
+.zam-pd-take {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 64px;
+}
+.zam-pd-take > .zam-pd-preview {
+    width: 64px;
+    height: 48px;
+}
+.zam-pd-takebtn {
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    padding: 4px 0;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    color: #fff;
+    background: var(--zam-accent, #5865f2);
+}
+.zam-pd-takebtn:hover:not(:disabled) {
+    filter: brightness(1.1);
+}
+.zam-pd-takebtn[data-confirm="yes"] {
+    background: var(--zam-danger, #da373c);
+}
+.zam-pd-takebtn:disabled {
+    cursor: default;
+    color: var(--zam-text-muted, #949ba4);
+    background: var(--zam-bg-tertiary, #1e1f22);
+}
 .zam-pd-row {
     display: flex;
     align-items: center;
@@ -3619,8 +3712,8 @@ var PROFILE_DECORATIONS_CSS = `
    the accent bar. */
 [data-zam-region="room-list"] [data-room-id][style*="background-image"] button[style*="border-inline-start"],
 [data-zam-region="room-list"] [data-room-id]:has(> [data-pd-nameplate-video]) button[style*="border-inline-start"] {
-    background: linear-gradient(to var(--end-side), rgba(0, 0, 0, 0.35) 85%, transparent) !important;
-    background: linear-gradient(to var(--end-side), color-mix(in srgb, var(--zam-bg-selected) 45%, transparent) 85%, transparent) !important;
+    background: linear-gradient(to var(--end-side), rgba(0, 0, 0, 0.15) 85%, transparent) !important;
+    background: linear-gradient(to var(--end-side), color-mix(in srgb, var(--zam-bg-selected) 20%, transparent) 85%, transparent) !important;
 }
 `;
 
