@@ -1701,7 +1701,10 @@ function installOverlays(zam, store) {
   };
   const clearStyles = (el) => {
     disarmVideoHover(el);
-    if (el.hasAttribute?.("data-pd-np")) el.removeAttribute("data-pd-np");
+    if (el.hasAttribute?.("data-pd-np")) {
+      el.removeAttribute("data-pd-np");
+      el.querySelectorAll("[data-pd-np-text]").forEach((t) => t.removeAttribute("data-pd-np-text"));
+    }
     unliftRowChildren(el);
     positioned.delete(el);
     const applied = inlineStyles.get(el);
@@ -1893,8 +1896,33 @@ function installOverlays(zam, store) {
     }
     queuePlacement(overlay, box, anchor, decorationScale(decorations.avatarDecoration));
   }
-  // Darkest under the avatar and name, lighter toward the end of the row.
-  const NAMEPLATE_SCRIM = "linear-gradient(to right, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3))";
+  // Text over a nameplate gets a backing box in the theme's background
+  // colour (see the [data-pd-np-text] rule): its own text-holding elements,
+  // not the avatar and not badges that paint their own background.
+  function markNameplateText(row) {
+    let walker;
+    try {
+      walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    } catch {
+      return;
+    }
+    const seen = /* @__PURE__ */ new Set();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue?.trim()) continue;
+      const el = node.parentElement;
+      if (!el || el === row || seen.has(el)) continue;
+      seen.add(el);
+      if (el.hasAttribute("data-pd-np-text")) continue;
+      if (el.closest("[data-pd-avatar],[data-pd-nameplate-video]")) continue;
+      let bg = "";
+      try {
+        bg = window.getComputedStyle(el).backgroundColor;
+      } catch {
+      }
+      if (bg && bg !== "transparent" && !/rgba\(.*,\s*0\)$/.test(bg)) continue;
+      el.setAttribute("data-pd-np-text", "");
+    }
+  }
   function nameplateUrl(decorations) {
     const plate = decorations?.nameplate;
     if (!plate || isVideoValue(plate)) return null;
@@ -1988,9 +2016,8 @@ function installOverlays(zam, store) {
       return;
     }
     ensurePositioned(row);
-    // Text over a nameplate: light, shadowed, over a scrim (see the
-    // [data-pd-np] rules), so a busy or bright plate can't drown it out.
     if (!row.hasAttribute("data-pd-np")) row.setAttribute("data-pd-np", "");
+    markNameplateText(row);
     if (image) {
       if (existing) {
         existing.remove();
@@ -1998,7 +2025,7 @@ function installOverlays(zam, store) {
       }
       unliftRowChildren(row);
       trackStyle(row, {
-        "background-image": `${NAMEPLATE_SCRIM}, url("${cssString(image)}")`,
+        "background-image": `url("${cssString(image)}")`,
         "background-size": "cover",
         "background-position": "center",
         // Member and DM rows are floating pills; the account panel
@@ -2016,6 +2043,7 @@ function installOverlays(zam, store) {
       }
         unliftRowChildren(row);
         row.removeAttribute("data-pd-np");
+        row.querySelectorAll("[data-pd-np-text]").forEach((t) => t.removeAttribute("data-pd-np-text"));
         return;
       }
       const still = store.videoPosterUrl(video.mxc) ?? BLANK_POSTER;
@@ -3534,26 +3562,31 @@ var PROFILE_DECORATIONS_CSS = `
    for mouse pointers only so a tap on a touch screen doesn't leave it on. */
 @media (hover: hover) and (pointer: fine) {
     [data-pd-dim]:hover {
-        background-color: rgba(0, 0, 0, 0.55) !important;
+        background-color: rgba(0, 0, 0, 0.7) !important;
         backdrop-filter: blur(4px);
         -webkit-backdrop-filter: blur(4px);
     }
 }
-/* Contrast over nameplates: light text with a dark halo. The image plate gets
-   its scrim as an extra background layer (NAMEPLATE_SCRIM); the video plate,
-   which paints above the row's background, is dimmed instead. */
-[data-pd-np] {
-    color: #fff;
+/* Contrast over nameplates: a box in the theme's own background colour
+   behind each run of text (markNameplateText), so the theme's text colours
+   read as usual: dark box in dark themes, light box in light ones. The rest
+   of the plate shows untouched. Block text hugs its content (fit-content);
+   the box-shadow pads it without moving anything. */
+[data-pd-np-text] {
+    background-color: rgba(0, 0, 0, 0.7);
+    background-color: color-mix(in srgb, var(--zam-bg) 85%, transparent);
+    box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--zam-bg) 85%, transparent);
+    border-radius: 3px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
 }
-[data-pd-np],
-[data-pd-np] *:not(.zam-pd-nameplate-video) {
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.6) !important;
-}
-[data-pd-np] :is(span, p, time, h1, h2, h3, h4, h5, h6, a, button, div):not([data-pd-avatar], [data-pd-avatar] *) {
-    color: rgba(255, 255, 255, 0.95) !important;
+div[data-pd-np-text],
+p[data-pd-np-text] {
+    width: fit-content;
+    max-width: 100%;
 }
 .zam-pd-nameplate-video {
-    filter: brightness(0.6);
     position: absolute;
     inset: 0;
     width: 100%;
