@@ -100,10 +100,10 @@ const tune = (base, changes, weights) => ({ ...base, ...changes, weights: { ...W
 /** [the dragon's settings, the dwarves' settings] per strength. */
 export const SETTINGS = {
     easy: [
-        // comes to the dwarves and stays there, with no eye on the clock
-        tune(EASY, { noise: 14 }, { adjacent: -4.8, near: -1, dwarfCard: 0, dragonThreat: 0.5 }),
+        // comes to the dwarves and stays there, with no eye on the clock, and lets some attacks through
+        tune(EASY, { noise: 14, miss: 0.15, shield: 0.7 }, { adjacent: -4.8, near: -1, dwarfCard: 0, dragonThreat: 0.5 }),
         // clumsy: crowds the dragon, seldom raises a shield and sometimes overlooks an attack
-        tune(EASY, { noise: 2, miss: 0.25, shield: 0.3, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
+        tune(EASY, { noise: 2, miss: 0.35, shield: 0.3, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
     ],
     medium: [
         tune(MEDIUM, {}, { adjacent: -1.35, near: -0.3, dwarfCard: 0.3 }),
