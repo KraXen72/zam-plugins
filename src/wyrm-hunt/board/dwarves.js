@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { DWARF_IDLE, DWARF_SHIELD, DWARF_HEIGHT, buildDwarfFigure } from "./models.js";
 import { angleBetween, turnAngle, yawTowards, smooth, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { figureStep, makeRestable } from "./pacing.js";
 
 // A dead dwarf lies this far from its hex's centre (the hex's inner radius is about 0.87),
 // its body about LIE_LENGTH long; it has settled LIE_END seconds after it starts to fall.
@@ -73,6 +74,7 @@ export const dwarfMethods = {
         const build = (i, info) => {
             const { figure, root, bones, base } = buildDwarfFigure(m, i, info.colour);
             figure.visible = false;
+            makeRestable(figure);
             this.scene.add(figure);
             const mixer = new THREE.AnimationMixer(root);
             const actions = {};
@@ -167,15 +169,16 @@ export const dwarfMethods = {
 
     /** Whether any dwarf does more than stand and breathe. */
     areDwarvesAnimating() {
-        for (const d of this.dwarves) {
-            if (!d.figure.visible) continue;
-            if (d.move || d.knock || d.shake || d.lunge || d.duck || d.parry || d.guardTurn || d.meet || d.highFive) return true;
-            if (d.pulseT >= 0 || (d.lie && d.lie.t < LIE_END) || this.time < d.fadeUntil) return true;
-            // a one-shot clip that is still playing
-            if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
-            if (Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01) return true;
-        }
-        return false;
+        return this.dwarves.some((d) => this.isDwarfAnimating(d));
+    },
+
+    isDwarfAnimating(d) {
+        if (!d.figure.visible) return false;
+        if (d.move || d.knock || d.shake || d.lunge || d.duck || d.parry || d.guardTurn || d.meet || d.highFive) return true;
+        if (d.pulseT >= 0 || (d.lie && d.lie.t < LIE_END) || this.time < d.fadeUntil) return true;
+        // a one-shot clip that is still playing
+        if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
+        return Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01;
     },
 
     /** Stands every dwarf up, idle on his base with nothing playing, before another game is shown. */
@@ -404,85 +407,89 @@ export const dwarfMethods = {
         d.lunge = { t: 0, reach, hit, toward };
     },
 
-    animateDwarves(dt) {
-        for (let i = 0; i < this.dwarves.length; i++) {
-            const d = this.dwarves[i];
-            if (!d.figure.visible) continue;
-            if (d.move) {
-                const mv = d.move;
-                mv.t +=
-                    dt / (0.55 * Math.max(1, mv.from.distanceTo(mv.to) / 1.7));
-                d.figure.position.lerpVectors(
-                    mv.from,
-                    mv.to,
-                    Math.min(1, mv.t),
-                );
-                d.yaw = yawTowards(mv.from, mv.to);
-                if (mv.t >= 1) {
-                    d.figure.position.copy(mv.to);
-                    d.move = null;
-                    if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
-                }
-            } else if (!d.dead && this.dragon.pos && !d.meet)
-                d.yaw = yawTowards(
-                    d.figure.position,
-                    this.dragon.figure.position,
-                ) + (d.guardTurn ? d.guardTurn.angle : 0);
-            const body = d.root;
-            // turning into a guard against a bite is quick: it is square before the jaws arrive
-            body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * (d.guardTurn ? 16 : 6));
-            if (d.guardTurn && (d.guardTurn.t += dt) >= d.guardTurn.len) d.guardTurn = null;
-            // celebrating: walk in towards the other survivors
-            if (d.meet) {
-                d.meet.t += dt;
-                d.figure.position.lerpVectors(d.meet.from, d.meet.to, smooth(d.meet.t / d.meet.walk));
+    animateDwarves(dt, idleDue) {
+        this.dwarves.forEach((d, i) => {
+            if (!d.figure.visible) return;
+            const step = figureStep(d, this.isDwarfAnimating(d), idleDue, dt);
+            if (step) this.animateDwarf(d, i, step);
+        });
+    },
+
+    animateDwarf(d, i, dt) {
+        if (d.move) {
+            const mv = d.move;
+            mv.t +=
+                dt / (0.55 * Math.max(1, mv.from.distanceTo(mv.to) / 1.7));
+            d.figure.position.lerpVectors(
+                mv.from,
+                mv.to,
+                Math.min(1, mv.t),
+            );
+            d.yaw = yawTowards(mv.from, mv.to);
+            if (mv.t >= 1) {
+                d.figure.position.copy(mv.to);
+                d.move = null;
+                if (!d.dead) this.playDwarf(i, DWARF_IDLE[i], { loop: true });
             }
-            // stepping in to strike and back again
-            if (d.lunge && !d.knock) {
-                const l = d.lunge;
-                l.t += dt;
-                const k = l.t < l.hit ? smooth(l.t / l.hit) : 1 - smooth((l.t - l.hit - 0.15) / 0.45);
-                body.position.x = l.toward.x * l.reach * k;
-                body.position.z = l.toward.z * l.reach * k;
-                if (l.t >= l.hit + 0.6) {
-                    d.lunge = null;
-                    body.position.x = body.position.z = 0;
-                }
-            }
-            // knocked back: slide away from the dragon and tip over a little, then recover
-            if (d.knock) {
-                d.knock.t += dt;
-                const s = d.knock.strength;
-                const k = Math.sin(Math.PI * Math.min(1, d.knock.t / 0.9)) * (1 - Math.min(1, d.knock.t / 0.9) * 0.3);
-                // a weaker push (a blocked bite) braces and trembles instead of tipping over
-                const tremble = s < 1 ? Math.sin(d.knock.t * 70) * 0.025 * k : 0;
-                body.position.x = d.knock.away.x * (0.22 * s * k + tremble);
-                body.position.z = d.knock.away.z * (0.22 * s * k + tremble);
-                body.rotation.x = -0.35 * s * k;
-                if (d.knock.t >= 0.9) {
-                    d.knock = null;
-                    body.position.x = body.position.z = 0;
-                    body.rotation.x = 0;
-                }
-            }
-            if (d.shake) {
-                const sh = d.shake;
-                sh.t += dt;
-                // he faces the dragon, so rolling to his own right tips him towards the dragon's left
-                body.rotation.z = 0.2 * sh.swing(Math.min(sh.t, sh.len));
-                if (sh.t >= sh.len) {
-                    d.shake = null;
-                    body.rotation.z = 0;
-                }
-            }
-            if (d.lie) this.animateLying(d, dt);
-            d.mixer.update(dt);
-            if (d.parry) this.parryPose(d, dt);
-            if (d.duck) this.duckPose(d, dt);
-            if (d.highFive) this.highFivePose(d, dt);
-            if (d.preview.figure.visible) d.preview.mixer.update(dt);
-            this.animatePulse(d, dt);
+        } else if (!d.dead && this.dragon.pos && !d.meet)
+            d.yaw = yawTowards(
+                d.figure.position,
+                this.dragon.figure.position,
+            ) + (d.guardTurn ? d.guardTurn.angle : 0);
+        const body = d.root;
+        // turning into a guard against a bite is quick: it is square before the jaws arrive
+        body.rotation.y = turnAngle(body.rotation.y, d.yaw, dt * (d.guardTurn ? 16 : 6));
+        if (d.guardTurn && (d.guardTurn.t += dt) >= d.guardTurn.len) d.guardTurn = null;
+        // celebrating: walk in towards the other survivors
+        if (d.meet) {
+            d.meet.t += dt;
+            d.figure.position.lerpVectors(d.meet.from, d.meet.to, smooth(d.meet.t / d.meet.walk));
         }
+        // stepping in to strike and back again
+        if (d.lunge && !d.knock) {
+            const l = d.lunge;
+            l.t += dt;
+            const k = l.t < l.hit ? smooth(l.t / l.hit) : 1 - smooth((l.t - l.hit - 0.15) / 0.45);
+            body.position.x = l.toward.x * l.reach * k;
+            body.position.z = l.toward.z * l.reach * k;
+            if (l.t >= l.hit + 0.6) {
+                d.lunge = null;
+                body.position.x = body.position.z = 0;
+            }
+        }
+        // knocked back: slide away from the dragon and tip over a little, then recover
+        if (d.knock) {
+            d.knock.t += dt;
+            const s = d.knock.strength;
+            const k = Math.sin(Math.PI * Math.min(1, d.knock.t / 0.9)) * (1 - Math.min(1, d.knock.t / 0.9) * 0.3);
+            // a weaker push (a blocked bite) braces and trembles instead of tipping over
+            const tremble = s < 1 ? Math.sin(d.knock.t * 70) * 0.025 * k : 0;
+            body.position.x = d.knock.away.x * (0.22 * s * k + tremble);
+            body.position.z = d.knock.away.z * (0.22 * s * k + tremble);
+            body.rotation.x = -0.35 * s * k;
+            if (d.knock.t >= 0.9) {
+                d.knock = null;
+                body.position.x = body.position.z = 0;
+                body.rotation.x = 0;
+            }
+        }
+        if (d.shake) {
+            const sh = d.shake;
+            sh.t += dt;
+            // he faces the dragon, so rolling to his own right tips him towards the dragon's left
+            body.rotation.z = 0.2 * sh.swing(Math.min(sh.t, sh.len));
+            if (sh.t >= sh.len) {
+                d.shake = null;
+                body.rotation.z = 0;
+            }
+        }
+        if (d.lie) this.animateLying(d, dt);
+        d.mixer.update(dt);
+        if (d.parry) this.parryPose(d, dt);
+        if (d.duck) this.duckPose(d, dt);
+        if (d.highFive) this.highFivePose(d, dt);
+        if (d.preview.figure.visible) d.preview.mixer.update(dt);
+        this.animatePulse(d, dt);
     },
 
     /**

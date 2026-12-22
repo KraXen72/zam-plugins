@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Pacer, frameDivisor } from "./pacing.js";
+import * as THREE from "three";
+import { Pacer, figureStep, frameDivisor, makeRestable } from "./pacing.js";
 
 /** The refreshes of a screen at `hz` over one second at which idle motion draws. */
 function drawnPerSecond(hz) {
@@ -54,5 +55,49 @@ describe("Pacer", () => {
         for (let i = 0; i < 90; i++) pacer.sample(1000 / 60);
 
         expect(pacer.divisor).toBe(2);
+    });
+});
+
+describe("figureStep", () => {
+    it("makes up for the frames an idle figure rested in", () => {
+        const being = { figure: {} };
+
+        const rested = figureStep(being, false, false, 0.01);
+        const due = figureStep(being, false, true, 0.01);
+
+        expect(rested).toBe(0);
+        expect(due).toBeCloseTo(0.02);
+        expect(being.figure.resting).toBe(false);
+    });
+
+    it("moves an acting figure in every frame", () => {
+        const being = { figure: {} };
+
+        const steps = [figureStep(being, true, false, 0.01), figureStep(being, true, false, 0.01)];
+
+        expect(steps).toEqual([0.01, 0.01]);
+        expect(being.figure.resting).toBe(false);
+    });
+});
+
+describe("makeRestable", () => {
+    it("leaves a resting figure's parts where they are until it moves again", () => {
+        const scene = new THREE.Scene();
+        const figure = new THREE.Group();
+        const hand = new THREE.Object3D();
+        figure.add(hand);
+        scene.add(figure);
+        makeRestable(figure);
+        scene.updateMatrixWorld();
+
+        hand.position.x = 1;
+        figure.resting = true;
+        scene.updateMatrixWorld();
+        const whileResting = hand.matrixWorld.elements[12];
+        figure.resting = false;
+        scene.updateMatrixWorld();
+
+        expect(whileResting).toBe(0);
+        expect(hand.matrixWorld.elements[12]).toBe(1);
     });
 });

@@ -15,7 +15,7 @@ import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflar
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
-import { Pacer } from "./board/pacing.js";
+import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
@@ -123,6 +123,7 @@ class Board {
         this.timers = [];
         this.pendingAttack = null;
         this.pacer = new Pacer();
+        this.lastIdle = 0;
         // where the last fit put the camera; a camera found elsewhere is the player's
         this.fittedAt = null;
 
@@ -1194,8 +1195,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.lastFrame = now;
         this.time += dt;
         this.runTimers();
-        this.animateDragon(dt);
-        this.animateDwarves(dt);
+        // idle figures keep to the idle rate even in frames drawn for the camera or another figure
+        const idleDue = !this.pacer.waits(now - this.lastIdle);
+        if (idleDue) this.lastIdle = now;
+        const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
+        if (dragonStep) this.animateDragon(dragonStep);
+        this.animateDwarves(dt, idleDue);
         this.animateHexes();
         this.fire.tick(dt);
         this.animateBolts(dt);

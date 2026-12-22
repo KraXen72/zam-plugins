@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { angleBetween, turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
@@ -118,6 +119,7 @@ export const dragonMethods = {
         const net = this.makeNet();
         figure.add(net);
         figure.add(this.pickProxy(0.85, 2.2));
+        makeRestable(figure);
         this.scene.add(figure);
 
         this.dragon = {

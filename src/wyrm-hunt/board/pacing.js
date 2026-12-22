@@ -44,3 +44,37 @@ export class Pacer {
         return since < (this.divisor - 0.5) * this.interval;
     }
 }
+
+/**
+ * Lets `figure` stand still in frames that draw everything else: while its `resting` is true,
+ * its bones and their positions are left as they are.
+ */
+export function makeRestable(figure) {
+    figure.resting = false;
+    const updateMatrixWorld = figure.updateMatrixWorld;
+    figure.updateMatrixWorld = function (force) {
+        // three.js passes force to everything in the scene, every frame
+        if (!this.resting) updateMatrixWorld.call(this, force);
+    };
+    figure.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        const update = o.skeleton.update;
+        o.skeleton.update = function () {
+            if (!figure.resting) update.call(this);
+        };
+    });
+}
+
+/**
+ * The seconds to animate a dragon or dwarf by in this frame, 0 while it rests. One that only
+ * breathes moves in `idleDue` frames alone, so its breathing looks the same whether or not the
+ * camera moves around it; one that `acts` moves in every frame.
+ */
+export function figureStep(being, acts, idleDue, dt) {
+    being.owed = (being.owed || 0) + dt;
+    being.figure.resting = !acts && !idleDue;
+    if (being.figure.resting) return 0;
+    const step = being.owed;
+    being.owed = 0;
+    return step;
+}
