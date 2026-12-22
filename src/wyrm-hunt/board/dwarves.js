@@ -123,6 +123,10 @@ export const dwarfMethods = {
                 ring,
                 pulse,
                 pulseT: -1,
+                // the Netter's net, rolled up on his back
+                netRoll: d.root.getObjectByName("net-roll"),
+                // board time until which a crossfade between two clips runs
+                fadeUntil: 0,
                 preview,
                 pos: null,
                 yaw: 0,
@@ -141,7 +145,10 @@ export const dwarfMethods = {
         next.reset();
         next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
         next.clampWhenFinished = hold;
-        if (d.current !== next) next.crossFadeFrom(d.current, 0.2, false);
+        if (d.current !== next) {
+            next.crossFadeFrom(d.current, 0.2, false);
+            d.fadeUntil = this.time + 0.2;
+        }
         next.play();
         d.current = next;
         d.then = then;
@@ -153,6 +160,41 @@ export const dwarfMethods = {
             this.playDwarf(i, d.then, d.then === idle ? { loop: true } : { then: idle });
         };
         d.mixer.addEventListener("finished", d.onFinished);
+    },
+
+    /** Whether any dwarf does more than stand and breathe. */
+    areDwarvesAnimating() {
+        for (const d of this.dwarves) {
+            if (!d.figure.visible) continue;
+            if (d.move || d.knock || d.shake || d.lunge || d.duck || d.parry || d.guardTurn || d.meet || d.highFive) return true;
+            if (d.pulseT >= 0 || (d.lie && d.lie.t < LIE_END) || this.time < d.fadeUntil) return true;
+            // a one-shot clip that is still playing
+            if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
+            if (Math.abs(d.yaw - d.root.rotation.y) % (2 * Math.PI) > 0.01) return true;
+        }
+        return false;
+    },
+
+    /** Stands every dwarf up, idle on his base with nothing playing, before another game is shown. */
+    resetDwarves() {
+        this.dwarves.forEach((d, i) => {
+            d.move = d.knock = d.shake = d.lunge = d.duck = d.parry = d.guardTurn = d.meet = d.highFive = null;
+            d.dead = false;
+            d.then = null;
+            d.pulseT = -1;
+            d.pulse.visible = false;
+            d.fadeUntil = 0;
+            this.standUp(d);
+            d.root.rotation.x = 0;
+            const idle = d.actions[DWARF_IDLE[i]];
+            // keeps the dwarf's own phase of breathing
+            const at = idle.time;
+            d.mixer.stopAllAction();
+            d.actions.Block.timeScale = 1;
+            idle.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+            idle.time = at;
+            d.current = idle;
+        });
     },
 
     holdDeath(i) {

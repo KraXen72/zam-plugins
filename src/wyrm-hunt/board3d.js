@@ -15,6 +15,7 @@ import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflar
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
+import { Pacer } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
@@ -65,7 +66,6 @@ const PORTRAIT_SHIFT = 0.07;
 const LANDSCAPE_SHIFT = 0.02;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
-
 // what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
 // lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
 const TIMER_BOTTOM = 110;
@@ -97,10 +97,14 @@ class Board {
     constructor(stage, options, m) {
         this.stage = stage;
         this.options = options;
-        this.lastFrame = performance.now();
+        this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
         this.dark = true;
+        // effects still to come, in the order of the board time they are due (see later)
+        this.timers = [];
+        this.pendingAttack = null;
+        this.pacer = new Pacer();
         // where the last fit put the camera; a camera found elsewhere is the player's
         this.fittedAt = null;
 
@@ -168,9 +172,12 @@ class Board {
         this.active = active;
         if (!active) {
             this.renderer.setAnimationLoop(null);
+            // the game is closed: nothing of it plays out later
+            this.resetEnding();
             return;
         }
-        this.lastFrame = performance.now();
+        this.lastFrame = this.lastTick = performance.now();
+        this.cameraChanged = true;
         this.renderer.setAnimationLoop(this.loop);
     }
 
@@ -608,6 +615,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
         c.addEventListener("start", () => (this.cameraMoving = true));
         c.addEventListener("end", () => (this.cameraMoving = false));
+        // the orbit controls also move the camera from their own input events, between frames
+        c.addEventListener("change", () => (this.cameraChanged = true));
         this.controls = c;
         this.addWheel();
     }
@@ -706,9 +715,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /** Lowers or raises the board's resolution with the frame rate (see board/resolution.js). */
-    adjustResolution(ms) {
+    adjustResolution(ms, capped) {
         // frames are judged at the resolution they were drawn at
-        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms);
+        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, capped);
         // a change remakes the post-processing buffers, which holds up a frame: it waits
         // until the player stops turning or zooming the camera
         if (!this.nextRatio || this.cameraMoving || this.zoomGoal !== null) return;
@@ -732,6 +741,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (this.composer) this.composer.setSize(w, h, false);
         this.canvas.style.width = w + "px";
         this.canvas.style.height = h + "px";
+        // a new size clears the canvas: the next refresh must draw
+        this.cameraChanged = true;
         const aspect = w / h;
         this.camera.aspect = aspect;
         // the fit keeps the whole board in view; a camera the player has moved stays put
@@ -799,6 +810,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      *   over the figures they would land on
      */
     update(view) {
+        // the first update after another game (see resetEnding) stands everything where it is
         const first = !this.view || view.snap;
         const picked = view.pickedDwarves || [];
         const reachDwarves = view.reachDwarves || [];
@@ -1055,24 +1067,43 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return at.divideScalar(Math.max(1, by.length));
     }
 
-    /** Puts the figures back after an ending scene, before another game is shown. */
+    /**
+     * Drops whatever the last game left on the board (effects still to come, poses, bursts),
+     * so the next update() shows its game as it stands.
+     */
     resetEnding() {
-        const D = this.dragon;
-        if (D && D.exit) {
-            D.figure.position.copy(D.exit.from);
-            D.exit = null;
-        }
-        if (D) D.states.send("reset");
-        for (const d of this.dwarves) {
-            if (d.meet && d.pos) d.figure.position.copy(d.pos);
-            d.meet = null;
-            d.highFive = null;
-            d.root.position.x = d.root.position.z = 0;
-        }
+        this.view = null;
+        this.timers.length = 0;
+        this.pendingAttack = null;
+        this.clearEffects();
+        this.fire.stop();
+        for (const b of this.bolts) this.scene.remove(b.holder);
+        this.bolts = [];
+        this.resetDragon();
+        this.resetDwarves();
     }
 
+    /**
+     * Runs `fn` after `seconds` of the board's clock, which the animations run on and which
+     * stops while the board does. resetEnding() drops whatever is still due.
+     */
     later(seconds, fn) {
-        setTimeout(fn, seconds * 1000);
+        const at = this.time + seconds;
+        let i = this.timers.length;
+        while (i && this.timers[i - 1].at > at) i--;
+        this.timers.splice(i, 0, { at, fn });
+    }
+
+    runTimers() {
+        while (this.timers.length && this.timers[0].at <= this.time) this.timers.shift().fn();
+    }
+
+    /**
+     * Whether anything moves beyond idle motion (breathing, wind, pulsing hexes): those draw
+     * at the screen's full rate (see board/pacing.js).
+     */
+    isAnimating() {
+        return this.timers.length > 0 || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /**
@@ -1117,20 +1148,30 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return hexDistance(h[0], h[1]) <= BOARD_RADIUS ? h : null;
     }
 
-    loop() {
-        const now = performance.now();
-        // card pictures bake between the first frames: only the frames after them show the board's own cost
-        if (this.artDone) this.adjustResolution(now - this.lastFrame);
-        const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
-        this.lastFrame = now;
-        this.time += dt;
+    /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
+    loop(now) {
+        const gap = Math.max(0, now - this.lastTick);
+        this.lastTick = now;
+        this.pacer.sample(gap);
         if (!this.width) return;
-        const zoomed = this.stepZoom(dt);
-        if (this.controls.update(dt) || zoomed) {
+        // the camera is stepped at every refresh, so input shows on the very next one
+        const zoomed = this.stepZoom(Math.min(gap / 1000, 0.1));
+        this.controls.update();
+        const moved = this.cameraChanged || zoomed;
+        const full = moved || this.cameraMoving || this.isAnimating();
+        if (!full && this.pacer.waits(now - this.lastFrame)) return;
+        this.cameraChanged = false;
+        // card pictures bake between the first frames: only the frames after them show the board's own cost
+        if (this.artDone) this.adjustResolution(gap, !full && this.pacer.divisor > 1);
+        if (moved) {
             this.limitPan();
             this.keepCameraClear();
             this.fitFog();
         }
+        const dt = THREE.MathUtils.clamp((now - this.lastFrame) / 1000, 0, 0.1);
+        this.lastFrame = now;
+        this.time += dt;
+        this.runTimers();
         this.animateDragon(dt);
         this.animateDwarves(dt);
         this.animateHexes();

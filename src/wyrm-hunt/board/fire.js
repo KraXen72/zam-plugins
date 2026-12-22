@@ -127,15 +127,17 @@ export class FireBurst {
         this.points.visible = true;
     }
 
+    /** Puts the burst out at once. */
+    stop() {
+        this.t = -1;
+        this.points.visible = false;
+    }
+
     tick(dt) {
         if (this.t < 0) return;
         this.t += dt;
         const life = 1.3;
-        if (this.t > life) {
-            this.t = -1;
-            this.points.visible = false;
-            return;
-        }
+        if (this.t > life) return this.stop();
         const mouth = this.mouth();
         const side = new THREE.Vector3(-this.dir.z, 0, this.dir.x).normalize();
         const p = new THREE.Vector3();

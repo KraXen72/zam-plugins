@@ -114,7 +114,8 @@ export const dragonMethods = {
         });
         figure.add(base);
         figure.add(model);
-        figure.add(this.makeNet());
+        const net = this.makeNet();
+        figure.add(net);
         figure.add(this.pickProxy(0.85, 2.2));
         this.scene.add(figure);
 
@@ -125,7 +126,10 @@ export const dragonMethods = {
             actions,
             states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
+            // board time until which a crossfade between two clips runs
+            fadeUntil: 0,
             figure,
+            net,
             model,
             bones,
             materials: [],
@@ -153,7 +157,6 @@ export const dragonMethods = {
     makeNet() {
         const net = buildNet();
         net.visible = false;
-        net.name = "net";
         return net;
     },
 
@@ -171,6 +174,37 @@ export const dragonMethods = {
         to.play();
         from.crossFadeTo(to, 0.2, false);
         D.clip = name;
+        D.fadeUntil = this.time + 0.2;
+    },
+
+    /** Whether the dragon does more than stand and breathe. */
+    isDragonAnimating() {
+        const D = this.dragon;
+        if (!D.figure.visible) return false;
+        if (D.move || D.act || D.queue.length || D.hurt > 0 || this.time < D.holdUntil || this.time < D.fadeUntil) return true;
+        // it has left the valley well before 6 seconds; a fallen dragon lies still after FALL_TIME
+        if (D.exit) return D.exit.t < 6;
+        if (D.fall > 0) return D.fall < FALL_TIME;
+        return D.clip !== "idle" || Math.abs(D.targetYaw - D.yaw) % (2 * Math.PI) > 0.01;
+    },
+
+    /** Stands the dragon on its base again with nothing playing, before another game is shown. */
+    resetDragon() {
+        const D = this.dragon;
+        this.dragonGrounded();
+        D.exit = null;
+        D.act = null;
+        D.nextFly = false;
+        D.hurt = 0;
+        D.netAt = 0;
+        D.fall = 0;
+        D.fadeUntil = 0;
+        D.model.position.set(0, 0, 0);
+        for (const mat of D.materials) if (mat.name !== "Yellow") mat.emissive.setRGB(0, 0, 0);
+        D.mixer.stopAllAction();
+        D.actions.idle.reset().play();
+        D.clip = "idle";
+        D.states.send("reset");
     },
 
     animateDragon(dt) {
@@ -180,9 +214,9 @@ export const dragonMethods = {
         const t = this.time;
         // the net shows once the dragon has landed and the Netter's throw has reached it (see play)
         const netted = !!(this.view && this.view.dragon && this.view.dragon.netted) && !D.move && this.time >= D.netAt;
-        D.figure.getObjectByName("net").visible = netted;
+        D.net.visible = netted;
         // the Netter's net is on the dragon now, no longer on his back
-        const roll = this.dwarves[2].root.getObjectByName("net-roll");
+        const roll = this.dwarves[2].netRoll;
         if (roll) roll.visible = !netted;
         // a dragon in the air dies only once it has landed, with the blow that felled it, which comes after whatever else waited for the landing (see dragonAfterLanding)
         const held = this.dragonWaiting();
@@ -246,7 +280,7 @@ export const dragonMethods = {
         if (D.queue.length) this.dragonSettle();
         D.yaw = turnAngle(D.yaw, D.targetYaw, dt * 4);
         D.model.rotation.y = D.yaw;
-        D.figure.getObjectByName("net").rotation.y = D.yaw;
+        D.net.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
 
