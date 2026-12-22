@@ -5,18 +5,15 @@ import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind } from "../rules.js";
 import { sound } from "../audio.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
-import { answerAttack, cardOptions, clearSel, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
+import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
-import { curGame, refresh } from "../ui/screens.js";
-import { me } from "../ui/state.js";
+import { curGame } from "../ui/screens.js";
+import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { chosenSide, endFlash, ending, flashed, watch } from "./store.js";
-
-const DWARF_SEAL = ["archer", "warden", "netter"];
-const DWARF_LETTER = ["A", "W", "N"];
+import { endFlash, ending, flashed, watch } from "./store.js";
 
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
@@ -85,7 +82,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().choosing}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                     </div>
@@ -108,7 +105,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().state === "target" || model().state === "confirm" || model().state === "option"}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                         <Show when={model().state === "confirm"}>
@@ -186,11 +183,6 @@ function Prompt() {
     );
 }
 
-function cancelPlan() {
-    clearSel();
-    refresh();
-}
-
 /** The advanced rule: the whole starting hand for four new cards, once. */
 function RedrawButton() {
     return (
@@ -200,18 +192,23 @@ function RedrawButton() {
     );
 }
 
-/** Another game with the same players. */
+/** Another game with the same players, on the same sides or swapped. */
 export function PlayAgain(props) {
     const [busy, setBusy] = createSignal(false);
-    const go = async () => {
+    const go = async (swap) => {
         setBusy(true);
-        await rematch(chosenSide());
+        await rematch(swap);
         setBusy(false);
     };
     return (
-        <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={go}>
-            Play again
-        </button>
+        <>
+            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(false)}>
+                Play again
+            </button>
+            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(true)}>
+                Swap sides
+            </button>
+        </>
     );
 }
 

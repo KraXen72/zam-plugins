@@ -5,7 +5,7 @@ import { flash, hideEnding, refreshView, showLobbyNote } from "../view/store.js"
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
 import { joinGame, newGame, sendGameEvent } from "./moves.js";
-import { newPractice } from "./practice.js";
+import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { ingest, mergeRematches, seatOf } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
@@ -39,6 +39,7 @@ export async function joinOpenGame() {
 function armed(key) {
     if (view[key]) {
         view[key] = false;
+        refreshView();
         return true;
     }
     view[key] = true;
@@ -57,6 +58,7 @@ export async function resign() {
         clearTimeout(g.botTimer);
         g.resignedBy = seatOf(g, me);
         g.state = Object.assign({}, g.state, { winner: 1 - g.resignedBy });
+        keepPractice();
         refresh();
         return;
     }
@@ -67,22 +69,28 @@ export async function resign() {
     ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
     try {
         const r = await sendGameEvent(content);
-        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, false);
+        // never older than what was seen already: a slow clock must not turn a resignation into a cancel
+        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
         refresh();
     } catch (e) {
         flash("Could not reach the room.");
     }
 }
 
-/** Another game with the same players: a new practice game, or a rematch posted to the room. */
-export async function rematch(side) {
+/**
+ * Another game with the same players: a new practice game, or a rematch posted to the room.
+ * The player keeps their side unless `swap`; a rematch the other player already posted keeps its own.
+ */
+export async function rematch(swap) {
     const g = curGame();
     if (!g) return;
+    const mine = seatOf(g, me);
+    const side = swap ? 1 - mine : mine;
     if (g.local) {
-        openGame(newPractice(seatOf(g, me), g.level));
+        openGame(newPractice(side, g.level));
         return;
     }
-    const other = g.players[1 - seatOf(g, me)];
+    const other = g.players[1 - mine];
     mergeRematches(g.gid);
     const twin = Array.from(games.values()).find((o) => o.rematchOf === g.gid && !o.merged && seatOf(o, me) !== -1 && seatOf(o, other) !== -1);
     if (twin) {
@@ -99,6 +107,7 @@ export async function deleteGame() {
     if (g.local) {
         clearTimeout(g.botTimer);
         games.delete(g.gid);
+        keepPractice();
         closeGame();
         return;
     }

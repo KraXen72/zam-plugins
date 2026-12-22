@@ -19,6 +19,7 @@
     "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs",
     "shots:wyrm-hunt": "node src/wyrm-hunt/shots.mjs",
     "handperf:wyrm-hunt": "node src/wyrm-hunt/handperf.mjs",
+    "phoneperf:wyrm-hunt": "node src/wyrm-hunt/phoneperf.mjs",
     "sounds:wyrm-hunt": "node src/wyrm-hunt/sounds/encode.mjs"
   },
   "devDependencies": {
@@ -41,6 +42,7 @@
     "onnxruntime-common": "1.30.0",
     "onnxruntime-node": "1.30.0",
     "onnxruntime-web": "1.30.0",
+    "playwright-core": "^1.66.0",
     "postprocessing": "6.39.6",
     "prettier": "3.9.9",
     "robot3": "1.4.0",
@@ -51,9 +53,6 @@
     "typescript": "5.9.3",
     "vite": "6.4.3",
     "vitest": "4.1.11"
-  },
-  "dependencies": {
-    "playwright-core": "^1.66.0"
   },
   "repository": {
     "type": "git",

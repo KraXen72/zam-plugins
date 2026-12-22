@@ -24,6 +24,7 @@ export const HEX64 = /^[0-9a-f]{64}$/;
 export const SIDE_NAME = ["Dragon", "Dwarves"];
 export const DWARF_COLOUR = ["#3f8f5a", "#c9a227", "#3d6fb0"];
 export const DWARF_LETTER = ["A", "W", "N"];
+export const DWARF_SEAL = ["archer", "warden", "netter"]; // their wax seals in style.css
 export const FX_SOUND = {
     dragon: "whoosh",
     dwarves: "whoosh",
@@ -44,10 +45,13 @@ export const avatarImg = new Map();
 // outside Zam (the HTML file opened on its own) there is no user id: practice games still
 // need one for the player's seat
 export const me = ZamWidget.userId || "@you:local";
+// inside Zam, where there is a room to play in
+export const HOSTED = window.parent !== window && !!ZamWidget.userId;
 
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
-//          creatorSeed, joinSeed, state (rules state or null), n, last, cancelled, log,
-//          buffer (move number -> event), rematchOf, merged, ts }
+//          creatorSeed, joins (every join seen, oldest first), join (the seated one), acceptedJoin
+//          (the id the start names), joinSeed, invited (the opponent was named), state (rules state or null), n, last, cancelled, log,
+//          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts }
 export const games = new Map();
 export const seenEvents = new Set();
 export const gameEvents = new Map();
@@ -61,6 +65,8 @@ export const view = {
     hover: -1, // key of the hex under the pointer, or -1
     endFor: null, // the game whose result has been shown
     boardViewed: null, // the finished game whose board the player chose to look at in colour
+    seen: -1, // the last move number stored as seen for the open game
+    since: null, // the open game's "Since you left" list shows moves after this number; null for none
     resignArmed: false,
     deleteArmed: false,
 };

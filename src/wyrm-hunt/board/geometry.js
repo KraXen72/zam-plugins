@@ -72,10 +72,13 @@ export function yawTowards(from, to) {
     return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
+/** The shortest turn from one angle to another: between -PI and PI, whole turns left out. */
+export function angleBetween(from, to) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 export function turnAngle(current, target, step) {
-    let d = target - current;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    return current + d * Math.min(1, step);
+    return current + angleBetween(current, target) * Math.min(1, step);
 }
 
 /** Rotates a bone about a world axis. */

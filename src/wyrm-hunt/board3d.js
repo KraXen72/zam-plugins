@@ -15,6 +15,7 @@ import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflar
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
+import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
@@ -65,6 +66,20 @@ const PORTRAIT_SHIFT = 0.07;
 const LANDSCAPE_SHIFT = 0.02;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
+// the glows of the board's hexes
+const PICKED_HEX = new THREE.Color("#ffc94a");
+const TARGET_HEX_DARK = new THREE.Color("#7fe0ff");
+const TARGET_HEX_LIGHT = new THREE.Color("#2a7fd0");
+const HOVER_HEX = new THREE.Color("#ffffff");
+// scratch points for placing labels, which happens every frame
+const LABEL_BASE = new THREE.Vector3();
+const LABEL_AT = new THREE.Vector3();
+// what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
+// lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
+const TIMER_BOTTOM = 110;
+const handHeight = (w, h) => THREE.MathUtils.clamp(Math.min(0.17 * w, 0.19 * h), 92, 156) * 1.4 + 14;
+// the gap the fit leaves between the board and what covers it
+const FIT_GAP = 6;
 
 /**
  * Whether a wheel event looks like a two-finger drag on a touchpad. A mouse wheel turns in
@@ -86,14 +101,31 @@ export async function create(stage, options) {
     return new Board(stage, options, m);
 }
 
+/**
+ * Bloom at half the board's resolution. The library's own resolutionScale does nothing with
+ * mipmapBlur: its first pass, which picks out the bright pixels, covered the whole screen.
+ */
+class HalfBloom extends BloomEffect {
+    setSize(width, height) {
+        super.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+    }
+}
+
 class Board {
     constructor(stage, options, m) {
         this.stage = stage;
         this.options = options;
-        this.lastFrame = performance.now();
+        this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
         this.dark = true;
+        // effects still to come, in the order of the board time they are due (see later)
+        this.timers = [];
+        this.pendingAttack = null;
+        this.pacer = new Pacer();
+        this.lastIdle = 0;
+        // where the last fit put the camera; a camera found elsewhere is the player's
+        this.fittedAt = null;
 
         // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
@@ -159,9 +191,12 @@ class Board {
         this.active = active;
         if (!active) {
             this.renderer.setAnimationLoop(null);
+            // the game is closed: nothing of it plays out later
+            this.resetEnding();
             return;
         }
-        this.lastFrame = performance.now();
+        this.lastFrame = this.lastTick = performance.now();
+        this.cameraChanged = true;
         this.renderer.setAnimationLoop(this.loop);
     }
 
@@ -177,7 +212,7 @@ class Board {
             new EffectPass(
                 this.camera,
                 this.fxaa,
-                new BloomEffect({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 5, resolutionScale: 0.5 }),
+                new HalfBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 4 }),
                 new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
                 new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
             ),
@@ -446,6 +481,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         );
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.15;
+        // drawn after the valley, which hides nearly all of it
+        ground.renderOrder = 1;
         this.scene.add(ground);
     }
 
@@ -459,14 +496,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         });
         const edgeGeo = hexGeometry(0.985, 0.93);
         const fillGeo = hexGeometry(0.9);
+        const edges = [];
         this.tiles = new Map();
         for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
             for (let r = -BOARD_RADIUS; r <= BOARD_RADIUS; r++) {
                 if (hexDistance(q, r) > BOARD_RADIUS) continue;
                 const at = hexCentre(q, r);
-                const ring = new THREE.Mesh(edgeGeo, edge);
-                ring.position.set(at.x, 0.012, at.z);
-                ring.renderOrder = 1;
+                edges.push(edgeGeo.clone().translate(at.x, 0.012, at.z));
                 const fill = new THREE.Mesh(
                     fillGeo,
                     new THREE.MeshBasicMaterial({
@@ -479,10 +515,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 fill.position.set(at.x, 0.016, at.z);
                 fill.renderOrder = 2;
                 fill.visible = false;
-                this.scene.add(ring, fill);
+                this.scene.add(fill);
                 this.tiles.set(q + "," + r, { fill, q, r });
             }
         }
+        const rings = new THREE.Mesh(mergeGeometries(edges), edge);
+        rings.renderOrder = 1;
+        this.scene.add(rings);
         this.addBoardBorder();
     }
 
@@ -553,7 +592,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 varying vec3 vDirection;
                 void main() {
                     vDirection = position;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    // at the far plane, so it passes only where nothing stands before it
+                    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
                 }`,
             fragmentShader: `
                 uniform vec3 top;
@@ -566,12 +606,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 }`,
             side: THREE.BackSide,
             depthWrite: false,
-            depthTest: false,
         });
         this.sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), material);
         this.sky.frustumCulled = false;
-        // drawn first, behind everything
-        this.sky.renderOrder = -1;
+        // drawn after the valley, so only the pixels that show sky are shaded
+        this.sky.renderOrder = 2;
         this.sky.onBeforeRender = (renderer, scene, camera) => {
             this.sky.position.copy(camera.position);
             this.sky.updateMatrixWorld();
@@ -599,6 +638,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
         c.addEventListener("start", () => (this.cameraMoving = true));
         c.addEventListener("end", () => (this.cameraMoving = false));
+        // the orbit controls also move the camera from their own input events, between frames
+        c.addEventListener("change", () => (this.cameraChanged = true));
         this.controls = c;
         this.addWheel();
     }
@@ -697,9 +738,9 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /** Lowers or raises the board's resolution with the frame rate (see board/resolution.js). */
-    adjustResolution(ms) {
+    adjustResolution(ms, capped) {
         // frames are judged at the resolution they were drawn at
-        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms);
+        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, capped);
         // a change remakes the post-processing buffers, which holds up a frame: it waits
         // until the player stops turning or zooming the camera
         if (!this.nextRatio || this.cameraMoving || this.zoomGoal !== null) return;
@@ -723,29 +764,47 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (this.composer) this.composer.setSize(w, h, false);
         this.canvas.style.width = w + "px";
         this.canvas.style.height = h + "px";
+        // a new size clears the canvas: the next refresh must draw
+        this.cameraChanged = true;
         const aspect = w / h;
         this.camera.aspect = aspect;
-        // the camera turns around the middle hex's centre; the picture shifts instead
-        const shift = aspect < 0.8 ? -PORTRAIT_SHIFT : -LANDSCAPE_SHIFT;
-        this.camera.setViewOffset(w, h, 0, h * shift, w, h);
-        this.camera.updateProjectionMatrix();
-        // the first fit keeps the whole board in view; later the player's camera stays put
+        // the fit keeps the whole board in view; a camera the player has moved stays put
         const portrait = aspect < 0.8;
         const fitWidth = portrait ? 7.4 : 8.6;
         const fitHeight = 7.8;
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
         // a wide screen keeps the status and timer above the board and the hand below it, so it stands farther back
         const margin = portrait ? 1.2 : 1.44;
-        const dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * margin;
-        this.controls.minDistance = dist * 0.4;
-        this.controls.maxDistance = dist * 1.35;
-        if (this.fitted) return;
-        this.fitted = true;
+        let dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * margin;
         // a tall screen looks at the board head on
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
+        // the camera turns around the middle hex's centre; the picture shifts instead
+        let shift = -h * (portrait ? PORTRAIT_SHIFT : LANDSCAPE_SHIFT);
+        // on a desktop window the whole board stands between the timer and the hand (a phone,
+        // upright or on its side, is narrower or lower than this)
+        if (!portrait && w > 640 && h > 480) {
+            const top = TIMER_BOTTOM + FIT_GAP;
+            const bottom = h - handHeight(w, h) - FIT_GAP;
+            let span = boardSpan(h, tan, tilt, dist);
+            // moving back shrinks the board nearly in proportion, so a few steps settle it
+            for (let i = 0; i < 4 && span.bottom - span.top > bottom - top; i++) {
+                dist *= (span.bottom - span.top) / (bottom - top);
+                span = boardSpan(h, tan, tilt, dist);
+            }
+            shift = (span.top + span.bottom - top - bottom) / 2;
+        }
+        this.camera.setViewOffset(w, h, 0, shift, w, h);
+        this.camera.updateProjectionMatrix();
+        this.controls.minDistance = dist * 0.4;
+        this.controls.maxDistance = dist * 1.35;
+        const moved = this.fittedAt && (this.camera.position.distanceToSquared(this.fittedAt) > 1e-4 || this.controls.target.lengthSq() > 1e-4);
+        if (moved) return;
+        this.zoomGoal = null;
         this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
+        this.keepCameraClear();
+        this.fittedAt = this.camera.position.clone();
         this.fitFog();
     }
 
@@ -774,6 +833,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      *   over the figures they would land on
      */
     update(view) {
+        // the first update after another game (see resetEnding) stands everything where it is
         const first = !this.view || view.snap;
         const picked = view.pickedDwarves || [];
         const reachDwarves = view.reachDwarves || [];
@@ -1030,24 +1090,43 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return at.divideScalar(Math.max(1, by.length));
     }
 
-    /** Puts the figures back after an ending scene, before another game is shown. */
+    /**
+     * Drops whatever the last game left on the board (effects still to come, poses, bursts),
+     * so the next update() shows its game as it stands.
+     */
     resetEnding() {
-        const D = this.dragon;
-        if (D && D.exit) {
-            D.figure.position.copy(D.exit.from);
-            D.exit = null;
-        }
-        if (D) D.states.send("reset");
-        for (const d of this.dwarves) {
-            if (d.meet && d.pos) d.figure.position.copy(d.pos);
-            d.meet = null;
-            d.highFive = null;
-            d.root.position.x = d.root.position.z = 0;
-        }
+        this.view = null;
+        this.timers.length = 0;
+        this.pendingAttack = null;
+        this.clearEffects();
+        this.fire.stop();
+        for (const b of this.bolts) this.scene.remove(b.holder);
+        this.bolts = [];
+        this.resetDragon();
+        this.resetDwarves();
     }
 
+    /**
+     * Runs `fn` after `seconds` of the board's clock, which the animations run on and which
+     * stops while the board does. resetEnding() drops whatever is still due.
+     */
     later(seconds, fn) {
-        setTimeout(fn, seconds * 1000);
+        const at = this.time + seconds;
+        let i = this.timers.length;
+        while (i && this.timers[i - 1].at > at) i--;
+        this.timers.splice(i, 0, { at, fn });
+    }
+
+    runTimers() {
+        while (this.timers.length && this.timers[0].at <= this.time) this.timers.shift().fn();
+    }
+
+    /**
+     * Whether anything moves beyond idle motion (breathing, wind, pulsing hexes): those draw
+     * at the screen's full rate (see board/pacing.js).
+     */
+    isAnimating() {
+        return this.timers.length > 0 || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /**
@@ -1078,6 +1157,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return groundIsTarget && !targetDwarf ? groundHex : figureHex;
     }
 
+    /** Where the centre of hex (q, r) shows on screen, in client coordinates. */
+    screenOf(q, r) {
+        const at = hexCentre(q, r).project(this.camera);
+        return [this.rect.left + ((at.x + 1) / 2) * this.rect.width, this.rect.top + ((1 - at.y) / 2) * this.rect.height];
+    }
+
     /** The board hex at a point on the ground, or null off the board. */
     hexOf(point) {
         const q = point.x / 1.5;
@@ -1086,22 +1171,36 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return hexDistance(h[0], h[1]) <= BOARD_RADIUS ? h : null;
     }
 
-    loop() {
-        const now = performance.now();
-        // card pictures bake between the first frames: only the frames after them show the board's own cost
-        if (this.artDone) this.adjustResolution(now - this.lastFrame);
-        const dt = Math.min((now - this.lastFrame) / 1000, 0.1);
-        this.lastFrame = now;
-        this.time += dt;
+    /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
+    loop(now) {
+        const gap = Math.max(0, now - this.lastTick);
+        this.lastTick = now;
+        this.pacer.sample(gap);
         if (!this.width) return;
-        const zoomed = this.stepZoom(dt);
-        if (this.controls.update(dt) || zoomed) {
+        // the camera is stepped at every refresh, so input shows on the very next one
+        const zoomed = this.stepZoom(Math.min(gap / 1000, 0.1));
+        this.controls.update();
+        const moved = this.cameraChanged || zoomed;
+        const full = moved || this.cameraMoving || this.isAnimating();
+        if (!full && this.pacer.waits(now - this.lastFrame)) return;
+        this.cameraChanged = false;
+        // card pictures bake between the first frames: only the frames after them show the board's own cost
+        if (this.artDone) this.adjustResolution(gap, !full && this.pacer.divisor > 1);
+        if (moved) {
             this.limitPan();
             this.keepCameraClear();
             this.fitFog();
         }
-        this.animateDragon(dt);
-        this.animateDwarves(dt);
+        const dt = THREE.MathUtils.clamp((now - this.lastFrame) / 1000, 0, 0.1);
+        this.lastFrame = now;
+        this.time += dt;
+        this.runTimers();
+        // idle figures keep to the idle rate even in frames drawn for the camera or another figure
+        const idleDue = !this.pacer.waits(now - this.lastIdle);
+        if (idleDue) this.lastIdle = now;
+        const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
+        if (dragonStep) this.animateDragon(dragonStep);
+        this.animateDwarves(dt, idleDue);
         this.animateHexes();
         this.fire.tick(dt);
         this.animateBolts(dt);
@@ -1117,14 +1216,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             if (!tile.fill.visible) continue;
             // a picked dwarf's hex: a steady gold glow
             if (tile.picked) {
-                tile.fill.material.color.set("#ffc94a");
+                tile.fill.material.color.copy(PICKED_HEX);
                 tile.fill.material.opacity = 0.55;
                 continue;
             }
             const steady = !tile.target && !tile.hover && tile.reach;
-            tile.fill.material.color.set(
-                tile.target || steady ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
-            );
+            tile.fill.material.color.copy(tile.target || steady ? (this.dark ? TARGET_HEX_DARK : TARGET_HEX_LIGHT) : HOVER_HEX);
             if (steady) tile.fill.material.opacity = 0.16;
             else tile.fill.material.opacity = tile.target ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0) : 0.22;
         }
@@ -1137,31 +1234,28 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     placeLabels() {
-        const w = this.width;
-        const h = this.height;
-        const at = new THREE.Vector3();
-        const base = new THREE.Vector3();
-        // a label sits straight above its figure on screen: across from the figure's base, up
-        // at `height`. Seen from above at an angle, the point `height` above the base drifts
-        // outward from the screen's centre, the more the higher it is.
-        const put = (label, figure, height) => {
-            if (label.hidden) return;
-            base.copy(figure.position).project(this.camera);
-            at.copy(figure.position);
-            at.y += height;
-            at.project(this.camera);
-            const transform = `translate(${(((base.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - at.y) / 2) * h).toFixed(1)}px) translate(-50%, -100%)`;
-            // a still camera and figure leave the label where it is, and the page unstyled
-            if (label.placedAt === transform) return;
-            label.placedAt = transform;
-            label.style.transform = transform;
-        };
-        put(this.dragon.label, this.dragon.figure, 2.3);
-        for (const p of this.pops) put(p.el, p.figure, p.height);
-        this.dwarves.forEach((d) =>
-            put(d.label, d.figure, DWARF_HEIGHT + 0.25),
-        );
-        if (this.hint && this.hint.at) put(this.hint.el, { position: this.hint.at }, DWARF_HEIGHT + 0.75);
+        this.placeLabel(this.dragon.label, this.dragon.figure.position, 2.3);
+        for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height);
+        for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_HEIGHT + 0.25);
+        if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75);
+    }
+
+    /**
+     * Puts a label straight above its figure on screen: across from the figure's base (at
+     * `position`), up at `height`. Seen from above at an angle, the point `height` above the
+     * base drifts outward from the screen's centre, the more the higher it is.
+     */
+    placeLabel(label, position, height) {
+        if (label.hidden) return;
+        const base = LABEL_BASE.copy(position).project(this.camera);
+        const at = LABEL_AT.copy(position);
+        at.y += height;
+        at.project(this.camera);
+        const transform = `translate(${(((base.x + 1) / 2) * this.width).toFixed(1)}px, ${(((1 - at.y) / 2) * this.height).toFixed(1)}px) translate(-50%, -100%)`;
+        // a still camera and figure leave the label where it is, and the page unstyled
+        if (label.placedAt === transform) return;
+        label.placedAt = transform;
+        label.style.transform = transform;
     }
 
     /**
@@ -1180,6 +1274,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         setHidden(this.hint.el, !at);
         if (at && this.hint.el.textContent !== text) this.hint.el.textContent = text;
     }
+}
+
+/**
+ * Where the board reaches on a screen `h` pixels tall, from its far edge (or the head of a
+ * dwarf standing there) down to its near edge, with the camera `dist` from the middle hex,
+ * `tilt` up from the ground, and `tan` the tangent of half its field of view. In pixels from
+ * the screen's top, before the picture is shifted.
+ */
+function boardSpan(h, tan, tilt, dist) {
+    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
+    // the screen height of the point `y` above the ground and `z` towards the camera
+    const at = (y, z) => h / 2 - ((h / 2 / tan) * (y * cos - z * sin)) / (dist - y * sin - z * cos);
+    const edge = (BOARD_RADIUS + 0.5) * SQRT3;
+    return { top: Math.min(at(0, -edge), at(DWARF_HEIGHT, -BOARD_RADIUS * SQRT3)), bottom: at(0, edge) };
 }
 
 /** Shows or hides an element, touching the DOM only when that changes. */

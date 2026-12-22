@@ -4,22 +4,22 @@ import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
 import { hk } from "./rules.js";
 import { sound, music } from "./audio.js";
-import { draw, resize, startBoard, worldHex } from "./ui/board-view.js";
+import { cursorHex, draw, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
 import { picks, turnState } from "./ui/turn.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, parseLaunch } from "./ui/launch.js";
 import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
-import { BOT } from "./ui/practice.js";
+import { BOT, restorePractice } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
-import { ingest } from "./ui/room.js";
+import { ingest, lostSeat } from "./ui/room.js";
 import { curGame, refresh } from "./ui/screens.js";
 import { playFx } from "./ui/sound.js";
 import { CAP_MEMBERS, CAP_SEND, displayNames, EVENT_TYPE, games, LAUNCH_KEY, me, ui, view, WIDGET_BUNDLE_ID } from "./ui/state.js";
 import { applyTheme, loadRoom } from "./ui/sync.js";
-import { refreshView, showLobbyNote } from "./view/store.js";
+import { flash, refreshView, showLobbyNote } from "./view/store.js";
 import { App } from "./view/App.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -96,18 +96,46 @@ stage.addEventListener("pointermove", (e) => {
     if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
 });
 stage.addEventListener("pointerleave", () => {
+    // a resting mouse must not take the keyboard's cursor away
+    if (document.activeElement === stage) return;
     view.hover = -1;
     draw();
 });
-let pressAt = null;
+// the one pointer that may become a tap; a second finger makes it a camera gesture
+let press = null;
 stage.addEventListener("pointerdown", (e) => {
-    pressAt = e.button === 0 ? [e.clientX, e.clientY] : null;
+    press = !press && e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
 });
 stage.addEventListener("pointerup", (e) => {
-    if (!pressAt) return;
-    const moved = Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]);
-    pressAt = null;
+    if (!press || e.pointerId !== press.id) return;
+    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    press = null;
     if (moved < 8) boardPick(e.clientX, e.clientY);
+});
+stage.addEventListener("pointercancel", () => (press = null));
+
+/* ---- the board by keyboard: arrows move between the pickable hexes, Enter or Space picks ------ */
+
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+stage.addEventListener("keydown", (e) => {
+    if (ARROWS[e.key]) {
+        e.preventDefault();
+        stepCursor(...ARROWS[e.key]);
+    } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (e.repeat) return;
+        // without a cursor yet, the first press only shows it
+        const hex = cursorHex();
+        if (hex) tapHex(hex[0], hex[1]);
+        placeCursor();
+    }
+});
+// a mouse or a tap never focuses the board, so its focus frame is the keyboard's alone
+stage.addEventListener("mousedown", (e) => e.preventDefault());
+stage.addEventListener("focus", placeCursor);
+stage.addEventListener("blur", () => {
+    view.hover = -1;
+    draw();
 });
 
 /* ---- the room: launch messages, theme, events ------------------------------------------------- */
@@ -140,6 +168,7 @@ ZamWidget.onEvent((ev) => {
     revealDue();
     if (ui.pendingLaunch === g.gid) launch(g.gid);
     if (view.gid === g.gid) {
+        if (ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first. You can watch this game.");
         if (g.last && g.last.live && !g.last.shown) {
             g.last.shown = true;
             playFx(g.last.fx, g.state ? g.state.winner : undefined);
@@ -148,6 +177,7 @@ ZamWidget.onEvent((ev) => {
     } else refreshView();
 });
 
+restorePractice();
 render(App, document.getElementById("app"));
 startBoard();
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
@@ -170,12 +200,12 @@ ZamWidget.ready.then(async () => {
     else if (view.gid) refresh();
 });
 
-// every button gives a short click; cards, option slips, hits and the deck have their own sounds
+// every button gives a short click; cards, their options, hits and the deck have their own sounds
 document.addEventListener(
     "click",
     (e) => {
         const b = e.target.closest("button");
-        if (!b || b.disabled || b.matches(".card, .opt-slip, .hit, .deck, .lrow")) return;
+        if (!b || b.disabled || b.matches(".card-press, .choice, .hit, .deck, .lrow")) return;
         sound("click", { v: 0.7 });
     },
     true,

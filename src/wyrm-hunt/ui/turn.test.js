@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CARDS, DIRS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, rng, sha256, wireAct } from "../rules.js";
-import { picks, syncTurn, turnSend, turnState } from "./turn.js";
+import { picks, syncTurn, targetsNow, turnSend, turnState } from "./turn.js";
 
 const game = (st, gid = "g") => ({ gid, state: st });
 
@@ -163,7 +163,7 @@ describe("turn machine", () => {
             st.hands[1] = [card("strike")];
         });
         turnSend({ type: "card", id: card("strike") });
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("confirm");
         expect(picks().chosen.dwarves).toEqual([0]);
 
         // the Archer in line with the dragon: Crossbow shoots at once
@@ -172,7 +172,7 @@ describe("turn machine", () => {
             st.hands[1] = [card("crossbow")];
         });
         turnSend({ type: "card", id: card("crossbow") });
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("confirm");
 
         // one dwarf alive: March picks him, and only his hex is left to choose
         dwarvesTurn((st) => {
@@ -182,6 +182,87 @@ describe("turn machine", () => {
         turnSend({ type: "card", id: card("march") });
         expect(turnState()).toBe("target");
         expect(picks().cur).toBe(1);
+    });
+
+    /** The dragon to move, one dwarf beside it, holding a card with `spec` as its only options. */
+    function dragonHolding(spec) {
+        const st = JSON.parse(JSON.stringify(applyAct(applyAct(initialState(sha256("confirm")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] })));
+        const id = CARDS.findIndex((c) => c.side === 0 && c.opts.map((o) => o.k).join() === spec);
+        st.dwarves[0].pos = [1, 0];
+        st.hands[0] = [id];
+        syncTurn(game(st, "confirm:" + Math.random()), 0);
+        return id;
+    }
+
+    it("waits for confirmation when the card tap alone completes a play", () => {
+        const id = dragonHolding("bite");
+
+        turnSend({ type: "card", id });
+
+        expect(turnState()).toBe("confirm");
+        expect(picks().chosen.target).toBe(0);
+        expect([...targetsNow().dwarves]).toEqual([0]);
+        turnSend({ type: "tap", q: 0, r: 2 }); // a dwarf it does not aim at
+        expect(turnState()).toBe("confirm");
+    });
+
+    it("plays the waiting card when it is tapped again", () => {
+        const id = dragonHolding("bite");
+        turnSend({ type: "card", id });
+
+        turnSend({ type: "card", id });
+
+        expect(turnState()).toBe("submit");
+        expect(picks().chosen.target).toBe(0);
+    });
+
+    it("plays the waiting card when its target is tapped", () => {
+        const id = dragonHolding("bite");
+        turnSend({ type: "card", id });
+
+        turnSend({ type: "tap", q: 1, r: 0 });
+
+        expect(turnState()).toBe("submit");
+    });
+
+    it("leaves the waiting card in hand when cancelled", () => {
+        const id = dragonHolding("bite");
+        turnSend({ type: "card", id });
+
+        turnSend("cancel");
+
+        expect(turnState()).toBe("ready");
+        expect(picks().card).toBe(-1);
+    });
+
+    it("sends at once when a hex or an option completes the play", () => {
+        const flight = dragonHolding("flight");
+        turnSend({ type: "card", id: flight });
+        turnSend({ type: "tap", q: -1, r: 0 });
+        expect(turnState()).toBe("submit");
+
+        const bite = dragonHolding("bite,move");
+        turnSend({ type: "card", id: bite });
+        turnSend({ type: "option", oi: 0 });
+
+        expect(turnState()).toBe("submit");
+    });
+
+    it("puts the card back on a second tap when its wounds still need a row", () => {
+        const st = structuredClone(applyAct(applyAct(initialState(sha256("wound")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        const id = CARDS.findIndex((c) => c.opts.length === 1 && c.opts[0].k === "strike");
+        Object.assign(st, { turn: 1, actionsUsed: 0 });
+        st.hands[1] = [id];
+        st.dragon.w = [4, 0, 0, 0];
+        st.dwarves[0].pos = [1, 0];
+        syncTurn(game(st, "wound"), 1);
+        turnSend({ type: "card", id });
+        expect(turnState()).toBe("confirm");
+
+        turnSend({ type: "card", id });
+
+        expect(turnState()).toBe("ready");
+        expect(picks().card).toBe(-1);
     });
 
     // every play the rules allow can be picked with taps, and nothing else gets sent

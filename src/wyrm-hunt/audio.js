@@ -12,17 +12,15 @@ import unpick from "./sounds/unpick.mp3";
 import lock from "./sounds/lock.mp3";
 import draw from "./sounds/draw.mp3";
 import click from "./sounds/click.mp3";
-import pop from "./sounds/pop.mp3";
 import tick from "./sounds/tick.mp3";
 import stamp from "./sounds/stamp.mp3";
 import bookOpen from "./sounds/book-open.mp3";
 import bookClose from "./sounds/book-close.mp3";
 import page from "./sounds/page.mp3";
-import spend from "./sounds/spend.mp3";
 import menuMusic from "./sounds/music-menu.mp3";
 import gameMusic from "./sounds/music-game.mp3";
 
-const SOUNDS = { hover, pick, unpick, lock, draw, click, pop, tick, stamp, bookOpen, bookClose, page, spend };
+const SOUNDS = { hover, pick, unpick, lock, draw, click, tick, stamp, bookOpen, bookClose, page };
 const MUSIC = { menu: menuMusic, game: gameMusic };
 const MUSIC_KEY = "zam.wyrm-hunt.music";
 const MUSIC_VOLUME = 0.32;
@@ -69,10 +67,22 @@ function unlock() {
         musicBus.connect(ac.destination);
         for (const [name, url] of Object.entries(SOUNDS)) decode(name, url).catch(() => {});
     }
-    if (ac.state === "suspended") ac.resume().catch(() => {});
+    if (ac.state === "suspended" && !document.hidden) ac.resume().catch(() => {});
     syncMusic();
 }
 for (const t of ["pointerdown", "keydown", "touchstart"]) window.addEventListener(t, unlock, { capture: true, passive: true });
+
+// Nothing plays while the page is hidden. Suspending the context also holds a music loop
+// that starts in the meantime (the toggle, or a decode finishing) until the page returns.
+function suspend() {
+    if (ac) ac.suspend().catch(() => {});
+}
+function resume() {
+    if (ac && !document.hidden) ac.resume().catch(() => {});
+}
+document.addEventListener("visibilitychange", () => (document.hidden ? suspend() : resume()));
+window.addEventListener("pagehide", suspend);
+window.addEventListener("pageshow", resume);
 
 /** Plays a UI sound. `v` scales the volume, `rate` the pitch; repeats within `gap` ms are dropped. */
 export function sound(name, { v = 1, rate = 1, gap = 40 } = {}) {

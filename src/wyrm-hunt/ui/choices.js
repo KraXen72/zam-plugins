@@ -20,8 +20,13 @@ function pick(event) {
     return true;
 }
 
-export function clearSel() {
-    turnSend("cancel");
+/** Puts back the picked card and its targets, or the picked blocks. */
+export function cancelPick() {
+    if (turnState() === "blocking") {
+        if (picks().blocks.length) dropBlocks();
+        return;
+    }
+    if (turnSend("cancel")) refresh();
 }
 
 export function cardClick(id) {
@@ -41,7 +46,9 @@ export function cardClick(id) {
         return;
     }
     const before = picks().card;
-    if (!pick({ type: "card", id })) return;
+    // the second tap on a waiting card plays it: the move makes its own sound
+    const plays = before === id && picks().byCardTap;
+    if (!pick({ type: "card", id }) || plays) return;
     if (picks().card === id && before !== id) sound("pick", { v: 0.8 });
     else if (before === id) sound("unpick", { v: 0.6 });
 }
