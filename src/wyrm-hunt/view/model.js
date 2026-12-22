@@ -1,6 +1,6 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { DWARVES, KIND_NAME, actorOf, defenceKind, hitPreview, playOptions, woundPlan } from "../rules.js";
+import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hitPreview, playOptions, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
 import { resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
@@ -65,12 +65,20 @@ export function hintOf(g) {
         case "confirm":
             if (sel.byCardTap) return confirmHint();
             if (sel.rallyOpen) return "Tap another dwarf to join the attack, or place one wound.";
-            return choosingArea(st) ? "Tap a row to place each wound." : "Press Play to confirm.";
+            return choosingArea(st) ? woundHint(st, sel) : "Press Play to confirm.";
         case "target":
             return targetHint(sel);
         default:
             return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
     }
+}
+
+/** Where the wounds past the armour land now: they start on a part of the dragon, and a tap moves them. */
+function woundHint(st, sel) {
+    const wounds = sel.alloc.slice(woundPlan(st, sel.chosen).armorLeft);
+    const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
+    if (wounds.length === 1) return "The wound goes to " + parts[0] + ". Tap another part to move it.";
+    return "The wounds go to " + parts.join(" and ") + ". Tap a part to move one there.";
 }
 
 /** How to confirm a play the card tap alone completed; a Net has no target on the board. */
