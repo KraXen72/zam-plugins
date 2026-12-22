@@ -14,12 +14,12 @@ import { revealDue, sendAct } from "./ui/moves.js";
 import { BOT } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
-import { ingest } from "./ui/room.js";
+import { ingest, lostSeat } from "./ui/room.js";
 import { curGame, refresh } from "./ui/screens.js";
 import { playFx } from "./ui/sound.js";
 import { CAP_MEMBERS, CAP_SEND, displayNames, EVENT_TYPE, games, LAUNCH_KEY, me, ui, view, WIDGET_BUNDLE_ID } from "./ui/state.js";
 import { applyTheme, loadRoom } from "./ui/sync.js";
-import { refreshView, showLobbyNote } from "./view/store.js";
+import { flash, refreshView, showLobbyNote } from "./view/store.js";
 import { App } from "./view/App.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -140,6 +140,7 @@ ZamWidget.onEvent((ev) => {
     revealDue();
     if (ui.pendingLaunch === g.gid) launch(g.gid);
     if (view.gid === g.gid) {
+        if (ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first. You can watch this game.");
         if (g.last && g.last.live && !g.last.shown) {
             g.last.shown = true;
             playFx(g.last.fx, g.state ? g.state.winner : undefined);

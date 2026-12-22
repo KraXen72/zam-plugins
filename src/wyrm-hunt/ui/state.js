@@ -46,7 +46,8 @@ export const avatarImg = new Map();
 export const me = ZamWidget.userId || "@you:local";
 
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
-//          creatorSeed, joinSeed, state (rules state or null), n, last, cancelled, log,
+//          creatorSeed, joins (every join seen, oldest first), join (the seated one), acceptedJoin
+//          (the id the start names), joinSeed, invited (the opponent was named), state (rules state or null), n, last, cancelled, log,
 //          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts }
 export const games = new Map();
 export const seenEvents = new Set();

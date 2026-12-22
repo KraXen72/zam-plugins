@@ -39,6 +39,18 @@ export function seatOf(g, user) {
 function seedOf(g, user) {
     return user === g.creator ? g.creatorSeed : g.joinSeed;
 }
+/**
+ * Gives the seat to a player who joined. Several can join at about the same time, and devices
+ * may hear of them in a different order, so the creator decides: the start names the join it
+ * accepted. Until then the oldest join has the seat for now.
+ */
+function seatJoiner(g) {
+    if (g.state) return;
+    const join = g.acceptedJoin ? g.joins.find((j) => j.id === g.acceptedJoin) : g.joins[0];
+    g.join = join || null;
+    g.joinSeed = join ? join.seed : null;
+    if (!g.invited) g.players[g.players[0] === g.creator ? 1 : 0] = join ? join.sender : null;
+}
 function maybeDeal(g) {
     if (
         g.state ||
@@ -136,6 +148,7 @@ function settle(g) {
         g.state = Object.assign({}, g.state, { winner: -1 });
     g.resignedBy = -1;
     g.cancelled = false;
+    seatJoiner(g);
     maybeDeal(g);
     flushBuffer(g);
     const resign = g.resigns.find((r) => seatOf(g, r.sender) !== -1);
@@ -151,6 +164,10 @@ function settle(g) {
     }
     // which of two rematches counts depends on which of them has been played
     if (g.rematchOf) mergeRematches(g.rematchOf);
+}
+/** Whether this player joined the game, but the creator accepted somebody else. */
+export function lostSeat(g) {
+    return !!g.state && seatOf(g, me) === -1 && g.joins.some((j) => j.sender === me);
 }
 let reloadTimer = 0;
 function reloadSoon() {
@@ -194,7 +211,11 @@ export function ingest(ev, live) {
             seedHash: c.seed_hash,
             sealed: typeof c.sealed === "string" ? c.sealed : null,
             creatorSeed: null,
+            joins: [],
+            join: null,
+            acceptedJoin: null,
             joinSeed: null,
+            invited: typeof c.opponent === "string" && c.opponent !== sender,
             dealTs: 0,
             state: null,
             buffer: new Map(),
@@ -209,8 +230,7 @@ export function ingest(ev, live) {
             ts,
         };
         g.players[c.side] = sender;
-        if (typeof c.opponent === "string" && c.opponent !== sender)
-            g.players[1 - c.side] = c.opponent;
+        if (g.invited) g.players[1 - c.side] = c.opponent;
         games.set(gid, g);
         if (g.rematchOf) mergeRematches(g.rematchOf);
         return g;
@@ -218,18 +238,15 @@ export function ingest(ev, live) {
     if (!g) return null;
     if (c.kind === "join") {
         if (
-            g.joinSeed ||
+            g.state ||
             sender === g.creator ||
+            (g.invited && seatOf(g, sender) === -1) ||
             typeof c.seed !== "string" ||
             !HEX32.test(c.seed)
         )
             return null;
-        if (g.players.indexOf(sender) === -1) {
-            const free = g.players.indexOf(null);
-            if (free === -1) return null;
-            g.players[free] = sender;
-        }
-        g.joinSeed = c.seed;
+        g.joins.push({ sender, seed: c.seed, ts, id });
+        g.joins.sort(byAge);
         g.ts = Math.max(g.ts, ts);
         settle(g);
         return g;
@@ -244,12 +261,13 @@ export function ingest(ev, live) {
         )
             return null;
         g.creatorSeed = c.seed;
+        g.acceptedJoin = typeof c.join === "string" ? c.join : null;
         g.dealTs = ts;
         settle(g);
         return g;
     }
-    // a seat can still be open: then anyone may turn out to be a player, and settle decides
-    const outsider = g.players.indexOf(null) === -1 && seatOf(g, sender) === -1;
+    // until the deal anyone may turn out to be the player who joined, and settle decides
+    const outsider = (g.state || g.invited) && seatOf(g, sender) === -1;
     if (c.kind === "resign") {
         if (outsider) return null;
         g.resigns.push({ sender, ts, id });

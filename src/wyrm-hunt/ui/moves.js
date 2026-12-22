@@ -195,7 +195,8 @@ export function revealDue() {
         }
         if (!seed) continue;
         g.revealing = true;
-        const content = ZamGames.link(g.gid, { v: 1, kind: "start", seed });
+        // names the join it accepts, so every device seats the same player
+        const content = ZamGames.link(g.gid, { v: 1, kind: "start", seed, join: g.join.id });
         sendGameEvent(content)
             .then((r) => {
                 ingest(

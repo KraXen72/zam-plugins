@@ -46,8 +46,8 @@ function room(version = 2, { gid = version === 2 ? "$genesis" : "0123456789abcde
         gid,
         events,
         send,
-        join: (sender = BEN) => send(sender, { kind: "join", seed: SEEDS[BEN] }),
-        start: () => send(ANNA, { kind: "start", seed: SEEDS[ANNA] }),
+        join: (sender = BEN, seed = SEEDS[BEN]) => send(sender, { kind: "join", seed }),
+        start: (accepted) => send(ANNA, { kind: "start", seed: SEEDS[ANNA], join: accepted?.event_id }),
         move: (i, sender = GAME.moves[i].sender, act = GAME.moves[i].act) => send(sender, { kind: "move", n: i + 1, act }),
         resign: (sender) => send(sender, { kind: "resign" }),
     };
@@ -87,6 +87,44 @@ describe("ingest", () => {
             expect(inOrder.n).toBe(GAME.moves.length);
             for (const events of orders(game.events)) expect(outcomeOf(game.gid, events)).toEqual(inOrder);
         });
+
+    it("seats the player the start names when two joined at once, whatever the order", () => {
+        const game = room(2, { opponent: null });
+        game.join(EVE, "e".repeat(32));
+        const bens = game.join(BEN);
+        game.start(bens);
+        game.move(0);
+        game.move(1);
+
+        const inOrder = outcomeOf(game.gid, game.events);
+
+        expect(inOrder).toMatchObject({ n: 2, players: [ANNA, BEN] });
+        for (const events of orders(game.events)) expect(outcomeOf(game.gid, events)).toEqual(inOrder);
+    });
+
+    it("deals the accepted join's cards when one player joined from two devices", () => {
+        const game = room();
+        game.join(BEN, "c".repeat(32));
+        const accepted = game.join(BEN);
+        game.start(accepted);
+        game.move(0);
+
+        const inOrder = outcomeOf(game.gid, game.events);
+
+        expect(inOrder.n).toBe(1);
+        for (const events of orders(game.events)) expect(outcomeOf(game.gid, events)).toEqual(inOrder);
+    });
+
+    it("seats the oldest join when an older widget's start names none", () => {
+        const game = room(2, { opponent: null });
+        const bens = game.join(BEN);
+        const eves = game.join(EVE, "e".repeat(32));
+        const start = game.start();
+
+        const players = [[bens, eves], [eves, bens]].map((joins) => outcomeOf(game.gid, [game.events[0], ...joins, start]).players);
+
+        expect(players).toEqual([[ANNA, BEN], [ANNA, BEN]]);
+    });
 
     it("plays a move when it arrived before the start", () => {
         const game = room();
