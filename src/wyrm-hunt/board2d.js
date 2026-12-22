@@ -12,12 +12,13 @@ import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/g
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
 import { fitBoard } from "./board/layout.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
-import { drawMethods } from "./flat/draw.js";
+import { drawMethods, isMirrored } from "./flat/draw.js";
 import { DRAGON, figureMethods, HURT_TIME, newState } from "./flat/figures.js";
 import { PICTURES } from "./flat/pictures.js";
 import { playMethods } from "./flat/play.js";
 
 const DRAGON_TAG_HEIGHT = 1.9;
+const DRAGON_TAG_SHIFT = 0.75;
 const DWARF_TAG_HEIGHT = 1.35;
 
 /** The pixels of the two canvases together cost the processor time, so very fine screens get at most this many each. */
@@ -301,19 +302,30 @@ class FlatBoard {
     }
 
     placeLabels() {
-        const place = (el, at, height) => {
-            if (el.hidden || !at) return;
-            const spot = this.toScreen(at.x, height + (at.y || 0), at.z);
-            const transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
-            // compared with what was set: the browser rewrites the style's text
-            if (el.placedAt === transform) return;
-            el.placedAt = transform;
-            el.style.transform = transform;
-        };
-        const tagHeight = (figure) => (figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
-        for (const figure of [this.dragon, ...this.dwarves]) place(figure.label, figure.at, tagHeight(figure));
-        for (const p of this.pops) place(p.el, p.figure.at, tagHeight(p.figure));
-        place(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
+        for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
+        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT, this.dragonTagShift());
+        for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
+        this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
+    }
+
+    /** Puts a label over the point `at`, up at `height` and `shift` to the right. */
+    placeLabel(label, at, height, shift = 0) {
+        if (label.hidden || !at) return;
+        const spot = this.toScreen(at.x + shift, height + (at.y || 0), at.z);
+        const transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
+        // compared with what was set: the browser rewrites the style's text
+        if (label.placedAt === transform) return;
+        label.placedAt = transform;
+        label.style.transform = transform;
+    }
+
+    /** How far the dragon's tag stands aside: its neck fills the tag's place when it looks up the board. */
+    dragonTagShift() {
+        if (!this.dragon.at) return 0;
+        const angle = this.angleOf(this.dragon);
+        const looksUp = Math.abs(angle) > Math.PI / 2;
+        if (!looksUp) return 0;
+        return isMirrored(angle) ? -DRAGON_TAG_SHIFT : DRAGON_TAG_SHIFT;
     }
 }
 

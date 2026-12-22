@@ -276,6 +276,6 @@ function nearestFacing(angle) {
 }
 
 /** Whether a figure looking this way shows the side the sheets hold mirrored: it looks to the viewer's right. */
-function isMirrored(angle) {
+export function isMirrored(angle) {
     return angle > 0.01 && angle < Math.PI - 0.01;
 }
