@@ -66,6 +66,13 @@ const LANDSCAPE_SHIFT = 0.02;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 
+// what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
+// lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
+const TIMER_BOTTOM = 110;
+const handHeight = (w, h) => THREE.MathUtils.clamp(Math.min(0.17 * w, 0.19 * h), 92, 156) * 1.4 + 14;
+// the gap the fit leaves between the board and what covers it
+const FIT_GAP = 6;
+
 /**
  * Whether a wheel event looks like a two-finger drag on a touchpad. A mouse wheel turns in
  * notches of about 100 pixels, straight up or down; a touchpad starts a drag in small steps,
@@ -94,6 +101,8 @@ class Board {
         this.time = 0;
         this.view = null;
         this.dark = true;
+        // where the last fit put the camera; a camera found elsewhere is the player's
+        this.fittedAt = null;
 
         // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
@@ -725,27 +734,43 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.style.height = h + "px";
         const aspect = w / h;
         this.camera.aspect = aspect;
-        // the camera turns around the middle hex's centre; the picture shifts instead
-        const shift = aspect < 0.8 ? -PORTRAIT_SHIFT : -LANDSCAPE_SHIFT;
-        this.camera.setViewOffset(w, h, 0, h * shift, w, h);
-        this.camera.updateProjectionMatrix();
-        // the first fit keeps the whole board in view; later the player's camera stays put
+        // the fit keeps the whole board in view; a camera the player has moved stays put
         const portrait = aspect < 0.8;
         const fitWidth = portrait ? 7.4 : 8.6;
         const fitHeight = 7.8;
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
         // a wide screen keeps the status and timer above the board and the hand below it, so it stands farther back
         const margin = portrait ? 1.2 : 1.44;
-        const dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * margin;
-        this.controls.minDistance = dist * 0.4;
-        this.controls.maxDistance = dist * 1.35;
-        if (this.fitted) return;
-        this.fitted = true;
+        let dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * margin;
         // a tall screen looks at the board head on
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
+        // the camera turns around the middle hex's centre; the picture shifts instead
+        let shift = -h * (portrait ? PORTRAIT_SHIFT : LANDSCAPE_SHIFT);
+        // on a desktop window the whole board stands between the timer and the hand (a phone,
+        // upright or on its side, is narrower or lower than this)
+        if (!portrait && w > 640 && h > 480) {
+            const top = TIMER_BOTTOM + FIT_GAP;
+            const bottom = h - handHeight(w, h) - FIT_GAP;
+            let span = boardSpan(h, tan, tilt, dist);
+            // moving back shrinks the board nearly in proportion, so a few steps settle it
+            for (let i = 0; i < 4 && span.bottom - span.top > bottom - top; i++) {
+                dist *= (span.bottom - span.top) / (bottom - top);
+                span = boardSpan(h, tan, tilt, dist);
+            }
+            shift = (span.top + span.bottom - top - bottom) / 2;
+        }
+        this.camera.setViewOffset(w, h, 0, shift, w, h);
+        this.camera.updateProjectionMatrix();
+        this.controls.minDistance = dist * 0.4;
+        this.controls.maxDistance = dist * 1.35;
+        const moved = this.fittedAt && (this.camera.position.distanceToSquared(this.fittedAt) > 1e-4 || this.controls.target.lengthSq() > 1e-4);
+        if (moved) return;
+        this.zoomGoal = null;
         this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist);
         this.camera.lookAt(this.controls.target);
         this.controls.update();
+        this.keepCameraClear();
+        this.fittedAt = this.camera.position.clone();
         this.fitFog();
     }
 
@@ -1186,6 +1211,20 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         setHidden(this.hint.el, !at);
         if (at && this.hint.el.textContent !== text) this.hint.el.textContent = text;
     }
+}
+
+/**
+ * Where the board reaches on a screen `h` pixels tall, from its far edge (or the head of a
+ * dwarf standing there) down to its near edge, with the camera `dist` from the middle hex,
+ * `tilt` up from the ground, and `tan` the tangent of half its field of view. In pixels from
+ * the screen's top, before the picture is shifted.
+ */
+function boardSpan(h, tan, tilt, dist) {
+    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
+    // the screen height of the point `y` above the ground and `z` towards the camera
+    const at = (y, z) => h / 2 - ((h / 2 / tan) * (y * cos - z * sin)) / (dist - y * sin - z * cos);
+    const edge = (BOARD_RADIUS + 0.5) * SQRT3;
+    return { top: Math.min(at(0, -edge), at(DWARF_HEIGHT, -BOARD_RADIUS * SQRT3)), bottom: at(0, edge) };
 }
 
 /** Shows or hides an element, touching the DOM only when that changes. */
