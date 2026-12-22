@@ -19,7 +19,8 @@ export function App() {
     return (
         <>
             <Show when={open()} keyed fallback={<Lobby />}>
-                {() => <Game />}
+                {/* takes an argument, so Show calls it once: else opening the rules would rebuild the game screen */}
+                {(_) => <Game />}
             </Show>
             <Rules />
         </>
