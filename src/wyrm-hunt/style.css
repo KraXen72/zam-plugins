@@ -2134,6 +2134,10 @@ button.lrow.pick[aria-pressed="true"] {
 .tray > * {
     pointer-events: auto;
 }
+/* the tray itself lets taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .tray {
+    pointer-events: none;
+}
 /* a warning just above the tray, e.g. why a greyed-out card cannot be played. It floats over
    the board, so the slips and buttons under it keep their places */
 .tray .notice {
