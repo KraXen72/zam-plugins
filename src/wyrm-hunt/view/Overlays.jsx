@@ -1,6 +1,6 @@
 // What lies over the board for a moment or on request: the turn band, the result of a game,
 // and the rules.
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, For, onCleanup, onMount, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { viewBoard } from "../ui/actions.js";
 import { closeGame } from "../ui/screens.js";
@@ -55,6 +55,40 @@ export function Ending(props) {
             )}
         </Show>
     );
+}
+
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Makes the element given to the returned ref behave as a modal dialog while the calling
+ * component lives: focus moves in and stays in, Escape closes, and on close the focus goes
+ * back to what had it before.
+ */
+function useDialog(close) {
+    const opener = document.activeElement;
+    let dialog;
+    const keys = (e) => {
+        if (e.key === "Escape") {
+            e.preventDefault();
+            close();
+        } else if (e.key === "Tab") {
+            const items = Array.from(dialog.querySelectorAll(FOCUSABLE)).filter((el) => el.checkVisibility());
+            const at = items.indexOf(document.activeElement);
+            // inside the dialog the browser moves the focus itself; only its ends wrap
+            if (at !== -1 && at !== (e.shiftKey ? 0 : items.length - 1)) return;
+            e.preventDefault();
+            (items[e.shiftKey ? items.length - 1 : 0] || dialog).focus();
+        }
+    };
+    onMount(() => {
+        (dialog.querySelector(FOCUSABLE) || dialog).focus();
+        document.addEventListener("keydown", keys);
+    });
+    onCleanup(() => {
+        document.removeEventListener("keydown", keys);
+        if (opener && opener.isConnected) opener.focus();
+    });
+    return (el) => (dialog = el);
 }
 
 const kw = (icon, text) => (
@@ -131,51 +165,64 @@ const PAGES = [
         "Controls",
         "rules",
         "",
-        () => [<>Tap a card, then a glowing hex or dwarf.</>, <>Right-drag or one finger turns the view; scroll or pinch zooms.</>, <>Practice plays the computer on this device only.</>],
+        () => [
+            <>Tap a card, then a glowing hex or dwarf. A card with only one possible play waits: tap it again to play it.</>,
+            <>To read a card, hold a finger on it, right-click it, or press I on it.</>,
+            <>Keyboard: Tab and Enter pick cards and buttons, arrow keys move on the board, Escape cancels.</>,
+            <>Right-drag or one finger turns the view; scroll or pinch zooms.</>,
+            <>Practice plays the computer on this device only.</>,
+        ],
     ],
 ];
 
 export function Rules() {
-    const credits = document.getElementById("credits");
     return (
         <Show when={rulesOpen()}>
-            <section class="rules" aria-label="How to play">
-                <header>
-                    <h2>How to play</h2>
-                    <Token icon="close" title="Close" onClick={toggleRules} />
-                </header>
-                <div class="rule-pages">
-                    <For each={PAGES}>
-                        {([title, icon, cls, items], n) => (
-                            <article class={"paper burnt rule-page " + cls} ref={torn("tblr", 5, 80 + n())} style={{ "animation-delay": n() * 60 + "ms" }}>
-                                <h3>
-                                    <Icon name={icon} />
-                                    {title}
-                                </h3>
-                                <div class="ruled" />
-                                <ul>
-                                    <For each={items()}>{(item) => <li>{item}</li>}</For>
-                                </ul>
-                            </article>
-                        )}
-                    </For>
-                    <article class="paper burnt rule-page credits" ref={torn("tblr", 5, 99)} style={{ "animation-delay": PAGES.length * 60 + "ms" }}>
-                        <h3>
-                            <Icon name="rules" />
-                            Credits
-                        </h3>
-                        <div class="ruled" />
-                        <div innerHTML={credits ? credits.innerHTML : ""} />
-                    </article>
-                </div>
-            </section>
+            <RulesDialog />
         </Show>
     );
 }
 
+function RulesDialog() {
+    const credits = document.getElementById("credits");
+    const dialog = useDialog(toggleRules);
+    return (
+        <section class="rules" ref={dialog} role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1">
+            <header>
+                <h2>How to play</h2>
+                <Token icon="close" title="Close" onClick={toggleRules} />
+            </header>
+            <div class="rule-pages">
+                <For each={PAGES}>
+                    {([title, icon, cls, items], n) => (
+                        <article class={"paper burnt rule-page " + cls} ref={torn("tblr", 5, 80 + n())} style={{ "animation-delay": n() * 60 + "ms" }}>
+                            <h3>
+                                <Icon name={icon} />
+                                {title}
+                            </h3>
+                            <div class="ruled" />
+                            <ul>
+                                <For each={items()}>{(item) => <li>{item}</li>}</For>
+                            </ul>
+                        </article>
+                    )}
+                </For>
+                <article class="paper burnt rule-page credits" ref={torn("tblr", 5, 99)} style={{ "animation-delay": PAGES.length * 60 + "ms" }}>
+                    <h3>
+                        <Icon name="rules" />
+                        Credits
+                    </h3>
+                    <div class="ruled" />
+                    <div innerHTML={credits ? credits.innerHTML : ""} />
+                </article>
+            </div>
+        </section>
+    );
+}
+
 /**
- * A card in full, opened by holding it on a touch screen: its picture, and what each option
- * does. A tap anywhere closes it.
+ * A card in full, opened by holding, right-clicking or pressing I on it: its picture, and
+ * what each option does. A tap anywhere or Escape closes it.
  */
 export function CardDetail() {
     return (
@@ -183,6 +230,7 @@ export function CardDetail() {
             {(card) => {
                 const art = ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card().opts[0].k) : null;
                 let pressed = false;
+                const dialog = useDialog(() => showCardDetail(-1));
                 const blocks = card().opts.map((o) => o.k === "guard" || o.k === "shield");
                 const free = blocks.every(Boolean);
                 const cost = free ? "Free: blocking costs no action." : blocks.some(Boolean) ? "Playing it costs one action; blocking with it is free." : "Playing it costs one action.";
@@ -190,7 +238,11 @@ export function CardDetail() {
                     // closes on a tap that starts on it: the click from lifting the finger that opened it is ignored
                     <section
                         class="card-detail"
+                        ref={dialog}
+                        role="dialog"
+                        aria-modal="true"
                         aria-label="Card details"
+                        tabindex="-1"
                         onPointerDown={() => (pressed = true)}
                         onClick={() => pressed && showCardDetail(-1)}
                     >
