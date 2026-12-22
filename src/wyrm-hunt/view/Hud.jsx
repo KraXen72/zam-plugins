@@ -11,7 +11,7 @@ import { nameOf } from "../ui/members.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
-import { CAP_REDACT, me, view } from "../ui/state.js";
+import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { choosingArea, incomingWounds } from "./model.js";
 import { Icon, MusicToggle, Orb, SoundToggle, Token, Wax, torn } from "./parts.jsx";
@@ -238,9 +238,6 @@ export function DragonLedger() {
         </aside>
     );
 }
-
-const DWARF_SEAL = ["archer", "warden", "netter"];
-const DWARF_LETTER = ["A", "W", "N"];
 
 export function DwarfLedger() {
     const model = createMemo(

@@ -24,6 +24,7 @@ export const HEX64 = /^[0-9a-f]{64}$/;
 export const SIDE_NAME = ["Dragon", "Dwarves"];
 export const DWARF_COLOUR = ["#3f8f5a", "#c9a227", "#3d6fb0"];
 export const DWARF_LETTER = ["A", "W", "N"];
+export const DWARF_SEAL = ["archer", "warden", "netter"]; // their wax seals in style.css
 export const FX_SOUND = {
     dragon: "whoosh",
     dwarves: "whoosh",

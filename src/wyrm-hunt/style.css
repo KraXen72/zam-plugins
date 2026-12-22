@@ -93,9 +93,11 @@ input {
    3, 4, 5, 7 and 9 hang below the line, out of step with the words beside them. */
 .num,
 .wax b,
+.hit .by b,
 .board3d-label,
 .pop-text {
-    font-family: "Times New Roman", Times, serif;
+    /* sans-serif last: where the generic serif is a symbol font, W comes out as an omega */
+    font-family: "Times New Roman", Times, sans-serif;
     font-variant-numeric: lining-nums;
     font-weight: 700;
 }

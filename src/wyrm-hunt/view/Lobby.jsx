@@ -6,7 +6,7 @@ import { startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
 import { openGame } from "../ui/screens.js";
-import { games, me, ui } from "../ui/state.js";
+import { DWARF_LETTER, DWARF_SEAL, games, me, ui } from "../ui/state.js";
 import { Avatar, Icon, MusicToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
@@ -21,11 +21,7 @@ const SIDES = [
         side: 1,
         name: "The Dwarves",
         blurb: "Archer, Warden and Netter. Pin the beast down and bleed it dry.",
-        roster: () => [
-            <Wax kind="archer">A</Wax>,
-            <Wax kind="warden">W</Wax>,
-            <Wax kind="netter">N</Wax>,
-        ],
+        roster: () => DWARF_SEAL.map((kind, i) => <Wax kind={kind}>{DWARF_LETTER[i]}</Wax>),
     },
 ];
 

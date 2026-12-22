@@ -9,14 +9,11 @@ import { answerAttack, cardOptions, clearSel, dropBlocks, sendChosen, tapHit } f
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame, refresh } from "../ui/screens.js";
-import { me } from "../ui/state.js";
+import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
 import { chosenSide, endFlash, ending, flashed, watch } from "./store.js";
-
-const DWARF_SEAL = ["archer", "warden", "netter"];
-const DWARF_LETTER = ["A", "W", "N"];
 
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
