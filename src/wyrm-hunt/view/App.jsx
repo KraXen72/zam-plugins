@@ -13,7 +13,7 @@ import { Lobby } from "./Lobby.jsx";
 import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
 import { Tray } from "./Tray.jsx";
-import { detailCard, rulesOpen, watch } from "./store.js";
+import { watch } from "./store.js";
 
 export function App() {
     const open = createMemo(() => {
@@ -38,7 +38,7 @@ export function App() {
 
 /** Escape cancels the pick, unless a dialog is open to take it. */
 function cancelOnEscape(e) {
-    if (e.key !== "Escape" || e.defaultPrevented || rulesOpen() || detailCard() !== -1) return;
+    if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[aria-modal=true]")) return;
     const card = picks().card;
     const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .tray");
     cancelPick();

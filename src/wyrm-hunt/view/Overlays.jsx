@@ -1,12 +1,13 @@
 // What lies over the board for a moment or on request: the turn band, the result of a game,
 // and the rules.
-import { createEffect, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, For, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { viewBoard } from "../ui/actions.js";
 import { closeGame } from "../ui/screens.js";
 import { CARDS, KIND_NAME } from "../rules.js";
 import { ui } from "../ui/state.js";
 import { optionText } from "./cardText.js";
+import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
 import { PlayAgain } from "./Tray.jsx";
 import { detailCard, ending, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
@@ -55,40 +56,6 @@ export function Ending(props) {
             )}
         </Show>
     );
-}
-
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
-
-/**
- * Makes the element given to the returned ref behave as a modal dialog while the calling
- * component lives: focus moves in and stays in, Escape closes, and on close the focus goes
- * back to what had it before.
- */
-function useDialog(close) {
-    const opener = document.activeElement;
-    let dialog;
-    const keys = (e) => {
-        if (e.key === "Escape") {
-            e.preventDefault();
-            close();
-        } else if (e.key === "Tab") {
-            const items = Array.from(dialog.querySelectorAll(FOCUSABLE)).filter((el) => el.checkVisibility());
-            const at = items.indexOf(document.activeElement);
-            // inside the dialog the browser moves the focus itself; only its ends wrap
-            if (at !== -1 && at !== (e.shiftKey ? 0 : items.length - 1)) return;
-            e.preventDefault();
-            (items[e.shiftKey ? items.length - 1 : 0] || dialog).focus();
-        }
-    };
-    onMount(() => {
-        (dialog.querySelector(FOCUSABLE) || dialog).focus();
-        document.addEventListener("keydown", keys);
-    });
-    onCleanup(() => {
-        document.removeEventListener("keydown", keys);
-        if (opener && opener.isConnected) opener.focus();
-    });
-    return (el) => (dialog = el);
 }
 
 const kw = (icon, text) => (

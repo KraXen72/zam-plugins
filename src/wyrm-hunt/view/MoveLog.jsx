@@ -1,20 +1,14 @@
 // The moves of the open game: the latest ones over the board, the whole history on a sheet, and
 // what the other side did since the player last looked.
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { movesSince } from "../ui/log.js";
 import { nameOf } from "../ui/members.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, view } from "../ui/state.js";
+import { useDialog } from "./dialog.js";
 import { Token, Wax, torn } from "./parts.jsx";
 import { refreshView, watch } from "./store.js";
-
-/** Calls `close` on Escape for as long as the calling component is on screen. */
-function closeOnEscape(close) {
-    const onKey = (e) => e.key === "Escape" && close();
-    onMount(() => document.addEventListener("keydown", onKey));
-    onCleanup(() => document.removeEventListener("keydown", onKey));
-}
 
 /** What one move did. Its numbers are set in the figures' font: the text's own draws a 1 like an i. */
 function MoveText(props) {
@@ -77,14 +71,14 @@ export function MoveLog() {
 /** Every move of the game, the newest at the bottom, with a rule where the turn passes. */
 function History(props) {
     let list;
-    closeOnEscape(() => props.onClose());
+    const dialog = useDialog(() => props.onClose());
     createEffect(() => {
         if (props.moves.length) list.scrollTop = list.scrollHeight;
     });
     const turnName = (side) => (side === props.slot ? "Your turn" : side === 0 ? "The dragon's turn" : "The dwarves' turn");
     return (
-        <div class="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-            <section class="paper move-sheet history" role="dialog" aria-label="Move history" ref={torn("tb", 4, 51)}>
+        <div class="sheet-backdrop" ref={dialog} role="dialog" aria-modal="true" aria-label="Move history" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
+            <section class="paper move-sheet history" ref={torn("tb", 4, 51)}>
                 <header>
                     <h3>Moves</h3>
                     <Token icon="close" title="Close" onClick={() => props.onClose()} />
@@ -127,10 +121,10 @@ export function SinceYouLeft() {
     return (
         <Show when={model()}>
             {(m) => {
-                closeOnEscape(dismiss);
+                const dialog = useDialog(dismiss);
                 return (
-                    <div class="sheet-backdrop" onClick={dismiss}>
-                        <section class="paper move-sheet since" role="dialog" aria-label="Since you left" ref={torn("tb", 4, 57)}>
+                    <div class="sheet-backdrop" ref={dialog} role="dialog" aria-modal="true" aria-label="Since you left" onClick={dismiss}>
+                        <section class="paper move-sheet since" ref={torn("tb", 4, 57)}>
                             <header>
                                 <h3>Since you left</h3>
                             </header>
