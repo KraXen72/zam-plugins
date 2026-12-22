@@ -726,9 +726,6 @@ body:has(.game.ended) #stage canvas.board3d {
 #app > section > * {
     pointer-events: auto;
 }
-.spacer {
-    flex: 1;
-}
 
 /* ==== Lobby ===================================================================================== */
 
@@ -901,6 +898,37 @@ body:has(.game.ended) #stage canvas.board3d {
     overflow-y: auto;
 }
 .lobby-ledger h2 {
+.lobby-ledger .tail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: inherit;
+    margin-left: auto;
+}
+/* a narrow desktop window keeps the buttons on one row */
+@media (min-width: 641px) and (max-width: 1200px) {
+    .lobby-ledger .bar {
+        gap: 7px;
+    }
+    .lobby-ledger .btn {
+        padding: 0 11px;
+    }
+    .lobby-ledger .btn.big {
+        padding: 0 13px;
+        font-size: 18px;
+    }
+    .lobby-ledger .seg span {
+        padding: 0 8px;
+    }
+    .lobby-ledger .check {
+        gap: 6px;
+        font-size: 15px;
+    }
+    .lobby-ledger .token-btn {
+        width: 36px;
+        height: 36px;
+    }
+}
     margin: 0 0 2px;
     font: 400 15px "Almendra SC", serif;
     letter-spacing: 0.06em;

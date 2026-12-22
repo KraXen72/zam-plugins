@@ -45,6 +45,8 @@ export const avatarImg = new Map();
 // outside Zam (the HTML file opened on its own) there is no user id: practice games still
 // need one for the player's seat
 export const me = ZamWidget.userId || "@you:local";
+// inside Zam, where there is a room to play in
+export const HOSTED = window.parent !== window && !!ZamWidget.userId;
 
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
 //          creatorSeed, joins (every join seen, oldest first), join (the seated one), acceptedJoin

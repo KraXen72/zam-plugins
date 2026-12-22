@@ -6,7 +6,7 @@ import { startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
 import { openGame } from "../ui/screens.js";
-import { DWARF_LETTER, DWARF_SEAL, games, me, ui } from "../ui/state.js";
+import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
 import { Avatar, Icon, MusicToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
@@ -103,28 +103,36 @@ export function Lobby() {
                             )}
                         </For>
                     </span>
-                    <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
-                        Challenge the room
-                    </button>
-                    <label class="check">
-                        <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite
-                    </label>
-                    <span class="spacer" />
-                    <button type="button" class="btn" aria-expanded={boardOpen()} onClick={() => setBoardOpen(!boardOpen())}>
-                        Leaderboard
-                    </button>
-                    <button type="button" class="btn" onClick={toggleRules}>
-                        <Icon name="rules" />
-                        Rules
-                    </button>
-                    <MusicToggle />
-                    <SoundToggle />
+                    <Show when={HOSTED}>
+                        <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
+                            Challenge the room
+                        </button>
+                        <label class="check">
+                            <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite
+                        </label>
+                    </Show>
+                    {/* grouped, so these never wrap one at a time */}
+                    <span class="tail">
+                        <Show when={HOSTED}>
+                            <button type="button" class="btn" aria-expanded={boardOpen()} onClick={() => setBoardOpen(!boardOpen())}>
+                                Leaderboard
+                            </button>
+                        </Show>
+                        <button type="button" class="btn" onClick={toggleRules}>
+                            <Icon name="rules" />
+                            Rules
+                        </button>
+                        <MusicToggle />
+                        <SoundToggle />
+                    </span>
                 </div>
                 <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
-                    <GameList title="Live now" idle="No games are being played right now." games={lists().live} live />
-                    <GameList title="Open challenges" idle="Nobody is waiting for a player." games={lists().open} />
+                    <Show when={HOSTED}>
+                        <GameList title="Live now" idle="No games are being played right now." games={lists().live} live />
+                        <GameList title="Open challenges" idle="Nobody is waiting for a player." games={lists().open} />
+                    </Show>
                     <GameList title="Finished" idle="No finished games." games={lists().done} />
                 </div>
                 <Show when={boardOpen()}>
@@ -170,7 +178,7 @@ function GameList(props) {
     return (
         <section>
             <h2>{props.title}</h2>
-            <Show when={props.games.length} fallback={<p class="entry-empty">{gamesLoaded() ? props.idle : "Looking for games..."}</p>}>
+            <Show when={props.games.length} fallback={<p class="entry-empty">{gamesLoaded() || !HOSTED ? props.idle : "Looking for games..."}</p>}>
                 <ul>
                     <For each={props.games}>{(g) => <GameEntry game={g} live={props.live} />}</For>
                 </ul>
