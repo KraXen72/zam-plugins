@@ -1,20 +1,29 @@
 // The whole interface over the 3D board: the lobby or the open game, and the rules.
-import { createMemo, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, onMount, Show } from "solid-js";
+import { syncBoardKeys } from "../ui/board-view.js";
+import { cancelPick } from "../ui/choices.js";
+import { $ } from "../ui/dom.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui, view } from "../ui/state.js";
+import { picks } from "../ui/turn.js";
 import { Deck, Hand, HandCount } from "./Hand.jsx";
 import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, TopBar } from "./Hud.jsx";
 import { Lobby } from "./Lobby.jsx";
 import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
 import { Tray } from "./Tray.jsx";
-import { watch } from "./store.js";
+import { detailCard, rulesOpen, watch } from "./store.js";
 
 export function App() {
     const open = createMemo(() => {
         watch();
         return view.gid;
+    });
+    // the board takes the keyboard only while it has something to pick
+    createEffect(() => {
+        watch();
+        syncBoardKeys();
     });
     return (
         <>
@@ -25,6 +34,16 @@ export function App() {
             <Rules />
         </>
     );
+}
+
+/** Escape cancels the pick, unless a dialog is open to take it. */
+function cancelOnEscape(e) {
+    if (e.key !== "Escape" || e.defaultPrevented || rulesOpen() || detailCard() !== -1) return;
+    const card = picks().card;
+    const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .tray");
+    cancelPick();
+    // the focus goes back to the card that was put back
+    if (inPlay && card !== -1) document.querySelector(`.hand .card[data-id="${card}"] .card-press`)?.focus();
 }
 
 /** The game screen: everything around the board while a game is open. */
@@ -45,6 +64,10 @@ function Game() {
         undefined,
         { equals: false },
     );
+    onMount(() => {
+        document.addEventListener("keydown", cancelOnEscape);
+        onCleanup(() => document.removeEventListener("keydown", cancelOnEscape));
+    });
     return (
         <section class="game" ref={(el) => (ui.gameEl = el)} classList={{ ended: model().ended }}>
             <TopBar />

@@ -383,6 +383,34 @@ export function cardReach(id) {
     return targetsOf({ ...ctx, cands: playOptions(ctx.st, ctx.slot, id) });
 }
 
+/**
+ * The hexes that take a pick now, as hk keys: the targets, and the hexes of the figures that
+ * stand for one. Empty when a tap on the board would change nothing.
+ */
+export function pickableHexes() {
+    const ctx = service.context;
+    const state = turnState();
+    const takesTaps = state === "placing" || state === "target" || (state === "confirm" && (ctx.byCardTap || ctx.cands.length > 1));
+    if (!takesTaps) return new Set();
+    const { hexes, dwarves } = targetsNow();
+    const open = new Set(hexes);
+    const add = (p) => p && open.add(hk(p[0], p[1]));
+    if (state === "placing") {
+        // a tap on a placed dwarf picks him up
+        ctx.place.forEach(add);
+        return open;
+    }
+    dwarves.forEach((i) => add(ctx.st.dwarves[i].pos));
+    if (ctx.byCardTap) return open;
+    const k = ctx.cands[0].k;
+    // tapping the dwarf being moved puts him down; tapping another mover picks him instead
+    if (ctx.cur !== -1) {
+        for (const c of ctx.cands) if (c.moves.length > ctx.seq.length && seqPrefix(c.moves, ctx.seq)) add(ctx.st.dwarves[c.moves[ctx.seq.length][0]].pos);
+    }
+    if (dwarves.size && (k === "strike" || k === "crossbow" || k === "rally")) add(ctx.st.dragon.pos);
+    return open;
+}
+
 /** What a complete play is aimed at, for highlighting it while it waits to be confirmed. */
 function aimOf(st, o) {
     const t = { hexes: new Set(), dwarves: new Set() };

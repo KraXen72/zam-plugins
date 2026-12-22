@@ -12,7 +12,7 @@ import { $ } from "./dom.js";
 import { refreshView } from "../view/store.js";
 import { curGame, refresh } from "./screens.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
-import { cardReach, picks, targetsNow, turnState } from "./turn.js";
+import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
 
 let board3dGame = null;
 export function startBoard() {
@@ -44,6 +44,98 @@ export function startBoard() {
             $("stage").classList.add("no-3d");
         });
 }
+/* ---- the keyboard's cursor on the board: view.hover, moved between the hexes that take a pick ---- */
+
+/** Lets the board take the keyboard focus while it has something to pick. */
+export function syncBoardKeys() {
+    const stage = $("stage");
+    if (ui.board3d && pickableHexes().size) {
+        stage.setAttribute("tabindex", "0");
+        stage.setAttribute("role", "application");
+        return;
+    }
+    if (!stage.hasAttribute("tabindex")) return;
+    if (document.activeElement === stage) {
+        // the pick is over: on to Play, or back to the hand
+        const next =
+            (turnState() === "confirm" && document.querySelector(".tray .btn.primary")) ||
+            document.querySelector(".hand .card-press[aria-pressed=true]") ||
+            document.querySelector(".hand .card-press");
+        if (next) next.focus();
+        else stage.blur();
+    }
+    stage.removeAttribute("tabindex");
+    stage.removeAttribute("role");
+}
+
+const pickableCells = () => {
+    const keys = pickableHexes();
+    return ALL_HEXES.filter(([q, r]) => keys.has(hk(q, r)));
+};
+
+/** The hex the cursor is on, when it takes a pick. */
+export function cursorHex() {
+    return pickableCells().find(([q, r]) => hk(q, r) === view.hover) || null;
+}
+
+/** Puts the cursor on a hex that takes a pick: where it is, else the one nearest to it on screen. */
+export function placeCursor() {
+    const cells = pickableCells();
+    if (!cells.length) return;
+    const last = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || [0, 0];
+    const [x, y] = ui.board3d.screenOf(last[0], last[1]);
+    const distance = ([q, r]) => {
+        const at = ui.board3d.screenOf(q, r);
+        return Math.hypot(at[0] - x, at[1] - y);
+    };
+    setCursor(cells.reduce((a, b) => (distance(b) < distance(a) ? b : a)));
+}
+
+/** Moves the cursor to the nearest pickable hex in screen direction (dx, dy), as the camera shows the board. */
+export function stepCursor(dx, dy) {
+    const from = cursorHex();
+    if (!from) return placeCursor();
+    const [x, y] = ui.board3d.screenOf(from[0], from[1]);
+    let best = null;
+    let least = Infinity;
+    for (const cell of pickableCells()) {
+        const at = ui.board3d.screenOf(cell[0], cell[1]);
+        const along = (at[0] - x) * dx + (at[1] - y) * dy;
+        if (along < 1) continue;
+        // a hex straight ahead wins over a nearer one far to the side
+        const score = along + 2 * Math.abs((at[0] - x) * dy - (at[1] - y) * dx);
+        if (score < least) [best, least] = [cell, score];
+    }
+    if (best) setCursor(best);
+}
+
+let announcer = null;
+/** Highlights hex (q, r) and reads it out. */
+function setCursor([q, r]) {
+    view.hover = hk(q, r);
+    draw();
+    if (!announcer) {
+        announcer = document.createElement("div");
+        announcer.className = "sr-only";
+        announcer.setAttribute("aria-live", "polite");
+        document.body.append(announcer);
+    }
+    announcer.textContent = "Hex " + q + ", " + r + ": " + occupantOf(q, r);
+}
+
+/** What stands on hex (q, r), in words. */
+function occupantOf(q, r) {
+    const st = curGame().state;
+    const at = (p) => p && p[0] === q && p[1] === r;
+    if (turnState() === "placing") {
+        const placed = picks().place.findIndex(at);
+        if (placed !== -1) return DWARVES[placed].name;
+    }
+    if (at(st.dragon.pos)) return "the dragon";
+    const i = turnState() === "placing" ? -1 : st.dwarves.findIndex((d) => d.alive && at(d.pos));
+    return i === -1 ? "empty" : DWARVES[i].name;
+}
+
 /** The on-board hex under a pointer, or null. */
 export function worldHex(clientX, clientY) {
     const h = ui.board3d ? ui.board3d.hexAt(clientX, clientY) : null;

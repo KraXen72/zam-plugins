@@ -5,10 +5,10 @@ import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind } from "../rules.js";
 import { sound } from "../audio.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
-import { answerAttack, cardOptions, clearSel, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
+import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
-import { curGame, refresh } from "../ui/screens.js";
+import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
@@ -82,7 +82,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().choosing}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                     </div>
@@ -105,7 +105,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().state === "target" || model().state === "confirm" || model().state === "option"}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                         <Show when={model().state === "confirm"}>
@@ -181,11 +181,6 @@ function Prompt() {
             </div>
         </Show>
     );
-}
-
-function cancelPlan() {
-    clearSel();
-    refresh();
 }
 
 /** The advanced rule: the whole starting hand for four new cards, once. */

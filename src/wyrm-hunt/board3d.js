@@ -1078,6 +1078,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         return groundIsTarget && !targetDwarf ? groundHex : figureHex;
     }
 
+    /** Where the centre of hex (q, r) shows on screen, in client coordinates. */
+    screenOf(q, r) {
+        const at = hexCentre(q, r).project(this.camera);
+        return [this.rect.left + ((at.x + 1) / 2) * this.rect.width, this.rect.top + ((1 - at.y) / 2) * this.rect.height];
+    }
+
     /** The board hex at a point on the ground, or null off the board. */
     hexOf(point) {
         const q = point.x / 1.5;

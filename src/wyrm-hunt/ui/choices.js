@@ -20,8 +20,13 @@ function pick(event) {
     return true;
 }
 
-export function clearSel() {
-    turnSend("cancel");
+/** Puts back the picked card and its targets, or the picked blocks. */
+export function cancelPick() {
+    if (turnState() === "blocking") {
+        if (picks().blocks.length) dropBlocks();
+        return;
+    }
+    if (turnSend("cancel")) refresh();
 }
 
 export function cardClick(id) {
