@@ -3,7 +3,6 @@
 // play or cancel a picked play, break free, join, or play again.
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind } from "../rules.js";
-import { sound } from "../audio.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";

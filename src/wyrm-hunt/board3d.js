@@ -5,29 +5,29 @@
 // The widget owns the game. It calls update() with what to show, play() with
 // the effects of each move, and hexAt() to turn a click into a hex.
 //
-// The parts live in board/: geometry.js (hex maths, bone rotations), models.js (model
-// loading, materials, dwarf and dragon assembly), fire.js (flame texture and burst), and
-// the Board methods by topic in card-art.js, dragon.js, dwarves.js and effects.js.
+// The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
+// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
+// texture and burst), and the Board methods by topic in camera.js, valley.js, hexes.js, play.js,
+// card-art.js, dragon.js, dwarves.js and effects.js.
 
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflare.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
+import { acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
-import { AREAS } from "./rules.js";
-import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, glideTime, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
-import { loadModels, floatGeometry, DWARF_HEIGHT, DWARF_ATTACK, DWARF_IDLE } from "./board/models.js";
+import { hexCentre } from "./board/geometry.js";
+import { loadModels, DWARF_HEIGHT, DWARF_IDLE } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
+import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
-import { dragonMethods, FLIGHT_TIME } from "./board/dragon.js";
+import { dragonMethods } from "./board/dragon.js";
 import { boltMesh, dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
+import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
-import { fitBoard } from "./board/layout.js";
-import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
+import { playMethods } from "./board/play.js";
+import { valleyMethods } from "./board/valley.js";
+import { FALL_TIME } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -56,30 +56,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = fourSampleShadows(THREE.ShaderChunk.
 
 // ---- Board -------------------------------------------------------------------------------
 
-// seconds from the start of the Netter's throw until the net settles on the dragon
-const NET_FLIGHT = 0.5;
-// the dwarves' attacks on the dragon, which wait for its answer before they play out
-const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
-// how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
-const PAN_LIMIT = 2.6;
-// ms without wheel events that end a touchpad gesture
-const WHEEL_GESTURE_GAP = 250;
-// the glows of the board's hexes
-const PICKED_HEX = new THREE.Color("#ffc94a");
-const TARGET_HEX_DARK = new THREE.Color("#7fe0ff");
-const TARGET_HEX_LIGHT = new THREE.Color("#2a7fd0");
-const HOVER_HEX = new THREE.Color("#ffffff");
 // scratch points for placing labels, which happens every frame
 const LABEL_BASE = new THREE.Vector3();
 const LABEL_AT = new THREE.Vector3();
-/**
- * Whether a wheel event looks like a two-finger drag on a touchpad. A mouse wheel turns in
- * notches of about 100 pixels, straight up or down; a touchpad starts a drag in small steps,
- * and sideways too.
- */
-function isTouchpadDrag(e) {
-    return e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50);
-}
 
 /** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
@@ -277,301 +256,6 @@ class Board {
         if (this.fxaa.blendMode.blendFunction !== blend) this.fxaa.blendMode.blendFunction = blend;
     }
 
-    addLights() {
-        this.hemi = new THREE.HemisphereLight("#cfdcff", "#4a3b2a", 1.4);
-        this.scene.add(this.hemi);
-        // a low evening sun from behind the valley: long shadows, warm rims on the figures
-        const sun = new THREE.DirectionalLight("#ffd29a", 3.0);
-        sun.position.set(-7, 9, -9);
-        sun.castShadow = true;
-        sun.shadow.mapSize.set(2048, 2048);
-        sun.shadow.camera.left = -10;
-        sun.shadow.camera.right = 10;
-        sun.shadow.camera.top = 10;
-        sun.shadow.camera.bottom = -10;
-        sun.shadow.camera.far = 40;
-        sun.shadow.bias = -0.0006;
-        sun.shadow.normalBias = 0.02;
-        sun.shadow.radius = 3;
-        this.sun = sun;
-        this.scene.add(sun);
-        const fill = new THREE.DirectionalLight("#9ec3ff", 0.9);
-        fill.position.set(6, 7, 8);
-        this.scene.add(fill);
-        this.addLensflare(sun.position);
-    }
-
-    /** A lens flare where the sun sits in the sky; it shows when the camera looks towards it. */
-    addLensflare(sunDir) {
-        const glow = (inner, outer, size) => {
-            const c = document.createElement("canvas");
-            c.width = c.height = size;
-            const g = c.getContext("2d");
-            const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-            grad.addColorStop(0, inner);
-            grad.addColorStop(0.25, outer);
-            grad.addColorStop(1, "rgba(0,0,0,0)");
-            g.fillStyle = grad;
-            g.fillRect(0, 0, size, size);
-            const tex = new THREE.CanvasTexture(c);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            return tex;
-        };
-        const flare = new Lensflare();
-        flare.addElement(new LensflareElement(glow("rgba(255,250,230,1)", "rgba(255,190,110,0.6)", 256), 420, 0, new THREE.Color("#ffd9a0")));
-        const ring = glow("rgba(255,220,160,0.35)", "rgba(255,170,90,0.12)", 64);
-        flare.addElement(new LensflareElement(ring, 60, 0.6));
-        flare.addElement(new LensflareElement(ring, 90, 0.75));
-        flare.addElement(new LensflareElement(ring, 140, 0.95));
-        const holder = new THREE.Object3D();
-        holder.position.copy(sunDir).setY(sunDir.y * 0.35).normalize().multiplyScalar(80);
-        holder.add(flare);
-        this.scene.add(holder);
-    }
-
-    /**
-     * The same material with wind: vertices sway more the higher they sit above the tile,
-     * so trunks stay put and crowns move. One shared copy per source material.
-     */
-    swayMaterial(material) {
-        this.sways = this.sways || new Map();
-        this.windTime = this.windTime || { value: 0 };
-        let swaying = this.sways.get(material);
-        if (swaying) return swaying;
-        swaying = material.clone();
-        const weathered = material.onBeforeCompile;
-        const time = this.windTime;
-        swaying.onBeforeCompile = (shader, renderer) => {
-            weathered.call(material, shader, renderer);
-            shader.uniforms.uWindTime = time;
-            shader.vertexShader = shader.vertexShader
-                .replace("#include <common>", "#include <common>\nuniform float uWindTime;\nattribute float aBase;")
-                .replace(
-                    "#include <begin_vertex>",
-                    `#include <begin_vertex>
-// the merged trees are in world units; aBase is the height of the tile under each tree
-float wHeight = max(0.0, transformed.y - aBase - 0.12);
-float wPhase = uWindTime * 1.6 + transformed.x * 0.9 + transformed.z * 0.7;
-transformed.x += (sin(wPhase) + 0.4 * sin(wPhase * 2.3)) * 0.06 * wHeight * wHeight;
-transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
-                );
-        };
-        swaying.customProgramCacheKey = () => "sway";
-        this.sways.set(material, swaying);
-        return swaying;
-    }
-
-    /**
-     * Queues one hexagon pack piece for the valley; tiles are pointy-topped, so they turn
-     * 30 degrees. mergeValley() later bakes every queued piece into a few large meshes.
-     */
-    place(m, name, pos, { scale = 1, turn = 0 } = {}) {
-        const piece = m.pieces[name];
-        if (!piece) return;
-        const obj = piece.clone();
-        obj.position.copy(pos);
-        obj.rotation.y = Math.PI / 6 + turn;
-        obj.scale.setScalar(scale / 1.1547);
-        const kind = name.startsWith("tree") ? "sway" : name.startsWith("hex_") ? "ground" : "rock";
-        this.pieces.push({ obj, kind });
-    }
-
-    /**
-     * Bakes the valley into one mesh per kind (ground, rocks and hills, swaying trees), so
-     * the hundreds of pieces cost a handful of draw calls. Rocks and trees also get a
-     * bounding-volume tree, which keeps the camera's obstacle checks cheap.
-     */
-    mergeValley() {
-        const groups = { ground: [], rock: [], sway: [] };
-        let material = null;
-        for (const { obj, kind } of this.pieces) {
-            obj.updateMatrixWorld(true);
-            obj.traverse((o) => {
-                if (!o.isMesh) return;
-                material = material || o.material;
-                const geo = floatGeometry(o.geometry).applyMatrix4(o.matrixWorld);
-                // trees sway by their height above the tile they stand on
-                if (kind === "sway") geo.setAttribute("aBase", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(obj.position.y), 1));
-                groups[kind].push(geo);
-            });
-        }
-        this.pieces = [];
-        for (const [kind, geos] of Object.entries(groups)) {
-            if (!geos.length) continue;
-            const geo = mergeGeometries(geos);
-            const mesh = new THREE.Mesh(geo, kind === "sway" ? this.swayMaterial(material) : material);
-            mesh.castShadow = kind !== "ground";
-            mesh.receiveShadow = true;
-            this.scene.add(mesh);
-            if (kind === "ground") continue;
-            geo.boundsTree = new MeshBVH(geo);
-            this.obstacles.push(mesh);
-        }
-    }
-
-    /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
-    addValley(m) {
-        this.pieces = [];
-        // the pond sits well outside the 19 playable hexes, so it never reads as part of the board
-        const pond = new Set(["5,-2", "5,-3", "4,-3", "6,-3"]);
-        const rocks = [
-            "rock_single_A",
-            "rock_single_B",
-            "rock_single_C",
-            "rock_single_D",
-            "rock_single_E",
-        ];
-        const trees = [
-            "tree_single_A",
-            "tree_single_B",
-            "trees_B_small",
-            "trees_A_medium",
-        ];
-        const hills = [
-            "hills_A",
-            "hills_A_trees",
-            "hills_B_trees",
-            "hills_C",
-            "hills_C_trees",
-        ];
-        const mountains = [
-            "mountain_A",
-            "mountain_A_grass",
-            "mountain_A_grass_trees",
-            "mountain_B",
-            "mountain_B_grass_trees",
-            "mountain_C",
-            "mountain_C_grass",
-        ];
-        const pick = (list, n) =>
-            list[Math.floor(n * list.length) % list.length];
-        for (let q = -VALLEY_RADIUS; q <= VALLEY_RADIUS; q++) {
-            for (let r = -VALLEY_RADIUS; r <= VALLEY_RADIUS; r++) {
-                const d = hexDistance(q, r);
-                if (d > VALLEY_RADIUS) continue;
-                const at = hexCentre(q, r);
-                const n1 = hexNoise(q, r, 1);
-                const n2 = hexNoise(q, r, 2);
-                const turn = Math.floor(hexNoise(q, r, 3) * 6) * (Math.PI / 3);
-                if (d <= BOARD_RADIUS) {
-                    this.place(m, "hex_grass", at, { scale: 0.985 });
-                    continue;
-                }
-                // the valley floor rises towards the mountains
-                // the valley floor steps down just outside the board, then rises towards the mountains
-                at.y = d === 3 ? -0.08 : (d - 3) * 0.12 + n1 * 0.05;
-                if (pond.has(q + "," + r)) {
-                    this.place(m, "hex_water", at, { turn });
-                    continue;
-                }
-                this.place(m, "hex_grass", at, { turn });
-                if (d === 3) {
-                    if (n1 < 0.3)
-                        this.place(m, pick(rocks, n2), at, {
-                            scale: 1.6 + n2,
-                            turn,
-                        });
-                    else if (n1 < 0.45)
-                        this.place(m, pick(trees, n2), at, { turn });
-                } else if (d === 4) {
-                    if (n1 < 0.6)
-                        this.place(m, pick(hills, n2), at, {
-                            scale: 1.0 + n1 * 0.4,
-                            turn,
-                        });
-                    else this.place(m, pick(trees, n2), at, { turn });
-                } else {
-                    this.place(m, pick(mountains, n2), at, {
-                        scale: 1.1 + (d - 5) * 0.35 + n1 * 0.4,
-                        turn,
-                    });
-                }
-            }
-        }
-        this.mergeValley();
-        this.addUnderground();
-    }
-
-    /**
-     * Dark earth under the tiles, so the gaps between them show soil, not the sky. It reaches
-     * just past the outermost ring, whose mountains hide its edge from the camera.
-     */
-    addUnderground() {
-        const ground = new THREE.Mesh(
-            new THREE.CircleGeometry((VALLEY_RADIUS + 1) * SQRT3, 48),
-            new THREE.MeshBasicMaterial({ color: "#1f2414" }),
-        );
-        ground.rotation.x = -Math.PI / 2;
-        ground.position.y = -0.15;
-        // drawn after the valley, which hides nearly all of it
-        ground.renderOrder = 1;
-        this.scene.add(ground);
-    }
-
-    /** Dark edges around the playable hexes, and the highlight layer for targets and hover. */
-    addBoardHexes() {
-        const edge = new THREE.MeshBasicMaterial({
-            color: "#1d2a12",
-            transparent: true,
-            opacity: 0.45,
-            depthWrite: false,
-        });
-        const edgeGeo = hexGeometry(0.985, 0.93);
-        const fillGeo = hexGeometry(0.9);
-        const edges = [];
-        this.tiles = new Map();
-        for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
-            for (let r = -BOARD_RADIUS; r <= BOARD_RADIUS; r++) {
-                if (hexDistance(q, r) > BOARD_RADIUS) continue;
-                const at = hexCentre(q, r);
-                edges.push(edgeGeo.clone().translate(at.x, 0.012, at.z));
-                const fill = new THREE.Mesh(
-                    fillGeo,
-                    new THREE.MeshBasicMaterial({
-                        color: "#7fe0ff",
-                        transparent: true,
-                        opacity: 0,
-                        depthWrite: false,
-                    }),
-                );
-                fill.position.set(at.x, 0.016, at.z);
-                fill.renderOrder = 2;
-                fill.visible = false;
-                this.scene.add(fill);
-                this.tiles.set(q + "," + r, { fill, q, r });
-            }
-        }
-        const rings = new THREE.Mesh(mergeGeometries(edges), edge);
-        rings.renderOrder = 1;
-        this.scene.add(rings);
-        this.addBoardBorder();
-    }
-
-    /** A raised stone rim around the playable hexes, so the board's edge is easy to see. */
-    addBoardBorder() {
-        const centres = [...this.tiles.values()].map((t) => hexCentre(t.q, t.r));
-        const isBoard = (p) => centres.some((c) => c.distanceToSquared(p) < 0.01);
-        const corner = (c, k) => new THREE.Vector3(c.x + Math.cos((k * Math.PI) / 3), 0, c.z + Math.sin((k * Math.PI) / 3));
-        const pieces = [];
-        for (const c of centres) {
-            for (let k = 0; k < 6; k++) {
-                const a = ((k + 0.5) * Math.PI) / 3;
-                const across = new THREE.Vector3(c.x + SQRT3 * Math.cos(a), 0, c.z + SQRT3 * Math.sin(a));
-                if (isBoard(across)) continue;
-                const p0 = corner(c, k);
-                const p1 = corner(c, k + 1);
-                const len = p0.distanceTo(p1) + 0.07;
-                const g = new THREE.BoxGeometry(len, 0.07, 0.07);
-                g.rotateY(-Math.atan2(p1.z - p0.z, p1.x - p0.x));
-                g.translate((p0.x + p1.x) / 2, 0.03, (p0.z + p1.z) / 2);
-                pieces.push(g);
-            }
-        }
-        const rim = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: "#b59a6a", roughness: 0.85 }));
-        rim.receiveShadow = true;
-        this.scene.add(rim);
-    }
-
     /** An invisible column that makes a figure easy to click. */
     pickProxy(radius, height) {
         const proxy = new THREE.Mesh(
@@ -585,173 +269,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 
     makeLabel(kind, info) {
         return makeLabel(this.labels, kind, info);
-    }
-
-    setTheme(dark) {
-        this.dark = dark;
-        const { top, horizon } = this.sky.material.uniforms;
-        top.value.set(dark ? "#1b3152" : "#5b8fc9");
-        horizon.value.set(dark ? "#4a6684" : "#c9d6dc");
-        // the far valley fades into the sky at the horizon
-        this.scene.fog = new THREE.Fog(horizon.value, 16, 34);
-        this.fitFog();
-        this.hemi.intensity = dark ? 1.3 : 1.8;
-    }
-
-    /**
-     * A dome around the valley: blue overhead, paler at the horizon, fading to black below
-     * it. It moves with the camera, so the camera never reaches its edge.
-     */
-    addSky() {
-        const material = new THREE.ShaderMaterial({
-            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } },
-            vertexShader: `
-                varying vec3 vDirection;
-                void main() {
-                    vDirection = position;
-                    // at the far plane, so it passes only where nothing stands before it
-                    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
-                }`,
-            fragmentShader: `
-                uniform vec3 top;
-                uniform vec3 horizon;
-                varying vec3 vDirection;
-                void main() {
-                    float up = normalize(vDirection).y;
-                    vec3 above = mix(horizon, top, pow(max(up, 0.0), 0.6));
-                    gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -up)), 1.0);
-                }`,
-            side: THREE.BackSide,
-            depthWrite: false,
-        });
-        this.sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), material);
-        this.sky.frustumCulled = false;
-        // drawn after the valley, so only the pixels that show sky are shaded
-        this.sky.renderOrder = 2;
-        this.sky.onBeforeRender = (renderer, scene, camera) => {
-            this.sky.position.copy(camera.position);
-            this.sky.updateMatrixWorld();
-        };
-        this.scene.add(this.sky);
-    }
-
-    /**
-     * Right-drag (or one finger, or two fingers on a touchpad) turns the camera around the
-     * board centre; the wheel (or a pinch) zooms. Two fingers on a touch screen also slide the
-     * view across the board, within PAN_LIMIT of its centre, for action at the edge of a phone
-     * screen. Left clicks and taps stay free for picking hexes.
-     */
-    addControls() {
-        const c = new OrbitControls(this.camera, this.canvas);
-        c.enablePan = true;
-        c.screenSpacePanning = false; // slide along the ground, never into it
-        c.enableDamping = true;
-        c.dampingFactor = 0.3;
-        c.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
-        c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-        c.minPolarAngle = 0.12;
-        c.maxPolarAngle = 1.2;
-        c.target.set(0, 0, 0);
-        this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-        c.addEventListener("start", () => (this.cameraMoving = true));
-        c.addEventListener("end", () => (this.cameraMoving = false));
-        // the orbit controls also move the camera from their own input events, between frames
-        c.addEventListener("change", () => (this.cameraChanged = true));
-        this.controls = c;
-        this.addWheel();
-    }
-
-    /**
-     * The browser reports a mouse wheel, a touchpad's two-finger drag and its pinch all as
-     * wheel events. A two-finger drag turns the camera like a right-drag. A pinch zooms as far
-     * as the fingers spread or close, at once. The wheel sets a zoom goal, and the camera
-     * glides to it over a few frames, like smooth scrolling in a browser. A pinch on a touch
-     * screen zooms through the orbit controls.
-     */
-    addWheel() {
-        this.zoomGoal = null;
-        // the events of one gesture come less than WHEEL_GESTURE_GAP ms apart; from its first
-        // touchpad-like event on, the gesture turns the camera
-        let lastWheel = -Infinity;
-        let turning = false;
-        // capture on the stage runs before the orbit controls' own wheel listener on the canvas
-        this.stage.addEventListener(
-            "wheel",
-            (e) => {
-                if (e.target !== this.canvas) return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.timeStamp - lastWheel > WHEEL_GESTURE_GAP) turning = false;
-                lastWheel = e.timeStamp;
-                // a pinch arrives with the Ctrl key set
-                turning = !e.ctrlKey && (turning || isTouchpadDrag(e));
-                if (turning) {
-                    // the fingers scroll the page the opposite way they move; the board turns with them.
-                    // The turn waits for the frame's update, as a right-drag's does: the public
-                    // rotateLeft() updates at once, and several events in one frame would each
-                    // apply the damping again, so the speed would follow the event rate.
-                    const turn = (2 * Math.PI) / this.height;
-                    this.controls._rotateLeft(-e.deltaX * turn);
-                    this.controls._rotateUp(-e.deltaY * turn);
-                    return;
-                }
-                const c = this.controls;
-                const current = this.zoomGoal ?? this.camera.position.distanceTo(c.target);
-                if (e.ctrlKey) {
-                    // a pinch's delta is the change in scale in percent, negative while the
-                    // fingers spread: the board grows or shrinks by that much
-                    const scale = 1 - e.deltaY / 100;
-                    this.zoomGoal = THREE.MathUtils.clamp(current / scale, c.minDistance, c.maxDistance);
-                    this.stepZoom(Infinity);
-                    return;
-                }
-                const pixels = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
-                this.zoomGoal = THREE.MathUtils.clamp(current * Math.exp(pixels * 0.0012), c.minDistance, c.maxDistance);
-            },
-            { capture: true, passive: false },
-        );
-    }
-
-    /** Moves the camera a share of the way to the zoom goal. Returns whether it moved. */
-    stepZoom(dt) {
-        if (this.zoomGoal === null) return false;
-        const c = this.controls;
-        const offset = this.camera.position.clone().sub(c.target);
-        const distance = offset.length();
-        const next = distance + (this.zoomGoal - distance) * (1 - Math.exp(-dt * 14));
-        if (Math.abs(this.zoomGoal - next) < 0.002) this.zoomGoal = null;
-        this.camera.position.copy(c.target).addScaledVector(offset.normalize(), next);
-        return true;
-    }
-
-    /** Keeps the point the camera looks at within PAN_LIMIT of the board's centre. */
-    limitPan() {
-        const target = this.controls.target;
-        const offset = Math.hypot(target.x, target.z);
-        if (offset <= PAN_LIMIT && target.y === 0) return;
-        const back = new THREE.Vector3(target.x, 0, target.z).multiplyScalar(Math.min(1, PAN_LIMIT / offset)).sub(target);
-        target.add(back);
-        this.camera.position.add(back);
-    }
-
-    /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
-    keepCameraClear() {
-        const target = this.controls.target;
-        const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
-        const dir = new THREE.Vector3();
-        let moved = false;
-        for (let step = 0; step < 12 && sph.phi > this.controls.minPolarAngle; step++) {
-            dir.setFromSpherical(sph).normalize();
-            this.raycaster.set(target, dir);
-            this.raycaster.far = sph.radius + 0.3;
-            if (!this.raycaster.intersectObjects(this.obstacles, true).length) break;
-            sph.phi = Math.max(this.controls.minPolarAngle, sph.phi - 0.06);
-            moved = true;
-        }
-        this.raycaster.far = Infinity;
-        if (!moved) return;
-        this.camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
-        this.camera.lookAt(target);
     }
 
     /** Lowers or raises the board's resolution with the frame rate (see board/resolution.js). */
@@ -783,38 +300,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.canvas.style.height = h + "px";
         // a new size clears the canvas: the next refresh must draw
         this.cameraChanged = true;
-        const aspect = w / h;
-        this.camera.aspect = aspect;
-        // a tall screen looks at the board head on
-        const tilt = THREE.MathUtils.degToRad(aspect < 0.8 ? 66 : 58);
-        const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-        const distanceFor = (unit) => h / 2 / tan / unit;
-        const fit = fitBoard(w, h, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
-        const dist = distanceFor(fit.unit);
-        // the camera turns around the middle hex's centre; the picture shifts up or down instead
-        this.camera.setViewOffset(w, h, 0, h / 2 - fit.y, w, h);
-        this.camera.updateProjectionMatrix();
-        this.controls.minDistance = dist * 0.4;
-        this.controls.maxDistance = dist * 1.35;
-        // a camera the player has moved stays put
-        const moved = this.fittedAt && (this.camera.position.distanceToSquared(this.fittedAt) > 1e-4 || this.controls.target.lengthSq() > 1e-4);
-        if (moved) return;
-        this.zoomGoal = null;
-        this.camera.position.set(0, Math.sin(tilt) * dist, Math.cos(tilt) * dist);
-        this.camera.lookAt(this.controls.target);
-        this.controls.update();
-        this.keepCameraClear();
-        this.fittedAt = this.camera.position.clone();
-        this.fitFog();
-    }
-
-    /** Fog starts just past the board, wherever the camera is; a tall phone screen sits much farther back. */
-    fitFog() {
-        // the first resize can come before setTheme creates the fog
-        if (!this.scene.fog) return;
-        const d = this.camera.position.distanceTo(this.controls.target);
-        this.scene.fog.near = d;
-        this.scene.fog.far = d + 18;
+        this.fitCamera();
     }
 
     /**
@@ -908,162 +394,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     /**
-     * Animates the effects of a move. `winner` is the side that just won, if any. The
-     * dragon's own move starts at once (see update); while the dragon is in the air, the
-     * rest waits until it has landed, so it never bites, guards or takes a blow in flight.
-     * `onStart` runs when the rest starts, so the move's sounds play with it.
-     */
-    play(fx, winner, reason, onStart) {
-        const list = fx || [];
-        const move = list.find((f) => f.t === "dragon");
-        if (move) this.dragon.nextFly = !!move.fly;
-        const start = () => {
-            onStart();
-            this.playEffects(list, winner, reason);
-        };
-        if (!this.dragonAfterLanding(start)) start();
-    }
-
-    /** Animates the effects of a move with the dragon on the ground (see play). */
-    playEffects(list, winner, reason) {
-        // A bite or fire plays out once its outcome is known. When the defender may still
-        // block, the outcome arrives with their answer, so the dragon rears up (or draws its
-        // breath) and waits.
-        const attack = list.find((f) => f.t === "attack");
-        const fire = list.find((f) => f.t === "fire");
-        if (attack) this.pendingAttack = fire ? { ...attack, dir: fire.dir } : attack;
-        const handled = new Set(fire ? [fire] : []);
-        const pa = this.pendingAttack;
-        const outcomes = pa ? list.filter((f) => (f.t === "hit" || f.t === "block") && pa.targets.includes(f.target)) : [];
-        let delay = 0;
-        if (pa && pa.k === "bite") {
-            const target = pa.targets[0];
-            const outcome = outcomes[0];
-            if (outcome) {
-                delay = this.resolveBite(target, outcome.t === "block", outcome.dmg);
-                handled.add(outcome);
-                this.pendingAttack = null;
-            } else if (attack) this.dragonRear(target);
-        } else if (pa && pa.k === "fire") {
-            // fire with nobody in its line has nothing to wait for
-            if (outcomes.length || !pa.targets.length) {
-                delay = this.resolveFire(pa.dir, outcomes);
-                for (const f of outcomes) handled.add(f);
-                this.pendingAttack = null;
-            } else if (attack) this.dragonInhale(pa.dir);
-        } else if (pa && DWARF_ATTACKS.has(pa.k)) {
-            // the dwarves strike or shoot once the dragon has answered: it guards, or takes wounds
-            const guarded = list.some((f) => f.t === "block" && f.target === -1);
-            if (guarded || list.some((f) => f.t === "wound")) {
-                delay = this.dwarvesStrike(pa, !attack, guarded);
-                this.pendingAttack = null;
-            } else if (attack) this.dwarvesReady(pa);
-        } else if (pa && list.some((f) => f.t === "hit" || f.t === "block" || f.t === "wound")) this.pendingAttack = null;
-        let wounds = 0;
-        for (const f of list) {
-            if (handled.has(f)) continue;
-            if (f.t === "dragon" || f.t === "attack") continue;
-            else if (f.t === "net") {
-                // the Netter throws once the dragon has landed, and the net settles on it
-                // NET_FLIGHT seconds into the throw (see animateDragon)
-                const wait = this.dragonLandsIn();
-                this.dragon.netAt = this.time + wait + NET_FLIGHT;
-                this.later(wait, () => {
-                    this.faceDragon(2, true);
-                    this.playDwarf(2, "Throw", { then: DWARF_IDLE[2] });
-                });
-            } else if (f.t === "hit")
-                this.later(delay, () => {
-                    this.knockBack(f.target);
-                    this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
-                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
-                });
-            else if (f.t === "dead")
-                this.later(delay + 0.3, () => {
-                    this.playDwarf(f.target, "Death_A", { hold: true });
-                    this.lieDown(f.target);
-                });
-            else if (f.t === "block" && f.target >= 0)
-                this.later(delay, () => {
-                    this.blockDwarf(f.target);
-                    this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
-                });
-            else if (f.t === "block") {
-                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
-                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
-                this.later(delay, () => this.popText(this.dragon.figure, 1.7, "Guarded", "blocked"));
-            }
-            else if (f.t === "wound") {
-                // several wounds from one hit rise one after another
-                const n = wounds++;
-                this.later(delay + n * 0.18, () => {
-                    this.dragonFlinch(1);
-                    this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
-                });
-            }
-            else if (f.t === "free" || f.t === "fury") this.dragonRoar();
-        }
-        if (winner === DWARVES_SIDE) this.later(1.6, () => this.celebrate());
-        if (winner === DRAGON_SIDE)
-            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame)
-            this.later(Math.max(1.0, delay + 0.5), () => {
-                const roar = this.dragonRoar();
-                // with every card spent, the hunt is over: the dragon leaves the valley once its roar dies away
-                if (reason === "time") this.later(roar, () => this.dragonLeave());
-            });
-    }
-
-    /** The dwarves of `attack` turn to the dragon and get ready while it decides whether to guard; the Archer takes aim. */
-    dwarvesReady(attack) {
-        for (const i of attack.by) {
-            this.faceDragon(i, true);
-            if (attack.k === "crossbow") this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-            else this.playDwarf(i, "2H_Melee_Idle", { loop: true });
-        }
-    }
-
-    /**
-     * The dwarves of `attack` strike, or the Archer shoots. `aimed` says they got ready while
-     * the dragon decided, so the Archer shoots at once; `guarded` says the dragon guards. Returns
-     * the seconds until the blow lands.
-     */
-    dwarvesStrike(attack, aimed, guarded) {
-        for (const i of attack.by) {
-            this.faceDragon(i, true);
-            if (attack.k !== "crossbow") {
-                this.playDwarf(i, DWARF_ATTACK[i], { then: DWARF_IDLE[i] });
-                // he steps in to the dragon as he swings, so the blow reaches it
-                this.lungeDwarf(i, 0.5, 0.45);
-            } else if (aimed) {
-                this.playDwarf(i, "2H_Ranged_Shoot", { then: DWARF_IDLE[i] });
-                this.shootBolt(i, 0.1, guarded);
-            } else {
-                // the Archer raises the crossbow to aim before the shot
-                this.playDwarf(i, "2H_Ranged_Aiming", { then: "2H_Ranged_Shoot" });
-                this.shootBolt(i, 0.55, guarded);
-            }
-        }
-        // a bolt flies for 0.3 s after it leaves the crossbow
-        return attack.k === "crossbow" && !aimed ? 0.85 : 0.45;
-    }
-
-    /** Seconds until the dragon finishes the glide or flight it is on, 0 when it stands still. */
-    dragonLandsIn() {
-        const mv = this.dragon.move;
-        if (!mv) return 0;
-        const length = mv.fly ? FLIGHT_TIME : glideTime(mv.from.distanceTo(mv.to));
-        return Math.max(0, 1 - mv.t) * length;
-    }
-
-    /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
-    attackerPosition(attack) {
-        const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
-        const at = new THREE.Vector3();
-        for (const i of by) at.add(this.dwarves[i].figure.position);
-        return at.divideScalar(Math.max(1, by.length));
-    }
-
-    /**
      * Drops whatever the last game left on the board (effects still to come, poses, bursts),
      * so the next update() shows its game as it stands.
      */
@@ -1100,48 +430,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
      */
     isAnimating() {
         return this.timers.length > 0 || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
-    }
-
-    /**
-     * The board hex under a pointer, or null. A figure stands in front of the hexes behind
-     * it, so the ground decides when it shows a target hex (a tall dragon would otherwise
-     * hide the hexes behind it). A target dwarf still wins over the ground behind it.
-     */
-    hexAt(clientX, clientY) {
-        const rect = this.rect;
-        const ndc = new THREE.Vector2(
-            ((clientX - rect.left) / rect.width) * 2 - 1,
-            -((clientY - rect.top) / rect.height) * 2 + 1,
-        );
-        this.raycaster.setFromCamera(ndc, this.camera);
-        const figures = [
-            this.dragon.figure,
-            ...this.dwarves.map((d) => d.figure),
-        ].filter((f) => f.visible);
-        const proxies = figures.map((f) => f.getObjectByName("pick"));
-        const hit = this.raycaster.intersectObjects(proxies, false)[0];
-        const figureHex = hit ? this.hexOf(hit.object.parent.position) : null;
-        const ground = new THREE.Vector3();
-        const groundHex = this.raycaster.ray.intersectPlane(new THREE.Plane(AXIS_Y, 0), ground) ? this.hexOf(ground) : null;
-        if (!figureHex) return groundHex;
-        const view = this.view;
-        const targetDwarf = view && this.dwarves.some((d, i) => d.figure === hit.object.parent && view.targetDwarves.includes(i));
-        const groundIsTarget = view && groundHex && view.targetHexes.some((h) => h[0] === groundHex[0] && h[1] === groundHex[1]);
-        return groundIsTarget && !targetDwarf ? groundHex : figureHex;
-    }
-
-    /** Where the centre of hex (q, r) shows on screen, in client coordinates. */
-    screenOf(q, r) {
-        const at = hexCentre(q, r).project(this.camera);
-        return [this.rect.left + ((at.x + 1) / 2) * this.rect.width, this.rect.top + ((1 - at.y) / 2) * this.rect.height];
-    }
-
-    /** The board hex at a point on the ground, or null off the board. */
-    hexOf(point) {
-        const q = point.x / 1.5;
-        const r = point.z / SQRT3 - q / 2;
-        const h = hexRound(q, r);
-        return hexDistance(h[0], h[1]) <= BOARD_RADIUS ? h : null;
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -1181,29 +469,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         if (this.windTime) this.windTime.value = this.time;
         this.composer.render(dt);
         this.placeLabels();
-    }
-
-    animateHexes() {
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
-        for (const tile of this.tiles.values()) {
-            if (!tile.fill.visible) continue;
-            // a picked dwarf's hex: a steady gold glow
-            if (tile.picked) {
-                tile.fill.material.color.copy(PICKED_HEX);
-                tile.fill.material.opacity = 0.55;
-                continue;
-            }
-            const steady = !tile.target && !tile.hover && tile.reach;
-            tile.fill.material.color.copy(tile.target || steady ? (this.dark ? TARGET_HEX_DARK : TARGET_HEX_LIGHT) : HOVER_HEX);
-            if (steady) tile.fill.material.opacity = 0.16;
-            else tile.fill.material.opacity = tile.target ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0) : 0.22;
-        }
-        for (const d of this.dwarves) {
-            if (!d.ring.visible) continue;
-            // a dwarf a hovered card could reach: a faint, still ring
-            d.ring.material.opacity = d.ringFaint ? 0.35 : 0.55 + 0.45 * pulse;
-            d.ring.scale.setScalar(d.ringFaint ? 1 : 1 + 0.06 * pulse);
-        }
     }
 
     placeLabels() {
@@ -1249,14 +514,5 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 }
 
-/**
- * Where the point (x, z) of the ground shows, in pixels from the middle hex, with the camera
- * `dist` from that hex and `tilt` up from the ground. `unit` is the pixels per unit at the middle hex.
- */
-function projectGround(x, z, tilt, dist, unit) {
-    const scale = (unit * dist) / (dist - z * Math.cos(tilt));
-    return { x: x * scale, y: z * Math.sin(tilt) * scale };
-}
-
 // The Board methods are split by topic into the board/ modules and copied onto the class.
-Object.assign(Board.prototype, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);
+Object.assign(Board.prototype, cameraMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);

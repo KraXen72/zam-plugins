@@ -36,13 +36,14 @@ The dragon model is in `models/`. The first build downloads the other models int
 | `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
-| `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (sending moves), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
+| `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (making moves), `early.js`, `outbox.js` and `direct.js` (moves on a slow connection, see below), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
 | `view/` | The interface in SolidJS: `App.jsx`, `Lobby.jsx`, `Hud.jsx`, `Hand.jsx` (with `handLayout.js`), `Tray.jsx` (the controls above the hand), `Overlays.jsx` (rules and banners), `parts.jsx`, `cardText.js`, `model.js` (what the screen says) and `store.js` (how the logic tells the interface to redraw). |
-| `board3d.js` | The 3D board: scene, camera, update and play. Its parts live in `board/`: `geometry.js`, `models.js`, `dragon.js`, `dwarves.js`, `effects.js`, `fire.js` and `card-art.js` (the card pictures). |
+| `board3d.js`, `board/` | The 3D board: scene, frames and update. Its parts live in `board/`: `camera.js`, `valley.js`, `hexes.js`, `play.js` (what a move shows), `dragon.js`, `dwarves.js`, `effects.js`, `fire.js`, `card-art.js` (the card pictures), `models.js` and `geometry.js`. `layout.js` fits either board to the screen, clear of the interface. |
 | `anim/` | The dragon's animations: `rig.js` (posing moves: body, neck reach, leg and wing-leg IK, wings, tail), `dragon-clips.js` (the clips as pose functions over time), `bake.js` (turns them into three.js clips when the board loads), and the harness that renders and checks them (`harness.js`, `check.js`, `run.mjs`). |
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
-| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. `flat/camera.js` lists the poses, and `flat/bake.mjs` makes the pictures. Add `?board=flat` or `?board=3d` to the page's address to choose. |
+| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. Its parts live in `flat/`: `figures.js` (standing, moving and posing), `play.js` (what a move shows), `draw.js` and `path.js` (the way around other figures). `camera.js` lists the poses. `bake.mjs` makes the pictures, with `bake-page.js` running in the widget's page. Add `?board=flat` or `?board=3d` to the page's address to choose. |
+| `models/` | The dragon model, with its source and licence. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `pack.mjs` and `model-source.mjs`), then bundles everything into the widget. |
@@ -50,6 +51,18 @@ The dragon model is in `models/`. The first build downloads the other models int
 | `design/` | Design mockups. They are not part of the widget. |
 | `credits.mjs` | Every third-party asset, library and font in the widget, with its licence. |
 | `attribution.mjs` | Checks the widget's files against `credits.mjs` and generates the credits. |
+
+## Moves on a slow connection
+
+A room event can take seconds to reach the other player, so the game shows moves before the room has them:
+
+1. The player's own move shows at once, and the player can go on. It waits in the outbox (`ui/outbox.js`).
+2. The move also goes straight to the other player's devices as a to-device message (`ui/direct.js`), if the host supports it. Their board shows it as soon as it arrives.
+3. The outbox sends the moves to the room one after another, and tries again when a send fails.
+
+The room's events are the game's record. When the room has another move than the one shown, the board goes back and follows the room (`ui/early.js`).
+
+To-device messages are not encrypted, because a widget cannot know the other player's devices. In an encrypted room, the players' homeservers can read the moves sent this way.
 
 ## Credits
 

@@ -35,7 +35,6 @@ import {
     legalActions,
     onBoard,
     resolveHits,
-    startAttack,
     actorOf,
     setupHexOk,
     woundPlan,

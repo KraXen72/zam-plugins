@@ -84,9 +84,6 @@ const sendFrom = transition("send", "watching", reduce((ctx) => ({ ...ctx, st: n
 
 // ---- Picking a play ---------------------------------------------------------------------------
 
-function needsTarget(o) {
-    return o.to !== undefined || o.target !== undefined || o.dir !== undefined || o.moves !== undefined || o.dwarves !== undefined;
-}
 function seqPrefix(moves, seq) {
     return seq.every((m, i) => moves[i][0] === m[0] && moves[i][1] === m[1] && moves[i][2] === m[2]);
 }
