@@ -1983,6 +1983,15 @@ button.lrow.pick[aria-pressed="true"] {
 .hand .card.raised {
     scale: 1.14;
 }
+/* while the player picks a hex the hand sinks by as much as the picked card rises, so the card
+   stays off the board */
+.game .hand {
+    --sink: calc(var(--cw) * 0.48);
+    transition: translate 0.3s var(--ease-glide);
+}
+.game:has(.tray.aiming):not(:has(.tray.placing)):not(:has(.dragon.choosing)) .hand {
+    translate: -50% var(--sink);
+}
 /* a drawn card flies in from the deck along one smooth curve, slowing as it lands */
 .hand .card.arriving {
     transition:
@@ -2019,6 +2028,9 @@ button.lrow.pick[aria-pressed="true"] {
     flex-direction: column;
     align-items: center;
     gap: 18px;
+}
+/* the gaps around the deck let taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .pile {
     pointer-events: none;
 }
 .pile > * {
@@ -2194,7 +2206,7 @@ button.lrow.pick[aria-pressed="true"] {
     pointer-events: none;
 }
 /* while the player picks a hex, the prompt and its buttons stand under the dwarves' ledger,
-   beside the board, so they cover no hex (hasSideTray in board/layout.js) */
+   beside the board, so they cover no hex (freeArea in board/layout.js) */
 @media (min-width: 641px) and (min-height: 481px) and (min-aspect-ratio: 7/5) {
     .game:not(:has(.dragon.choosing)) .tray.aiming {
         left: auto;
@@ -2855,10 +2867,14 @@ button.lrow.pick[aria-pressed="true"] {
     .actions .orb {
         --size: 18px;
     }
+    /* the hand count stands left of the deck, which keeps the corner low: the board's right
+       side comes down to it */
     .game .pile {
         right: 10px;
-        bottom: calc(var(--cw) * 1.4 + 30px);
-        gap: 20px;
+        bottom: calc(var(--cw) * 1.4 + 18px);
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 6px;
     }
     .actions .btn.fury {
         min-height: 26px;
@@ -2873,6 +2889,7 @@ button.lrow.pick[aria-pressed="true"] {
         height: 76px;
     }
     .game .hand {
+        --sink: calc(var(--cw) * 0.24);
         width: calc(100vw - 16px);
         bottom: 10px;
     }
@@ -3004,10 +3021,43 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 
-/* Leave the confirmation buttons on screen in a short window or landscape phone. */
 @media (min-width: 641px) and (max-height: 480px) {
+    /* Leave the confirmation buttons on screen in a short window or landscape phone. */
     .game {
         --wound-zoom: 1.15;
+    }
+    /* there is no room for the board above the hand: while the player picks a hex, only the
+       picked card shows its top, and the prompt stands between the board and the deck */
+    .game .hand {
+        --sink: calc(var(--cw) * 1.4 + 14px);
+    }
+    /* the board begins right under the timer's bar */
+    #app > section.game > .fuse {
+        pointer-events: none;
+    }
+    .game:has(.tray.aiming):not(:has(.dragon.choosing)) .hand {
+        translate: -50% var(--sink);
+    }
+    .game:not(:has(.dragon.choosing)) .tray.aiming {
+        left: calc(50% + 140px);
+        right: 90px;
+        top: 228px;
+        bottom: auto;
+        translate: none;
+        gap: 6px;
+    }
+}
+/* on a small phone on its side the ledgers leave the middle to the board */
+@media (min-width: 641px) and (max-width: 800px) and (max-height: 480px) {
+    .ledger {
+        width: calc(50vw - 142px);
+        padding: 9px 9px 10px;
+    }
+    .ledger .slots {
+        gap: 3px;
+    }
+    .ledger .fury-chip {
+        display: none;
     }
 }
 

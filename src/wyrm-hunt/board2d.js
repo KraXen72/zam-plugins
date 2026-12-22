@@ -5,22 +5,16 @@
 // It answers the same calls as the 3D board (board3d.js), so the rest of the game does not
 // know which of the two it has.
 
-import { ALL_HEXES, AREAS, DIRS } from "./rules.js";
+import { AREAS, DIRS } from "./rules.js";
 import { BOARD_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, smooth, SQRT3 } from "./board/geometry.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
-import { FIT_GAP, freeArea } from "./board/layout.js";
+import { fitBoard } from "./board/layout.js";
 import { DETAIL, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, project, unproject, VALLEY } from "./flat/camera.js";
 import { PICTURES } from "./flat/pictures.js";
 
 const DRAGON = -1; // the dragon's number among the figures; the dwarves are 0 to 2
 const DRAGON_TAG_HEIGHT = 1.9;
 const DWARF_TAG_HEIGHT = 1.35;
-
-/** The ground just inside each corner of each board hex, as [x, z]: what must stay free to tap. */
-const HEX_CORNERS = ALL_HEXES.flatMap(([q, r]) => {
-    const { x, z } = hexCentre(q, r);
-    return [0, 1, 2, 3, 4, 5].map((k) => [x + 0.85 * Math.cos((Math.PI / 3) * k), z + 0.85 * Math.sin((Math.PI / 3) * k)]);
-});
 
 // all in seconds
 const STEP_TIME = 0.6; // per hex walked
@@ -158,7 +152,11 @@ class FlatBoard {
         this.rect = this.stage.getBoundingClientRect();
         if (!w || !h) return;
 
-        this.fitBoard(freeArea(w, h));
+        const { unit, y } = fitBoard(w, h, (x, z, unit) => {
+            const at = project(x, 0, z);
+            return { x: at.x * unit, y: at.y * unit };
+        });
+        Object.assign(this, { unit, originX: w / 2, originY: y });
 
         this.ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / (w * h)));
         for (const canvas of [this.valley, this.canvas]) {
@@ -169,38 +167,6 @@ class FlatBoard {
         }
         this.drawValley();
         this.changed = true;
-    }
-
-    /** Makes the board as large as fits the free area with every hex clear of the covered corners. */
-    fitBoard({ top, bottom, covered }) {
-        const edge = (BOARD_RADIUS + 0.5) * SQRT3;
-        const far = project(0, 0, -edge).y;
-        const near = project(0, 0, edge).y;
-        // the board is widest at the near corner of its side hexes
-        const halfWidth = project(1.5 * BOARD_RADIUS + 1, 0, SQRT3).x;
-        const middle = this.width / 2;
-        const largest = Math.min((bottom - top) / (near - far), (this.width * 0.97) / 2 / halfWidth);
-
-        // in the middle if it can be, else higher or further left
-        for (let unit = largest; unit > largest / 2; unit *= 0.98) {
-            const highest = top - far * unit;
-            const lowest = bottom - near * unit;
-            const leftmost = FIT_GAP + halfWidth * unit;
-            for (const y of [(highest + lowest) / 2, highest]) {
-                for (const x of [middle, (middle + leftmost) / 2, leftmost]) {
-                    Object.assign(this, { unit, originX: Math.min(x, middle), originY: y });
-                    if (!covered.some((box) => this.boardReaches(box))) return;
-                }
-            }
-        }
-    }
-
-    /** Whether a corner of a hex lies in the box, which goes down from `top`. */
-    boardReaches({ left, right, top }) {
-        return HEX_CORNERS.some(([cornerX, cornerZ]) => {
-            const { x, y } = this.toScreen(cornerX, 0, cornerZ);
-            return x > left && x < right && y > top;
-        });
     }
 
     drawValley() {

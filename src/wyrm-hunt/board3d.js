@@ -26,7 +26,7 @@ import { dragonMethods, FLIGHT_TIME, glideTime } from "./board/dragon.js";
 import { boltMesh, dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
-import { FIT_GAP, handHeight, isDesktop, TIMER_BOTTOM } from "./board/layout.js";
+import { fitBoard } from "./board/layout.js";
 import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
@@ -62,10 +62,6 @@ const NET_FLIGHT = 0.5;
 const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
 const PAN_LIMIT = 2.6;
-// how far the picture shifts down, as a share of the screen's height, so the board clears the
-// status and hunt timer at the top. A tall screen has more HUD above the board.
-const PORTRAIT_SHIFT = 0.07;
-const LANDSCAPE_SHIFT = 0.02;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 // the glows of the board's hexes
@@ -789,34 +785,18 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.cameraChanged = true;
         const aspect = w / h;
         this.camera.aspect = aspect;
-        // the fit keeps the whole board in view; a camera the player has moved stays put
-        const portrait = aspect < 0.8;
-        const fitWidth = portrait ? 7.4 : 8.6;
-        const fitHeight = 7.8;
-        const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-        // a wide screen keeps the status and timer above the board and the hand below it, so it stands farther back
-        const margin = portrait ? 1.2 : 1.44;
-        let dist = Math.max(fitHeight / 2 / tan, fitWidth / 2 / (tan * aspect)) * margin;
         // a tall screen looks at the board head on
-        const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
-        // the camera turns around the middle hex's centre; the picture shifts instead
-        let shift = -h * (portrait ? PORTRAIT_SHIFT : LANDSCAPE_SHIFT);
-        // a phone, upright or on its side, is narrower or lower than a desktop window
-        if (isDesktop(w, h)) {
-            const top = TIMER_BOTTOM + FIT_GAP;
-            const bottom = h - handHeight(w, h) - FIT_GAP;
-            let span = boardSpan(h, tan, tilt, dist);
-            // moving back shrinks the board nearly in proportion, so a few steps settle it
-            for (let i = 0; i < 4 && span.bottom - span.top > bottom - top; i++) {
-                dist *= (span.bottom - span.top) / (bottom - top);
-                span = boardSpan(h, tan, tilt, dist);
-            }
-            shift = (span.top + span.bottom - top - bottom) / 2;
-        }
-        this.camera.setViewOffset(w, h, 0, shift, w, h);
+        const tilt = THREE.MathUtils.degToRad(aspect < 0.8 ? 66 : 58);
+        const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+        const distanceFor = (unit) => h / 2 / tan / unit;
+        const fit = fitBoard(w, h, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
+        const dist = distanceFor(fit.unit);
+        // the camera turns around the middle hex's centre; the picture shifts up or down instead
+        this.camera.setViewOffset(w, h, 0, h / 2 - fit.y, w, h);
         this.camera.updateProjectionMatrix();
         this.controls.minDistance = dist * 0.4;
         this.controls.maxDistance = dist * 1.35;
+        // a camera the player has moved stays put
         const moved = this.fittedAt && (this.camera.position.distanceToSquared(this.fittedAt) > 1e-4 || this.controls.target.lengthSq() > 1e-4);
         if (moved) return;
         this.zoomGoal = null;
@@ -1270,17 +1250,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 }
 
 /**
- * Where the board reaches on a screen `h` pixels tall, from its far edge (or the head of a
- * dwarf standing there) down to its near edge, with the camera `dist` from the middle hex,
- * `tilt` up from the ground, and `tan` the tangent of half its field of view. In pixels from
- * the screen's top, before the picture is shifted.
+ * Where the point (x, z) of the ground shows, in pixels from the middle hex, with the camera
+ * `dist` from that hex and `tilt` up from the ground. `unit` is the pixels per unit at the middle hex.
  */
-function boardSpan(h, tan, tilt, dist) {
-    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
-    // the screen height of the point `y` above the ground and `z` towards the camera
-    const at = (y, z) => h / 2 - ((h / 2 / tan) * (y * cos - z * sin)) / (dist - y * sin - z * cos);
-    const edge = (BOARD_RADIUS + 0.5) * SQRT3;
-    return { top: Math.min(at(0, -edge), at(DWARF_HEIGHT, -BOARD_RADIUS * SQRT3)), bottom: at(0, edge) };
+function projectGround(x, z, tilt, dist, unit) {
+    const scale = (unit * dist) / (dist - z * Math.cos(tilt));
+    return { x: x * scale, y: z * Math.sin(tilt) * scale };
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.
