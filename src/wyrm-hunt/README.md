@@ -17,7 +17,8 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm build:wyrm-hunt:web` | Builds the game as a website in `_artifacts/wyrm-hunt-web/`: a small `index.html` and hash-named files that a service worker caches, so returning visitors download only what changed. |
 | `pnpm anim:wyrm-hunt sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
 | `pnpm anim:wyrm-hunt check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
-| `pnpm shots:wyrm-hunt [scene ...]` | Screenshots the built widget in fixed situations (the hands, a card's two options, the phone layout, every card picture) to `_artifacts/shots/`. Every run gives the same game. |
+| `pnpm shots:wyrm-hunt [scene ...]` | Screenshots the built widget in fixed situations (the hands, a card's two options, the phone layout, every card picture) to `_artifacts/shots/`. Every run gives the same game. `BOARD_KIND=flat` shows the flat board. |
+| `pnpm flat:wyrm-hunt` | Bakes the flat board's pictures from the built widget's 3D board. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
 | `pnpm handperf:wyrm-hunt [case ...]` | Plays fixed bursts of erratic swipes, hovers and taps on the built widget's hand, with the CPU slowed to about a phone's speed, and reports frame times and the main-thread tasks that took longer than a frame. Options are in the script's header. |
 | `pnpm phoneperf:wyrm-hunt [case ...]` | The same kind of measurement in the browser of a connected Android phone. The one-time setup is in the script's header. |
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
@@ -31,7 +32,8 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | File | Contents |
 | --- | --- |
 | `index.html` | The page the build fills in. |
-| `style.css` | All styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
+| `loading.css`, `ui/loading.js` | The loading screen's styles, and the progress it shows. The build puts the screen in the page itself, so it shows before the script runs. |
+| `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
 | `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (sending moves), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
@@ -40,6 +42,7 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | `anim/` | The dragon's animations: `rig.js` (posing moves: body, neck reach, leg and wing-leg IK, wings, tail), `dragon-clips.js` (the clips as pose functions over time), `bake.js` (turns them into three.js clips when the board loads), and the harness that renders and checks them (`harness.js`, `check.js`, `run.mjs`). |
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
+| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. `flat/camera.js` lists the poses, and `flat/bake.mjs` makes the pictures. Add `?board=flat` or `?board=3d` to the page's address to choose. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `pack.mjs` and `model-source.mjs`), then bundles everything into the widget. |

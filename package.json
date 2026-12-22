@@ -18,6 +18,7 @@
     "build:wyrm-hunt:web": "node src/wyrm-hunt/build.mjs --web",
     "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs",
     "shots:wyrm-hunt": "node src/wyrm-hunt/shots.mjs",
+    "flat:wyrm-hunt": "node src/wyrm-hunt/flat/bake.mjs",
     "handperf:wyrm-hunt": "node src/wyrm-hunt/handperf.mjs",
     "phoneperf:wyrm-hunt": "node src/wyrm-hunt/phoneperf.mjs",
     "sounds:wyrm-hunt": "node src/wyrm-hunt/sounds/encode.mjs"

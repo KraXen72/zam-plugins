@@ -1,6 +1,6 @@
 // The game screen's standing pieces: the top bar, the status ribbon, the hunt timer, the two
 // ledgers and the action orbs.
-import { createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { ZamWidget } from "../widget-api.js";
 import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, canFury, cardIds, totalWounds } from "../rules.js";
 import { sound } from "../audio.js";
@@ -39,6 +39,7 @@ export function TopBar() {
                     who: g.players[s] ? (s === slot ? "You" : nameOf(g.players[s])) : "Open seat",
                     cards: st ? st.hands[s].length : null,
                     active: !!st && st.winner === -1 && actorOf(st) === s,
+                    mine: s === slot,
                 })),
                 canResign: !finished && slot !== -1,
                 // resigning a game nobody has joined cancels it
@@ -66,20 +67,26 @@ export function TopBar() {
         <header class="topbar">
             <Token icon="back" title="Back to the games" onClick={closeGame} />
             <div class="players">
-                <For each={model().players}>
-                    {(p) => (
-                        <div class={"paper player-tag" + (p.active ? " active" : " idle")} ref={torn("b", 3, 40 + p.side)} title={p.active ? "Their turn" : undefined}>
-                            <Wax kind={p.side ? "woad" : ""} icon={p.side ? "dwarf" : "dragon"} />
-                            <span class="who">{p.who}</span>
-                            <Show when={p.cards !== null}>
-                                <span class="cards" title={p.cards + " cards in hand"}>
+                {/* Index keeps the tags' elements, so a tag flashes only when its turn starts */}
+                <Index each={model().players}>
+                    {(p, side) => (
+                        <div
+                            class="paper player-tag"
+                            classList={{ active: p().active, idle: !p().active, mine: p().mine }}
+                            ref={torn("b", 3, 40 + side)}
+                            title={p().active ? (p().mine ? "Your turn" : "Their turn") : undefined}
+                        >
+                            <Wax kind={side ? "woad" : ""} icon={side ? "dwarf" : "dragon"} />
+                            <span class="who">{p().who}</span>
+                            <Show when={p().cards !== null}>
+                                <span class="cards" title={p().cards + " cards in hand"}>
                                     <Icon name="hand" />
-                                    <span class="num">{p.cards}</span>
+                                    <span class="num">{p().cards}</span>
                                 </span>
                             </Show>
                         </div>
                     )}
-                </For>
+                </Index>
             </div>
             <div class="tools" classList={{ open: menuOpen() }} ref={tools}>
                 <Token svg={MORE_ICON} title="More" class="more" onClick={() => setMenuOpen(!menuOpen())} />

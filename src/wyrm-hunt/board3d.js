@@ -25,6 +25,8 @@ import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods, FLIGHT_TIME, glideTime } from "./board/dragon.js";
 import { boltMesh, dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
+import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { FIT_GAP, handHeight, isDesktop, TIMER_BOTTOM } from "./board/layout.js";
 import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
@@ -74,13 +76,6 @@ const HOVER_HEX = new THREE.Color("#ffffff");
 // scratch points for placing labels, which happens every frame
 const LABEL_BASE = new THREE.Vector3();
 const LABEL_AT = new THREE.Vector3();
-// what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
-// lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
-const TIMER_BOTTOM = 110;
-const handHeight = (w, h) => THREE.MathUtils.clamp(Math.min(0.17 * w, 0.19 * h), 92, 156) * 1.4 + 14;
-// the gap the fit leaves between the board and what covers it
-const FIT_GAP = 6;
-
 /**
  * Whether a wheel event looks like a two-finger drag on a touchpad. A mouse wheel turns in
  * notches of about 100 pixels, straight up or down; a touchpad starts a drag in small steps,
@@ -90,15 +85,46 @@ function isTouchpadDrag(e) {
     return e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50);
 }
 
+/** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
+const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
+
 /**
- * Creates the board inside `stage` and resolves once the models are loaded.
+ * The first power preference this browser gives a WebGL 2 context on a graphics card for, or
+ * null for none. Some devices refuse the fast GPU but still offer another one. With
+ * `allowEmulated`, WebGL that runs on the processor counts too.
+ */
+function usablePowerPreference(allowEmulated) {
+    for (const powerPreference of ["high-performance", "default"]) {
+        const gl = document.createElement("canvas").getContext("webgl2", { powerPreference });
+        if (!gl) continue;
+        const info = gl.getExtension("WEBGL_debug_renderer_info");
+        const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        // browsers allow few contexts at a time: give this one back
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        return allowEmulated || !EMULATED_GPU.test(name) ? powerPreference : null;
+    }
+    return null;
+}
+
+/**
+ * Creates the board inside `stage` and resolves once the models are loaded. Rejects before it
+ * loads anything when the browser has no WebGL 2 on a graphics card; the flat board
+ * (board2d.js) takes over then.
  *
  * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
- * @param {{dwarves: {name: string, letter: string, colour: string}[]}} options
+ * @param {object} options
+ * @param {{name: string, letter: string, colour: string}[]} options.dwarves
+ * @param {() => void} [options.onArt] called once every card picture is baked
+ * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
+ * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
+ * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
  */
 export async function create(stage, options) {
-    const m = await loadModels();
-    return new Board(stage, options, m);
+    const powerPreference = usablePowerPreference(options.allowEmulated);
+    if (!powerPreference) throw new Error("no WebGL 2 on a graphics card");
+    const m = await loadModels(options.onModel);
+    await options.beforeBuild?.();
+    return new Board(stage, { ...options, powerPreference }, m);
 }
 
 /**
@@ -132,7 +158,7 @@ class Board {
             antialias: false,
             alpha: false,
             stencil: false,
-            powerPreference: "high-performance",
+            powerPreference: options.powerPreference,
         });
         this.resolution = new Resolution(window.devicePixelRatio);
         this.renderer.setPixelRatio(this.resolution.ratio);
@@ -562,12 +588,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     makeLabel(kind, info) {
-        const el = document.createElement("div");
-        el.className = "board3d-label " + kind;
-        if (info) el.style.setProperty("--dwarf", info.colour);
-        this.labels.appendChild(el);
-        el.hidden = true;
-        return el;
+        return makeLabel(this.labels, kind, info);
     }
 
     setTheme(dark) {
@@ -780,9 +801,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
         // the camera turns around the middle hex's centre; the picture shifts instead
         let shift = -h * (portrait ? PORTRAIT_SHIFT : LANDSCAPE_SHIFT);
-        // on a desktop window the whole board stands between the timer and the hand (a phone,
-        // upright or on its side, is narrower or lower than this)
-        if (!portrait && w > 640 && h > 480) {
+        // a phone, upright or on its side, is narrower or lower than a desktop window
+        if (isDesktop(w, h)) {
             const top = TIMER_BOTTOM + FIT_GAP;
             const bottom = h - handHeight(w, h) - FIT_GAP;
             let span = boardSpan(h, tan, tilt, dist);
@@ -853,7 +873,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.hex = view.dragon.pos.slice();
             if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
-            this.fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
+            fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
         }
         setHidden(D.label, !view.dragon);
 
@@ -876,7 +896,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             }
             d.pos = to;
             const info = this.options.dwarves[i];
-            this.fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
+            fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
             if (!v.alive && !d.dead) {
                 d.dead = true;
                 if (first) {
@@ -905,33 +925,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             tile.hover = key === hover;
             tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
         }
-    }
-
-    /**
-     * Writes a figure's label: the dwarf's letter, the health or wounds left, and a damage chip
-     * per incoming hit (red, or struck through once blocked). The board updates on every hover,
-     * so a label is only rewritten when its content changes: each rewrite restyles the page.
-     */
-    fillLabel(label, { letter, text, title, threats }) {
-        const key = JSON.stringify([letter, text, title, threats]);
-        if (label.dataset.key === key) return;
-        label.dataset.key = key;
-        label.replaceChildren();
-        if (letter) {
-            const name = document.createElement("b");
-            name.textContent = letter;
-            label.append(name);
-        }
-        const value = document.createElement("span");
-        value.textContent = text;
-        label.append(value);
-        for (const h of threats) {
-            const chip = document.createElement("span");
-            chip.className = "threat" + (h.blocked ? " blocked" : "");
-            chip.textContent = "-" + h.dmg;
-            label.append(chip);
-        }
-        label.title = title;
     }
 
     /**
@@ -1288,11 +1281,6 @@ function boardSpan(h, tan, tilt, dist) {
     const at = (y, z) => h / 2 - ((h / 2 / tan) * (y * cos - z * sin)) / (dist - y * sin - z * cos);
     const edge = (BOARD_RADIUS + 0.5) * SQRT3;
     return { top: Math.min(at(0, -edge), at(DWARF_HEIGHT, -BOARD_RADIUS * SQRT3)), bottom: at(0, edge) };
-}
-
-/** Shows or hides an element, touching the DOM only when that changes. */
-function setHidden(el, hidden) {
-    if (el.hidden !== hidden) el.hidden = hidden;
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.

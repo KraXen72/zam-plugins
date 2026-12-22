@@ -9,6 +9,7 @@ import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.j
 import { picks, turnState } from "./ui/turn.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, parseLaunch } from "./ui/launch.js";
+import { lobbyReady } from "./ui/loading.js";
 import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
 import { BOT, restorePractice } from "./ui/practice.js";
@@ -179,6 +180,7 @@ ZamWidget.onEvent((ev) => {
 
 restorePractice();
 render(App, document.getElementById("app"));
+lobbyReady();
 startBoard();
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
 ZamWidget.ready.then(async () => {

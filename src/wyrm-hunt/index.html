@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.wyrm-hunt",
                 "name": "Wyrm Hunt",
-                "version": "1.16.0",
+                "version": "1.17.0",
                 "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -32,6 +32,27 @@
         <!-- build:style -->
     </head>
     <body>
+        <!-- the loading screen: stays outside the packed script, so it shows before the script runs -->
+        <div id="loading">
+            <!-- build:emblem -->
+            <div class="title">Wyrm Hunt</div>
+            <div class="track"><div class="bar"></div></div>
+            <div id="loading-text" role="status">Opening the gates</div>
+        </div>
+        <script>
+            (() => {
+                const fail = () => {
+                    const screen = document.querySelector("#loading:not([data-started])");
+                    if (!screen) return;
+                    screen.classList.add("failed");
+                    document.getElementById("loading-text").textContent = "The game could not load. Close it and open it again.";
+                };
+                // capturing, so it also hears a script file that fails to download
+                addEventListener("error", fail, true);
+                addEventListener("unhandledrejection", fail);
+            })();
+        </script>
+        <!-- build:page -->
         <div id="stage" aria-label="Wyrm Hunt board. Pick a card, then a glowing hex or dwarf. Drag with the right mouse button or one finger to turn the view."></div>
 
         <!-- the interface: lobby, game and rules, rendered by view/App.jsx -->

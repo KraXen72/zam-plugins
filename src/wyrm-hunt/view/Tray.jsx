@@ -15,6 +15,9 @@ import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
 import { endFlash, ending, flashed, watch } from "./store.js";
 
+// the states in which the player picks hexes or figures on the board
+const AIMING = new Set(["placing", "target", "confirm"]);
+
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
     watch();
@@ -56,7 +59,7 @@ function hitsOf(st, blocks, mine) {
 export function Tray() {
     const model = createMemo(trayModel, undefined, { equals: false });
     return (
-        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().state === "placing" }}>
+        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().state === "placing", aiming: AIMING.has(model().state) }}>
             <Notice />
             <Prompt />
             <Switch>

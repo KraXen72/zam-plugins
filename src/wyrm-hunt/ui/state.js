@@ -76,7 +76,7 @@ export const view = {
  * so they are properties of this object instead.
  */
 export const ui = {
-    // The 3D board (board3d.js) is ready once its models are loaded; until then draw() does nothing.
+    // The board (board3d.js, or board2d.js without WebGL) is ready once its models or pictures are loaded; until then draw() does nothing.
     board3d: null,
     // The card the pointer is over in the hand, or -1.
     handHover: -1,

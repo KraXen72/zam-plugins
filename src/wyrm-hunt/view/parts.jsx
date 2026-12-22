@@ -1,8 +1,9 @@
 // Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music and
 // sound switches, avatars, and the torn edges of paper.
-import { createMemo, createSignal, Show } from "solid-js";
+import { children, createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { musicEnabled, setMusicEnabled } from "../audio.js";
+import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
 import { avatarOf } from "../ui/members.js";
 
@@ -22,9 +23,17 @@ export function Icon(props) {
 export function Wax(props) {
     return (
         <span class={"wax" + (props.kind ? " " + props.kind : "") + (props.class ? " " + props.class : "")} title={props.title}>
-            {props.icon ? <Icon name={props.icon} /> : <b>{props.children}</b>}
+            {props.icon ? <Icon name={props.icon} /> : <Letters>{props.children}</Letters>}
         </span>
     );
+}
+
+/** The letters or number of a seal, in its middle. */
+function Letters(props) {
+    let el;
+    const text = children(() => props.children);
+    createEffect(() => writeCentred(el, text.toArray().join("")));
+    return <b ref={el} />;
 }
 
 /** An ember orb: one action. `state` is "", "spent", "free", "plus", "next" or "pulse". */
