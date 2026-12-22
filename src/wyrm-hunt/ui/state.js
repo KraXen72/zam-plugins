@@ -65,6 +65,8 @@ export const view = {
     hover: -1, // key of the hex under the pointer, or -1
     endFor: null, // the game whose result has been shown
     boardViewed: null, // the finished game whose board the player chose to look at in colour
+    seen: -1, // the last move number stored as seen for the open game
+    since: null, // the open game's "Since you left" list shows moves after this number; null for none
     resignArmed: false,
     deleteArmed: false,
 };

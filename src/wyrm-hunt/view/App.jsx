@@ -4,8 +4,9 @@ import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui, view } from "../ui/state.js";
 import { Deck, Hand, HandCount } from "./Hand.jsx";
-import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, Log, TopBar } from "./Hud.jsx";
+import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, TopBar } from "./Hud.jsx";
 import { Lobby } from "./Lobby.jsx";
+import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
 import { Tray } from "./Tray.jsx";
 import { watch } from "./store.js";
@@ -51,7 +52,7 @@ function Game() {
                 <DragonLedger />
                 <DwarfLedger />
             </div>
-            <Log />
+            <MoveLog />
             <ActionOrbs />
             <Tray />
             <Hand />
@@ -62,6 +63,7 @@ function Game() {
             <TurnBand />
             <CardDetail />
             <Ending canRematch={model().canRematch} />
+            <SinceYouLeft />
         </section>
     );
 }

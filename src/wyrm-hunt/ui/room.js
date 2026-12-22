@@ -23,6 +23,7 @@ import {
     newEventGame,
     seenEvents,
     SIDE_NAME,
+    view,
 } from "./state.js";
 import { loadRoom } from "./sync.js";
 
@@ -64,27 +65,32 @@ function maybeDeal(g) {
         dealSeed(seedOf(g, g.players[0]), seedOf(g, g.players[1])),
     );
 }
-export function pushLog(g, text) {
-    g.log = (g.log || []).concat([text]).slice(-8);
+/** Adds the game's latest move to its log; `watched` when it arrived live in the open game. */
+export function pushLog(g, move, watched) {
+    g.log = g.log.concat({
+        n: g.n,
+        side: seatOf(g, move.sender),
+        watched: !!watched,
+        ...move,
+    });
 }
+/** What a move did, without the mover's name, and the side whose turn it starts if it ends one. */
 export function describeMove(sender, act, fx) {
-    const who = nameOf(sender);
     let s;
-    if (act.t === "draw") s = who + " drew two cards";
-    else if (act.t === "discard") s = who + " discarded to the hand limit";
+    if (act.t === "draw") s = "drew two cards";
+    else if (act.t === "discard") s = "discarded to the hand limit";
     else if (act.t === "respond")
         s =
-            who +
-            (act.block && act.block.length
-                ? " blocked " + act.block.length + " hit(s)"
-                : " took the hits");
-    else if (act.t === "breakfree") s = who + " broke free of the net";
-    else if (act.t === "fury") s = who + " called up the Warden's fury";
-    else if (act.t === "place") s = who + " placed the dwarves";
-    else if (act.t === "keep") s = who + " kept the starting hand";
-    else if (act.t === "redraw") s = who + " exchanged the starting hand";
+            act.block && act.block.length
+                ? "blocked " + act.block.length + " hit(s)"
+                : "took the hits";
+    else if (act.t === "breakfree") s = "broke free of the net";
+    else if (act.t === "fury") s = "called up the Warden's fury";
+    else if (act.t === "place") s = "placed the dwarves";
+    else if (act.t === "keep") s = "kept the starting hand";
+    else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
-    else s = who + " played " + optName(CARDS[act.card].opts[act.opt]);
+    else s = "played " + optName(CARDS[act.card].opts[act.opt]);
     const bits = [];
     for (const f of fx || []) {
         if (f.t === "hit")
@@ -96,7 +102,12 @@ export function describeMove(sender, act, fx) {
         else if (f.t === "block") bits.push("hit blocked");
         else if (f.t === "net") bits.push("dragon netted");
     }
-    return bits.length ? s + ": " + bits.join(", ") + "." : s + ".";
+    const turn = (fx || []).find((f) => f.t === "turn");
+    return {
+        sender,
+        text: bits.length ? s + ": " + bits.join(", ") + "." : s + ".",
+        passes: turn ? turn.side : undefined,
+    };
 }
 /** Applies one move event of the game. Returns whether it was taken. */
 function applyRoomMove(g, { c, sender, ts, live }) {
@@ -115,7 +126,7 @@ function applyRoomMove(g, { c, sender, ts, live }) {
         live: !!live,
         shown: false,
     };
-    pushLog(g, describeMove(sender, c.act, st.fx));
+    pushLog(g, describeMove(sender, c.act, st.fx), live && view.gid === g.gid);
     return true;
 }
 const byAge = (a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

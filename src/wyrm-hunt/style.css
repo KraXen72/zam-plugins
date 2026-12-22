@@ -929,23 +929,6 @@ body:has(.game.ended) #stage canvas.board3d {
         height: 36px;
     }
 }
-    margin: 0 0 2px;
-    font: 400 15px "Almendra SC", serif;
-    letter-spacing: 0.06em;
-    color: var(--crimson-deep);
-}
-.lobby-ledger ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-.entry {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    width: 100%;
-    padding: 5px 6px;
-    border: 0;
 .lobby-ledger .note {
     margin: 8px 0 0;
     font-size: 15px;
@@ -963,6 +946,23 @@ body:has(.game.ended) #stage canvas.board3d {
     overflow-y: auto;
 }
 .lobby-ledger h2 {
+    margin: 0 0 2px;
+    font: 400 15px "Almendra SC", serif;
+    letter-spacing: 0.06em;
+    color: var(--crimson-deep);
+}
+.lobby-ledger ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.entry {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 5px 6px;
+    border: 0;
     border-bottom: 1px dashed var(--rule);
     border-radius: 4px 4px 0 0;
     background: none;
@@ -985,6 +985,12 @@ body:has(.game.ended) #stage canvas.board3d {
 }
 .entry .tag.go {
     color: var(--crimson);
+}
+.entry .tag.new {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: var(--paper-0);
 }
 .entry-empty {
     margin: 4px 0;
@@ -1015,13 +1021,19 @@ body:has(.game.ended) #stage canvas.board3d {
     justify-self: start;
 }
 .topbar .players {
-    display: flex;
+    /* grid shares the room out so that only the long name is cut */
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, auto);
     justify-content: center;
     gap: 12px;
+    min-width: 0;
+    max-width: 100%;
     pointer-events: none;
 }
 .topbar .tools {
     position: relative;
+    z-index: 20;
     justify-self: end;
 }
 .tools .tool-list {
@@ -1033,20 +1045,14 @@ body:has(.game.ended) #stage canvas.board3d {
     display: none;
 }
 /* a player's name tag; the one whose turn it is has a gold thread under it */
-    z-index: 20;
 .player-tag {
-    /* grid shares the room out so that only the long name is cut */
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, auto);
+    display: flex;
     align-items: center;
     gap: 8px;
     padding: 5px 12px 6px 5px;
     font-size: 16px;
     font-weight: 700;
     pointer-events: auto;
-    min-width: 0;
-    max-width: 100%;
     transition:
         transform 0.3s var(--ease-settle),
         opacity 0.3s;
@@ -1055,7 +1061,17 @@ body:has(.game.ended) #stage canvas.board3d {
 .player-tag .wax {
     --size: 30px;
 }
+.player-tag {
+    min-width: 0;
+}
+.player-tag .who {
+    max-width: min(14em, 18vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .player-tag .cards {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -1079,17 +1095,7 @@ body:has(.game.ended) #stage canvas.board3d {
     bottom: -5px;
     height: 3px;
     border-radius: 2px;
-.player-tag {
-    min-width: 0;
-}
-.player-tag .who {
-    max-width: min(14em, 18vw);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
     background: linear-gradient(90deg, transparent, var(--gilt-hi), transparent);
-    flex: none;
     box-shadow: 0 0 8px var(--gilt);
 }
 
@@ -1449,38 +1455,126 @@ button.lrow.pick[aria-pressed="true"] {
     opacity: 0.6;
 }
 
-/* the last moves */
-/* the last moves: plain text over the board, like a game's chat; older lines fade */
+/* the last moves: plain text over the board, like a game's chat; older lines fade. A tap
+   opens them all */
 .game .log {
     position: absolute;
     left: 14px;
     /* above the hand, which reaches this far left when it holds seven or eight cards */
     bottom: calc(var(--cw) * 1.4 + 30px);
     width: 270px;
-    margin: 0;
-    padding: 0 0 0 20px;
+    padding: 0;
+    border: 0;
+    background: none;
     font-size: 14px;
     line-height: 1.38;
+    text-align: left;
     color: #f3e6c8;
     text-shadow:
         0 1px 2px rgba(10, 6, 2, 0.95),
         0 0 6px rgba(10, 6, 2, 0.8);
-    pointer-events: none;
+    cursor: pointer;
     transition: opacity 0.2s;
 }
 /* the log steps aside while a picked card shows its options, which can rise in front of it */
 .game:has(.hand .choices) .log {
     opacity: 0;
+    pointer-events: none;
 }
-.log li {
+.log .line {
+    display: block;
+    padding-left: 14px;
+    text-indent: -14px;
     opacity: 0.62;
 }
-.log li:last-child {
+.log .line:last-child {
     opacity: 1;
 }
-.log li::marker {
-    color: var(--gilt-hi);
-    font-family: Georgia, "Times New Roman", serif;
+.log .mover {
+    display: inline-block;
+    max-width: 11em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-indent: 0;
+    vertical-align: bottom;
+}
+.log .line::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--crimson-hi);
+}
+.log .line.side-1::before {
+    background: var(--woad-hi);
+}
+
+/* the sheets of moves, over everything on the game screen; a tap outside puts them away */
+.game .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(18, 12, 8, 0.45);
+}
+.move-sheet {
+    display: flex;
+    flex-direction: column;
+    width: min(440px, 100%);
+    max-height: min(70vh, 100%);
+    padding: 14px 16px 16px;
+}
+.move-sheet header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.move-sheet h3 {
+    margin: 0;
+    font: 400 21px "Almendra SC", serif;
+    color: var(--crimson-deep);
+}
+.move-sheet ol {
+    min-height: 0;
+    margin: 8px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+}
+.move-sheet li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px;
+    font-size: 15px;
+    line-height: 1.25;
+}
+.move-sheet li .wax {
+    --size: 22px;
+}
+.move-sheet li.turn {
+    margin-top: 4px;
+    font: 400 13px "Almendra SC", serif;
+    color: var(--ink-2);
+}
+.move-sheet li.turn::before,
+.move-sheet li.turn::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--rule);
+}
+.move-sheet.since .btn {
+    flex: none;
+    align-self: center;
+    margin-top: 12px;
 }
 
 /* the actions left this turn: two ember orbs on a paper tab, a third on top with Fury */
@@ -2354,7 +2448,7 @@ button.lrow.pick[aria-pressed="true"] {
     animation: slip-in 0.5s var(--ease-paper) 0.6s both;
 }
 /* nothing else of the game screen takes taps while the result shows */
-.game:has(.ending) > :not(.ending, .topbar) {
+.game:has(.ending) > :not(.ending, .topbar, .sheet-backdrop) {
     visibility: hidden;
 }
 
@@ -2483,6 +2577,7 @@ button.lrow.pick[aria-pressed="true"] {
     }
     .side-pick {
         grid-template-columns: 1fr;
+        grid-auto-rows: 1fr;
         flex: none;
         min-height: 46vh;
     }
@@ -2501,6 +2596,7 @@ button.lrow.pick[aria-pressed="true"] {
         object-position: 50% 40%;
         mask-image: linear-gradient(90deg, transparent, #000 40%);
     }
+    /* in the flow, so a strip grows to fit its text */
     .side-card .text {
         position: relative;
         width: 64%;
@@ -2540,8 +2636,38 @@ button.lrow.pick[aria-pressed="true"] {
     .tools.open .tool-list {
         display: flex;
     }
+    /* in the menu every token is a pill with its words */
+    .tools .tool-list .token-btn {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: auto;
+        padding: 0 14px 0 9px;
+        border-radius: 999px;
+        font-size: 15px;
+    }
+    .tools .tool-list .token-btn:hover {
+        transform: none;
+    }
+    .tools .tool-list .token-btn .label {
+        display: block;
+        position: static;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        color: inherit;
+    }
+    .tools .tool-list .token-btn.off::after {
+        left: 5px;
+        top: 50%;
+        margin-top: -1px;
+    }
     .topbar .players {
         gap: 6px;
+    }
+    .player-tag .who {
+        max-width: none;
+        min-width: 0;
     }
     .player-tag {
         gap: 5px;
@@ -2603,7 +2729,6 @@ button.lrow.pick[aria-pressed="true"] {
     /* the second row sits beside the first, under the rule too */
     .ruled + .lrow + .lrow {
         border-top-color: transparent;
-        grid-auto-rows: 1fr;
     }
     .ledger-head .tally {
         font-size: 17px;
@@ -2615,7 +2740,6 @@ button.lrow.pick[aria-pressed="true"] {
     .ledger-title {
         font-size: 14px;
     }
-    /* in the flow, so a strip grows to fit its text */
     .ledger-head .wax {
         --size: 20px;
     }
@@ -2635,32 +2759,6 @@ button.lrow.pick[aria-pressed="true"] {
     .lrow .wax {
         --size: 14px;
         font-size: 8px;
-    }
-    /* in the menu every token is a pill with its words */
-    .tools .tool-list .token-btn {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        width: auto;
-        padding: 0 14px 0 9px;
-        border-radius: 999px;
-        font-size: 15px;
-    }
-    .tools .tool-list .token-btn:hover {
-        transform: none;
-    }
-    .tools .tool-list .token-btn .label {
-        display: block;
-        position: static;
-        padding: 0;
-        background: none;
-        box-shadow: none;
-        color: inherit;
-    }
-    .tools .tool-list .token-btn.off::after {
-        left: 5px;
-        top: 50%;
-        margin-top: -1px;
     }
     .slot {
         width: 8px;
@@ -2709,10 +2807,6 @@ button.lrow.pick[aria-pressed="true"] {
     }
     .tray .prompt .title {
         font-size: 15px;
-    .player-tag .who {
-        max-width: none;
-        min-width: 0;
-    }
     }
     /* the prompt, buttons and attack slips wait under the ledgers, out of the way of the
        board's middle and the hand. A warning about a tapped card shows just under them */
@@ -2765,10 +2859,62 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 
-/* The move log would print over the dragon's sheet on a short board. */
+/* On a phone or in a short window only the latest move shows, as one line under the ledgers:
+   beside the board in a wide window, above it on a phone. */
 @media (max-width: 640px), (max-height: 560px) {
-    .game .log {
+    .game .log,
+    .game:has(.hand .choices) .log {
+        top: 288px;
+        bottom: auto;
+        left: 12px;
+        width: max-content;
+        /* stops short of the board, whose size follows the height */
+        max-width: max(180px, 50vw - 40vh - 24px);
+        padding: 2px 10px;
+        border-radius: 8px;
+        background: rgba(16, 12, 9, 0.72);
+        font-size: 13px;
+        line-height: 18px;
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .log .line:not(:last-child) {
         display: none;
+    }
+    .log .line:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+@media (max-width: 640px) {
+    .game {
+        --below-ledgers: 170px;
+    }
+    /* a netted dragon's sheet is a row taller */
+    .game:has(.lrow.netted) {
+        --netted: 20px;
+    }
+    .game .log,
+    .game:has(.hand .choices) .log {
+        top: calc(var(--below-ledgers) + var(--netted, 0px));
+        left: 50%;
+        translate: -50% 0;
+        max-width: calc(100vw - 20px);
+    }
+    /* the prompt takes this place while a wound is being placed */
+    .game:has(.dragon.choosing) .log {
+        visibility: hidden;
+    }
+    .game:has(.log) .ledgers {
+        --top: 86px;
+    }
+    .game:has(.log) .tray {
+        top: calc(var(--below-ledgers) + var(--netted, 0px) + 22px);
+    }
+    .game:has(.log) .tray .prompt {
+        padding: 2px 10px;
+        line-height: 1.2;
     }
 }
 

@@ -4,8 +4,10 @@ import { ZamGames } from "../zam-games.js";
 import { sound } from "../audio.js";
 import { startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
+import { movesSince } from "../ui/log.js";
+import { storeGet } from "../ui/dom.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
-import { openGame } from "../ui/screens.js";
+import { openGame, seenKey } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
 import { Avatar, Icon, MusicToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
@@ -199,7 +201,9 @@ function GameEntry(props) {
                 ? (g.players[0] ? nameOf(g.players[0]) : "Open seat") + " vs " + (g.players[1] ? nameOf(g.players[1]) : "Open seat")
                 : (slot === 0 ? "Dragon" : "Dwarves") + ", " + (other ? "vs " + nameOf(other) : "waiting for an opponent");
         const status = props.live ? { text: "Watch", go: false, done: false } : gameStatus(g);
-        return { vs, status, face: slot === -1 ? g.players[0] || g.players[1] : other };
+        const seen = !g.local && slot !== -1 && !isDone(g) ? storeGet(seenKey(g.gid)) : null;
+        const fresh = seen !== null && movesSince(g.log, Number(seen), slot).length > 0;
+        return { vs, status, fresh, face: slot === -1 ? g.players[0] || g.players[1] : other };
     };
     return (
         <li>
@@ -208,6 +212,9 @@ function GameEntry(props) {
                     <Avatar user={info().face} />
                 </Show>
                 <span class="what">{info().vs}</span>
+                <Show when={info().fresh}>
+                    <span class="tag new">New moves</span>
+                </Show>
                 <span class={"tag" + (info().status.go ? " go" : "")}>{info().status.text}</span>
             </button>
         </li>

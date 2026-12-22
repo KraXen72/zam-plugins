@@ -1,5 +1,5 @@
 // The game screen's standing pieces: the top bar, the status ribbon, the hunt timer, the two
-// ledgers, the log and the action orbs.
+// ledgers and the action orbs.
 import { createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
 import { ZamWidget } from "../widget-api.js";
 import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, canFury, cardIds, totalWounds } from "../rules.js";
@@ -302,24 +302,6 @@ export function DwarfLedger() {
                 )}
             </Index>
         </aside>
-    );
-}
-
-/** The last three moves. Their numbers are set in the figures' font: the log's own draws a 1 like an i. */
-export function Log() {
-    const lines = () => (game().log || []).slice(-3);
-    return (
-        <Show when={lines().length}>
-            <ol class="log">
-                <For each={lines()}>
-                    {(line) => (
-                        <li>
-                            <For each={line.split(/(\d+)/)}>{(part, i) => (i() % 2 ? <span class="num">{part}</span> : part)}</For>
-                        </li>
-                    )}
-                </For>
-            </ol>
-        </Show>
     );
 }
 

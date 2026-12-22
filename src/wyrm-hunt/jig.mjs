@@ -23,7 +23,11 @@ export const DRAGON_HAND = ["bite 2/move 2", "fire 2", "flight", "move 1/guard",
 export const DWARF_HAND = ["strike 1/step 1", "crossbow 1/march 1", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
 // The dragon in the middle with the Warden next to it, so Bite and Strike can be played.
 export const PIECES = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [2, -2]] };
-export const LOG = ["Computer played Step 1.", "Computer played Crossbow 1: dragon wounded (Armor).", "You drew two cards."];
+export const LOG = [
+    { n: 1, sender: "@computer:practice", side: DWARVES, text: "played Step 1." },
+    { n: 2, sender: "@computer:practice", side: DWARVES, text: "played Crossbow 1: dragon wounded (Armor).", passes: DRAGON },
+    { n: 3, sender: "@you:local", side: DRAGON, text: "drew two cards." },
+];
 
 /** The ids of the cards with these specs, each id used once. */
 export function cardIds(specs) {
