@@ -13,7 +13,7 @@ import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { chosenSide, endFlash, ending, flashed, watch } from "./store.js";
+import { endFlash, ending, flashed, watch } from "./store.js";
 
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
@@ -197,18 +197,23 @@ function RedrawButton() {
     );
 }
 
-/** Another game with the same players. */
+/** Another game with the same players, on the same sides or swapped. */
 export function PlayAgain(props) {
     const [busy, setBusy] = createSignal(false);
-    const go = async () => {
+    const go = async (swap) => {
         setBusy(true);
-        await rematch(chosenSide());
+        await rematch(swap);
         setBusy(false);
     };
     return (
-        <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={go}>
-            Play again
-        </button>
+        <>
+            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(false)}>
+                Play again
+            </button>
+            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(true)}>
+                Swap sides
+            </button>
+        </>
     );
 }
 

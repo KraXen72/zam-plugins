@@ -75,15 +75,20 @@ export async function resign() {
     }
 }
 
-/** Another game with the same players: a new practice game, or a rematch posted to the room. */
-export async function rematch(side) {
+/**
+ * Another game with the same players: a new practice game, or a rematch posted to the room.
+ * The player keeps their side unless `swap`; a rematch the other player already posted keeps its own.
+ */
+export async function rematch(swap) {
     const g = curGame();
     if (!g) return;
     if (g.local) {
-        openGame(newPractice(seatOf(g, me), g.level));
+    const mine = seatOf(g, me);
+    const side = swap ? 1 - mine : mine;
+        openGame(newPractice(side, g.level));
         return;
     }
-    const other = g.players[1 - seatOf(g, me)];
+    const other = g.players[1 - mine];
     mergeRematches(g.gid);
     const twin = Array.from(games.values()).find((o) => o.rematchOf === g.gid && !o.merged && seatOf(o, me) !== -1 && seatOf(o, other) !== -1);
     if (twin) {
