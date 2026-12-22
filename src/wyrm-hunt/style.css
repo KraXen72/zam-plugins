@@ -1068,7 +1068,7 @@ body:has(.game.ended) #stage canvas.board3d {
 .tools .more {
     display: none;
 }
-/* a player's name tag; the one whose turn it is has a gold thread under it */
+/* a player's name tag; the one whose turn it is has a gold frame, which flashes when the turn starts */
 .player-tag {
     display: flex;
     align-items: center;
@@ -1108,19 +1108,34 @@ body:has(.game.ended) #stage canvas.board3d {
     color: var(--ink-3);
 }
 .player-tag.idle {
-    opacity: 0.82;
-    transform: scale(0.94);
+    opacity: 0.6;
+    transform: scale(0.92);
 }
 .player-tag.active::after {
     content: "";
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: -5px;
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(90deg, transparent, var(--gilt-hi), transparent);
-    box-shadow: 0 0 8px var(--gilt);
+    inset: -3px;
+    border: 2px solid var(--gilt-hi);
+    border-radius: 7px;
+    box-shadow: 0 0 10px var(--gilt);
+    pointer-events: none;
+    animation: turn-flash 0.9s ease-out;
+}
+.player-tag.active {
+    animation: turn-pop 0.6s var(--ease-settle);
+}
+@keyframes turn-flash {
+    20% {
+        background: rgba(255, 236, 170, 0.75);
+        box-shadow:
+            0 0 0 5px rgba(244, 216, 138, 0.6),
+            0 0 34px 10px var(--gilt-hi);
+    }
+}
+@keyframes turn-pop {
+    30% {
+        transform: scale(1.12);
+    }
 }
 
 /* the hunt timer: a bar shrinking towards the dwarves' hourglass seal. --left (0 to 1) is the share of
@@ -1216,6 +1231,9 @@ body:has(.game.ended) #stage canvas.board3d {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+}
+/* taps between the two sheets reach the board; "#app > section > *" would catch them */
+#app > section.game > .ledgers {
     pointer-events: none;
 }
 .ledger {
@@ -2174,6 +2192,22 @@ button.lrow.pick[aria-pressed="true"] {
 /* the tray itself lets taps through to the board; "#app > section > *" would catch them */
 #app > section.game > .tray {
     pointer-events: none;
+}
+/* while the player picks a hex, the prompt and its buttons stand under the dwarves' ledger,
+   beside the board, so they cover no hex (hasSideTray in board/layout.js) */
+@media (min-width: 641px) and (min-height: 481px) and (min-aspect-ratio: 7/5) {
+    .game:not(:has(.dragon.choosing)) .tray.aiming {
+        left: auto;
+        right: 12px;
+        top: 270px;
+        bottom: auto;
+        translate: none;
+        width: 268px;
+    }
+    .tray.aiming .buttons {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
 }
 /* a warning just above the tray, e.g. why a greyed-out card cannot be played. It floats over
    the board, so the slips and buttons under it keep their places */
