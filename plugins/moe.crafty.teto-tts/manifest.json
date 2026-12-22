@@ -1,0 +1,147 @@
+{
+    "id": "moe.crafty.teto-tts",
+    "name": "Teto TTS",
+    "version": "2.32.1",
+    "description": "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.",
+    "author": "az4521",
+    "entry": "main.js",
+    "minAppVersion": "1.66.0",
+    "settings": [
+        {
+            "key": "bank",
+            "type": "select",
+            "label": "Teto voicebank",
+            "default": "auto",
+            "options": [
+                {
+                    "value": "auto",
+                    "label": "Auto (per message language)"
+                },
+                {
+                    "value": "en",
+                    "label": "English — TETO-English"
+                },
+                {
+                    "value": "ja",
+                    "label": "Japanese — TETO-tougou"
+                },
+                {
+                    "value": "ja-std",
+                    "label": "Japanese — TETO-tandoku"
+                },
+                {
+                    "value": "url",
+                    "label": "Custom URL"
+                }
+            ],
+            "description": "Which official Kasane Teto UTAU bank is spoken with. \"Auto\" picks English or Japanese per message. The bank is downloaded once (tens of MB) and kept on the device."
+        },
+        {
+            "key": "bankUrl",
+            "type": "text",
+            "label": "Custom voicebank URL",
+            "default": "",
+            "placeholder": "https://…/Teto-UTAU.zip",
+            "description": "Only used by the \"Custom URL\" bank choice: a zip of a UTAU voicebank (wav + oto.ini), official or your own."
+        },
+        {
+            "key": "tempo",
+            "type": "number",
+            "label": "Speech tempo",
+            "default": 1,
+            "min": 0.5,
+            "max": 2,
+            "step": 0.1,
+            "description": "Scales every syllable and pause (1 is the normal pace)."
+        },
+        {
+            "key": "naturalProsody",
+            "type": "toggle",
+            "label": "Natural English speech",
+            "default": true,
+            "description": "A small speech model on this device picks which English words to stress. Turn off to stress them by simple rules."
+        },
+        {
+            "key": "worldline",
+            "type": "toggle",
+            "label": "WORLDLINE-R for songs",
+            "default": true,
+            "description": "Sings .ustx projects through the same method as OpenUtau's WORLDLINE-R renderer. Turn off to join pieces of the original recordings instead."
+        },
+        {
+            "key": "deviceFallback",
+            "type": "toggle",
+            "label": "Fall back to the device voice",
+            "default": false,
+            "description": "When synthesis cannot run here, speak with a voice installed on this device instead. That voice is not Kasane Teto, so it is off by default."
+        }
+    ],
+    "assets": [
+        {
+            "path": "assets/cmudict.txt",
+            "sha256": "209a8b4cd265013e96f4658632a9878103b0c5abf62b50d4ef3ae1be226b29e4",
+            "size": 3716714
+        },
+        {
+            "path": "assets/g2p/en-us-neural.txt",
+            "sha256": "ea0b782ea7d98d8da01ad981b9eb064d3d9475a159e90ead03005ef699588299",
+            "size": 1159
+        },
+        {
+            "path": "assets/kuromoji/readings.txt",
+            "sha256": "8fa7670b07d19ac84454b0745f4ce178e6405585f3545f7f1ac8d9ff51b1df16",
+            "size": 6838384
+        },
+        {
+            "path": "engine/w-synth.wasm",
+            "sha256": "7914f6614e078d94f6b95a98485cc63fd63f6877aad61c1b1860ed9d330af6da",
+            "size": 1156651
+        },
+        {
+            "path": "engine/worker.js",
+            "sha256": "3f9ed4a462638049dcc1e6d396b2bb65f9ed0c0340b67edffffe9e2769654e89",
+            "size": 19029
+        },
+        {
+            "path": "engine/ort-wasm-simd-threaded.mjs",
+            "size": 24381,
+            "sha256": "e13f7f94fc51b4ca72b12faeb1ee95f4ace6dfbc8939bc718aabdc0a27c4299b"
+        },
+        {
+            "path": "engine/ort-wasm-simd-threaded.wasm",
+            "size": 14239897,
+            "sha256": "3398c10d07d229bd91b364548e130e0e51a8e5704b88c7c083ebbeb78842dee2"
+        },
+        {
+            "path": "engine/ort.wasm.min.mjs",
+            "size": 50126,
+            "sha256": "219e6a1fc8a9938268d18efca3c91d310bd2f4a59bbd13744df5b2b7fc6cee3b"
+        },
+        {
+            "path": "engine/prosody-worker.js",
+            "size": 3413,
+            "sha256": "760ea188ab587f9eed7960ba2f89399620d774723d497fd0d3cbbb5a51ae52e4"
+        },
+        {
+            "path": "engine/prosody.onnx",
+            "size": 14389121,
+            "sha256": "ba13ae841cc5f7b552910b6cf45ffd76dee157b0a8bbdbe34520ed60badc5ab3"
+        },
+        {
+            "path": "engine/psola-worker.js",
+            "size": 190896,
+            "sha256": "d9b45607333160167997ba324a9404101a370ca73c6a3dd845cca28b60bba4ad"
+        },
+        {
+            "path": "engine/mp3.wasm",
+            "size": 132999,
+            "sha256": "85e81719250b9a667b1258143f689dda70e3e57a7e7c29ab0b4cef65c8f6eb9a"
+        }
+    ],
+    "capabilities": [
+        "sockets"
+    ],
+    "sockets": [
+        "tcp:kasaneteto.jp:443"
+    ]
+}

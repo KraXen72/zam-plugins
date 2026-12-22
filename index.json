@@ -56,6 +56,14 @@
             "description": "Shows Discord-style presence in the member list: a Playing/Listening badge and second line from rich presence, the custom status message otherwise, and a hover tooltip with presence and last-active time. Read-only, nothing is uploaded.",
             "author": "Anonymous",
             "path": "plugins/org.zam.community.member-presence"
+        },
+        {
+            "id": "moe.crafty.teto-tts",
+            "name": "Teto TTS",
+            "version": "2.32.1",
+            "description": "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.",
+            "author": "az4521",
+            "path": "plugins/moe.crafty.teto-tts"
         }
     ],
     "widgets": [
