@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
+import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
 import {
     BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, DRAGON_CLIPS, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
@@ -97,6 +97,7 @@ export const dragonMethods = {
             actions[def.name] = action;
         }
         actions.idle.play();
+        mergeDragon(root);
         // a one-shot clip that has played out hands over to the next state (see dragon-states.js)
         mixer.addEventListener("finished", (e) => {
             const D = this.dragon;

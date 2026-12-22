@@ -87,12 +87,14 @@ export const dwarfMethods = {
             const d = build(i, info);
             const ring = new THREE.Mesh(
                 new THREE.RingGeometry(0.5, 0.62, 48),
+                // a flat ring needs no pass for each of its sides
                 new THREE.MeshBasicMaterial({
                     color: "#ffd36e",
                     transparent: true,
                     opacity: 0.9,
                     depthWrite: false,
                     side: THREE.DoubleSide,
+                    forceSinglePass: true,
                 }),
             );
             ring.rotation.x = -Math.PI / 2;
@@ -108,6 +110,7 @@ export const dwarfMethods = {
                     opacity: 0,
                     depthWrite: false,
                     side: THREE.DoubleSide,
+                    forceSinglePass: true,
                 }),
             );
             pulse.rotation.x = -Math.PI / 2;
@@ -339,7 +342,9 @@ export const dwarfMethods = {
     showPreview(i, at) {
         const p = this.dwarves[i].preview;
         p.figure.visible = !!at;
-        if (!at) return;
+        // out of the scene while hidden: three.js would still update all its bones every frame
+        if (!at) return p.figure.removeFromParent();
+        if (!p.figure.parent) this.scene.add(p.figure);
         p.figure.position.copy(hexCentre(at[0], at[1]));
         if (this.dragon.pos) p.root.rotation.y = yawTowards(p.figure.position, this.dragon.figure.position);
     },

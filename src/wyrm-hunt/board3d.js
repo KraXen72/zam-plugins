@@ -66,6 +66,14 @@ const PORTRAIT_SHIFT = 0.07;
 const LANDSCAPE_SHIFT = 0.02;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
+// the glows of the board's hexes
+const PICKED_HEX = new THREE.Color("#ffc94a");
+const TARGET_HEX_DARK = new THREE.Color("#7fe0ff");
+const TARGET_HEX_LIGHT = new THREE.Color("#2a7fd0");
+const HOVER_HEX = new THREE.Color("#ffffff");
+// scratch points for placing labels, which happens every frame
+const LABEL_BASE = new THREE.Vector3();
+const LABEL_AT = new THREE.Vector3();
 // what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
 // lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
 const TIMER_BOTTOM = 110;
@@ -462,6 +470,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         );
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.15;
+        // drawn after the valley, which hides nearly all of it
+        ground.renderOrder = 1;
         this.scene.add(ground);
     }
 
@@ -475,14 +485,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         });
         const edgeGeo = hexGeometry(0.985, 0.93);
         const fillGeo = hexGeometry(0.9);
+        const edges = [];
         this.tiles = new Map();
         for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
             for (let r = -BOARD_RADIUS; r <= BOARD_RADIUS; r++) {
                 if (hexDistance(q, r) > BOARD_RADIUS) continue;
                 const at = hexCentre(q, r);
-                const ring = new THREE.Mesh(edgeGeo, edge);
-                ring.position.set(at.x, 0.012, at.z);
-                ring.renderOrder = 1;
+                edges.push(edgeGeo.clone().translate(at.x, 0.012, at.z));
                 const fill = new THREE.Mesh(
                     fillGeo,
                     new THREE.MeshBasicMaterial({
@@ -495,10 +504,13 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 fill.position.set(at.x, 0.016, at.z);
                 fill.renderOrder = 2;
                 fill.visible = false;
-                this.scene.add(ring, fill);
+                this.scene.add(fill);
                 this.tiles.set(q + "," + r, { fill, q, r });
             }
         }
+        const rings = new THREE.Mesh(mergeGeometries(edges), edge);
+        rings.renderOrder = 1;
+        this.scene.add(rings);
         this.addBoardBorder();
     }
 
@@ -569,7 +581,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 varying vec3 vDirection;
                 void main() {
                     vDirection = position;
-                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    // at the far plane, so it passes only where nothing stands before it
+                    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
                 }`,
             fragmentShader: `
                 uniform vec3 top;
@@ -582,12 +595,11 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 }`,
             side: THREE.BackSide,
             depthWrite: false,
-            depthTest: false,
         });
         this.sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), material);
         this.sky.frustumCulled = false;
-        // drawn first, behind everything
-        this.sky.renderOrder = -1;
+        // drawn after the valley, so only the pixels that show sky are shaded
+        this.sky.renderOrder = 2;
         this.sky.onBeforeRender = (renderer, scene, camera) => {
             this.sky.position.copy(camera.position);
             this.sky.updateMatrixWorld();
@@ -1189,14 +1201,12 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             if (!tile.fill.visible) continue;
             // a picked dwarf's hex: a steady gold glow
             if (tile.picked) {
-                tile.fill.material.color.set("#ffc94a");
+                tile.fill.material.color.copy(PICKED_HEX);
                 tile.fill.material.opacity = 0.55;
                 continue;
             }
             const steady = !tile.target && !tile.hover && tile.reach;
-            tile.fill.material.color.set(
-                tile.target || steady ? (this.dark ? "#7fe0ff" : "#2a7fd0") : "#ffffff",
-            );
+            tile.fill.material.color.copy(tile.target || steady ? (this.dark ? TARGET_HEX_DARK : TARGET_HEX_LIGHT) : HOVER_HEX);
             if (steady) tile.fill.material.opacity = 0.16;
             else tile.fill.material.opacity = tile.target ? 0.28 + 0.22 * pulse + (tile.hover ? 0.2 : 0) : 0.22;
         }
@@ -1209,31 +1219,28 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     placeLabels() {
-        const w = this.width;
-        const h = this.height;
-        const at = new THREE.Vector3();
-        const base = new THREE.Vector3();
-        // a label sits straight above its figure on screen: across from the figure's base, up
-        // at `height`. Seen from above at an angle, the point `height` above the base drifts
-        // outward from the screen's centre, the more the higher it is.
-        const put = (label, figure, height) => {
-            if (label.hidden) return;
-            base.copy(figure.position).project(this.camera);
-            at.copy(figure.position);
-            at.y += height;
-            at.project(this.camera);
-            const transform = `translate(${(((base.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - at.y) / 2) * h).toFixed(1)}px) translate(-50%, -100%)`;
-            // a still camera and figure leave the label where it is, and the page unstyled
-            if (label.placedAt === transform) return;
-            label.placedAt = transform;
-            label.style.transform = transform;
-        };
-        put(this.dragon.label, this.dragon.figure, 2.3);
-        for (const p of this.pops) put(p.el, p.figure, p.height);
-        this.dwarves.forEach((d) =>
-            put(d.label, d.figure, DWARF_HEIGHT + 0.25),
-        );
-        if (this.hint && this.hint.at) put(this.hint.el, { position: this.hint.at }, DWARF_HEIGHT + 0.75);
+        this.placeLabel(this.dragon.label, this.dragon.figure.position, 2.3);
+        for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height);
+        for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_HEIGHT + 0.25);
+        if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75);
+    }
+
+    /**
+     * Puts a label straight above its figure on screen: across from the figure's base (at
+     * `position`), up at `height`. Seen from above at an angle, the point `height` above the
+     * base drifts outward from the screen's centre, the more the higher it is.
+     */
+    placeLabel(label, position, height) {
+        if (label.hidden) return;
+        const base = LABEL_BASE.copy(position).project(this.camera);
+        const at = LABEL_AT.copy(position);
+        at.y += height;
+        at.project(this.camera);
+        const transform = `translate(${(((base.x + 1) / 2) * this.width).toFixed(1)}px, ${(((1 - at.y) / 2) * this.height).toFixed(1)}px) translate(-50%, -100%)`;
+        // a still camera and figure leave the label where it is, and the page unstyled
+        if (label.placedAt === transform) return;
+        label.placedAt = transform;
+        label.style.transform = transform;
     }
 
     /**
