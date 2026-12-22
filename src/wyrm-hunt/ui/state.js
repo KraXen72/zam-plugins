@@ -47,7 +47,7 @@ export const me = ZamWidget.userId || "@you:local";
 
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
 //          creatorSeed, joinSeed, state (rules state or null), n, last, cancelled, log,
-//          buffer (move number -> event), rematchOf, merged, ts }
+//          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts }
 export const games = new Map();
 export const seenEvents = new Set();
 export const gameEvents = new Map();

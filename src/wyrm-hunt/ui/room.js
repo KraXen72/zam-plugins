@@ -51,7 +51,6 @@ function maybeDeal(g) {
     g.state = initialState(
         dealSeed(seedOf(g, g.players[0]), seedOf(g, g.players[1])),
     );
-    flushBuffer(g);
 }
 export function pushLog(g, text) {
     g.log = (g.log || []).concat([text]).slice(-8);
@@ -88,7 +87,7 @@ export function describeMove(sender, act, fx) {
     return bits.length ? s + ": " + bits.join(", ") + "." : s + ".";
 }
 /** Applies one move event of the game. Returns whether it was taken. */
-function applyRoomMove(g, c, sender, ts, live) {
+function applyRoomMove(g, { c, sender, ts, live }) {
     const actor = actorOf(g.state);
     if (g.players[actor] !== sender) return false;
     const st = applyAct(g.state, c.act);
@@ -107,16 +106,57 @@ function applyRoomMove(g, c, sender, ts, live) {
     pushLog(g, describeMove(sender, c.act, st.fx));
     return true;
 }
+const byAge = (a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/**
+ * Holds a move until its turn comes. Several events can claim one move number, and only the
+ * rules can tell which is the move, so all of them are kept, oldest first.
+ */
+function bufferMove(g, move) {
+    const n = move.c.n;
+    const claims = g.buffer.get(n);
+    if (!claims) g.buffer.set(n, [move]);
+    else (claims.push(move), claims.sort(byAge));
+}
 function flushBuffer(g) {
-    let next;
-    while (g.state && (next = g.buffer.get(g.n + 1))) {
+    let claims;
+    while (g.state && (claims = g.buffer.get(g.n + 1))) {
         g.buffer.delete(g.n + 1);
-        if (!applyRoomMove(g, next.c, next.sender, next.ts, next.live)) break;
+        if (!claims.some((move) => applyRoomMove(g, move))) break;
     }
     for (const k of Array.from(g.buffer.keys()))
         if (k <= g.n) g.buffer.delete(k);
 }
+/**
+ * Deals and plays as far as the events taken so far allow. A resignation is laid over the
+ * result afterwards, so it never stops the moves before it, however late they arrive: one
+ * sent before the deal cancels the game, and a win by the rules stands over any other.
+ */
+function settle(g) {
+    if (g.resignedBy !== -1 && g.state && !g.cancelled)
+        g.state = Object.assign({}, g.state, { winner: -1 });
+    g.resignedBy = -1;
+    g.cancelled = false;
+    maybeDeal(g);
+    flushBuffer(g);
+    const resign = g.resigns.find((r) => seatOf(g, r.sender) !== -1);
+    if (resign) {
+        const slot = seatOf(g, resign.sender);
+        if (!g.state || resign.ts < g.dealTs) {
+            g.cancelled = true;
+            g.resignedBy = slot;
+        } else if (g.state.winner === -1) {
+            g.resignedBy = slot;
+            g.state = Object.assign({}, g.state, { winner: 1 - slot });
+        }
+    }
+    // which of two rematches counts depends on which of them has been played
+    if (g.rematchOf) mergeRematches(g.rematchOf);
+}
 let reloadTimer = 0;
+function reloadSoon() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
+}
 /** Takes one room event into the games map. Returns the game it changed. */
 export function ingest(ev, live) {
     if (!ev || ev.type !== EVENT_TYPE) return null;
@@ -155,8 +195,10 @@ export function ingest(ev, live) {
             sealed: typeof c.sealed === "string" ? c.sealed : null,
             creatorSeed: null,
             joinSeed: null,
+            dealTs: 0,
             state: null,
             buffer: new Map(),
+            resigns: [],
             n: 0,
             last: null,
             log: [],
@@ -189,7 +231,7 @@ export function ingest(ev, live) {
         }
         g.joinSeed = c.seed;
         g.ts = Math.max(g.ts, ts);
-        maybeDeal(g);
+        settle(g);
         return g;
     }
     if (c.kind === "start") {
@@ -202,38 +244,36 @@ export function ingest(ev, live) {
         )
             return null;
         g.creatorSeed = c.seed;
-        maybeDeal(g);
+        g.dealTs = ts;
+        settle(g);
         return g;
     }
+    // a seat can still be open: then anyone may turn out to be a player, and settle decides
+    const outsider = g.players.indexOf(null) === -1 && seatOf(g, sender) === -1;
     if (c.kind === "resign") {
-        if (g.cancelled || (g.state && g.state.winner !== -1)) return null;
-        const slot = seatOf(g, sender);
-        if (slot === -1) return null;
-        g.resignedBy = slot;
-        if (!g.state) g.cancelled = true;
-        else g.state = Object.assign({}, g.state, { winner: 1 - slot });
+        if (outsider) return null;
+        g.resigns.push({ sender, ts, id });
+        g.resigns.sort(byAge);
         g.ts = Math.max(g.ts, ts);
+        settle(g);
         return g;
     }
     if (c.kind === "move") {
         if (
-            !g.state ||
+            outsider ||
             !Number.isInteger(c.n) ||
             typeof c.act !== "object" ||
-            c.act === null
+            c.act === null ||
+            c.n <= g.n
         )
             return null;
-        if (c.n <= g.n) return null;
-        if (c.n > g.n + 1) {
-            if (!g.buffer.has(c.n))
-                g.buffer.set(c.n, { c, sender, ts, live: !!live });
-            clearTimeout(reloadTimer);
-            reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
-            return null;
-        }
-        if (!applyRoomMove(g, c, sender, ts, live)) return null;
-        flushBuffer(g);
-        return g;
+        const before = g.n;
+        bufferMove(g, { c, sender, ts, id, live: !!live });
+        settle(g);
+        if (g.n > before) return g;
+        // something before this move is missing: an earlier move, or the deal itself
+        if (g.state ? c.n > g.n + 1 : live) reloadSoon();
+        return null;
     }
     return null;
 }

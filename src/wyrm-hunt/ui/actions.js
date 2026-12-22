@@ -67,7 +67,8 @@ export async function resign() {
     ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
     try {
         const r = await sendGameEvent(content);
-        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Date.now() }, false);
+        // never older than what was seen already: a slow clock must not turn a resignation into a cancel
+        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
         refresh();
     } catch (e) {
         flash("Could not reach the room.");

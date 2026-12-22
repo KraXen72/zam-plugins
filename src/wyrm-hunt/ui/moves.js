@@ -186,7 +186,7 @@ export async function joinGame(g) {
 /** The creator's client reveals the creator's seed once a player has joined. */
 export function revealDue() {
     for (const g of games.values()) {
-        if (g.creator !== me || !g.joinSeed || g.creatorSeed || g.revealing)
+        if (g.creator !== me || !g.joinSeed || g.creatorSeed || g.revealing || g.cancelled)
             continue;
         let seed = mySeeds.get(g.gid);
         if (!seed && g.sealed) {
