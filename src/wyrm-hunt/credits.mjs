@@ -37,8 +37,8 @@ export const ASSETS = {
         author: "na3ee1",
         url: "https://poly.pizza/m/WIOTISRjeX",
         license: "CC-BY-3.0",
-        changes: "recoloured and reposed",
-        files: ["https://static.poly.pizza/7523af18-fbad-4f98-a1e4-e88a8dacd4ff.glb", "flat/{dragon,flight,card-*}.webp"],
+        changes: "compressed, recoloured and reposed",
+        files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.webp"],
     },
     icons: {
         use: "Icons",
