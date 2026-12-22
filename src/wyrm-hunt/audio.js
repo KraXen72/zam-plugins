@@ -12,17 +12,15 @@ import unpick from "./sounds/unpick.mp3";
 import lock from "./sounds/lock.mp3";
 import draw from "./sounds/draw.mp3";
 import click from "./sounds/click.mp3";
-import pop from "./sounds/pop.mp3";
 import tick from "./sounds/tick.mp3";
 import stamp from "./sounds/stamp.mp3";
 import bookOpen from "./sounds/book-open.mp3";
 import bookClose from "./sounds/book-close.mp3";
 import page from "./sounds/page.mp3";
-import spend from "./sounds/spend.mp3";
 import menuMusic from "./sounds/music-menu.mp3";
 import gameMusic from "./sounds/music-game.mp3";
 
-const SOUNDS = { hover, pick, unpick, lock, draw, click, pop, tick, stamp, bookOpen, bookClose, page, spend };
+const SOUNDS = { hover, pick, unpick, lock, draw, click, tick, stamp, bookOpen, bookClose, page };
 const MUSIC = { menu: menuMusic, game: gameMusic };
 const MUSIC_KEY = "zam.wyrm-hunt.music";
 const MUSIC_VOLUME = 0.32;

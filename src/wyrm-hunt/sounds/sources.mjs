@@ -20,13 +20,11 @@ export const SOUNDS = {
         kbps: 64,
     },
     click: { inputs: ["ui-audio/Audio/click3.ogg"], codec: "mp3", kbps: 64 },
-    pop: { inputs: ["interface-sounds/Audio/select_002.ogg"], codec: "mp3", kbps: 64 },
     tick: { inputs: ["interface-sounds/Audio/tick_002.ogg"], codec: "mp3", kbps: 64 },
     stamp: { inputs: ["casino-audio/Audio/chip-lay-1.ogg"], codec: "mp3", kbps: 64 },
     "book-open": { inputs: ["rpg-audio/Audio/bookOpen.ogg"], codec: "mp3", kbps: 64 },
     "book-close": { inputs: ["rpg-audio/Audio/bookClose.ogg"], codec: "mp3", kbps: 64 },
     page: { inputs: ["rpg-audio/Audio/bookFlip1.ogg"], codec: "mp3", kbps: 64 },
-    spend: { inputs: ["casino-audio/Audio/chips-collide-2.ogg"], codec: "mp3", kbps: 64 },
     "music-menu": { inputs: ["bards.wav"], codec: "mp3", kbps: 64 },
     "music-game": { inputs: ["battle.wav"], codec: "mp3", kbps: 64 },
 };
