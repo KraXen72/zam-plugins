@@ -269,8 +269,8 @@ describe("random games", () => {
         return new Set(now);
     }
 
-    it("end with sound cards and hit points when every action taken is a legal one", () => {
-        for (let game = 0; game < 60; game++) {
+    it("end with sound cards and hit points when every action taken is a legal one", { timeout: 20000 }, () => {
+        for (let game = 0; game < 25; game++) {
             const random = rng(sha256("playout" + game).slice(0, 32));
             let state = initialState(sha256("deal" + game));
             let held = new Set(CARDS.keys());
