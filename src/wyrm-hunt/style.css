@@ -584,7 +584,7 @@ input {
 body:has(.game.ended) #stage canvas.board3d {
     filter: grayscale(1) brightness(0.65);
 }
-#stage.no-3d::after {
+#stage.no-board::after {
     content: "The board could not load. Close the game and open it again.";
     position: absolute;
     inset: 40% 10% auto;
@@ -2921,7 +2921,7 @@ button.lrow.pick[aria-pressed="true"] {
 }
 @media (max-width: 640px) {
     .game {
-        --below-ledgers: 170px;
+        --below-ledgers: 172px;
     }
     /* a netted dragon's sheet is a row taller */
     .game:has(.lrow.netted) {
@@ -2942,7 +2942,7 @@ button.lrow.pick[aria-pressed="true"] {
         --top: 86px;
     }
     .game:has(.log) .tray {
-        top: calc(var(--below-ledgers) + var(--netted, 0px) + 22px);
+        top: calc(var(--below-ledgers) + var(--netted, 0px) + 24px);
     }
     .game:has(.log) .tray .prompt {
         padding: 2px 10px;

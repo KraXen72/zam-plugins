@@ -8,8 +8,6 @@
 // The parts live in board/: geometry.js (hex maths, bone rotations), models.js (model
 // loading, materials, dwarf and dragon assembly), fire.js (flame texture and burst), and
 // the Board methods by topic in card-art.js, dragon.js, dwarves.js and effects.js.
-//
-// A browser without WebGL 2 gets the same board drawn on the processor (software/renderer.js).
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -18,7 +16,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
-import { SoftwareRenderer } from "./software/renderer.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { AREAS } from "./rules.js";
 import { SQRT3, BOARD_RADIUS, VALLEY_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, hexNoise, hexGeometry, AXIS_Y } from "./board/geometry.js";
@@ -28,6 +25,8 @@ import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods, FLIGHT_TIME, glideTime } from "./board/dragon.js";
 import { boltMesh, dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
+import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { FIT_GAP, handHeight, isDesktop, TIMER_BOTTOM } from "./board/layout.js";
 import { FALL_TIME, GUARD_COVERED } from "./anim/dragon-clips.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
@@ -77,13 +76,6 @@ const HOVER_HEX = new THREE.Color("#ffffff");
 // scratch points for placing labels, which happens every frame
 const LABEL_BASE = new THREE.Vector3();
 const LABEL_AT = new THREE.Vector3();
-// what covers a wide screen's board, in CSS pixels, as laid out in style.css: the hunt timer's
-// lower edge, and the hand with its gap to the screen's edge (cards are --cw wide, 1.4 times as tall)
-const TIMER_BOTTOM = 110;
-const handHeight = (w, h) => THREE.MathUtils.clamp(Math.min(0.17 * w, 0.19 * h), 92, 156) * 1.4 + 14;
-// the gap the fit leaves between the board and what covers it
-const FIT_GAP = 6;
-
 /**
  * Whether a wheel event looks like a two-finger drag on a touchpad. A mouse wheel turns in
  * notches of about 100 pixels, straight up or down; a touchpad starts a drag in small steps,
@@ -93,22 +85,15 @@ function isTouchpadDrag(e) {
     return e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 50);
 }
 
-/** The vignette's strength, on the GPU and in the software renderer. */
-const VIGNETTE = { offset: 0.32, darkness: 0.6 };
-
-/** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. */
+/** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 /**
  * The first power preference this browser gives a WebGL 2 context on a graphics card for, or
- * null for none. Some devices refuse the fast GPU but still offer another one. Emulated WebGL
- * counts as none: it draws the board about ten times slower than the software renderer.
- *
- * `?renderer=software` or `?renderer=webgl` in the page's address chooses, whatever the device.
+ * null for none. Some devices refuse the fast GPU but still offer another one. With
+ * `allowEmulated`, WebGL that runs on the processor counts too.
  */
-function usablePowerPreference() {
-    const wanted = new URLSearchParams(location.search).get("renderer");
-    if (wanted === "software") return null;
+function usablePowerPreference(allowEmulated) {
     for (const powerPreference of ["high-performance", "default"]) {
         const gl = document.createElement("canvas").getContext("webgl2", { powerPreference });
         if (!gl) continue;
@@ -116,13 +101,15 @@ function usablePowerPreference() {
         const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
         // browsers allow few contexts at a time: give this one back
         gl.getExtension("WEBGL_lose_context")?.loseContext();
-        return EMULATED_GPU.test(name) && wanted !== "webgl" ? null : powerPreference;
+        return allowEmulated || !EMULATED_GPU.test(name) ? powerPreference : null;
     }
     return null;
 }
 
 /**
- * Creates the board inside `stage` and resolves once the models are loaded.
+ * Creates the board inside `stage` and resolves once the models are loaded. Rejects before it
+ * loads anything when the browser has no WebGL 2 on a graphics card; the flat board
+ * (board2d.js) takes over then.
  *
  * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
  * @param {object} options
@@ -130,11 +117,14 @@ function usablePowerPreference() {
  * @param {() => void} [options.onArt] called once every card picture is baked
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
+ * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
  */
 export async function create(stage, options) {
+    const powerPreference = usablePowerPreference(options.allowEmulated);
+    if (!powerPreference) throw new Error("no WebGL 2 on a graphics card");
     const m = await loadModels(options.onModel);
     await options.beforeBuild?.();
-    return new Board(stage, options, m);
+    return new Board(stage, { ...options, powerPreference }, m);
 }
 
 /**
@@ -163,12 +153,13 @@ class Board {
         // where the last fit put the camera; a camera found elsewhere is the player's
         this.fittedAt = null;
 
-        const powerPreference = usablePowerPreference();
-        this.isSoftware = !powerPreference;
         // antialiasing and tone mapping happen in the post-processing passes
-        this.renderer = this.isSoftware
-            ? new SoftwareRenderer({ vignette: VIGNETTE })
-            : new THREE.WebGLRenderer({ antialias: false, alpha: false, stencil: false, powerPreference });
+        this.renderer = new THREE.WebGLRenderer({
+            antialias: false,
+            alpha: false,
+            stencil: false,
+            powerPreference: options.powerPreference,
+        });
         this.resolution = new Resolution(window.devicePixelRatio);
         this.renderer.setPixelRatio(this.resolution.ratio);
         this.renderer.toneMapping = THREE.NoToneMapping;
@@ -205,13 +196,8 @@ class Board {
             this.art[kind] = url;
         }
         this.bakeCardArt(shots);
-        if (this.isSoftware) {
-            this.renderer.sky = this.sky.material.uniforms;
-            this.renderer.windTime = this.windTime;
-        } else {
-            this.addPostprocessing();
-            this.precompile();
-        }
+        this.addPostprocessing();
+        this.precompile();
         // only the valley casts sun shadows, and it never moves: draw the shadow map once.
         // The figures stand on their own contact shadows instead.
         this.renderer.shadowMap.autoUpdate = false;
@@ -253,7 +239,7 @@ class Board {
                 this.camera,
                 this.fxaa,
                 new HalfBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 4 }),
-                new VignetteEffect(VIGNETTE),
+                new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
                 new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
             ),
         );
@@ -375,8 +361,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
                 );
         };
         swaying.customProgramCacheKey = () => "sway";
-        swaying.weather = material.weather;
-        swaying.weatherTile = material.weatherTile;
         this.sways.set(material, swaying);
         return swaying;
     }
@@ -422,7 +406,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             const mesh = new THREE.Mesh(geo, kind === "sway" ? this.swayMaterial(material) : material);
             mesh.castShadow = kind !== "ground";
             mesh.receiveShadow = true;
-            mesh.userData.still = kind !== "sway";
             this.scene.add(mesh);
             if (kind === "ground") continue;
             geo.boundsTree = new MeshBVH(geo);
@@ -526,7 +509,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         ground.position.y = -0.15;
         // drawn after the valley, which hides nearly all of it
         ground.renderOrder = 1;
-        ground.userData.still = true;
         this.scene.add(ground);
     }
 
@@ -565,7 +547,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         }
         const rings = new THREE.Mesh(mergeGeometries(edges), edge);
         rings.renderOrder = 1;
-        rings.userData.still = true;
         this.scene.add(rings);
         this.addBoardBorder();
     }
@@ -592,7 +573,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         }
         const rim = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: "#b59a6a", roughness: 0.85 }));
         rim.receiveShadow = true;
-        rim.userData.still = true;
         this.scene.add(rim);
     }
 
@@ -608,12 +588,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     }
 
     makeLabel(kind, info) {
-        const el = document.createElement("div");
-        el.className = "board3d-label " + kind;
-        if (info) el.style.setProperty("--dwarf", info.colour);
-        this.labels.appendChild(el);
-        el.hidden = true;
-        return el;
+        return makeLabel(this.labels, kind, info);
     }
 
     setTheme(dark) {
@@ -785,8 +760,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
 
     /** Lowers or raises the board's resolution with the frame rate (see board/resolution.js). */
     adjustResolution(ms, capped) {
-        // the software renderer adapts by itself
-        if (this.isSoftware) return;
         // frames are judged at the resolution they were drawn at
         if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, capped);
         // a change remakes the post-processing buffers, which holds up a frame: it waits
@@ -828,9 +801,8 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         const tilt = THREE.MathUtils.degToRad(portrait ? 66 : 58);
         // the camera turns around the middle hex's centre; the picture shifts instead
         let shift = -h * (portrait ? PORTRAIT_SHIFT : LANDSCAPE_SHIFT);
-        // on a desktop window the whole board stands between the timer and the hand (a phone,
-        // upright or on its side, is narrower or lower than this)
-        if (!portrait && w > 640 && h > 480) {
+        // a phone, upright or on its side, is narrower or lower than a desktop window
+        if (isDesktop(w, h)) {
             const top = TIMER_BOTTOM + FIT_GAP;
             const bottom = h - handHeight(w, h) - FIT_GAP;
             let span = boardSpan(h, tan, tilt, dist);
@@ -901,7 +873,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             D.hex = view.dragon.pos.slice();
             if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
             if (view.dragon.left > 0) D.fall = 0;
-            this.fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
+            fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
         }
         setHidden(D.label, !view.dragon);
 
@@ -924,7 +896,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             }
             d.pos = to;
             const info = this.options.dwarves[i];
-            this.fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
+            fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
             if (!v.alive && !d.dead) {
                 d.dead = true;
                 if (first) {
@@ -953,33 +925,6 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
             tile.hover = key === hover;
             tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
         }
-    }
-
-    /**
-     * Writes a figure's label: the dwarf's letter, the health or wounds left, and a damage chip
-     * per incoming hit (red, or struck through once blocked). The board updates on every hover,
-     * so a label is only rewritten when its content changes: each rewrite restyles the page.
-     */
-    fillLabel(label, { letter, text, title, threats }) {
-        const key = JSON.stringify([letter, text, title, threats]);
-        if (label.dataset.key === key) return;
-        label.dataset.key = key;
-        label.replaceChildren();
-        if (letter) {
-            const name = document.createElement("b");
-            name.textContent = letter;
-            label.append(name);
-        }
-        const value = document.createElement("span");
-        value.textContent = text;
-        label.append(value);
-        for (const h of threats) {
-            const chip = document.createElement("span");
-            chip.className = "threat" + (h.blocked ? " blocked" : "");
-            chip.textContent = "-" + h.dmg;
-            label.append(chip);
-        }
-        label.title = title;
     }
 
     /**
@@ -1254,8 +1199,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
         this.animateBolts(dt);
         this.animateSparks(dt);
         if (this.windTime) this.windTime.value = this.time;
-        if (this.isSoftware) this.renderer.render(this.scene, this.camera);
-        else this.composer.render(dt);
+        this.composer.render(dt);
         this.placeLabels();
     }
 
@@ -1337,11 +1281,6 @@ function boardSpan(h, tan, tilt, dist) {
     const at = (y, z) => h / 2 - ((h / 2 / tan) * (y * cos - z * sin)) / (dist - y * sin - z * cos);
     const edge = (BOARD_RADIUS + 0.5) * SQRT3;
     return { top: Math.min(at(0, -edge), at(DWARF_HEIGHT, -BOARD_RADIUS * SQRT3)), bottom: at(0, edge) };
-}
-
-/** Shows or hides an element, touching the DOM only when that changes. */
-function setHidden(el, hidden) {
-    if (el.hidden !== hidden) el.hidden = hidden;
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.

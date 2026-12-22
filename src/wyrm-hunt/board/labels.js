@@ -1,0 +1,42 @@
+// The tags over the figures, shared by the 3D board (board3d.js) and the flat one (board2d.js).
+
+export function makeLabel(parent, kind, info) {
+    const el = document.createElement("div");
+    el.className = "board3d-label " + kind;
+    if (info) el.style.setProperty("--dwarf", info.colour);
+    parent.appendChild(el);
+    el.hidden = true;
+    return el;
+}
+
+/**
+ * Writes a figure's label: the dwarf's letter, the health or wounds left, and a damage chip
+ * per incoming hit (red, or struck through once blocked). The board updates on every hover,
+ * so a label is only rewritten when its content changes: each rewrite restyles the page.
+ */
+export function fillLabel(label, { letter, text, title, threats }) {
+    const key = JSON.stringify([letter, text, title, threats]);
+    if (label.dataset.key === key) return;
+    label.dataset.key = key;
+    label.replaceChildren();
+    if (letter) {
+        const name = document.createElement("b");
+        name.textContent = letter;
+        label.append(name);
+    }
+    const value = document.createElement("span");
+    value.textContent = text;
+    label.append(value);
+    for (const h of threats) {
+        const chip = document.createElement("span");
+        chip.className = "threat" + (h.blocked ? " blocked" : "");
+        chip.textContent = "-" + h.dmg;
+        label.append(chip);
+    }
+    label.title = title;
+}
+
+/** Shows or hides an element, touching the DOM only when that changes. */
+export function setHidden(el, hidden) {
+    if (el.hidden !== hidden) el.hidden = hidden;
+}
