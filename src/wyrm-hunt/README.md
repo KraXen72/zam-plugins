@@ -42,7 +42,7 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | `anim/` | The dragon's animations: `rig.js` (posing moves: body, neck reach, leg and wing-leg IK, wings, tail), `dragon-clips.js` (the clips as pose functions over time), `bake.js` (turns them into three.js clips when the board loads), and the harness that renders and checks them (`harness.js`, `check.js`, `run.mjs`). |
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
-| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed isometric camera and answers the same calls. `flat/camera.js` lists the poses, and `flat/bake.mjs` makes the pictures. Add `?board=flat` or `?board=3d` to the page's address to choose. |
+| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. `flat/camera.js` lists the poses, and `flat/bake.mjs` makes the pictures. Add `?board=flat` or `?board=3d` to the page's address to choose. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `pack.mjs` and `model-source.mjs`), then bundles everything into the widget. |

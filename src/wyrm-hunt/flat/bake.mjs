@@ -7,22 +7,22 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESKTOP, DRAGON, DRAGON_HAND, launch, openScene, serveWidget } from "../jig.mjs";
-import { DETAIL, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, TILT, VALLEY } from "./camera.js";
+import { DETAIL, DISTANCE, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, TILT, VALLEY } from "./camera.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Runs in the page: returns every picture as a WebP data URL, by name. */
-async function bake({ TILT, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET, DWARF_SHEET }) {
+async function bake({ TILT, DISTANCE, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET, DWARF_SHEET }) {
     const board = window.wyrmBoard;
     board.setActive(false);
     const { scene, dragon, dwarves, renderer, composer } = board;
-    const Camera = board.sun.shadow.camera.constructor; // THREE.OrthographicCamera
-    const DISTANCE = 50;
+    const Camera = board.camera.constructor; // THREE.PerspectiveCamera
     const pictures = {};
 
-    /** The isometric camera, showing this many units to each side of a point `lift` above the middle hex on the screen. */
+    /** The flat board's camera, showing this many units to each side of a point `lift` above the middle hex on the screen. */
     const camera = (halfWidth, halfHeight, lift = 0) => {
-        const cam = new Camera(-halfWidth, halfWidth, halfHeight + lift, -halfHeight + lift, 1, 120);
+        const cam = new Camera((2 * Math.atan(halfHeight / DISTANCE) * 180) / Math.PI, halfWidth / halfHeight, 1, 120);
+        cam.setViewOffset(halfWidth, halfHeight, 0, -lift / 2, halfWidth, halfHeight);
         cam.position.set(0, Math.sin(TILT) * DISTANCE, Math.cos(TILT) * DISTANCE);
         cam.lookAt(0, 0, 0);
         cam.updateMatrixWorld();
@@ -54,10 +54,11 @@ async function bake({ TILT, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET,
     vignette.darkness = -vignette.offset;
     const [width, height] = [2 * VALLEY.halfWidth * DETAIL, 2 * VALLEY.halfHeight * DETAIL];
     composer.setMainCamera(camera(VALLEY.halfWidth, VALLEY.halfHeight));
-    scene.fog.near = DISTANCE + 4;
-    scene.fog.far = DISTANCE + 24;
+    scene.fog.near = DISTANCE;
+    scene.fog.far = DISTANCE + 18;
     renderer.setPixelRatio(1);
     composer.setSize(width * 1.5, height * 1.5, false);
+    if (renderer.getContext().drawingBufferWidth !== width * 1.5) throw new Error("the browser cannot draw a valley this large");
     renderer.shadowMap.needsUpdate = true;
     composer.render(0.016);
     pictures.valley = shrink(renderer.domElement, width, height).toDataURL("image/webp", 0.72);
@@ -134,7 +135,7 @@ async function bake({ TILT, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET,
 const { url, close } = await serveWidget();
 const browser = await launch();
 const { page } = await openScene(browser, url, { device: { ...DESKTOP, deviceScaleFactor: 1 }, side: DRAGON, hand: DRAGON_HAND }, "flat");
-const pictures = await page.evaluate(bake, { TILT, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET, DWARF_SHEET });
+const pictures = await page.evaluate(bake, { TILT, DISTANCE, DETAIL, VALLEY, FACINGS, DRAGON_SHEET, FLIGHT_SHEET, DWARF_SHEET });
 await browser.close();
 close();
 

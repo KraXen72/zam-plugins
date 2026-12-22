@@ -1,17 +1,20 @@
-// The isometric camera of the flat board, and how its pictures are laid out: bake.mjs takes
-// them with these numbers, and board2d.js uses the same ones to put them on the screen.
+// The fixed camera of the flat board, and how its pictures are laid out: bake.mjs takes them
+// with these numbers, and board2d.js uses the same ones to put them on the screen.
 //
-// Lengths are in world units (a hex is 2 wide). The camera has no perspective, so a unit is as
-// long everywhere on the screen, and one picture of a figure fits every hex.
+// Lengths are in world units (a hex is 2 wide), as they show at the middle hex. The camera
+// stands about where the 3D board's does, so near things show a little larger than far ones.
 
-/** How steeply the camera looks down, in radians: low enough to see the figures from the side, high enough that they hide no hex. */
-export const TILT = (48 * Math.PI) / 180;
+/** How steeply the camera looks down, in radians, like the 3D board's: lower squashes the hexes, higher shows only the tops of heads. */
+export const TILT = (60 * Math.PI) / 180;
+
+/** How far the camera is from the middle hex. */
+export const DISTANCE = 22;
 
 /** Pixels per unit in the pictures: about what a phone's screen shows. */
 export const DETAIL = 100;
 
 /** The valley's picture reaches this far from the middle hex to each side. */
-export const VALLEY = { halfWidth: 13, halfHeight: 10 };
+export const VALLEY = { halfWidth: 17, halfHeight: 12 };
 
 /** The directions a figure looks in, as angles from straight towards the viewer. Pictures turned the other way are mirrored. */
 export const FACINGS = [0, Math.PI / 3, (2 * Math.PI) / 3, Math.PI];
@@ -72,12 +75,14 @@ export const DWARF_SHEET = {
 const SIN = Math.sin(TILT);
 const COS = Math.cos(TILT);
 
-/** Where the point (x, y, z) shows, in units from the middle hex: x to the right, y down. */
+/** Where the point (x, y, z) shows, in units from the middle hex (x to the right, y down), and how large things look there: `scale`, 1 at the middle hex. */
 export function project(x, y, z) {
-    return { x, y: z * SIN - y * COS };
+    const scale = DISTANCE / (DISTANCE - y * SIN - z * COS);
+    return { x: x * scale, y: (z * SIN - y * COS) * scale, scale };
 }
 
 /** The point of the ground (x, z) that shows at (x, y). */
 export function unproject(x, y) {
-    return { x, z: y / SIN };
+    const z = (y * DISTANCE) / (DISTANCE * SIN + y * COS);
+    return { x: (x * (DISTANCE - z * COS)) / DISTANCE, z };
 }

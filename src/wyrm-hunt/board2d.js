@@ -1,20 +1,26 @@
 // The flat board: what the game shows when the browser has no working WebGL for the 3D board.
 // It draws pictures of the 3D board's own valley and figures (baked by flat/bake.mjs) on plain
-// 2D canvases, from one fixed isometric camera, so it needs no graphics card.
+// 2D canvases, from one fixed camera, so it needs no graphics card.
 //
 // It answers the same calls as the 3D board (board3d.js), so the rest of the game does not
 // know which of the two it has.
 
-import { AREAS, DIRS } from "./rules.js";
+import { ALL_HEXES, AREAS, DIRS } from "./rules.js";
 import { BOARD_RADIUS, DRAGON_SIDE, DWARVES_SIDE, hexCentre, hexDistance, hexRound, smooth, SQRT3 } from "./board/geometry.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
-import { FIT_GAP, handHeight, isDesktop, TIMER_BOTTOM } from "./board/layout.js";
+import { FIT_GAP, freeArea } from "./board/layout.js";
 import { DETAIL, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, project, unproject, VALLEY } from "./flat/camera.js";
 import { PICTURES } from "./flat/pictures.js";
 
 const DRAGON = -1; // the dragon's number among the figures; the dwarves are 0 to 2
 const DRAGON_TAG_HEIGHT = 1.9;
 const DWARF_TAG_HEIGHT = 1.35;
+
+/** The ground just inside each corner of each board hex, as [x, z]: what must stay free to tap. */
+const HEX_CORNERS = ALL_HEXES.flatMap(([q, r]) => {
+    const { x, z } = hexCentre(q, r);
+    return [0, 1, 2, 3, 4, 5].map((k) => [x + 0.85 * Math.cos((Math.PI / 3) * k), z + 0.85 * Math.sin((Math.PI / 3) * k)]);
+});
 
 // all in seconds
 const STEP_TIME = 0.6; // per hex walked
@@ -152,18 +158,7 @@ class FlatBoard {
         this.rect = this.stage.getBoundingClientRect();
         if (!w || !h) return;
 
-        // from the head of a figure on the farthest hex to the board's near edge
-        const edge = (BOARD_RADIUS + 0.5) * SQRT3;
-        const far = project(0, 1, -BOARD_RADIUS * SQRT3).y;
-        const near = project(0, 0, edge).y;
-        const boardWidth = 2 * (1.5 * BOARD_RADIUS + 1);
-        const desktop = isDesktop(w, h);
-        const top = desktop ? TIMER_BOTTOM + FIT_GAP : h * 0.2;
-        const bottom = desktop ? h - handHeight(w, h) - FIT_GAP : h * 0.78;
-        // `unit` is the pixels of one world unit
-        this.unit = Math.min((bottom - top) / (near - far), (w * 0.97) / boardWidth);
-        this.originX = w / 2;
-        this.originY = (top + bottom) / 2 - ((near + far) / 2) * this.unit;
+        this.fitBoard(freeArea(w, h));
 
         this.ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / (w * h)));
         for (const canvas of [this.valley, this.canvas]) {
@@ -174,6 +169,38 @@ class FlatBoard {
         }
         this.drawValley();
         this.changed = true;
+    }
+
+    /** Makes the board as large as fits the free area with every hex clear of the covered corners. */
+    fitBoard({ top, bottom, covered }) {
+        const edge = (BOARD_RADIUS + 0.5) * SQRT3;
+        const far = project(0, 0, -edge).y;
+        const near = project(0, 0, edge).y;
+        // the board is widest at the near corner of its side hexes
+        const halfWidth = project(1.5 * BOARD_RADIUS + 1, 0, SQRT3).x;
+        const middle = this.width / 2;
+        const largest = Math.min((bottom - top) / (near - far), (this.width * 0.97) / 2 / halfWidth);
+
+        // in the middle if it can be, else higher or further left
+        for (let unit = largest; unit > largest / 2; unit *= 0.98) {
+            const highest = top - far * unit;
+            const lowest = bottom - near * unit;
+            const leftmost = FIT_GAP + halfWidth * unit;
+            for (const y of [(highest + lowest) / 2, highest]) {
+                for (const x of [middle, (middle + leftmost) / 2, leftmost]) {
+                    Object.assign(this, { unit, originX: Math.min(x, middle), originY: y });
+                    if (!covered.some((box) => this.boardReaches(box))) return;
+                }
+            }
+        }
+    }
+
+    /** Whether a corner of a hex lies in the box, which goes down from `top`. */
+    boardReaches({ left, right, top }) {
+        return HEX_CORNERS.some(([cornerX, cornerZ]) => {
+            const { x, y } = this.toScreen(cornerX, 0, cornerZ);
+            return x > left && x < right && y > top;
+        });
     }
 
     drawValley() {
@@ -197,10 +224,10 @@ class FlatBoard {
         c.fillRect(0, 0, 1, 1);
     }
 
-    /** The point of the board (x, height, z) in the stage's pixels. */
+    /** The point of the board (x, height, z) in the stage's pixels, and the pixels of one unit there. */
     toScreen(x, height, z) {
         const at = project(x, height, z);
-        return { x: this.originX + at.x * this.unit, y: this.originY + at.y * this.unit };
+        return { x: this.originX + at.x * this.unit, y: this.originY + at.y * this.unit, unit: at.scale * this.unit };
     }
 
     /** Where the centre of hex (q, r) shows on screen, in client coordinates. */
@@ -225,8 +252,8 @@ class FlatBoard {
         const front = this.figures()
             .filter((figure) => {
                 const isDragon = figure === this.dragon;
-                const halfWidth = (isDragon ? 0.85 : 0.45) * this.unit;
                 const foot = this.toScreen(figure.at.x, 0, figure.at.z);
+                const halfWidth = (isDragon ? 0.85 : 0.45) * foot.unit;
                 const head = this.toScreen(figure.at.x, isDragon ? 1.5 : 1.15, figure.at.z);
                 return Math.abs(x - foot.x) <= halfWidth && y <= foot.y + halfWidth * 0.7 && y >= head.y;
             })
@@ -620,8 +647,8 @@ class FlatBoard {
         const at = this.toScreen(figure.at.x, 0, figure.at.z);
         const flatness = project(0, 0, 1).y;
         c.beginPath();
-        c.ellipse(at.x, at.y, radius * this.unit, radius * flatness * this.unit, 0, 0, 2 * Math.PI);
-        c.lineWidth = 0.09 * this.unit;
+        c.ellipse(at.x, at.y, radius * at.unit, radius * flatness * at.unit, 0, 0, 2 * Math.PI);
+        c.lineWidth = 0.09 * at.unit;
         c.strokeStyle = colour;
         c.stroke();
     }
@@ -654,8 +681,8 @@ class FlatBoard {
 
         if (isFlying) this.drawFlightShadow(c, figure.at);
         const foot = this.toScreen(x, y + hop, z);
-        const half = sheet.halfSize * this.unit;
-        const lift = sheet.lift * this.unit;
+        const half = sheet.halfSize * foot.unit;
+        const lift = sheet.lift * foot.unit;
         // a slow breath: the figure stretches a little from its base up
         const breath = pose === "idle" ? 1 + 0.012 * Math.sin(this.time * 2.2 + figure.number * 1.7) : 1;
         const paint = () => c.drawImage(image, column * cell, row * cell, cell, cell, -half, -lift - half, 2 * half, 2 * half);
@@ -676,7 +703,7 @@ class FlatBoard {
     /** The shadow on the ground under the flying dragon: smaller and fainter the higher it is. */
     drawFlightShadow(c, { x, y, z }) {
         const at = this.toScreen(x, 0, z);
-        const radius = (1.1 - 0.12 * Math.min(y, 4)) * this.unit;
+        const radius = (1.1 - 0.12 * Math.min(y, 4)) * at.unit;
         this.drawGlow(c, at, radius, project(0, 0, 1).y, `rgba(10, 12, 4, ${0.55 - 0.08 * Math.min(y, 4)})`, "rgba(10, 12, 4, 0)");
     }
 
@@ -702,7 +729,8 @@ class FlatBoard {
         c.globalCompositeOperation = "lighter";
         // the light it throws on the ground
         const strength = Math.min(1, t * 5, (1 - t) * 3);
-        this.drawGlow(c, this.toScreen(along.x, 0, along.z), 2.6 * this.unit, 0.75, `rgba(255, 120, 30, ${0.4 * strength})`, "rgba(255, 80, 0, 0)");
+        const lit = this.toScreen(along.x, 0, along.z);
+        this.drawGlow(c, lit, 2.6 * lit.unit, 0.75, `rgba(255, 120, 30, ${0.4 * strength})`, "rgba(255, 80, 0, 0)");
         const flames = 70;
         for (let i = 0; i < flames; i++) {
             // each flame leaves the mouth at its own moment and lives for a third of the burst
@@ -711,7 +739,7 @@ class FlatBoard {
             const spread = scatter(i) * 0.95 * age;
             const reach = 0.55 + (2.1 + 0.5 * scatter(i + 500)) * age;
             const at = this.toScreen(from.x + step.x * reach - step.z * spread, 0.85 - 0.45 * age, from.z + step.z * reach + step.x * spread);
-            const radius = (0.13 + 0.4 * age) * this.unit;
+            const radius = (0.13 + 0.4 * age) * at.unit;
             const fade = 0.85 * (1 - age * age);
             this.drawGlow(c, at, radius, 1, `rgba(255, ${Math.round(225 - 135 * age)}, ${Math.round(140 - 120 * age)}, ${fade})`, "rgba(210, 40, 0, 0)");
         }
@@ -729,7 +757,7 @@ class FlatBoard {
             [0.1, "rgba(30, 18, 8, 0.8)"],
             [0.05, "#f0d9a8"],
         ]) {
-            c.lineWidth = width * this.unit;
+            c.lineWidth = width * head.unit;
             c.strokeStyle = colour;
             c.beginPath();
             c.moveTo(tail.x, tail.y);
@@ -742,13 +770,13 @@ class FlatBoard {
     drawNet(c, { from }, t) {
         const to = this.dragon.at;
         const at = this.toScreen(from.x + (to.x - from.x) * t, 0.8 + 1.4 * Math.sin(Math.PI * t * 0.7), from.z + (to.z - from.z) * t);
-        const radius = (0.25 + 0.75 * t) * this.unit;
+        const radius = (0.25 + 0.75 * t) * at.unit;
         c.save();
         c.translate(at.x, at.y);
         c.scale(1, 0.7);
         c.rotate(t * 3);
         c.strokeStyle = "#d2b67c";
-        c.lineWidth = 0.035 * this.unit;
+        c.lineWidth = 0.035 * at.unit;
         c.beginPath();
         for (let k = 0; k < 8; k++) {
             const angle = (Math.PI / 4) * k;
@@ -769,7 +797,7 @@ class FlatBoard {
             const angle = (Math.PI / 6) * k + 0.3 * Math.sin(k * 7);
             const reach = 0.5 + 0.6 * smooth(t);
             const puff = this.toScreen(at.x + reach * Math.cos(angle), 0.1 + 0.15 * t, at.z + reach * Math.sin(angle));
-            this.drawGlow(c, puff, (0.2 + 0.25 * t) * this.unit, 0.8, `rgba(170, 148, 112, ${0.5 * (1 - t)})`, "rgba(170, 148, 112, 0)");
+            this.drawGlow(c, puff, (0.2 + 0.25 * t) * puff.unit, 0.8, `rgba(170, 148, 112, ${0.5 * (1 - t)})`, "rgba(170, 148, 112, 0)");
         }
     }
 
