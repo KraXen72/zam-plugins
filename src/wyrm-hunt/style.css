@@ -96,8 +96,7 @@ input {
 .hit .by b,
 .board3d-label,
 .pop-text {
-    /* sans-serif last: where the generic serif is a symbol font, W comes out as an omega */
-    font-family: "Times New Roman", Times, sans-serif;
+    font-family: "Times New Roman", Times, serif;
     font-variant-numeric: lining-nums;
     font-weight: 700;
 }
