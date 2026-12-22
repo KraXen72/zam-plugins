@@ -67,10 +67,22 @@ function unlock() {
         musicBus.connect(ac.destination);
         for (const [name, url] of Object.entries(SOUNDS)) decode(name, url).catch(() => {});
     }
-    if (ac.state === "suspended") ac.resume().catch(() => {});
+    if (ac.state === "suspended" && !document.hidden) ac.resume().catch(() => {});
     syncMusic();
 }
 for (const t of ["pointerdown", "keydown", "touchstart"]) window.addEventListener(t, unlock, { capture: true, passive: true });
+
+// Nothing plays while the page is hidden. Suspending the context also holds a music loop
+// that starts in the meantime (the toggle, or a decode finishing) until the page returns.
+function suspend() {
+    if (ac) ac.suspend().catch(() => {});
+}
+function resume() {
+    if (ac && !document.hidden) ac.resume().catch(() => {});
+}
+document.addEventListener("visibilitychange", () => (document.hidden ? suspend() : resume()));
+window.addEventListener("pagehide", suspend);
+window.addEventListener("pageshow", resume);
 
 /** Plays a UI sound. `v` scales the volume, `rate` the pitch; repeats within `gap` ms are dropped. */
 export function sound(name, { v = 1, rate = 1, gap = 40 } = {}) {
