@@ -132,6 +132,7 @@ function isSavedGame(saved) {
         LEVELS.includes(level) &&
         isCount(n, Number.MAX_SAFE_INTEGER) &&
         Array.isArray(log) &&
+        log.every((entry) => entry && typeof entry === "object") &&
         Number.isFinite(ts) &&
         isUnfinishedState(state) &&
         legalActions(state).length > 0
