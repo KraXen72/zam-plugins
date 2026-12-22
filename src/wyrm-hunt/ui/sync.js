@@ -87,7 +87,7 @@ export async function loadRoom() {
     }
     // the host answers once its search of the room is over, so only now may an empty list say there are no games
     if (failed.has("quick") && failed.has("history"))
-        showLobbyNote("Could not load the games in this room.", true);
+        showLobbyNote("The games in this room couldn't be loaded. Close the game and open it again.", true);
     markGamesRead();
     refreshView();
     const reds = await redsRead;

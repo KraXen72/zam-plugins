@@ -80,7 +80,7 @@ async function shoot(browser, name, scene) {
         // a click event, since on the phone the card may be scrolled out of the wheel
         await page.$eval(`.hand .card[data-id="${spec}"]`, (el) => el.click());
         await page.waitForTimeout(500);
-        // the notice fades after two seconds, sooner than a slow software render can capture it;
+        // the notice fades after a few seconds, sooner than a slow software render can capture it;
         // it is shown at rest
         await page.evaluate(() => document.querySelectorAll(".notice").forEach((el) => el.getAnimations().forEach((a) => a.cancel())));
     }

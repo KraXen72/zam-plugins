@@ -169,7 +169,7 @@ ZamWidget.onEvent((ev) => {
     revealDue();
     if (ui.pendingLaunch === g.gid) launch(g.gid);
     if (view.gid === g.gid) {
-        if (ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first. You can watch this game.");
+        if (ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first, so you can only watch this game.");
         if (g.last && g.last.live && !g.last.shown) {
             g.last.shown = true;
             playFx(g.last.fx, g.state ? g.state.winner : undefined);
@@ -184,7 +184,7 @@ lobbyReady();
 startBoard();
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
 ZamWidget.ready.then(async () => {
-    if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+    if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam hasn't given this game permission to send moves, so you can only watch.", true);
     // the members read runs alongside the games read; names fill in when it returns
     if (ZamWidget.hasCapability(CAP_MEMBERS)) {
         hostRequest("org.matrix.msc2876.read_events", { type: "m.room.member", state_key: true })

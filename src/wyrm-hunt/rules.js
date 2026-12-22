@@ -136,7 +136,7 @@ export const WOUNDS = 11;
 export const SETUP_MIN_DIST = 2;
 export const HAND_MAX = 6;
 export const AREAS = [
-    { name: "Armor", cap: 4 },
+    { name: "Armour", cap: 4 },
     { name: "Flight", cap: 2 },
     { name: "Fire", cap: 2 },
     { name: "Move", cap: 3 },

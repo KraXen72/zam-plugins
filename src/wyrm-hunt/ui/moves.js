@@ -35,7 +35,7 @@ export async function sendAct(act) {
     const g = curGame();
     if (!g || !g.state || turnState() === "sending") return;
     if (turnState() === "watching") {
-        flash("It is not your turn.");
+        flash("It's not your turn.");
         return;
     }
     const slot = seatOf(g, me);
@@ -49,18 +49,18 @@ export async function sendAct(act) {
         } finally {
             turnSend("done");
         }
-        if (!legal) flash("That move is not legal.");
+        if (!legal) flash("The rules don't allow that move.");
         refresh();
         botSoon(g);
         return;
     }
     if (!ZamWidget.hasCapability(CAP_SEND)) {
-        flash("Zam did not allow this widget to send moves.");
+        flash("Zam hasn't given this game permission to send moves.");
         return;
     }
     const next = applyAct(st, act);
     if (!next) {
-        flash("That move is not legal.");
+        flash("The rules don't allow that move.");
         refresh();
         return;
     }
@@ -118,7 +118,7 @@ export async function sendAct(act) {
 }
 export async function newGame(opponent, rematchOf, side) {
     if (!ZamWidget.hasCapability(CAP_SEND)) {
-        showLobbyNote("Zam did not allow this widget to send moves.", true);
+        showLobbyNote("Zam hasn't given this game permission to send moves.", true);
         return null;
     }
     const seed = randomHex(16);
@@ -147,7 +147,7 @@ export async function newGame(opponent, rematchOf, side) {
         gid = null;
     }
     if (!gid) {
-        showLobbyNote("Could not start a game in this room.", true);
+        showLobbyNote("The game couldn't be created. Check your connection and try again.", true);
         return null;
     }
     mySeeds.set(gid, seed);

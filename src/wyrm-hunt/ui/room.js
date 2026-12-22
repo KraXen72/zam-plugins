@@ -82,10 +82,10 @@ export function describeMove(sender, act, fx) {
     else if (act.t === "respond")
         s =
             act.block && act.block.length
-                ? "blocked " + act.block.length + " hit(s)"
+                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits")
                 : "took the hits";
     else if (act.t === "breakfree") s = "broke free of the net";
-    else if (act.t === "fury") s = "called up the Warden's fury";
+    else if (act.t === "fury") s = "used the Warden's Fury";
     else if (act.t === "place") s = "placed the dwarves";
     else if (act.t === "keep") s = "kept the starting hand";
     else if (act.t === "redraw") s = "exchanged the starting hand";
@@ -96,11 +96,11 @@ export function describeMove(sender, act, fx) {
         if (f.t === "hit")
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
-            bits.push(DWARVES[f.target].name + " is slain");
+            bits.push(DWARVES[f.target].name + " dies");
         else if (f.t === "wound")
-            bits.push("dragon wounded (" + AREAS[f.area].name + ")");
-        else if (f.t === "block") bits.push("hit blocked");
-        else if (f.t === "net") bits.push("dragon netted");
+            bits.push("the dragon is wounded (" + AREAS[f.area].name + ")");
+        else if (f.t === "block") bits.push("the hit is blocked");
+        else if (f.t === "net") bits.push("the dragon is netted");
     }
     const turn = (fx || []).find((f) => f.t === "turn");
     return {
@@ -345,9 +345,9 @@ export function resultText(g) {
     else if (st.winner === 0)
         base =
             st.reason === "time"
-                ? "The dragon wins: the dwarves ran out of time."
+                ? "The dragon wins. The dwarves have run out of cards."
                 : "The dragon wins.";
-    else base = "The dwarves slay the dragon.";
+    else base = "The dwarves killed the dragon.";
     if (slot === -1 || g.cancelled) return base;
     return (st.winner === slot ? "You win. " : "You lose. ") + base;
 }

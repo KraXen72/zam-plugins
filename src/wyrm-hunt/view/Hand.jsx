@@ -26,7 +26,7 @@ function handModel() {
     const g = curGame();
     const st = g && g.state;
     const slot = g ? seatOf(g, me) : -1;
-    if (!st || slot === -1) return { ids: [], note: slot === -1 ? "Watching: hands are only shown to their players." : "Hands are dealt once both players have joined." };
+    if (!st || slot === -1) return { ids: [], note: slot === -1 ? "You are watching. Only the players can see their cards." : "You get your cards once both players have joined." };
     const ids = st.hands[slot];
     const sel = picks();
     const state = turnState();
@@ -42,7 +42,7 @@ function handModel() {
             discard: state === "discarding" && sel.discard.includes(id),
             dim: unplayable || (state === "blocking" && !hasDefence(id, slot)),
             spend: spend.includes(id),
-            title: unplayable ? unplayableReason(st, slot, id) + "\n\n" + text : text,
+            title: unplayable ? unplayableReason(st, id) + "\n\n" + text : text,
             lost: CARDS[id].opts.map((o) => lostReason(st, o.k)),
             costly: picking && !unplayable && !isReaction(id),
             choices: sel.card === id ? cardOptions() : [],
@@ -167,7 +167,7 @@ export function Card(props) {
                         </For>
                     </span>
                 </span>
-                <Orb state={"cost" + (free ? " free" : "")} title={free ? "Free: blocks an attack without using an action" : "Costs one action"} />
+                <Orb state={"cost" + (free ? " free" : "")} title={free ? "Blocking costs no action" : "Costs one action"} />
             </button>
             <Show when={look().choices && look().choices.length}>
                 <span class="choices">
@@ -351,7 +351,7 @@ export function HandCount() {
     return (
         <Show when={model()}>
             {(m) => (
-                <span class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} title={"Cards in your hand, of the " + HAND_MAX + " you may keep at the end of an action"}>
+                <span class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} title={"Cards in your hand. You can keep " + HAND_MAX + " at the end of an action."}>
                     <Icon name="hand" />
                     <span class="num">
                         {m().held}/{HAND_MAX}

@@ -18,10 +18,10 @@ export function statusOf(g) {
     if (!st) return [slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.", ""];
     if (st.winner !== -1) return [resultText(g), "mine"];
     const actor = actorOf(st);
-    if (st.phase === "hands") return actor === slot ? ["Keep your starting hand?", "mine"] : ["The dragon is looking at its starting hand.", ""];
-    if (st.phase === "setup") return actor === slot ? ["Place your dwarves.", "mine"] : ["Waiting for the dwarves to take position.", ""];
+    if (st.phase === "hands") return actor === slot ? ["Keep your starting hand?", "mine"] : ["The dragon is choosing its starting hand.", ""];
+    if (st.phase === "setup") return actor === slot ? ["Place your dwarves.", "mine"] : ["Waiting for the dwarves to be placed.", ""];
     if (st.pending) return actor === slot ? ["Incoming attack!", "warn"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
-    if (st.needDiscard) return actor === slot ? ["Your hand is over six: discard down to six.", "warn"] : [nameOf(g.players[actor]) + " is discarding.", ""];
+    if (st.needDiscard) return actor === slot ? ["You have more than six cards.", "warn"] : [nameOf(g.players[actor]) + " is discarding.", ""];
     if (actor === slot) return ["Your move.", "turn"];
     return [nameOf(g.players[actor]) + " to move.", "turn"];
 }
@@ -47,21 +47,21 @@ export function hintOf(g) {
     const sel = picks();
     switch (turnState()) {
         case "hands":
-            return "Keep your hand, or swap it for four new cards once.";
+            return "Keep these cards, or swap them all for four new ones. You can swap once.";
         case "placing": {
             const next = sel.place.indexOf(null);
-            return next === -1 ? "All placed. Confirm, or tap a dwarf to pick it up." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
+            return next === -1 ? "Confirm the placement, or tap a dwarf to pick it up again." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
         }
         case "blocking":
-            return "Tap the attacks you want to block with a " + KIND_NAME[defenceKind(slot)] + ". Tap again to confirm.";
+            return "Tap a hit to block it with a " + KIND_NAME[defenceKind(slot)] + ". Tap it again to confirm.";
         case "discarding":
-            return "Tap " + st.needDiscard + (st.needDiscard === 1 ? " card" : " cards") + " to throw away.";
+            return "Tap " + st.needDiscard + (st.needDiscard === 1 ? " card" : " cards") + " to discard.";
         case "ready":
-            if (slot === 0 && st.dragon.netted) return "You are netted. Break free, or play a card.";
-            if (!st.hands[slot].some((id) => playOptions(st, slot, id).length)) return "No card can be played now: tap your deck to draw two.";
+            if (slot === 0 && st.dragon.netted) return "Your dragon is caught in a net. Break free, or play a card.";
+            if (!st.hands[slot].some((id) => playOptions(st, slot, id).length)) return "You can't play any of these cards now. Tap your deck to draw two.";
             return "";
         case "option":
-            return "Pick one of the card's options.";
+            return "Pick what to use the card for.";
         case "confirm":
             if (sel.byCardTap) return confirmHint();
             if (sel.rallyOpen) return "Tap another dwarf to join the attack, or place one wound.";

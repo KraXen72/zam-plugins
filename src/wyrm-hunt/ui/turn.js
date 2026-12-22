@@ -141,7 +141,7 @@ function pickCard(ctx, { id }) {
     // a second tap on the card plays what the first one completed, and otherwise puts it back
     if (ctx.card === id) return ctx.byCardTap ? { ...ctx, manual: false } : { ...ctx, ...NO_PLAY };
     const all = playOptions(ctx.st, ctx.slot, id);
-    if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, ctx.slot, id) };
+    if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, id) };
     const next = { ...ctx, ...NO_PLAY, card: id, all };
     const opts = new Set(all.map((o) => o.opt));
     return opts.size === 1 ? awaitSecondTap(settle(withOption(next, all[0].opt))) : next;
@@ -224,7 +224,7 @@ function pickDragon(ctx) {
     return {
         ...ctx,
         pulse: Array.from(new Set(cands.flatMap((c) => c.dwarves))),
-        note: k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike.",
+        note: k === "rally" ? "Tap the dwarves that should strike." : "Tap the dwarf that should attack.",
     };
 }
 
