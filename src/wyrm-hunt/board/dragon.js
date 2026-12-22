@@ -2,7 +2,7 @@
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { angleBetween, turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
@@ -186,7 +186,7 @@ export const dragonMethods = {
         // it has left the valley well before 6 seconds; a fallen dragon lies still after FALL_TIME
         if (D.exit) return D.exit.t < 6;
         if (D.fall > 0) return D.fall < FALL_TIME;
-        return D.clip !== "idle" || Math.abs(D.targetYaw - D.yaw) % (2 * Math.PI) > 0.01;
+        return D.clip !== "idle" || Math.abs(angleBetween(D.yaw, D.targetYaw)) > 0.01;
     },
 
     /** Stands the dragon on its base again with nothing playing, before another game is shown. */
@@ -231,7 +231,7 @@ export const dragonMethods = {
             const mv = D.move;
             D.targetYaw = yawTowards(mv.from, mv.to);
             // a glide starts once the dragon has turned the way it is going
-            const facing = Math.abs(Math.atan2(Math.sin(D.targetYaw - D.yaw), Math.cos(D.targetYaw - D.yaw))) < 0.35;
+            const facing = Math.abs(angleBetween(D.yaw, D.targetYaw)) < 0.35;
             if (mv.fly) mv.t += dt / FLIGHT_TIME;
             else if (facing) mv.t += dt / glideTime(mv.from.distanceTo(mv.to));
             if (mv.fly) {

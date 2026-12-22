@@ -101,6 +101,16 @@ export async function create(stage, options) {
     return new Board(stage, options, m);
 }
 
+/**
+ * Bloom at half the board's resolution. The library's own resolutionScale does nothing with
+ * mipmapBlur: its first pass, which picks out the bright pixels, covered the whole screen.
+ */
+class HalfBloom extends BloomEffect {
+    setSize(width, height) {
+        super.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+    }
+}
+
 class Board {
     constructor(stage, options, m) {
         this.stage = stage;
@@ -201,7 +211,7 @@ class Board {
             new EffectPass(
                 this.camera,
                 this.fxaa,
-                new BloomEffect({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 5, resolutionScale: 0.5 }),
+                new HalfBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 4 }),
                 new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
                 new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
             ),

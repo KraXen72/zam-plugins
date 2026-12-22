@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { DWARF_IDLE, DWARF_SHIELD, DWARF_HEIGHT, buildDwarfFigure } from "./models.js";
-import { turnAngle, yawTowards, smooth, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { angleBetween, turnAngle, yawTowards, smooth, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 
 // A dead dwarf lies this far from its hex's centre (the hex's inner radius is about 0.87),
 // its body about LIE_LENGTH long; it has settled LIE_END seconds after it starts to fall.
@@ -173,7 +173,7 @@ export const dwarfMethods = {
             if (d.pulseT >= 0 || (d.lie && d.lie.t < LIE_END) || this.time < d.fadeUntil) return true;
             // a one-shot clip that is still playing
             if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
-            if (Math.abs(d.yaw - d.root.rotation.y) % (2 * Math.PI) > 0.01) return true;
+            if (Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01) return true;
         }
         return false;
     },
