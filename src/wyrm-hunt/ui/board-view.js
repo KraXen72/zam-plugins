@@ -10,6 +10,7 @@ import {
 import { create as createBoard3d } from "../board3d.js";
 import { $ } from "./dom.js";
 import { refreshView } from "../view/store.js";
+import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { curGame, refresh } from "./screens.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
@@ -23,7 +24,13 @@ export function startBoard() {
     }));
     // the card pictures finish baking after the board appears; redraw the cards with them
     const onArt = refreshView;
-    createBoard3d($("stage"), { dwarves, onArt })
+    const onModel = (loaded, total) => showProgress(0.4 + 0.4 * (loaded / total), "Waking the dragon");
+    // building the board blocks the page for a moment: show the step before it starts
+    const beforeBuild = () => {
+        showProgress(0.95, "Setting the board");
+        return nextPaint();
+    };
+    createBoard3d($("stage"), { dwarves, onArt, onModel, beforeBuild })
         .then((b) => {
             ui.board3d = b;
             ui.board3d.setTheme(
@@ -38,10 +45,13 @@ export function startBoard() {
             // a frame of the valley stays behind the lobby, then the loop rests until a game opens
             // (unless a game has opened in the meantime)
             else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(!!view.gid)));
+            // the board's first frame is behind the loading screen by then
+            nextPaint().then(finishLoading);
         })
         .catch((e) => {
             console.warn("Wyrm Hunt: no 3D board", e);
             $("stage").classList.add("no-3d");
+            finishLoading();
         });
 }
 /* ---- the keyboard's cursor on the board: view.hover, moved between the hexes that take a pick ---- */

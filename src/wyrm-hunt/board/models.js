@@ -9,12 +9,18 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { modelBytes } from "wyrm-assets";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
-export async function loadModels() {
+/** Loads every model. `onModel(loaded, total)` is called after each one. */
+export async function loadModels(onModel) {
+    const names = ["dragon", "barbarian", "knight", "rogue", "scenery"];
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const parse = async (name) => loader.parseAsync(await gunzip(await modelBytes(name)), "");
-    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(
-        ["dragon", "barbarian", "knight", "rogue", "scenery"].map(parse),
-    );
+    let loaded = 0;
+    const load = async (name) => {
+        const model = await loader.parseAsync(await gunzip(await modelBytes(name)), "");
+        loaded++;
+        onModel?.(loaded, names.length);
+        return model;
+    };
+    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(names.map(load));
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);

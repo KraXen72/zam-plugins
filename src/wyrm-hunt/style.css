@@ -13,11 +13,7 @@
     font-weight: 700;
     src: url("font:@fontsource/almendra/files/almendra-latin-700-normal.woff2") format("woff2");
 }
-@font-face {
-    font-family: "Almendra SC";
-    font-weight: 400;
-    src: url("font:@fontsource/almendra-sc/files/almendra-sc-latin-400-normal.woff2") format("woff2");
-}
+/* "Almendra SC" is in loading.css, whose styles come first */
 
 :root {
     /* paper, light to dark: highlight, sheet, aged, burnt edge, deep edge */

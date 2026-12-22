@@ -94,10 +94,15 @@ function isTouchpadDrag(e) {
  * Creates the board inside `stage` and resolves once the models are loaded.
  *
  * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
- * @param {{dwarves: {name: string, letter: string, colour: string}[]}} options
+ * @param {object} options
+ * @param {{name: string, letter: string, colour: string}[]} options.dwarves
+ * @param {() => void} [options.onArt] called once every card picture is baked
+ * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
+ * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
  */
 export async function create(stage, options) {
-    const m = await loadModels();
+    const m = await loadModels(options.onModel);
+    await options.beforeBuild?.();
     return new Board(stage, options, m);
 }
 

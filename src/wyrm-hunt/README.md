@@ -31,7 +31,8 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | File | Contents |
 | --- | --- |
 | `index.html` | The page the build fills in. |
-| `style.css` | All styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
+| `loading.css`, `ui/loading.js` | The loading screen's styles, and the progress it shows. The build puts the screen in the page itself, so it shows before the script runs. |
+| `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
 | `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (sending moves), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |

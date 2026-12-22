@@ -262,11 +262,7 @@ const options = {
         {
             name: "minify-svg",
             setup(b) {
-                // 2 decimals is a hundredth of a unit in the icons' 512-unit view box
-                b.onLoad({ filter: /\.svg$/ }, (args) => ({
-                    contents: optimizeSvg(readFileSync(args.path, "utf8"), { multipass: true, floatPrecision: 2 }).data,
-                    loader: "text",
-                }));
+                b.onLoad({ filter: /\.svg$/ }, (args) => ({ contents: readIcon(args.path), loader: "text" }));
             },
         },
         {
@@ -293,6 +289,11 @@ const options = {
     ],
 };
 
+/** An icon's minified SVG. 2 decimals is a hundredth of a unit in the icons' 512-unit view box. */
+function readIcon(path) {
+    return optimizeSvg(readFileSync(path, "utf8"), { multipass: true, floatPrecision: 2 }).data;
+}
+
 /** The first 10 hex digits of a SHA-256: enough to tell any two versions of a file apart. */
 function contentHash(bytes) {
     return createHash("sha256").update(bytes).digest("hex").slice(0, 10);
@@ -312,16 +313,22 @@ function writeModelFiles(cached) {
 }
 
 /**
- * The styles with their fonts, and the page with its credits; writes CREDITS.md.
- * `fontUrl(path)` gives the CSS address of a font file from node_modules.
+ * The styles with their fonts, and the page with its credits and its loading screen, whose
+ * styles go into the page itself; writes CREDITS.md.
+ * `fontUrl(path)` gives the address of a font file from node_modules as style.css needs it,
+ * and `pageFontUrl(path)` as the page's own styles need it.
  */
-function stylesAndPage(inputs, fontUrl) {
+function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
     const fonts = [];
-    const source = readFileSync(join(here, "style.css"), "utf8").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
-        fonts.push(path);
-        return `url("${fontUrl(path)}")`;
-    });
-    const css = transformCss({ code: Buffer.from(source), filename: "style.css", minify: true }).code.toString();
+    const readStyles = (filename, addressOf) => {
+        const source = readFileSync(join(here, filename), "utf8").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
+            fonts.push(path);
+            return `url("${addressOf(path)}")`;
+        });
+        return transformCss({ code: Buffer.from(source), filename, minify: true }).code.toString();
+    };
+    const css = readStyles("style.css", fontUrl);
+    const loadingCss = readStyles("loading.css", pageFontUrl);
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({
@@ -331,7 +338,10 @@ function stylesAndPage(inputs, fontUrl) {
     });
     writeFileSync(join(here, "CREDITS.md"), creditsMarkdown(credits));
     // after minifyPage, which would strip the indentation of the licence texts
-    const page = minifyPage(readFileSync(join(here, "index.html"), "utf8")).replace("<!-- build:credits -->", () => creditsHtml(credits));
+    const page = minifyPage(readFileSync(join(here, "index.html"), "utf8"))
+        .replace("<!-- build:credits -->", () => creditsHtml(credits))
+        .replace("<!-- build:emblem -->", () => readIcon(join(here, "icons", "lorc--dragon-head.svg")))
+        .replace("<!-- build:style -->", () => `<style>${loadingCss}</style><!-- build:style -->`);
     return { css, page };
 }
 
@@ -340,7 +350,8 @@ function stylesAndPage(inputs, fontUrl) {
  * writes CREDITS.md.
  *
  * The page's markup and styles travel inside the packed script, which compresses them about
- * fivefold. The script adds them before its own code runs; until then the body is empty.
+ * fivefold. The script adds them before its own code runs; until then the body holds only the
+ * loading screen, which stays outside the script.
  *
  * @param {string} bundle
  * @param {string[]} inputs the bundled files, relative to this folder
@@ -352,14 +363,14 @@ async function writeWidget(bundle, inputs) {
     let html;
     if (process.env.NOMINIFY) {
         if (bundle.includes("</script")) throw new Error("bundle contains </script");
-        html = page.replace("<!-- build:style -->", () => `<style>${css}</style>`).replace("<!-- build:script -->", () => `<script>${bundle}</script>`);
+        html = page.replace("<!-- build:style -->", () => `<style>${css}</style>`).replace("<!-- build:page -->", "").replace("<!-- build:script -->", () => `<script>${bundle}</script>`);
     } else {
-        const markup = page.match(/<body>([\s\S]*)<!-- build:script -->/)[1];
+        const markup = page.match(/<!-- build:page -->([\s\S]*)<!-- build:script -->/)[1];
         const addPage =
             `document.body.insertAdjacentHTML("afterbegin",${JSON.stringify(markup)});` +
             `document.head.appendChild(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(css)}}));`;
         const script = await packScript(await minifyScript(addPage + bundle));
-        html = page.replace("<!-- build:style -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
+        html = page.replace("<!-- build:style -->", "").replace("<!-- build:page -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
     }
 
     writeFileSync(widgetFile, html);
@@ -386,10 +397,8 @@ async function writeWeb(outputs, inputs) {
     const hashed = (name, ext, bytes) => write(`${name}-${contentHash(bytes)}.${ext}`, bytes);
 
     // the fonts are copied next to the styles
-    const { css, page } = stylesAndPage(inputs, (path) => {
-        const bytes = readFileSync(join(root, "node_modules", path));
-        return hashed(basename(path, ".woff2"), "woff2", bytes);
-    });
+    const copyFont = (path) => hashed(basename(path, ".woff2"), "woff2", readFileSync(join(root, "node_modules", path)));
+    const { css, page } = stylesAndPage(inputs, copyFont, (path) => "assets/" + copyFont(path));
     const styleFile = hashed("style", "css", css);
 
     let scriptFile;
@@ -405,7 +414,9 @@ async function writeWeb(outputs, inputs) {
     writeFileSync(join(webDir, "sw.js"), serviceWorker(assets));
 
     const html = page
-        .replace("<!-- build:style -->", () => `<link rel="stylesheet" href="assets/${styleFile}">`)
+        .replace("<!-- build:style -->", "")
+        // after the loading screen, which then shows without waiting for the styles
+        .replace("<!-- build:page -->", () => `<link rel="stylesheet" href="assets/${styleFile}">`)
         .replace(
             "<!-- build:script -->",
             () => `<script src="assets/${scriptFile}"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"))</script>`,
