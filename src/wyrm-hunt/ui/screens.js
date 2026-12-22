@@ -8,6 +8,7 @@ import { storeGet, storeSet } from "./dom.js";
 import { cancelEnding, scheduleEnding } from "./ending.js";
 import { ZamGames } from "../zam-games.js";
 import { joinGame } from "./moves.js";
+import { botSoon } from "./practice.js";
 import { isDone, resolveGame, seatOf } from "./room.js";
 import { readWholeGame } from "./sync.js";
 import { games, me, ui, view } from "./state.js";
@@ -49,6 +50,8 @@ export function openGame(gid) {
         g.joinSent = true;
         joinGame(g).catch(() => {});
     }
+    // a restored practice game may be waiting for the computer
+    if (g.local) botSoon(g);
     refresh();
     // the game screen is in the page now: let the board fit the space it leaves
     requestAnimationFrame(resize);

@@ -11,7 +11,7 @@ import { hostRequest } from "./ui/host.js";
 import { launch, parseLaunch } from "./ui/launch.js";
 import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
-import { BOT } from "./ui/practice.js";
+import { BOT, restorePractice } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
 import { ingest, lostSeat } from "./ui/room.js";
@@ -177,6 +177,7 @@ ZamWidget.onEvent((ev) => {
     } else refreshView();
 });
 
+restorePractice();
 render(App, document.getElementById("app"));
 startBoard();
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));

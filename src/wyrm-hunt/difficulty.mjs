@@ -5,6 +5,9 @@
 //       [--levels hard] [--sides dragon,dwarves] [--workers 8]
 //   node src/wyrm-hunt/difficulty.mjs --log skilled:hard:dragon:0 [--seed tune]
 //
+// --habits adds a second table on how the computer played: how often it attacks, lets an
+// attack go, draws, throws cards away or backs off, and how its games end.
+//
 // A script's name works as a level too (--levels beginner), which shows how much of a
 // result comes from the game itself rather than from the computer. To try other settings
 // without editing ai.js, --set changes the computer's settings or weights for one run:
@@ -404,6 +407,8 @@ function describe(st, side, act) {
  * noise all follow from the seed and the game's number.
  */
 export function playGame({ player, level, side, seed, number, tweak }, log) {
+    const habits = newHabits();
+    let turn = { could: false, attacked: false, gap: null };
     if (tweak && !SCRIPTS[level]) SETTINGS[level][1 - side] = tweaked(SETTINGS[level][1 - side], tweak);
     // the same deals for every player and strength, so their results compare
     const name = seed + ":" + number;
@@ -423,6 +428,7 @@ export function playGame({ player, level, side, seed, number, tweak }, log) {
             const act = actor === side ? SCRIPTS[player](st, actor, random, memory) : opponent(st);
             const next = applyAct(st, act);
             if (!next) throw new Error("illegal move by " + (actor === side ? player : level) + ": " + JSON.stringify(act));
+            if (actor !== side && st.phase === "play") turn = watch(habits, turn, st, actor, act, next);
             if (log) {
                 const events = next.fx.filter((f) => ["hit", "dead", "wound", "block", "free"].includes(f.t)).map((f) => f.t + (f.target >= 0 ? " " + DWARVES[f.target].name : "") + (f.area !== undefined ? " " + AREAS[f.area].name : ""));
                 log(describe(st, actor, act) + (events.length ? "  -> " + events.join(", ") : ""));
@@ -431,10 +437,45 @@ export function playGame({ player, level, side, seed, number, tweak }, log) {
             turns += next.fx.filter((f) => f.t === "turn").length;
             st = next;
         }
-        return { won: st.winner === side, turns, time: st.reason === "time", winner: st.winner };
+        const end = st.reason === "time" ? "time" : st.winner === 1 ? "wounds" : "slain";
+        habits.games++;
+        habits[end]++;
+        return { won: st.winner === side, turns, time: end === "time", winner: st.winner, habits };
     } finally {
         Math.random = realRandom;
     }
+}
+
+const newHabits = () => ({ games: 0, turns: 0, actions: 0, attacks: 0, chances: 0, passed: 0, draws: 0, discards: 0, retreats: 0, offered: 0, blocked: 0, wounds: 0, slain: 0, time: 0 });
+
+/**
+ * Counts what the computer did with one decision, and returns what is known of its turn so
+ * far. A turn passes up an attack when one was possible at some point and none was made.
+ */
+function watch(habits, turn, st, side, act, next) {
+    if (act.t === "respond") {
+        habits.offered += st.pending.hits.length;
+        habits.blocked += act.block.length;
+        return turn;
+    }
+    if (act.t === "discard") habits.discards += act.cards.length;
+    else {
+        habits.actions++;
+        const attack = isAttack(act.t === "play" ? playOptions(st, side, act.card).find((a) => a.opt === act.opt) : act) || (act.t === "play" && CARDS[act.card].opts[act.opt].k === "net");
+        turn.gap ??= gap(st, side, st.dragon.pos, st.dwarves.map((d) => d.pos));
+        turn.could ||= legalActions(st).some((a) => isAttack(a) || kindOf(a) === "net");
+        turn.attacked ||= attack;
+        if (attack) habits.attacks++;
+        if (act.t === "draw") habits.draws++;
+    }
+    // the turn goes on while the same side still has to choose
+    if (next.winner === -1 && next.turn === side && !next.fx.some((f) => f.t === "turn")) return turn;
+    habits.turns++;
+    if (turn.could) habits.chances++;
+    if (turn.could && !turn.attacked) habits.passed++;
+    const alive = next.dwarves.some((d) => d.alive);
+    if (!turn.attacked && alive && turn.gap !== null && gap(next, side, next.dragon.pos, next.dwarves.map((d) => d.pos)) > turn.gap) habits.retreats++;
+    return { could: false, attacked: false, gap: null };
 }
 
 /** A copy of `settings` with the values of `tweak`, each a setting or a weight. */
@@ -468,6 +509,7 @@ function options() {
         players: list("players", PLAYERS),
         levels: list("levels", LEVELS),
         sides: list("sides", SIDE_NAMES),
+        habits: args.includes("--habits"),
         workers: Number(read("workers", availableParallelism())),
         log: read("log", null),
         tweak: read("set", null) && Object.fromEntries(read("set").split(",").map((pair) => pair.split("=")).map(([key, value]) => [key, JSON.parse(value)])),
@@ -476,7 +518,7 @@ function options() {
 
 /** Plays every cell's games on `count` workers and returns the results of each cell. */
 async function playCells(cells, games, count) {
-    const results = cells.map(() => ({ wins: 0, turns: 0, time: 0 }));
+    const results = cells.map(() => ({ wins: 0, turns: 0, time: 0, habits: newHabits() }));
     // small batches, so the workers that drew the quick games take up the slack
     const batches = [];
     for (let number = 0; number < games; number += 20) cells.forEach((cell, index) => batches.push({ index, cell, from: number, to: Math.min(games, number + 20) }));
@@ -488,10 +530,11 @@ async function playCells(cells, games, count) {
                 if (batch) worker.postMessage(batch);
                 else worker.terminate().then(resolve);
             };
-            worker.on("message", ({ index, wins, turns, time }) => {
+            worker.on("message", ({ index, wins, turns, time, habits }) => {
                 results[index].wins += wins;
                 results[index].turns += turns;
                 results[index].time += time;
+                add(results[index].habits, habits);
                 next();
             });
             worker.on("error", reject);
@@ -523,17 +566,39 @@ async function main() {
         const margin = 1.96 * Math.sqrt((share * (1 - share)) / o.games);
         console.log(`| ${cell.player} | ${SIDE_NAMES[cell.side]} | ${cell.level} | ${(100 * share).toFixed(1)}% ± ${(100 * margin).toFixed(1)} | ${(r.turns / o.games).toFixed(1)} | ${((100 * r.time) / o.games).toFixed(0)}% |`);
     });
+    if (o.habits) printHabits(cells, results);
     console.log(`\n${((Date.now() - started) / 1000).toFixed(0)} s`);
+}
+
+function add(sum, habits) {
+    for (const key of Object.keys(sum)) sum[key] += habits[key];
+}
+
+/** How the computer played at each strength and side, over every scripted player in the run. */
+function printHabits(cells, results) {
+    const groups = new Map();
+    cells.forEach((cell, i) => {
+        const key = cell.level + " | " + SIDE_NAMES[1 - cell.side];
+        if (!groups.has(key)) groups.set(key, newHabits());
+        add(groups.get(key), results[i].habits);
+    });
+    const percent = (part, all) => (all ? ((100 * part) / all).toFixed(0) + "%" : "-");
+    console.log("\nThe computer's habits. Attacks: share of its actions. Passed up: turns with an attack possible and none made. Backs off: turns that only move away.\n");
+    console.log("| Strength | Computer plays | Attacks | Passed up | Draws | Cards discarded a game | Backs off | Blocks | Ends: wounds / slain / time |");
+    console.log("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const [key, h] of groups)
+        console.log(`| ${key} | ${percent(h.attacks, h.actions)} | ${percent(h.passed, h.chances)} | ${percent(h.draws, h.actions)} | ${(h.discards / h.games).toFixed(1)} | ${percent(h.retreats, h.turns)} | ${percent(h.blocked, h.offered)} | ${percent(h.wounds, h.games)} / ${percent(h.slain, h.games)} / ${percent(h.time, h.games)} |`);
 }
 
 if (!isMainThread) {
     parentPort.on("message", ({ index, cell, from, to }) => {
-        const sum = { index, wins: 0, turns: 0, time: 0 };
+        const sum = { index, wins: 0, turns: 0, time: 0, habits: newHabits() };
         for (let number = from; number < to; number++) {
             const r = playGame({ ...cell, number });
             sum.wins += r.won;
             sum.turns += r.turns;
             sum.time += r.time;
+            add(sum.habits, r.habits);
         }
         parentPort.postMessage(sum);
     });

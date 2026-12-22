@@ -95,6 +95,13 @@ export function Lobby() {
                     <button type="button" class="btn primary big" title="A game against the computer on this device only" onClick={() => startPractice(chosenSide(), chosenLevel())}>
                         Practice
                     </button>
+                    <Show when={lists().mine.find((g) => g.local)}>
+                        {(game) => (
+                            <button type="button" class="btn big" title="Go on with your practice game" onClick={() => openGame(game().gid)}>
+                                Continue
+                            </button>
+                        )}
+                    </Show>
                     <span class="seg" role="radiogroup" aria-label="Computer strength" title="How well the computer plays in practice games">
                         <For each={["easy", "medium", "hard"]}>
                             {(level) => (

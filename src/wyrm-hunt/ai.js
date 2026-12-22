@@ -81,9 +81,9 @@ const WEIGHTS = {
  *
  * - noise: random points added to each choice, so near-equal choices vary.
  * - slip: the chance of taking the second-best choice instead.
- * - timid: once its dwarves have been hurt, the chance that they lose heart: they hold
- *   their attacks and back away. A player who fights back gets room, one who never
- *   attacks is still brought down.
+ * - miss: the chance of overlooking the attacks it has at one action, and doing something else.
+ * - weak: swings small: of the attacks it sees, it takes the one that does the least.
+ * - shield: the chance that it bothers to block an attack.
  * - beam: how many first actions get the rest of the turn played out (0: none).
  * - probe: expects a block to use up the defender's card, so a weak attack can draw it out.
  * - threats / setup: how much it weighs what the opponent / itself could do next turn.
@@ -91,9 +91,9 @@ const WEIGHTS = {
  * - areas: the order it fills the dragon's wound rows in (1 flight, 2 fire, 3 move).
  * - weights: what differs from WEIGHTS above.
  */
-const EASY = { noise: 10, slip: 0.2, timid: 0, beam: 0, probe: false, threats: 0, setup: 0, redrawBelow: 0, areas: [2, 1, 3] };
-const MEDIUM = { noise: 3, slip: 0.05, timid: 0, beam: 6, probe: false, threats: 0.3, setup: 0.5, redrawBelow: 0.6, areas: [2, 1, 3] };
-const HARD = { noise: 0.8, slip: 0, timid: 0, beam: 10, probe: true, threats: 1, setup: 1, redrawBelow: 0.8, areas: [1, 2, 3] };
+const EASY = { noise: 10, slip: 0.2, miss: 0, weak: false, shield: 1, beam: 0, probe: false, threats: 0, setup: 0, redrawBelow: 0, areas: [2, 1, 3] };
+const MEDIUM = { noise: 3, slip: 0.05, miss: 0, weak: false, shield: 1, beam: 6, probe: false, threats: 0.3, setup: 0.5, redrawBelow: 0.6, areas: [2, 1, 3] };
+const HARD = { noise: 0.8, slip: 0, miss: 0, weak: false, shield: 1, beam: 10, probe: true, threats: 1, setup: 1, redrawBelow: 0.8, areas: [1, 2, 3] };
 
 const tune = (base, changes, weights) => ({ ...base, ...changes, weights: { ...WEIGHTS, ...weights } });
 
@@ -102,13 +102,13 @@ export const SETTINGS = {
     easy: [
         // comes to the dwarves and stays there, with no eye on the clock
         tune(EASY, { noise: 14 }, { adjacent: -4.8, near: -1, dwarfCard: 0, dragonThreat: 0.5 }),
-        // crowds the dragon and does not fear its attacks; loses heart once bitten
-        tune(EASY, { noise: 0.5, slip: 0, timid: 0.93, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
+        // clumsy: crowds the dragon, seldom raises a shield and sometimes overlooks an attack
+        tune(EASY, { noise: 2, miss: 0.25, shield: 0.3, threats: 0.3 }, { adjacent: 8, dwarfBlock: 8, dragonThreat: -1 }),
     ],
     medium: [
         tune(MEDIUM, {}, { adjacent: -1.35, near: -0.3, dwarfCard: 0.3 }),
-        // reckless: its own dwarves' health hardly counts, and its choices vary widely
-        tune(MEDIUM, { noise: 14 }, { health: 0, death: 0, focus: 0, caution: 0 }),
+        // reckless: its own dwarves' health hardly counts, and it lets some attacks through
+        tune(MEDIUM, { noise: 5, shield: 0.8 }, { health: 0, death: 0, focus: 0, caution: 0 }),
     ],
     hard: [
         // picks fights when it pays: a dragon that only runs away is no challenge to good dwarves
@@ -571,6 +571,7 @@ function* rankActions(thought, st, actions, blind) {
 const WASTED_FURY = 30;
 
 const strikes = (a) => (a.hits && a.hits.length > 0) || a.k === "net";
+const damage = (a) => (a.hits ? a.hits.reduce((sum, h) => sum + h.dmg, 0) : 0);
 const inFury = (st) => st.turn === SIDE_DWARVES && st.furyUsed && st.actionsMax === 3;
 
 /** The ranked actions worth playing on. A fury turn that has not struck yet always tries a strike. */
@@ -693,13 +694,13 @@ function* think(real, level, seed) {
     }
 
     let actions = distinctActions(st, side, 0);
-    const hurt = side === SIDE_DWARVES && st.dwarves.some((d, i) => d.hp < DWARVES[i].hp);
-    // dwarves that may lose heart never call up the fury
-    if (s.timid) actions = actions.filter((a) => a.t !== "fury");
-    if (hurt && random() < s.timid) {
-        const calm = actions.filter((a) => !a.hits || !a.hits.length);
-        if (calm.length) actions = calm;
-        thought.s = { ...s, weights: { ...s.weights, adjacent: -s.weights.adjacent } };
+    if (st.pending && random() >= s.shield) return { t: "respond", block: [] };
+    const attacks = actions.filter(strikes);
+    const calm = actions.filter((a) => !strikes(a) && a.t !== "fury");
+    if (calm.length && random() < s.miss) actions = calm;
+    else if (s.weak && attacks.length) {
+        const least = Math.min(...attacks.map(damage));
+        actions = actions.filter((a) => !strikes(a) || damage(a) === least);
     }
     let ranked = yield* rankActions(thought, st, actions, 0);
     if (s.beam && !st.pending) {

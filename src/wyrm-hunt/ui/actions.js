@@ -5,7 +5,7 @@ import { flash, hideEnding, refreshView, showLobbyNote } from "../view/store.js"
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
 import { joinGame, newGame, sendGameEvent } from "./moves.js";
-import { newPractice } from "./practice.js";
+import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { ingest, mergeRematches, seatOf } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
@@ -58,6 +58,7 @@ export async function resign() {
         clearTimeout(g.botTimer);
         g.resignedBy = seatOf(g, me);
         g.state = Object.assign({}, g.state, { winner: 1 - g.resignedBy });
+        keepPractice();
         refresh();
         return;
     }
@@ -106,6 +107,7 @@ export async function deleteGame() {
     if (g.local) {
         clearTimeout(g.botTimer);
         games.delete(g.gid);
+        keepPractice();
         closeGame();
         return;
     }
