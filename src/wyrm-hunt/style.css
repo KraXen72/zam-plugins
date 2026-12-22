@@ -193,6 +193,15 @@ input {
     font-size: 1em;
     line-height: 1;
 }
+/* letters centred by their ink (view/ink.js) */
+.ink {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: currentColor;
+}
 .wax.woad {
     --wax: var(--woad);
     --wax-hi: var(--woad-hi);
@@ -627,14 +636,14 @@ body:has(.game.ended) #stage canvas.board3d {
         0 2px 5px rgba(0, 0, 0, 0.3);
 }
 .board3d-label b {
-    display: inline-grid;
-    place-items: center;
+    position: relative;
     width: 17px;
     height: 17px;
     border-radius: 50%;
     background: var(--dwarf);
     color: #fff;
     font-size: 10px;
+    line-height: 1;
 }
 /* the dragon's tag: wounds left, with a blood drop */
 .board3d-label.dragon {

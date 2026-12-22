@@ -1,5 +1,7 @@
 // The tags over the figures, shared by the 3D board (board3d.js) and the flat one (board2d.js).
 
+import { writeCentred } from "../view/ink.js";
+
 export function makeLabel(parent, kind, info) {
     const el = document.createElement("div");
     el.className = "board3d-label " + kind;
@@ -21,8 +23,8 @@ export function fillLabel(label, { letter, text, title, threats }) {
     label.replaceChildren();
     if (letter) {
         const name = document.createElement("b");
-        name.textContent = letter;
         label.append(name);
+        writeCentred(name, letter);
     }
     const value = document.createElement("span");
     value.textContent = text;
