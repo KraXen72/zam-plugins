@@ -13,7 +13,8 @@
 //   ready       the player's move, nothing picked yet
 //   option      a card with two usable options is picked; pick one of them
 //   target      an option is picked; pick the dwarves or hexes it needs
-//   confirm     a complete play is picked and waits for Play (and the wound areas)
+//   confirm     a complete play is picked and waits for Play (and the wound areas). A play the
+//               card tap alone completed also goes on a second tap on the card or its target
 //   submit      a complete play that needs no confirmation: it is sent at once
 //   sending     a move is on its way; every pick waits until it has arrived
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
@@ -37,6 +38,7 @@ const NO_PLAY = {
     woundOrder: [], // the wound points past the armour, the one placed longest ago first
     rallyOpen: false, // another dwarf can join before the wound sheet covers the board
     manual: false, // the chosen play waits for Play
+    byCardTap: false, // the card tap alone completed the play, so it waits to be confirmed
 };
 
 function emptyContext() {
@@ -113,8 +115,8 @@ function fitsPicks(c, ctx) {
 
 /**
  * Makes every pick that has only one possible answer, so the player is never asked a
- * question with one answer: the one play left is chosen (and sent at once unless its wounds
- * need an area), and the one dwarf that can move next is picked.
+ * question with one answer: the one play left is chosen, and the one dwarf that can move
+ * next is picked.
  */
 function settle(ctx) {
     if (ctx.opt < 0 || ctx.chosen) return ctx;
@@ -131,13 +133,18 @@ function settle(ctx) {
     }
     return ctx;
 }
+/** A play the card tap alone completed is not sent: the player may only have meant to look. */
+function awaitSecondTap(ctx) {
+    return ctx.chosen && !ctx.manual ? { ...ctx, manual: true, byCardTap: true } : ctx;
+}
 function pickCard(ctx, { id }) {
-    if (ctx.card === id) return { ...ctx, ...NO_PLAY };
+    // a second tap on the card plays what the first one completed, and otherwise puts it back
+    if (ctx.card === id) return ctx.byCardTap ? { ...ctx, manual: false } : { ...ctx, ...NO_PLAY };
     const all = playOptions(ctx.st, ctx.slot, id);
     if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, ctx.slot, id) };
     const next = { ...ctx, ...NO_PLAY, card: id, all };
     const opts = new Set(all.map((o) => o.opt));
-    return opts.size === 1 ? settle(withOption(next, all[0].opt)) : next;
+    return opts.size === 1 ? awaitSecondTap(settle(withOption(next, all[0].opt))) : next;
 }
 function pickOption(ctx, { oi }) {
     return ctx.all.some((o) => o.opt === oi) ? settle(withOption(ctx, oi)) : ctx;
@@ -229,6 +236,12 @@ function pickDragon(ctx) {
 function pickTap(ctx, { q, r }) {
     const st = ctx.st;
     const at = (p) => p && p[0] === q && p[1] === r;
+    if (ctx.byCardTap) {
+        // there is one play: a tap on what it is aimed at confirms it
+        const { hexes, dwarves } = targetsOf(ctx);
+        const onDwarf = Array.from(dwarves).some((i) => at(st.dwarves[i].pos));
+        return onDwarf || hexes.has(hk(q, r)) ? { ...ctx, manual: false } : ctx;
+    }
     const moving = ctx.cur !== -1 && at(st.dwarves[ctx.cur].pos);
     if (targetsOf(ctx).hexes.has(hk(q, r)) && !moving) return settle(pickHex(ctx, { q, r }));
     if (at(st.dragon.pos)) return settle(pickDragon(ctx));
@@ -370,9 +383,28 @@ export function cardReach(id) {
     return targetsOf({ ...ctx, cands: playOptions(ctx.st, ctx.slot, id) });
 }
 
+/** What a complete play is aimed at, for highlighting it while it waits to be confirmed. */
+function aimOf(st, o) {
+    const t = { hexes: new Set(), dwarves: new Set() };
+    if (o.to) t.hexes.add(hk(o.to[0], o.to[1]));
+    if (o.moves) for (const [, q, r] of o.moves) t.hexes.add(hk(q, r));
+    if (o.target !== undefined) t.dwarves.add(o.target);
+    if (o.dir !== undefined) {
+        const d = DIRS[o.dir];
+        t.hexes.add(hk(st.dragon.pos[0] + d[0], st.dragon.pos[1] + d[1]));
+        o.hits.forEach((h) => t.dwarves.add(h.target));
+    }
+    if (o.dwarves) {
+        o.dwarves.forEach((i) => t.dwarves.add(i));
+        t.hexes.add(hk(st.dragon.pos[0], st.dragon.pos[1]));
+    }
+    return t;
+}
+
 /** The hexes and dwarves that take the next pick towards the play's targets. */
 function targetsOf(ctx) {
     const st = ctx.st;
+    if (ctx.byCardTap) return aimOf(st, ctx.chosen);
     const t = { hexes: new Set(), dwarves: new Set() };
     for (const c of ctx.cands) {
         switch (c.k) {

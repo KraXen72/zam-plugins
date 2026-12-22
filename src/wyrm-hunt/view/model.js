@@ -63,6 +63,7 @@ export function hintOf(g) {
         case "option":
             return "Pick one of the card's options.";
         case "confirm":
+            if (sel.byCardTap) return confirmHint();
             if (sel.rallyOpen) return "Tap another dwarf to join the attack, or place one wound.";
             return choosingArea(st) ? "Tap a row to place each wound." : "Press Play to confirm.";
         case "target":
@@ -70,6 +71,12 @@ export function hintOf(g) {
         default:
             return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
     }
+}
+
+/** How to confirm a play the card tap alone completed; a Net has no target on the board. */
+function confirmHint() {
+    const { hexes, dwarves } = targetsNow();
+    return hexes.size || dwarves.size ? "Tap the card again or the glowing target to play it." : "Tap the card again or press Play.";
 }
 
 function targetHint(sel) {
