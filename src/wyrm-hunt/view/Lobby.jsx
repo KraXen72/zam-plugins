@@ -114,7 +114,7 @@ export function Lobby() {
                     </span>
                     <Show when={HOSTED}>
                         <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
-                            Challenge the room
+                            {starting() ? "Creating the game..." : "Challenge the room"}
                         </button>
                         <label class="check">
                             <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite

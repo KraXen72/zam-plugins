@@ -11,6 +11,7 @@ import {
     applyAct,
 } from "../rules.js";
 import { ZamGames } from "../zam-games.js";
+import { compareWithRoom, playEarly } from "./early.js";
 import { nameOf } from "./members.js";
 import {
     deleted,
@@ -109,25 +110,42 @@ export function describeMove(sender, act, fx) {
         passes: turn ? turn.side : undefined,
     };
 }
-/** Applies one move event of the game. Returns whether it was taken. */
-function applyRoomMove(g, { c, sender, ts, live }) {
-    const actor = actorOf(g.state);
-    if (g.players[actor] !== sender) return false;
-    const st = applyAct(g.state, c.act);
+/** Plays move `n` on the game; `live` when it has just arrived from the other player. Returns whether the rules allow it. */
+function applyMove(g, { n, sender, act, ts, live }) {
+    if (g.players[actorOf(g.state)] !== sender) return false;
+    const st = applyAct(g.state, act);
     if (!st) return false;
     g.state = st;
-    g.n = c.n;
+    g.n = n;
     g.ts = Math.max(g.ts, ts);
-    g.last = {
-        n: c.n,
-        sender,
-        act: c.act,
-        fx: st.fx,
-        live: !!live,
-        shown: false,
-    };
-    pushLog(g, describeMove(sender, c.act, st.fx), live && view.gid === g.gid);
+    g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
+    pushLog(g, describeMove(sender, act, st.fx), live && view.gid === g.gid);
     return true;
+}
+/** Shows the player's own move at once, before the room has it. Returns whether the rules allow it. */
+export function playOwnMove(g, act) {
+    return playEarly(g, { sender: me, act, live: false }, applyMove);
+}
+/**
+ * Takes a move that the other player's device sent straight to this one. Returns whether the
+ * board has changed.
+ */
+export function takeDirectMove(g, sender, { n, act }) {
+    const isFromOpponent = sender !== me && seatOf(g, me) !== -1 && seatOf(g, sender) !== -1;
+    if (!isFromOpponent || !Number.isInteger(n) || n <= g.n || typeof act !== "object" || act === null) return false;
+    g.direct.set(n, act);
+    return playDirectMoves(g);
+}
+/** Plays the moves from the other player's device whose turn has come. Returns whether there were any. */
+function playDirectMoves(g) {
+    const before = g.n;
+    while (g.state && g.direct.has(g.n + 1)) {
+        const act = g.direct.get(g.n + 1);
+        g.direct.delete(g.n + 1);
+        if (!playEarly(g, { sender: g.players[1 - seatOf(g, me)], act, live: true }, applyMove)) break;
+    }
+    for (const n of Array.from(g.direct.keys())) if (n <= g.n) g.direct.delete(n);
+    return g.n > before;
 }
 const byAge = (a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 /**
@@ -135,7 +153,7 @@ const byAge = (a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
  * rules can tell which is the move, so all of them are kept, oldest first.
  */
 function bufferMove(g, move) {
-    const n = move.c.n;
+    const { n } = move;
     const claims = g.buffer.get(n);
     if (!claims) g.buffer.set(n, [move]);
     else (claims.push(move), claims.sort(byAge));
@@ -144,7 +162,7 @@ function flushBuffer(g) {
     let claims;
     while (g.state && (claims = g.buffer.get(g.n + 1))) {
         g.buffer.delete(g.n + 1);
-        if (!claims.some((move) => applyRoomMove(g, move))) break;
+        if (!claims.some((move) => applyMove(g, move))) break;
     }
     for (const k of Array.from(g.buffer.keys()))
         if (k <= g.n) g.buffer.delete(k);
@@ -162,6 +180,7 @@ function settle(g) {
     seatJoiner(g);
     maybeDeal(g);
     flushBuffer(g);
+    playDirectMoves(g);
     const resign = g.resigns.find((r) => seatOf(g, r.sender) !== -1);
     if (resign) {
         const slot = seatOf(g, resign.sender);
@@ -230,6 +249,10 @@ export function ingest(ev, live) {
             dealTs: 0,
             state: null,
             buffer: new Map(),
+            early: [],
+            outbox: [],
+            direct: new Map(),
+            wasCorrected: false,
             resigns: [],
             n: 0,
             last: null,
@@ -292,12 +315,18 @@ export function ingest(ev, live) {
             outsider ||
             !Number.isInteger(c.n) ||
             typeof c.act !== "object" ||
-            c.act === null ||
-            c.n <= g.n
+            c.act === null
         )
             return null;
+        const move = { n: c.n, sender, act: c.act, ts, id, live: !!live };
+        if (move.n <= g.n) {
+            const outcome = compareWithRoom(g, move);
+            if (outcome === null) return null;
+            if (outcome === "recorded") return g;
+            g.wasCorrected = true;
+        }
         const before = g.n;
-        bufferMove(g, { c, sender, ts, id, live: !!live });
+        bufferMove(g, move);
         settle(g);
         if (g.n > before) return g;
         // something before this move is missing: an earlier move, or the deal itself

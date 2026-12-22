@@ -131,9 +131,7 @@ export function Tray() {
             </Show>
             <Show when={model().join}>
                 <div class="buttons">
-                    <button type="button" class="btn primary" onClick={joinOpenGame}>
-                        Join this game
-                    </button>
+                    <JoinButton />
                 </div>
             </Show>
             <Show when={model().rematch && !ending()}>
@@ -191,6 +189,21 @@ function RedrawButton() {
     return (
         <button type="button" class="btn" title="Shuffle your cards back into the deck and draw four new ones. You can do this once." onClick={() => sendAct({ t: "redraw" })}>
             New hand
+        </button>
+    );
+}
+
+/** Takes the open seat. It says so until the room has the message, which can take a while. */
+function JoinButton() {
+    const [joining, setJoining] = createSignal(false);
+    const join = async () => {
+        setJoining(true);
+        await joinOpenGame();
+        setJoining(false);
+    };
+    return (
+        <button type="button" class="btn primary" disabled={joining()} onClick={join}>
+            {joining() ? "Joining..." : "Join this game"}
         </button>
     );
 }

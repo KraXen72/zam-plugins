@@ -2,6 +2,7 @@
 // Plain functions of the current state: the components call them after watch().
 import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hitPreview, playOptions, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
+import { sendingTrouble } from "../ui/outbox.js";
 import { resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
 import { picks, targetsNow, turnState } from "../ui/turn.js";
@@ -15,7 +16,7 @@ export function statusOf(g) {
     const slot = seatOf(g, me);
     const st = g.state;
     if (g.cancelled) return ["This game was cancelled.", ""];
-    if (!st) return [slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.", ""];
+    if (!st) return [waitingForDeal(g, slot), ""];
     if (st.winner !== -1) return [resultText(g), "mine"];
     const actor = actorOf(st);
     if (st.phase === "hands") return actor === slot ? ["Keep your starting hand?", "mine"] : ["The dragon is choosing its starting hand.", ""];
@@ -24,6 +25,25 @@ export function statusOf(g) {
     if (st.needDiscard) return actor === slot ? ["You have more than six cards.", "warn"] : [nameOf(g.players[actor]) + " is discarding.", ""];
     if (actor === slot) return ["Your move.", "turn"];
     return [nameOf(g.players[actor]) + " to move.", "turn"];
+}
+
+/** What an undealt game waits for. The deal takes a message from each player, which can take a while. */
+function waitingForDeal(g, slot) {
+    if (g.join && g.creator === me) return nameOf(g.join.sender) + " has joined. The cards are being dealt.";
+    if (g.joins.some((join) => join.sender === me)) return "You have joined. Waiting for " + nameOf(g.creator) + "'s device to deal the cards.";
+    return slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.";
+}
+
+/** What the player should know about a move that is slow to reach the room, or "" when all is well. */
+export function sendingNote(g) {
+    switch (sendingTrouble(g)) {
+        case "failed":
+            return "Your last move hasn't been sent yet. Trying again.";
+        case "slow":
+            return "Your last move is still being sent.";
+        default:
+            return "";
+    }
 }
 
 /**
@@ -35,7 +55,7 @@ export function promptOf(g) {
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
     const title = kind === "warn" ? status : "";
-    const text = hint || (kind === "turn" || kind === "warn" ? "" : status);
+    const text = hint || sendingNote(g) || (kind === "turn" || kind === "warn" ? "" : status);
     return { title, text };
 }
 

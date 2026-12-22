@@ -5,9 +5,10 @@ import { draw } from "./board-view.js";
 import { markGamesRead, refreshView, showLobbyNote } from "../view/store.js";
 import { revealDue } from "./moves.js";
 import { ingestRedaction } from "./redact.js";
+import { sendWaiting } from "./outbox.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
-import { ui, view } from "./state.js";
+import { games, ui, view } from "./state.js";
 
 export function applyTheme(name) {
     document.documentElement.setAttribute(
@@ -43,6 +44,7 @@ export function readWholeGame(gid) {
         })
         .then(() => {
             wholeReads.delete(gid);
+            if (games.has(gid)) sendWaiting(games.get(gid));
             if (bar) bar.set(null);
             if (view.gid === gid) refresh();
             refreshView();
@@ -93,5 +95,6 @@ export async function loadRoom() {
     const reds = await redsRead;
     reds.slice().sort(byTs).forEach(ingestRedaction);
     revealDue();
+    games.forEach(sendWaiting);
     refreshView();
 }

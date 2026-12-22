@@ -13,7 +13,7 @@ import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
-import { choosingArea, incomingWounds } from "./model.js";
+import { choosingArea, incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, watch } from "./store.js";
 
@@ -40,6 +40,7 @@ export function TopBar() {
                     cards: st ? st.hands[s].length : null,
                     active: !!st && st.winner === -1 && actorOf(st) === s,
                     mine: s === slot,
+                    sending: s === slot ? sendingNote(g) : "",
                 })),
                 canResign: !finished && slot !== -1,
                 // resigning a game nobody has joined cancels it
@@ -78,6 +79,11 @@ export function TopBar() {
                         >
                             <Wax kind={side ? "woad" : ""} icon={side ? "dwarf" : "dragon"} />
                             <span class="who">{p().who}</span>
+                            <Show when={p().sending}>
+                                <span class="sending" title={p().sending}>
+                                    <Icon name="wait" />
+                                </span>
+                            </Show>
                             <Show when={p().cards !== null}>
                                 <span class="cards" title={p().cards + " cards in hand"}>
                                     <Icon name="hand" />

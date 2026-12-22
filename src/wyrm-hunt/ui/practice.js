@@ -25,6 +25,8 @@ function practiceGame({ gid, side, level, state, n, log, ts }) {
         state,
         level, // the computer's strength: "easy", "medium" or "hard"
         buffer: new Map(),
+        early: [],
+        outbox: [],
         n,
         last: null,
         log,

@@ -67,6 +67,7 @@ export async function resign() {
     addMention(content, other, nameOf(me) + " resigned your Wyrm Hunt game.");
     // the resignation ends the game: the other player wins
     ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
+    flash("Sending your resignation...");
     try {
         const r = await sendGameEvent(content);
         // never older than what was seen already: a slow clock must not turn a resignation into a cancel

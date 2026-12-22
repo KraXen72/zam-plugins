@@ -16,7 +16,6 @@
 //   confirm     a complete play is picked and waits for Play (and the wound areas). A play the
 //               card tap alone completed also goes on a second tap on the card or its target
 //   submit      a complete play that needs no confirmation: it is sent at once
-//   sending     a move is on its way; every pick waits until it has arrived
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
 import { DIRS, ALL_HEXES, hk, setupHexOk, actorOf, hasDefence, playOptions, woundPlan, fitAlloc } from "../rules.js";
 import { unplayableReason } from "./reasons.js";
@@ -80,7 +79,8 @@ const syncs = [
 ];
 /** A sync that keeps the picks of state `name` while the game state has not changed. */
 const keep = (name) => transition("sync", name, guard(unchanged), reduce(quiet));
-const sendFrom = transition("send", "sending");
+/** A move was made: nothing can be picked until the game's next state arrives as a sync. */
+const sendFrom = transition("send", "watching", reduce((ctx) => ({ ...ctx, st: null })));
 
 // ---- Picking a play ---------------------------------------------------------------------------
 
@@ -336,8 +336,6 @@ const machine = createMachine(
             immediate("target"),
         ),
         submit: state(...syncs, sendFrom),
-        // the move's result arrives as a sync once it has been sent
-        sending: state(transition("done", "watching", reduce((ctx) => ({ ...ctx, st: null })))),
     },
     emptyContext,
 );

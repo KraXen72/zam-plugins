@@ -1094,6 +1094,22 @@ body:has(.game.ended) #stage canvas.board3d {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* a move that is slow to reach the room */
+.player-tag .sending {
+    flex: none;
+    display: inline-flex;
+    color: var(--crimson);
+    animation: sending-pulse 1.2s ease-in-out infinite alternate;
+}
+.player-tag .sending .icon {
+    width: 16px;
+    height: 16px;
+}
+@keyframes sending-pulse {
+    from {
+        opacity: 0.35;
+    }
+}
 .player-tag .cards {
     flex: none;
     display: inline-flex;
