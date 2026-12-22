@@ -47,6 +47,9 @@ function weather(scene) {
     scene.traverse((o) => {
         if (!o.isMesh || done.has(o.material)) return;
         done.add(o.material);
+        // the software renderer does the same sums (software/shade.js)
+        o.material.weather = noise;
+        o.material.weatherTile = WEATHER_TILE;
         o.material.onBeforeCompile = (shader) => {
             shader.uniforms.wTex = { value: noise };
             shader.vertexShader = shader.vertexShader

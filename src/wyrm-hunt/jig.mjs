@@ -105,14 +105,17 @@ export async function serveWidget() {
 
 /**
  * Opens a page on the scene's device, starts a practice game as the scene's side and stages
- * it (see stage); a scene with `lobby` stays in the lobby, one with `fresh` shows the game as it starts. Returns the page and its browser context.
+ * it (see stage); a scene with `lobby` stays in the lobby, one with `fresh` shows the game as it starts. RENDERER=software draws the board
+ * with the software renderer. Returns the page and its browser context.
  */
 export async function openScene(browser, url, scene, name = "page") {
+    // Chromium here emulates WebGL, which the game itself would pass over for its software renderer
+    const renderer = process.env.RENDERER || "webgl";
     const context = await browser.newContext(scene.device);
     await context.addInitScript(seedRandom);
     const page = await context.newPage();
     page.on("pageerror", (e) => console.error(name + ": " + e.message));
-    await page.goto(url + "?theme=dark&perf");
+    await page.goto(url + "?theme=dark&perf&renderer=" + renderer);
     await page.waitForFunction(() => window.wyrmBoard && window.wyrmBoard.artDone, null, { timeout: 240000 });
 
     // a lobby scene shows the screen before any game

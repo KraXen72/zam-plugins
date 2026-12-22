@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, DWARF_PARTS, addHorns, addNetRoll, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
+import { SoftwareRenderer } from "../software/renderer.js";
 
 export const cardArtMethods = {
     /** Bakes the remaining pictures one at a time between frames, then tells the game. */
@@ -32,7 +33,7 @@ export const cardArtMethods = {
      * so the caller can spread the work over several frames. The sides come first.
      */
     *artShots(m) {
-        const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        const r = this.isSoftware ? new SoftwareRenderer({ alpha: true }) : new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
         const scene = new THREE.Scene();

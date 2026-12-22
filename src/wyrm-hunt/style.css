@@ -585,7 +585,7 @@ body:has(.game.ended) #stage canvas.board3d {
     filter: grayscale(1) brightness(0.65);
 }
 #stage.no-3d::after {
-    content: "This device cannot show the 3D board (WebGL is off).";
+    content: "The board could not load. Close the game and open it again.";
     position: absolute;
     inset: 40% 10% auto;
     text-align: center;
