@@ -41,8 +41,10 @@ export function TopBar() {
                     active: !!st && st.winner === -1 && actorOf(st) === s,
                 })),
                 canResign: !finished && slot !== -1,
-                resignTitle: view.resignArmed ? "Tap again to resign" : g.players[1] ? "Resign" : "Cancel",
-                canDelete: slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
+                // resigning a game nobody has joined cancels it
+                resignLabel: view.resignArmed ? (g.players[1] ? "Tap again to resign" : "Tap again to cancel") : g.players[1] ? "Resign" : "Cancel game",
+                canDelete: finished && slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
+                deleteLabel: view.deleteArmed ? "Tap again to delete" + (g.local ? "" : " for both players") : g.local ? "Delete" : "Delete for both",
                 resignArmed: view.resignArmed,
                 deleteArmed: view.deleteArmed,
             };
@@ -82,15 +84,33 @@ export function TopBar() {
             <div class="tools" classList={{ open: menuOpen() }} ref={tools}>
                 <Token svg={MORE_ICON} title="More" class="more" onClick={() => setMenuOpen(!menuOpen())} />
                 <div class="tool-list">
-                <Token icon="rules" title="Rules" onClick={toggleRules} />
-                <MusicToggle />
-                <SoundToggle />
-                <Show when={model().canResign}>
-                    <Token icon="resign" title={model().resignTitle} class={model().resignArmed ? "armed" : ""} onClick={resign} />
-                </Show>
-                <Show when={model().canDelete}>
-                    <Token icon="delete" title={model().deleteArmed ? "Tap again to delete" : "Delete this game"} class={model().deleteArmed ? "armed" : ""} onClick={deleteGame} />
-                </Show>
+                    <Token
+                        icon="rules"
+                        title="Rules"
+                        label="Rules"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            toggleRules();
+                        }}
+                    />
+                    <MusicToggle />
+                    <SoundToggle />
+                    <Show when={model().canResign}>
+                        <Token
+                            icon="resign"
+                            title={model().resignLabel}
+                            label={model().resignLabel}
+                            class={model().resignArmed ? "armed" : ""}
+                            onClick={() => {
+                                // the menu stays open on the first tap, which only arms
+                                if (view.resignArmed) setMenuOpen(false);
+                                resign();
+                            }}
+                        />
+                    </Show>
+                    <Show when={model().canDelete}>
+                        <Token icon="delete" title={model().deleteLabel} label={model().deleteLabel} class={model().deleteArmed ? "armed" : ""} onClick={deleteGame} />
+                    </Show>
                 </div>
             </div>
         </header>

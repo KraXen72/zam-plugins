@@ -426,6 +426,23 @@ input {
     background: var(--crimson);
     transform: rotate(-42deg);
 }
+/* a token's words, for the phone's menu; an armed one says them under itself */
+.token-btn .label {
+    display: none;
+    white-space: nowrap;
+}
+.token-btn.armed .label {
+    display: block;
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: var(--crimson-deep);
+    color: #fbe9d6;
+    font-size: 15px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
 /* the first tap on resign or delete arms it: red wax, asking for a second tap */
 .token-btn.armed {
     border-color: var(--crimson-deep);
@@ -1016,6 +1033,7 @@ body:has(.game.ended) #stage canvas.board3d {
     display: none;
 }
 /* a player's name tag; the one whose turn it is has a gold thread under it */
+    z-index: 20;
 .player-tag {
     /* grid shares the room out so that only the long name is cut */
     display: grid;
@@ -2515,8 +2533,8 @@ button.lrow.pick[aria-pressed="true"] {
         flex-direction: column;
         gap: 8px;
         padding: 8px;
-        border-radius: 29px;
-        background: rgba(16, 12, 9, 0.72);
+        border-radius: 26px;
+        background: rgba(16, 12, 9, 0.82);
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     }
     .tools.open .tool-list {
@@ -2617,6 +2635,32 @@ button.lrow.pick[aria-pressed="true"] {
     .lrow .wax {
         --size: 14px;
         font-size: 8px;
+    }
+    /* in the menu every token is a pill with its words */
+    .tools .tool-list .token-btn {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        width: auto;
+        padding: 0 14px 0 9px;
+        border-radius: 999px;
+        font-size: 15px;
+    }
+    .tools .tool-list .token-btn:hover {
+        transform: none;
+    }
+    .tools .tool-list .token-btn .label {
+        display: block;
+        position: static;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        color: inherit;
+    }
+    .tools .tool-list .token-btn.off::after {
+        left: 5px;
+        top: 50%;
+        margin-top: -1px;
     }
     .slot {
         width: 8px;

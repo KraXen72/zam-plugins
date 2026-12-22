@@ -39,6 +39,7 @@ export async function joinOpenGame() {
 function armed(key) {
     if (view[key]) {
         view[key] = false;
+        refreshView();
         return true;
     }
     view[key] = true;
@@ -82,9 +83,9 @@ export async function resign() {
 export async function rematch(swap) {
     const g = curGame();
     if (!g) return;
-    if (g.local) {
     const mine = seatOf(g, me);
     const side = swap ? 1 - mine : mine;
+    if (g.local) {
         openGame(newPractice(side, g.level));
         return;
     }
