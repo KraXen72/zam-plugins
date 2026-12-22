@@ -36,8 +36,14 @@ function positionReason(st, side, k) {
             return "No dwarf stands next to the dragon";
         case "fire":
             return "No dwarf in a straight line from the dragon";
-        case "crossbow":
-            return "The Archer is not in a straight line with the dragon";
+        case "crossbow": {
+            const dq = st.dwarves[0].pos[0] - st.dragon.pos[0];
+            const dr = st.dwarves[0].pos[1] - st.dragon.pos[1];
+            // on a straight line and still no shot: a piece stands between them
+            return dq === 0 || dr === 0 || dq === -dr
+                ? "A dwarf blocks the Archer's shot"
+                : "The Archer is not in a straight line with the dragon";
+        }
         case "net":
             return st.dragon.netted ? "The dragon is already netted" : "";
         case "guard":
