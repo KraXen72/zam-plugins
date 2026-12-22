@@ -18,14 +18,14 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm anim:wyrm-hunt sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
 | `pnpm anim:wyrm-hunt check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
 | `pnpm shots:wyrm-hunt [scene ...]` | Screenshots the built widget in fixed situations (the hands, a card's two options, the phone layout, every card picture) to `_artifacts/shots/`. Every run gives the same game. `BOARD_KIND=flat` shows the flat board. |
-| `pnpm flat:wyrm-hunt` | Bakes the flat board's pictures from the built widget's 3D board. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
+| `pnpm flat:wyrm-hunt [picture ...]` | Bakes the flat board's pictures from the built widget's 3D board: `valley`, `dragon`, `dwarves`, `cards`, or all of them. It fails if a pose is cut off, and puts labelled previews in `_artifacts/flat/`. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
 | `pnpm handperf:wyrm-hunt [case ...]` | Plays fixed bursts of erratic swipes, hovers and taps on the built widget's hand, with the CPU slowed to about a phone's speed, and reports frame times and the main-thread tasks that took longer than a frame. Options are in the script's header. |
 | `pnpm phoneperf:wyrm-hunt [case ...]` | The same kind of measurement in the browser of a connected Android phone. The one-time setup is in the script's header. |
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
-The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
+The dragon model is in `models/`. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
 
 ## Files
 

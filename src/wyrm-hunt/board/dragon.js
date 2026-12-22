@@ -2,7 +2,7 @@
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { angleBetween, turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { angleBetween, glideTime, turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
@@ -77,11 +77,6 @@ function baseSink(s, end = Infinity) {
 
 /** How long an attack that waited for the dragon to land shows before its answer, when the answer came while the dragon was still in the air. */
 const ANSWER_HOLD = 0.6;
-
-/** How long the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
-export function glideTime(distance) {
-    return 0.55 * Math.max(1, distance / 1.7);
-}
 
 export const dragonMethods = {
     addDragon(m) {

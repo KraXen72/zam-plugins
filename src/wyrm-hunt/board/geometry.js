@@ -67,6 +67,11 @@ export function smooth(t) {
     return x * x * (3 - 2 * x);
 }
 
+/** How many seconds the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
+export function glideTime(distance) {
+    return 0.55 * Math.max(1, distance / 1.7);
+}
+
 /** Turns `obj` about Y so its +Z axis points from `from` towards `to`. */
 export function yawTowards(from, to) {
     return Math.atan2(to.x - from.x, to.z - from.z);
