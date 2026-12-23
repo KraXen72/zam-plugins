@@ -28,7 +28,7 @@ const [width, height] = (process.env.SIZE || "800x520").split("x").map(Number);
 const BATCH = 10;
 
 async function writePage() {
-    const models = cachedModels();
+    const models = cachedModels(source);
     const result = await build({
         entryPoints: [join(here, "film-page.js")],
         bundle: true,
