@@ -152,17 +152,48 @@ window.jolts = () => {
     return [...worst.values()].sort((a, b) => b.jolt - a.jolt);
 };
 
-/** Records `count` frames, one every 1/fps seconds, as JPEG data URLs. The board itself always steps at 60 a second. */
-window.record = (count, fps) => {
+/** How long a captioned film takes to fade in from black and out again, in seconds. */
+const FADE = 0.3;
+const captioned = document.createElement("canvas");
+
+/** The board's picture with `caption` at the bottom left, faded to black at the scene's ends. */
+function withCaption(caption) {
+    const { width, height } = board.canvas;
+    if (captioned.width !== width || captioned.height !== height) Object.assign(captioned, { width, height });
+    const g = captioned.getContext("2d");
+    g.drawImage(board.canvas, 0, 0);
+
+    const size = height * 0.065;
+    const [x, y] = [height * 0.06, height * 0.93];
+    const shade = g.createLinearGradient(0, height * 0.78, 0, height);
+    shade.addColorStop(0, "rgba(12, 9, 6, 0)");
+    shade.addColorStop(1, "rgba(12, 9, 6, 0.7)");
+    g.fillStyle = shade;
+    g.fillRect(0, height * 0.78, width, height * 0.22);
+    g.font = `700 ${size}px Almendra, Georgia, serif`;
+    g.fillStyle = "#f3e3bd";
+    g.fillText(caption, x, y);
+
+    const { t, scene } = running;
+    const dark = 1 - Math.min(1, t / FADE, Math.max(0, scene.length - t) / FADE);
+    g.fillStyle = `rgba(0, 0, 0, ${dark})`;
+    g.fillRect(0, 0, width, height);
+    return captioned;
+}
+
+/** Records `count` frames, one every 1/fps seconds, as JPEG data URLs, with the scene's title on them if `caption`. The board itself always steps at 60 a second. */
+window.record = (count, fps, caption = false) => {
     const frames = [];
     const steps = Math.round(60 / fps);
     for (let f = 0; f < count; f++) {
         for (let k = 0; k < steps; k++) advance(k === steps - 1);
-        frames.push(board.canvas.toDataURL("image/jpeg", 0.92));
+        const picture = caption ? withCaption(running.scene.title) : board.canvas;
+        frames.push(picture.toDataURL("image/jpeg", 0.92));
     }
     return frames;
 };
 
+await document.fonts.load("700 40px Almendra");
 window.board = board;
-window.scenes = Object.fromEntries(Object.entries(SCENES).map(([name, s]) => [name, { views: Object.keys(s.views), title: s.title, length: s.length }]));
+window.scenes = Object.fromEntries(Object.entries(SCENES).map(([name, s]) => [name, { views: Object.keys(s.views), title: s.title, length: s.length, reel: s.reel === false ? null : s.reel || Object.keys(s.views)[0] }]));
 window.filmReady = true;

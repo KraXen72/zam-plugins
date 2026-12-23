@@ -18,8 +18,9 @@ export const effectMethods = {
         this.options.onCue?.(name, volume);
     },
 
-    /** Shakes the camera by up to `strength` units, for `length` seconds before it dies away. */
+    /** Shakes the camera by up to `strength` units, for `length` seconds before it dies away, unless the player has turned that off. */
     shakeCamera(strength, length = 0) {
+        if (this.options.canShake?.() === false) return;
         this.shake = { t: 0, strength, length };
     },
 

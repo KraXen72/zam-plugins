@@ -1,6 +1,8 @@
 // The scenes film.mjs records. Each stands the figures on the board (`game`) and then plays
 // `moves`: at `at` seconds, `change` edits the game as the move does and `fx` are the effects
-// the rules report for it (see rules.js), as the game passes them to Board.play.
+// the rules report for it (see rules.js), as the game passes them to Board.play. `title` is its
+// caption in the reel (film.mjs reel), which shows it from its first view, or from the view `reel`
+// names; `reel: false` leaves it out.
 
 /** The dragon in the middle and a dwarf on each of three hexes: the Archer two hexes away, the others next to it, all clear of the side camera. */
 const FACE_OFF = { dragon: { pos: [0, 0] }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1] }, { pos: [-1, 0] }] };
@@ -29,7 +31,8 @@ export const SCENES = {
         views: { side: SIDE, front: FRONT, dwarf: DWARF },
     },
     bite: {
-        title: "Bite that lands",
+        title: "Bite",
+        reel: "front",
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [bite(1)] },
@@ -50,6 +53,7 @@ export const SCENES = {
     },
     "bite-axes": {
         title: "Bite on the Netter's axes",
+        reel: "dwarf",
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [-2, 1] }, { pos: [2, -1] }, { pos: [0, 1] }] },
         moves: [
             { at: 0.4, fx: [bite(2)] },
@@ -79,14 +83,16 @@ export const SCENES = {
         views: { side: SIDE, front: FRONT, dwarf: DWARF },
     },
     flight: {
-        title: "Flight to another hex",
+        title: "Flight",
+        reel: "front",
         game: { dragon: { pos: [-2, 1] }, dwarves: [{ pos: [2, -2] }, { pos: [0, 1] }, { pos: [1, 1] }] },
         moves: [{ at: 0.4, fx: [{ t: "dragon", to: [1, 0], fly: true }], change: (g) => (g.dragon.pos = [1, 0]) }],
         length: 5,
         views: { side: { eye: [0.5, 2.8, 9.4], at: [-0.7, 1.1, 0.4] }, front: { eye: [6.2, 2.4, 4.4], at: [-0.4, 1.1, 0.4] } },
     },
     prowl: {
-        title: "Dragon moves to another hex",
+        title: "The dragon stalks to another hex",
+        reel: "front",
         game: { dragon: { pos: [-1, 0] }, dwarves: [{ pos: [2, -2] }, { pos: [0, 1] }, { pos: [2, -1] }] },
         moves: [
             { at: 0.4, fx: [{ t: "dragon", to: [0, 0], fly: false }], change: (g) => (g.dragon.pos = [0, 0]) },
@@ -96,7 +102,7 @@ export const SCENES = {
         views: { side: { eye: [-0.4, 2.2, 7.4], at: [-0.8, 0.7, 0] }, front: { eye: [4.6, 2.0, 4.2], at: [-0.7, 0.7, 0] } },
     },
     march: {
-        title: "Dwarves on the move",
+        title: "The dwarves march",
         game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [-2, 1] }, { pos: [-1, 2] }, { pos: [2, 0] }] },
         moves: [
             { at: 0.4, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[1].pos = [0, 1]) },
@@ -107,7 +113,7 @@ export const SCENES = {
         views: { front: { eye: [1.8, 2.0, 6.6], at: [-0.2, 0.5, 1.8] }, side: { eye: [5.2, 1.8, 3.2], at: [-0.4, 0.5, 1.9] } },
     },
     strike: {
-        title: "Strike that wounds the dragon",
+        title: "Strike",
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [strike([1, 2])] },
@@ -127,17 +133,19 @@ export const SCENES = {
         views: { side: SIDE, front: FRONT, dwarf: DWARF },
     },
     crossbow: {
-        title: "Crossbow shot",
+        title: "Crossbow shot and reload",
+        reel: "dwarf",
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [0, 2] }, { pos: [-2, 1] }, { pos: [1, 0] }] },
         moves: [
             { at: 0.4, fx: [{ t: "attack", k: "crossbow", by: [0], targets: [-1] }] },
             { at: 2.0, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
         ],
-        length: 4.4,
+        length: 6.6,
         views: { side: { eye: [6.2, 2.0, 1.8], at: [0, 0.7, 1.5] }, dwarf: { eye: [2.3, 1.3, 5.2], at: [0, 0.6, 3.3] } },
     },
     net: {
-        title: "Net thrown, and the dragon breaks free",
+        title: "The net, and breaking free",
+        reel: "front",
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [{ t: "net" }], change: (g) => (g.dragon.netted = true) },
@@ -148,6 +156,7 @@ export const SCENES = {
     },
     roar: {
         title: "Fury",
+        reel: "front",
         game: FACE_OFF,
         moves: [{ at: 0.4, fx: [{ t: "fury" }] }],
         length: 4,
@@ -155,6 +164,7 @@ export const SCENES = {
     },
     "dwarf-dies": {
         title: "A dwarf falls",
+        reel: "dwarf",
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1], hp: 2 }, { pos: [2, -1] }] },
         moves: [
             { at: 0.4, fx: [bite(1)] },
@@ -196,6 +206,7 @@ export const SCENES = {
     },
     game: {
         title: "A turn from the game's camera",
+        reel: false,
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [bite(1)] },

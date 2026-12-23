@@ -168,7 +168,7 @@ export const playMethods = {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
                 const loose = aimed ? 0.1 : 0.55;
                 if (!aimed) this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-                this.later(loose, () => this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["2H_Ranged_Reload"] }));
+                this.later(loose, () => this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] }));
                 this.shootBolt(i, loose, guarded);
             }
         }

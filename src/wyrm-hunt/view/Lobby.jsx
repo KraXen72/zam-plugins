@@ -9,7 +9,7 @@ import { storeGet } from "../ui/dom.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
 import { openGame, seenKey } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
-import { Avatar, Icon, MusicToggle, SoundToggle, Wax, torn } from "./parts.jsx";
+import { Avatar, Icon, MusicToggle, ShakeToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
 const SIDES = [
@@ -133,6 +133,7 @@ export function Lobby() {
                         </button>
                         <MusicToggle />
                         <SoundToggle />
+                        <ShakeToggle />
                     </span>
                 </div>
                 <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>

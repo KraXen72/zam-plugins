@@ -2,28 +2,33 @@
 // clock, so a slow software renderer still gives a smooth video. Output goes to _artifacts/film/.
 //
 //   node src/wyrm-hunt/anim/film.mjs [scene[:view] ...]   an MP4 per scene and view (no names: every scene)
+//   node src/wyrm-hunt/anim/film.mjs reel [scene ...]     one captioned video of every scene, reel.mp4;
+//                                                         named scenes are filmed again, the others kept from last time
 //
-// env FPS=n (default 30), SIZE=WxH (default 800x520), OUT=folder,
+// env FPS=n (default 30), SIZE=WxH (default 800x520, a reel 1280x720), OUT=folder,
 //     PLAIN=1 shows the figures on bare ground, brightly lit: several times quicker,
 //     STRIP=n also writes a contact sheet of n frames a second, FROM=s TO=s limit the strip,
 //     JOLTS=n films nothing and lists each scene's n hardest jolts instead (see film-page.js),
+//     PAGES=n films that many scenes of a reel at once (default 3),
 //     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare.
 //
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
 import { build } from "esbuild";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { inlineModelSource } from "../model-source.mjs";
 import { cachedModels, chromiumPath } from "./run.mjs";
+import { sourceHash } from "./source-hash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = resolve(process.env.SOURCE || join(here, ".."));
 const out = resolve(process.env.OUT || join(here, "..", "..", "..", "_artifacts", "film"));
 const fps = Number(process.env.FPS) || 30;
-const [width, height] = (process.env.SIZE || "800x520").split("x").map(Number);
+const isReel = process.argv[2] === "reel";
+const [width, height] = (process.env.SIZE || (isReel ? "1280x720" : "800x520")).split("x").map(Number);
 /** Frames fetched from the page at a time. */
 const BATCH = 10;
 
@@ -48,8 +53,10 @@ async function writePage() {
             },
         ],
     });
+    const font = readFileSync(fileURLToPath(import.meta.resolve("@fontsource/almendra/files/almendra-latin-700-normal.woff2"))).toString("base64");
+    const style = `@font-face { font-family: Almendra; font-weight: 700; src: url(data:font/woff2;base64,${font}); }`;
     const page = join(out, "film.html");
-    writeFileSync(page, `<!doctype html><meta charset="utf-8"><body style="margin:0"><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script type="module">${result.outputFiles[0].text}</script>`);
+    writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${style}</style><body style="margin:0"><div id="stage" style="position:relative;width:${width}px;height:${height}px"></div><script type="module">${result.outputFiles[0].text}</script>`);
     return page;
 }
 
@@ -72,31 +79,33 @@ function writeStrip(video, length, rate) {
     if (status) throw new Error("ffmpeg failed on the strip of " + video);
 }
 
-async function film(page, name, view) {
+/** Films scene `name` from `view` to the MP4 at `path`, with its title on it if `caption`. Returns how long it is, in seconds. */
+async function film(page, name, view, path, caption = false) {
     const length = await page.evaluate(([n, w, h, v]) => window.openScene(n, w, h, v), [name, width, height, view]);
-    const path = join(out, `${name}-${view}.mp4`);
     const video = encoder(path);
     const frames = Math.round(length * fps);
     for (let f = 0; f < frames; f += BATCH) {
-        const batch = await page.evaluate(([n, rate]) => window.record(n, rate), [Math.min(BATCH, frames - f), fps]);
+        const batch = await page.evaluate(([n, rate, c]) => window.record(n, rate, c), [Math.min(BATCH, frames - f), fps, caption]);
         for (const url of batch) video.write(Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
     }
     await video.end();
-    if (process.env.STRIP) writeStrip(path, length, Number(process.env.STRIP));
     console.log(path);
+    return length;
 }
 
-mkdirSync(out, { recursive: true });
-const file = await writePage();
-const browser = await chromium.launch({ executablePath: chromiumPath(), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-try {
+/** Opens the film page at `file` in `browser`, once the board on it stands. */
+async function openPage(browser, file) {
     const page = await browser.newPage({ viewport: { width, height } });
     page.on("pageerror", (e) => console.error("page error:", e.message));
     await page.goto("file://" + file + (process.env.PLAIN ? "?plain" : ""));
     await page.waitForFunction(() => window.filmReady, null, { timeout: 240000 });
+    return page;
+}
+
+/** Films the scenes named in `args` ("scene" or "scene:view"; none: every scene), or lists their jolts. */
+async function filmScenes(page, args) {
     const scenes = await page.evaluate(() => window.scenes);
-    const wanted = process.argv.slice(2);
-    const jobs = (wanted.length ? wanted : Object.keys(scenes)).flatMap((arg) => {
+    const jobs = (args.length ? args : Object.keys(scenes)).flatMap((arg) => {
         const [name, view] = arg.split(":");
         if (!scenes[name]) throw new Error("no scene " + name + "; scenes: " + Object.keys(scenes).join(", "));
         return (view ? [view] : scenes[name].views).map((v) => [name, v]);
@@ -107,7 +116,57 @@ try {
             console.log("== " + name);
             for (const { figure, bone, t, jolt } of jolts.slice(0, Number(process.env.JOLTS))) console.log(`${jolt.toFixed(1)}  ${figure} ${bone}  at ${t.toFixed(2)}s`);
         }
-    } else for (const [name, view] of jobs) await film(page, name, view);
+        return;
+    }
+    for (const [name, view] of jobs) {
+        const path = join(out, `${name}-${view}.mp4`);
+        const length = await film(page, name, view, path);
+        if (process.env.STRIP) writeStrip(path, length, Number(process.env.STRIP));
+    }
+}
+
+/**
+ * Films every scene with its caption, a few at once, and joins them into reel.mp4 in the order of
+ * film-scenes.js. When `args` names scenes, only those are filmed again.
+ */
+async function filmReel(browser, file, args) {
+    const clips = join(out, "reel");
+    mkdirSync(clips, { recursive: true });
+    const first = await openPage(browser, file);
+    const scenes = Object.entries(await first.evaluate(() => window.scenes)).filter(([, scene]) => scene.reel);
+    const clipOf = (name) => join(clips, name + ".mp4");
+    const names = scenes.map(([name]) => name);
+    const unknown = args.filter((name) => !names.includes(name));
+    if (unknown.length) throw new Error("not in the reel: " + unknown.join(", ") + "; its scenes: " + names.join(", "));
+
+    const waiting = scenes.filter(([name]) => !args.length || args.includes(name) || !existsSync(clipOf(name)));
+    const filmNext = async (page) => {
+        while (waiting.length) {
+            const [name, { reel }] = waiting.shift();
+            await film(page, name, reel, clipOf(name), true);
+        }
+    };
+    const more = Array.from({ length: Math.min(Number(process.env.PAGES) || 3, waiting.length) - 1 }, () => openPage(browser, file).then(filmNext));
+    await Promise.all([filmNext(first), ...more]);
+
+    const list = join(clips, "clips.txt");
+    writeFileSync(list, names.map((name) => `file '${name}.mp4'\n`).join(""));
+    const reel = join(out, "reel.mp4");
+    const { status } = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-i", list, "-c", "copy", "-movflags", "+faststart", reel], { stdio: "inherit" });
+    if (status) throw new Error("ffmpeg failed on the reel");
+    console.log(reel);
+}
+
+// a film shows the game, which plays the recorded clips
+const recorded = JSON.parse(readFileSync(join(here, "clips.json"), "utf8")).source;
+if (!process.env.SOURCE && recorded !== sourceHash()) throw new Error("the clips have changed since they were recorded: run pnpm anim:wyrm-hunt record");
+
+mkdirSync(out, { recursive: true });
+const file = await writePage();
+const browser = await chromium.launch({ executablePath: chromiumPath(), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+try {
+    if (isReel) await filmReel(browser, file, process.argv.slice(3));
+    else await filmScenes(await openPage(browser, file), process.argv.slice(2));
 } finally {
     await browser.close();
 }

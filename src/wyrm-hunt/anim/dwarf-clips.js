@@ -1,6 +1,8 @@
 // The dwarves' own clips, besides the ones that come with their models.
 import * as THREE from "three";
+import { BOWSTRING, LOADED_BOLT } from "../board/models.js";
 import falls from "./dwarf-falls.json";
+import { unpack } from "./recording.js";
 
 /** How high the dwarves' miniature bases stand. */
 const BASE_TOP = 0.09;
@@ -13,19 +15,6 @@ export function fallSink(t) {
 
 /** How high the ground under a falling dwarf is: the top of his base until it has sunk away. */
 export const fallGround = (t) => BASE_TOP * (1 - fallSink(t));
-
-const SMALLEST = 32767;
-
-/** Packs numbers between -`range` and `range` into 16 bits each, as base64. */
-export function pack(numbers, range) {
-    const ints = Int16Array.from(numbers, (x) => Math.round((x / range) * SMALLEST));
-    return btoa(String.fromCharCode(...new Uint8Array(ints.buffer)));
-}
-
-function unpack(text, range) {
-    const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-    return Float32Array.from(new Int16Array(bytes.buffer), (x) => (x / SMALLEST) * range);
-}
 
 /** The furthest a recorded bone moves from its parent, in the model's units. */
 export const FALL_RANGE = 8;
@@ -46,3 +35,10 @@ export function fallClip(i) {
 
 /** When dwarf i's body hits the ground, in seconds into his fall. */
 export const fallLands = (i) => falls[i].lands;
+
+/** The Archer's shot: `clip` with the string gone forward and the bolt off the deck. */
+export function shootClip(clip) {
+    const shot = clip.clone();
+    shot.tracks.push(new THREE.NumberKeyframeTrack(BOWSTRING + ".morphTargetInfluences", [0], [0]), new THREE.VectorKeyframeTrack(LOADED_BOLT + ".scale", [0], [0, 0, 0]));
+    return shot;
+}

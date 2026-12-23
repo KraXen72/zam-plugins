@@ -6,15 +6,17 @@
 // (dragon-states.js), so clips change and crossfade as they do in the game.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
+import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
 import { Blender } from "./blend.js";
 import { checkClip } from "./check.js";
 import { BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
 import { DragonRig } from "./rig.js";
-import { FALL_RANGE, pack } from "./dwarf-clips.js";
+import { FALL_RANGE } from "./dwarf-clips.js";
+import { pack, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
+import { reloadClip } from "./reload.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -154,7 +156,8 @@ function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], 
     const g = out.getContext("2d");
     g.font = "bold 13px sans-serif";
     names.forEach((name, row) => {
-        const clip = models.barbarian.animations.find((c) => c.name === name);
+        const find = (n) => models.barbarian.animations.find((c) => c.name === n);
+        const clip = name === "Reload" ? reloadClip(d, find(DWARF_IDLE[i])) : find(name);
         if (!clip) throw new Error("no dwarf clip " + name);
         d.mixer.stopAllAction();
         const action = d.mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
@@ -238,6 +241,15 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
         packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }) };
     }
     return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
+}
+
+/** Records the dragon's clips and the Archer's reload for clips.json (see recording.js). */
+function record() {
+    const archer = dwarf(0);
+    archer.mixer.stopAllAction();
+    const idle = models.barbarian.animations.find((c) => c.name === DWARF_IDLE[0]);
+    const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
+    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)) };
 }
 
 /** The live viewer (see the top of this file). */
@@ -333,6 +345,6 @@ function startViewer() {
     });
 }
 
-window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, render, DragonRig, check: (name) => checkClip(dragon, mixer, clips[name]) };
+window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name) => checkClip(dragon, mixer, clips[name]) };
 if (new URLSearchParams(location.search).has("view")) startViewer();
 window.harnessReady = true;

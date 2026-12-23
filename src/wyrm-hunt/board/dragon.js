@@ -6,10 +6,11 @@ import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } f
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
-import { bakeClip } from "../anim/bake.js";
+import recorded from "../anim/clips.json";
+import { readClip } from "../anim/recording.js";
 import { Blender } from "../anim/blend.js";
 import {
-    BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, DRAGON_CLIPS, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
+    BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
     FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
@@ -26,7 +27,7 @@ const BEAT_CLIMB = 0.35;
 const BEAT_FLOAT = 0.1;
 const BEAT_SURGE = 1.3;
 /** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
-export const walkTime = (distance) => 0.65 + (0.85 * distance) / SQRT3;
+export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
 const WALK_EASE = 0.22;
 /** About how long the dragon takes to turn to something, in seconds. It steps round when it has TURN_STEPS radians or more to go. */
 const TURN_TIME = 0.42;
@@ -98,16 +99,15 @@ const ANSWER_HOLD = 0.6;
 export const dragonMethods = {
     addDragon(m) {
         const { model, root, bones } = buildDragon(m);
-        // the clips are baked on the model itself, while it still stands at the origin
         const mixer = new THREE.AnimationMixer(root);
         const actions = {};
-        for (const def of DRAGON_CLIPS) {
-            const action = mixer.clipAction(bakeClip({ model, root, bones }, def));
-            if (!def.loop) {
+        for (const [name, recording] of Object.entries(recorded.dragon)) {
+            const action = mixer.clipAction(readClip(name, recording));
+            if (!recording.loop) {
                 action.setLoop(THREE.LoopOnce, 1);
                 action.clampWhenFinished = true;
             }
-            actions[def.name] = action;
+            actions[name] = action;
         }
         actions.idle.play();
         mergeDragon(root);

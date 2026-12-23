@@ -41,7 +41,7 @@ function aim(bone, from, to, weight = 1) {
     turnBy(bone, spin);
 }
 /** Sets a bone's world rotation. */
-function setWorldQuaternion(bone, q) {
+export function setWorldQuaternion(bone, q) {
     bone.parent.getWorldQuaternion(parentWorld);
     bone.quaternion.copy(parentWorld.invert().multiply(q));
     bone.updateMatrixWorld(true);
@@ -484,7 +484,7 @@ export class DragonRig {
  * lower bone's rest rotation, both bones' directions, and the hinge they bend about, in the
  * upper bone's own frame.
  */
-function limb(upper, lower, end) {
+export function limb(upper, lower, end) {
     const upperDir = lower.position.clone().normalize();
     const lowerDir = end.position.clone().normalize().applyQuaternion(lower.quaternion);
     const hinge = new THREE.Vector3().crossVectors(upperDir, lowerDir).normalize();
@@ -504,7 +504,7 @@ function frame(along, across) {
  * only about the limb's hinge, as a real elbow or knee does, so neither bone twists
  * however far the limb swings. A target out of reach is approached as far as the limb goes.
  */
-function solveLimb(l, target, pole = null) {
+export function solveLimb(l, target, pole = null) {
     const A = pos(l.upper, new THREE.Vector3());
     const Bp = pos(l.lower, new THREE.Vector3());
     const la = A.distanceTo(Bp);

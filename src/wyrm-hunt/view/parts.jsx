@@ -1,16 +1,20 @@
-// Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music and
-// sound switches, avatars, and the torn edges of paper.
+// Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music, sound
+// and screen shake switches, avatars, and the torn edges of paper.
 import { children, createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
 import { avatarOf } from "../ui/members.js";
+import { setShakeEnabled, shakeEnabled } from "../ui/shake.js";
 
 const MUSIC_ICON =
     '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
 const SOUND_ICON =
     '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.47 4.47 0 0 0 2.5-4zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+
+const SHAKE_ICON =
+    '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 15h2V9H0v6zm3 2h2V7H3v10zm19-8v6h2V9h-2zm-3 8h2V7h-2v10zM16.5 3h-9C6.67 3 6 3.67 6 4.5v15c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-15c0-.83-.67-1.5-1.5-1.5zM16 19H8V5h8v14z"/></svg>';
 
 /** An icon from icons.js, drawn in the current colour. */
 export function Icon(props) {
@@ -53,9 +57,10 @@ export function Token(props) {
     );
 }
 
-// the music and sound switches can show in the lobby and the game at once: they share state
+// the switches can show in the lobby and the game at once: they share state
 const [musicOn, setMusicOn] = createSignal(musicEnabled());
 const [soundOn, setSoundOn] = createSignal(!Sfx.muted);
+const [shakeOn, setShakeOn] = createSignal(shakeEnabled());
 
 export function MusicToggle() {
     return (
@@ -82,6 +87,21 @@ export function SoundToggle() {
             onClick={() => {
                 Sfx.setMuted(soundOn());
                 setSoundOn(!Sfx.muted);
+            }}
+        />
+    );
+}
+
+export function ShakeToggle() {
+    return (
+        <Token
+            svg={SHAKE_ICON}
+            title={shakeOn() ? "Screen shake on" : "Screen shake off"}
+            label={shakeOn() ? "Screen shake on" : "Screen shake off"}
+            class={shakeOn() ? "" : "off"}
+            onClick={() => {
+                setShakeEnabled(!shakeOn());
+                setShakeOn(!shakeOn());
             }}
         />
     );

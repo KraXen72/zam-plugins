@@ -14,7 +14,7 @@ import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { choosingArea, incomingWounds, sendingNote } from "./model.js";
-import { Icon, MusicToggle, Orb, SoundToggle, Token, Wax, torn } from "./parts.jsx";
+import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, watch } from "./store.js";
 
 /** The open game, read again on every redraw. */
@@ -108,6 +108,7 @@ export function TopBar() {
                     />
                     <MusicToggle />
                     <SoundToggle />
+                    <ShakeToggle />
                     <Show when={model().canResign}>
                         <Token
                             icon="resign"

@@ -14,6 +14,7 @@ import { $ } from "./dom.js";
 import { refreshView, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { curGame, refresh } from "./screens.js";
+import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
 
@@ -53,7 +54,7 @@ export function startBoard() {
         return nextPaint();
     };
     const onCue = (name, v) => Sfx.play(name, { v });
-    createBoard($("stage"), { dwarves, onArt, onCue, onModel, beforeBuild })
+    createBoard($("stage"), { dwarves, onArt, onCue, onModel, beforeBuild, canShake: shakeEnabled })
         .then((b) => {
             ui.board3d = b;
             ui.board3d.setTheme(

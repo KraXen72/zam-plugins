@@ -2,12 +2,14 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, buildDwarfFigure } from "./models.js";
+import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, LOADED_BOLT, boltMesh, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
-import { fallClip, fallLands, fallSink } from "../anim/dwarf-clips.js";
+import recorded from "../anim/clips.json";
+import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
+import { readClip } from "../anim/recording.js";
 
 // how high his base stands: his feet rest on it
 const BASE_TOP = 0.09;
@@ -128,6 +130,10 @@ export const dwarfMethods = {
             for (const [name, clip] of Object.entries(clips))
                 actions[name] = mixer.clipAction(clip);
             actions.Fall = mixer.clipAction(fallClip(i));
+            if (i === 0) {
+                actions.Reload = mixer.clipAction(readClip("Reload", recorded.reload));
+                actions["2H_Ranged_Shoot"] = mixer.clipAction(shootClip(clips["2H_Ranged_Shoot"]));
+            }
             const idle = actions[DWARF_IDLE[i]];
             idle.play();
             idle.timeScale = IDLE_PACE[i];
@@ -893,25 +899,25 @@ export const dwarfMethods = {
         const d = this.dwarves[i];
         const holder = new THREE.Group();
         holder.add(boltMesh());
-        // from the end of the crossbow, held out towards the dragon
-        const from = d.figure.position.clone().addScaledVector(this.awayFromDragon(d), -0.45);
-        from.y = 0.65;
         const to = this.dragon.figure.position.clone();
         to.y = 0.9;
-        holder.position.copy(from);
-        holder.lookAt(to);
         holder.visible = false;
         this.scene.add(holder);
-        this.bolts.push({ holder, from, to, t: -delay / 0.3, guarded });
+        this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / 0.3, guarded });
     },
 
     animateBolts(dt) {
         this.bolts = this.bolts.filter((b) => {
             b.t += dt / 0.3;
             if (b.t < 0) return true;
-            b.holder.visible = true;
+            if (!b.from) {
+                // it leaves from where it lay on the crossbow, and flies straight
+                b.from = b.loaded.getWorldPosition(new THREE.Vector3());
+                b.holder.position.copy(b.from);
+                b.holder.lookAt(b.to);
+                b.holder.visible = true;
+            }
             b.holder.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
-            b.holder.position.y += Math.sin(Math.PI * Math.min(1, b.t)) * 0.3;
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             if (b.guarded) this.sparkBurst(b.to, b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
@@ -920,10 +926,3 @@ export const dwarfMethods = {
         });
     },
 };
-
-/** A crossbow bolt, lying along its holder's forward axis. */
-export function boltMesh() {
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#d8cdb8" }));
-    bolt.rotation.x = Math.PI / 2;
-    return bolt;
-}

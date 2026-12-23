@@ -5,6 +5,7 @@
 //   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); env FRAMES=n SIZE=px, or AT=seconds for one moment
 //   node src/wyrm-hunt/anim/run.mjs dwarf [clip,clip] [0-2]   a contact sheet PNG of a dwarf's clips, one per row (0 Archer, 1 Warden, 2 Netter); env FRAMES=n SIZE=px
 //   node src/wyrm-hunt/anim/run.mjs falls [0-2]           makes the dwarves' deaths (falls.js) with a contact sheet of each; without a number it also records them in dwarf-falls.json
+//   node src/wyrm-hunt/anim/run.mjs record                records the dragon's clips and the Archer's reload in clips.json, which the game plays; run it after changing them
 //   node src/wyrm-hunt/anim/run.mjs check [clip]          clipping, ground, sliding and jerk faults, worst first (no clip: every clip; env LIMIT=n faults each)
 //   node src/wyrm-hunt/anim/run.mjs viewer                writes the live viewer page and prints its address on the dev server
 //
@@ -17,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { inlineModelSource } from "../model-source.mjs";
+import { sourceHash } from "./source-hash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..");
@@ -118,6 +120,11 @@ async function main() {
                 console.log(savePng("fall-dwarf" + i, fall.sheet), "reach", fall.reach.toFixed(2), "below ground", JSON.stringify(fall.sunk.map((s) => [s.t.toFixed(2), +s.lowest.toFixed(3)])));
             }
             if (!clip) writeFileSync(join(here, "dwarf-falls.json"), JSON.stringify(recordings) + "\n");
+        } else if (command === "record") {
+            const recording = await page.evaluate(() => window.harness.record());
+            const path = join(here, "clips.json");
+            writeFileSync(path, JSON.stringify({ source: sourceHash(), ...recording }) + "\n");
+            console.log(path);
         } else if (command === "check") {
             const names = clip ? [clip] : await page.evaluate(() => Object.keys(window.harness.clips));
             const limit = Number(process.env.LIMIT) || Infinity;
@@ -127,7 +134,7 @@ async function main() {
                 if (!faults.length) console.log("no faults");
                 for (const f of faults.slice(0, limit)) console.log(`${f.fault}  ${f.value}  at ${f.t}s`);
             }
-        } else console.error("commands: rig, sheet, dwarf, falls, check");
+        } else console.error("commands: rig, sheet, dwarf, falls, record, check");
     } finally {
         await browser.close();
     }

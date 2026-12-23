@@ -93,7 +93,9 @@ function bakeValley(board, { pictures }) {
     const vignette = composer.passes.flatMap((pass) => pass.effects || []).find((effect) => "darkness" in effect);
     vignette.darkness = -vignette.offset;
 
+    const { background, fog } = scene;
     sky.visible = false;
+    scene.fog = fog.clone();
     scene.background = scene.fog.color.clone().set(HAZE);
     scene.fog.color.set(HAZE);
     scene.fog.near = DISTANCE;
@@ -110,6 +112,9 @@ function bakeValley(board, { pictures }) {
     composer.render(0.016);
 
     pictures.valley = shrink(renderer.domElement, width, height).toDataURL("image/webp", 0.72);
+
+    // the figures' pictures need a clear ground and no haze
+    Object.assign(scene, { background, fog });
 }
 
 /* ---- the figures ------------------------------------------------------------------------------ */

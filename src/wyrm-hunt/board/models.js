@@ -385,6 +385,7 @@ export function buildDwarfFigure(m, i, colour) {
         tuckBeard(root.getObjectByName("Barbarian_Head"));
     }
     if (i === 2) addNetRoll(bones);
+    if (i === 0) addBowstring(root.getObjectByName("2H_Crossbow"));
     const box = new THREE.Box3().setFromObject(root, true);
     mergeParts(root);
     const k = DWARF_HEIGHT / (box.max.y - box.min.y);
@@ -397,6 +398,70 @@ export function buildDwarfFigure(m, i, colour) {
     figure.add(base);
     figure.add(root);
     return { figure, root, bones, base };
+}
+
+/** The names of the crossbow's string and of the bolt that lies on it, which the Archer's clips move (see anim/reload.js). */
+export const BOWSTRING = "bowstring";
+export const LOADED_BOLT = "loaded-bolt";
+/**
+ * The string in the crossbow's own frame (it points along +Z, its deck faces +Y): where it is
+ * tied to the tips of the bow, where its middle crosses the deck, and how far back the catch
+ * holds it when it is drawn.
+ */
+export const STRING_TIP = new THREE.Vector3(0.82, 0, 0);
+export const STRING_MIDDLE = new THREE.Vector3(0, 0.2, 0);
+export const STRING_DRAW = 0.42;
+
+/** A string for the crossbow, whose model has none, and a bolt on its deck. The string's one morph target draws it (0 at rest, 1 on the catch). */
+function addBowstring(crossbow) {
+    const thickness = 0.022;
+    const positions = [];
+    const drawn = [];
+    const index = [];
+    for (const side of [-1, 1]) {
+        const first = positions.length / 3;
+        for (const [end, back] of [
+            [STRING_TIP.clone().setX(side * STRING_TIP.x), 0],
+            [STRING_MIDDLE, -STRING_DRAW],
+        ])
+            for (const [y, z] of [
+                [-1, -1],
+                [1, -1],
+                [1, 1],
+                [-1, 1],
+            ]) {
+                positions.push(end.x, end.y + y * thickness, end.z + z * thickness);
+                drawn.push(0, 0, back);
+            }
+        for (let k = 0; k < 4; k++) {
+            const [a, b] = [first + k, first + ((k + 1) % 4)];
+            index.push(a, b, b + 4, a, b + 4, a + 4);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(drawn, 3)];
+    geometry.morphTargetsRelative = true;
+    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#e6d9b8", roughness: 0.8, side: THREE.DoubleSide }));
+    string.name = BOWSTRING;
+    string.morphTargetInfluences[0] = 1;
+
+    const bolt = boltMesh();
+    const holder = new THREE.Group();
+    holder.name = LOADED_BOLT;
+    holder.add(bolt);
+    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight
+    holder.position.set(0, STRING_MIDDLE.y + 0.05, 0.25);
+    holder.scale.setScalar(3);
+    crossbow.add(string, holder);
+}
+/** A crossbow bolt, lying along its holder's forward axis. */
+export function boltMesh() {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#d8cdb8" }));
+    bolt.rotation.x = Math.PI / 2;
+    return bolt;
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
