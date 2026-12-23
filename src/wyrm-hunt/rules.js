@@ -85,8 +85,8 @@ export const sha256 = (() => {
 })();
 export function randomHex(bytes) {
     const a = new Uint8Array(bytes);
-    if (window.crypto && window.crypto.getRandomValues)
-        window.crypto.getRandomValues(a);
+    if (globalThis.crypto && globalThis.crypto.getRandomValues)
+        globalThis.crypto.getRandomValues(a);
     else for (let i = 0; i < bytes; i++) a[i] = (Math.random() * 256) | 0;
     return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
 }
