@@ -16,7 +16,6 @@
 //   confirm     a complete play is picked and waits for Play (and the wound areas). A play the
 //               card tap alone completed also goes on a second tap on the card or its target
 //   submit      a complete play that needs no confirmation: it is sent at once
-//   sending     a move is on its way; every pick waits until it has arrived
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
 import { DIRS, ALL_HEXES, hk, setupHexOk, actorOf, hasDefence, playOptions, woundPlan, fitAlloc } from "../rules.js";
 import { unplayableReason } from "./reasons.js";
@@ -80,13 +79,11 @@ const syncs = [
 ];
 /** A sync that keeps the picks of state `name` while the game state has not changed. */
 const keep = (name) => transition("sync", name, guard(unchanged), reduce(quiet));
-const sendFrom = transition("send", "sending");
+/** A move was made: nothing can be picked until the game's next state arrives as a sync. */
+const sendFrom = transition("send", "watching", reduce((ctx) => ({ ...ctx, st: null })));
 
 // ---- Picking a play ---------------------------------------------------------------------------
 
-function needsTarget(o) {
-    return o.to !== undefined || o.target !== undefined || o.dir !== undefined || o.moves !== undefined || o.dwarves !== undefined;
-}
 function seqPrefix(moves, seq) {
     return seq.every((m, i) => moves[i][0] === m[0] && moves[i][1] === m[1] && moves[i][2] === m[2]);
 }
@@ -141,7 +138,7 @@ function pickCard(ctx, { id }) {
     // a second tap on the card plays what the first one completed, and otherwise puts it back
     if (ctx.card === id) return ctx.byCardTap ? { ...ctx, manual: false } : { ...ctx, ...NO_PLAY };
     const all = playOptions(ctx.st, ctx.slot, id);
-    if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, ctx.slot, id) };
+    if (!all.length) return { ...ctx, ...NO_PLAY, note: unplayableReason(ctx.st, id) };
     const next = { ...ctx, ...NO_PLAY, card: id, all };
     const opts = new Set(all.map((o) => o.opt));
     return opts.size === 1 ? awaitSecondTap(settle(withOption(next, all[0].opt))) : next;
@@ -224,7 +221,7 @@ function pickDragon(ctx) {
     return {
         ...ctx,
         pulse: Array.from(new Set(cands.flatMap((c) => c.dwarves))),
-        note: k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike.",
+        note: k === "rally" ? "Tap the dwarves that should strike." : "Tap the dwarf that should attack.",
     };
 }
 
@@ -336,8 +333,6 @@ const machine = createMachine(
             immediate("target"),
         ),
         submit: state(...syncs, sendFrom),
-        // the move's result arrives as a sync once it has been sent
-        sending: state(transition("done", "watching", reduce((ctx) => ({ ...ctx, st: null })))),
     },
     emptyContext,
 );

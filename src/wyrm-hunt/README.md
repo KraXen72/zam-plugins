@@ -18,14 +18,14 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm anim:wyrm-hunt sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
 | `pnpm anim:wyrm-hunt check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
 | `pnpm shots:wyrm-hunt [scene ...]` | Screenshots the built widget in fixed situations (the hands, a card's two options, the phone layout, every card picture) to `_artifacts/shots/`. Every run gives the same game. `BOARD_KIND=flat` shows the flat board. |
-| `pnpm flat:wyrm-hunt` | Bakes the flat board's pictures from the built widget's 3D board. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
+| `pnpm flat:wyrm-hunt [picture ...]` | Bakes the flat board's pictures from the built widget's 3D board: `valley`, `dragon`, `dwarves`, `cards`, or all of them. It fails if a pose is cut off, and puts labelled previews in `_artifacts/flat/`. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
 | `pnpm handperf:wyrm-hunt [case ...]` | Plays fixed bursts of erratic swipes, hovers and taps on the built widget's hand, with the CPU slowed to about a phone's speed, and reports frame times and the main-thread tasks that took longer than a frame. Options are in the script's header. |
 | `pnpm phoneperf:wyrm-hunt [case ...]` | The same kind of measurement in the browser of a connected Android phone. The one-time setup is in the script's header. |
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
-The first build downloads the models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
+The dragon model is in `models/`. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
 
 ## Files
 
@@ -36,13 +36,14 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
-| `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (sending moves), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
+| `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (making moves), `early.js`, `outbox.js` and `direct.js` (moves on a slow connection, see below), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
 | `view/` | The interface in SolidJS: `App.jsx`, `Lobby.jsx`, `Hud.jsx`, `Hand.jsx` (with `handLayout.js`), `Tray.jsx` (the controls above the hand), `Overlays.jsx` (rules and banners), `parts.jsx`, `cardText.js`, `model.js` (what the screen says) and `store.js` (how the logic tells the interface to redraw). |
-| `board3d.js` | The 3D board: scene, camera, update and play. Its parts live in `board/`: `geometry.js`, `models.js`, `dragon.js`, `dwarves.js`, `effects.js`, `fire.js` and `card-art.js` (the card pictures). |
+| `board3d.js`, `board/` | The 3D board: scene, frames and update. Its parts live in `board/`: `camera.js`, `valley.js`, `hexes.js`, `play.js` (what a move shows), `dragon.js`, `dwarves.js`, `effects.js`, `fire.js`, `card-art.js` (the card pictures), `models.js` and `geometry.js`. `layout.js` fits either board to the screen, clear of the interface. |
 | `anim/` | The dragon's animations: `rig.js` (posing moves: body, neck reach, leg and wing-leg IK, wings, tail), `dragon-clips.js` (the clips as pose functions over time), `bake.js` (turns them into three.js clips when the board loads), and the harness that renders and checks them (`harness.js`, `check.js`, `run.mjs`). |
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
-| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. `flat/camera.js` lists the poses, and `flat/bake.mjs` makes the pictures. Add `?board=flat` or `?board=3d` to the page's address to choose. |
+| `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. Its parts live in `flat/`: `figures.js` (standing, moving and posing), `play.js` (what a move shows), `draw.js` and `path.js` (the way around other figures). `camera.js` lists the poses. `bake.mjs` makes the pictures, with `bake-page.js` running in the widget's page. Add `?board=flat` or `?board=3d` to the page's address to choose. |
+| `models/` | The dragon model, with its source and licence. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `pack.mjs` and `model-source.mjs`), then bundles everything into the widget. |
@@ -50,6 +51,18 @@ The first build downloads the models into `node_modules/.cache/zam-plugin-build/
 | `design/` | Design mockups. They are not part of the widget. |
 | `credits.mjs` | Every third-party asset, library and font in the widget, with its licence. |
 | `attribution.mjs` | Checks the widget's files against `credits.mjs` and generates the credits. |
+
+## Moves on a slow connection
+
+A room event can take seconds to reach the other player, so the game shows moves before the room has them:
+
+1. The player's own move shows at once, and the player can go on. It waits in the outbox (`ui/outbox.js`).
+2. The move also goes straight to the other player's devices as a to-device message (`ui/direct.js`), if the host supports it. Their board shows it as soon as it arrives.
+3. The outbox sends the moves to the room one after another, and tries again when a send fails.
+
+The room's events are the game's record. When the room has another move than the one shown, the board goes back and follows the room (`ui/early.js`).
+
+To-device messages are not encrypted, because a widget cannot know the other player's devices. In an encrypted room, the players' homeservers can read the moves sent this way.
 
 ## Credits
 

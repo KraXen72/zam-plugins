@@ -1,6 +1,8 @@
-// Why a card's options cannot be used, in the player's words: shown when a dim card is tapped,
-// as the card's tooltip, and as marks on options the game has taken away.
-import { AREAS, CARDS, defenceKind, KIND_NAME } from "../rules.js";
+// Why a card or one of its options cannot be used, in the player's words: shown when a dim card
+// is tapped, as the card's tooltip, and as marks on options the game has taken away.
+import { AREAS, CARDS } from "../rules.js";
+
+const [, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
 /**
  * Why option kind `k` is out of use for now: a dead dwarf, a full wound row on the dragon, or
@@ -8,59 +10,66 @@ import { AREAS, CARDS, defenceKind, KIND_NAME } from "../rules.js";
  * option is still usable in principle.
  */
 export function lostReason(st, k) {
-    const D = st.dragon;
+    const { dragon, dwarves } = st;
+    const [archer, , netter] = dwarves;
+    const isFull = (area) => dragon.w[area] >= AREAS[area].cap;
+    const wounded = (text) => ({ text, mark: "drop" });
+    const netted = (text) => ({ text, mark: "net" });
+    const dead = (text) => ({ text, mark: "" });
+
     switch (k) {
         case "crossbow":
-            return st.dwarves[0].alive ? null : { text: "The Archer is dead", mark: "" };
+            return archer.alive ? null : dead("Your Archer is dead, so nobody can shoot the crossbow.");
         case "net":
-            return st.dwarves[2].alive ? null : { text: "The Netter is dead", mark: "" };
+            return netter.alive ? null : dead("Your Netter is dead, so nobody can throw the net.");
         case "move":
-            if (D.netted) return { text: "Netted: the dragon can't move", mark: "net" };
-            return D.w[3] >= AREAS[3].cap ? { text: "Its legs are wounded: the dragon can't move", mark: "drop" } : null;
+            if (dragon.netted) return netted("Your dragon is caught in a net, so it can't move.");
+            return isFull(MOVE) ? wounded("Your dragon's legs are fully wounded, so it can't move.") : null;
         case "flight":
-            if (D.netted) return { text: "Netted: the dragon can't fly", mark: "net" };
-            return D.w[1] >= AREAS[1].cap ? { text: "Its wings are wounded: the dragon can't fly", mark: "drop" } : null;
+            if (dragon.netted) return netted("Your dragon is caught in a net, so it can't fly.");
+            return isFull(FLIGHT) ? wounded("Your dragon's wings are fully wounded, so it can't fly.") : null;
         case "fire":
-            return D.w[2] >= AREAS[2].cap ? { text: "Its throat is wounded: the dragon can't breathe fire", mark: "drop" } : null;
+            return isFull(FIRE) ? wounded("Your dragon's throat is fully wounded, so it can't breathe fire.") : null;
         default:
             return null;
     }
 }
 
 /** Why option kind `k` has no use in this position (the board decides it, so it may change next move). */
-function positionReason(st, side, k) {
+function positionReason(st, k) {
     switch (k) {
         case "bite":
+            return "No dwarf is next to your dragon, so it can't bite anyone.";
+        case "fire":
+            return "No dwarf is in a straight line from your dragon, so its fire can't reach anyone.";
+        case "guard":
+            return "You can only use a Guard to block an attack.";
         case "strike":
         case "rally":
-            return "No dwarf stands next to the dragon";
-        case "fire":
-            return "No dwarf in a straight line from the dragon";
-        case "crossbow": {
-            const dq = st.dwarves[0].pos[0] - st.dragon.pos[0];
-            const dr = st.dwarves[0].pos[1] - st.dragon.pos[1];
-            // on a straight line and still no shot: a piece stands between them
-            return dq === 0 || dr === 0 || dq === -dr
-                ? "A dwarf blocks the Archer's shot"
-                : "The Archer is not in a straight line with the dragon";
-        }
+            return "None of your dwarves is next to the dragon, so they can't strike it.";
+        case "crossbow":
+            return isArcherInLine(st)
+                ? "Another dwarf stands between your Archer and the dragon, so your Archer can't shoot."
+                : "Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.";
         case "net":
-            return st.dragon.netted ? "The dragon is already netted" : "";
-        case "guard":
+            return "The dragon is already caught in a net.";
         case "shield":
-            return KIND_NAME[defenceKind(side)] + "s only block attacks";
+            return "You can only use a Shield to block an attack.";
         default:
-            return "";
+            return "You can't play this card now.";
     }
 }
 
-/** Why card `id` has no legal play now, e.g. "No dwarf stands next to the dragon." */
-export function unplayableReason(st, side, id) {
-    const texts = [];
-    for (const o of CARDS[id].opts) {
-        const lost = lostReason(st, o.k);
-        const text = lost ? lost.text : positionReason(st, side, o.k);
-        if (text && !texts.includes(text)) texts.push(text);
-    }
-    return texts.length ? texts.join(". ") + "." : "That card can't be played now.";
+/** Whether a straight line of hexes joins the Archer and the dragon, whoever stands on it. */
+function isArcherInLine({ dwarves, dragon }) {
+    const [archer] = dwarves;
+    const dq = archer.pos[0] - dragon.pos[0];
+    const dr = archer.pos[1] - dragon.pos[1];
+    return dq === 0 || dr === 0 || dq === -dr;
+}
+
+/** Why card `id` has no legal play now: a sentence for each of its options. */
+export function unplayableReason(st, id) {
+    const reasons = CARDS[id].opts.map(({ k }) => lostReason(st, k)?.text ?? positionReason(st, k));
+    return [...new Set(reasons)].join(" ");
 }

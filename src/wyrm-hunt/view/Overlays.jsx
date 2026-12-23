@@ -67,16 +67,16 @@ const kw = (icon, text) => (
 
 /** The rules on torn pages, and the credits from the build. */
 const PAGES = [
-    ["Goal", "dragon", "", () => [<>Dwarves: fill all 11 wounds on the dragon.</>, <>Dragon: survive until the dwarves have spent all their cards (the hourglass bar), or slay all three.</>]],
+    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>]],
     [
         "Your turn",
         "wait",
         "",
         () => [
-            <>Two actions: the ember orbs. The dragon's very first turn has one.</>,
-            <>An action is: draw two cards from your deck, or play one card.</>,
-            <>Hold at most six cards.</>,
-            <>Before play, each side may swap its whole starting hand once: the dragon first, then the dwarves before they take position.</>,
+            <>You have two actions each turn, shown as glowing orbs. The dragon has only one on its first turn.</>,
+            <>For one action you can draw two cards from your deck or play a card.</>,
+            <>If you have more than six cards after an action, you discard down to six.</>,
+            <>Before the first turn, each player can swap their whole starting hand once.</>,
         ],
     ],
     [
@@ -84,11 +84,10 @@ const PAGES = [
         "dragon",
         "",
         () => [
-            <>
-                {kw("move", "Move")}: up to N hexes, or stay put. {kw("flight", "Flight")}: to any empty hex.
-            </>,
-            <>{kw("bite", "Bite")}: hit an adjacent dwarf.</>,
-            <>{kw("fire", "Fire")}: hit every dwarf in one straight line.</>,
+            <>{kw("move", "Move")}: move the dragon up to the number of hexes on the card.</>,
+            <>{kw("flight", "Flight")}: fly to any empty hex.</>,
+            <>{kw("bite", "Bite")}: hit a dwarf next to the dragon.</>,
+            <>{kw("fire", "Fire")}: hit every dwarf in a straight line from the dragon.</>,
         ],
     ],
     [
@@ -96,14 +95,12 @@ const PAGES = [
         "dwarf",
         "dwarves",
         () => [
-            <>
-                {kw("step", "Step")}: move one dwarf. {kw("march", "March")}: move one or two. Moving fewer hexes, or none, is allowed.
-            </>,
-            <>
-                {kw("strike", "Strike")}: hit the dragon from next to it. {kw("rally", "Rally")}: two dwarves strike.
-            </>,
-            <>{kw("crossbow", "Crossbow")}: the Archer shoots along a straight line.</>,
-            <>{kw("net", "Net")}: the Netter pins the dragon. Breaking free takes its whole turn.</>,
+            <>{kw("step", "Step")}: move one dwarf.</>,
+            <>{kw("march", "March")}: move one or two dwarves.</>,
+            <>{kw("strike", "Strike")}: a dwarf next to the dragon hits it.</>,
+            <>{kw("rally", "Rally")}: one or two dwarves next to the dragon hit it.</>,
+            <>{kw("crossbow", "Crossbow")}: the Archer shoots the dragon in a straight line, if no other dwarf stands in between.</>,
+            <>{kw("net", "Net")}: the dragon can't move or fly until it spends a whole turn breaking free.</>,
         ],
     ],
     [
@@ -112,9 +109,9 @@ const PAGES = [
         "",
         () => [
             <>
-                {kw("guard", "Guard")} (dragon) and {kw("shield", "Shield")} (dwarves) block one hit each.
+                The dragon blocks a hit with a {kw("guard", "Guard")} card, and the dwarves with a {kw("shield", "Shield")} card.
             </>,
-            <>Blocking is free: it costs no action.</>,
+            <>Each card blocks one hit. Blocking costs no action.</>,
         ],
     ],
     [
@@ -122,10 +119,10 @@ const PAGES = [
         "drop",
         "",
         () => [
-            <>The dragon's first 4 wounds go to armour.</>,
-            <>Then the dwarves pick: Flight, Fire or Move. A full row loses that power.</>,
-            <>Archer 5, Warden 6, Netter 4 health.</>,
-            <>{kw("fury", "Fury")}: once a game the Warden takes a wound for a third action.</>,
+            <>The dragon's first four wounds go to its Armour row.</>,
+            <>After that, the dwarves choose where each wound goes: Flight, Fire or Move. When a row is full, the dragon can't do that any more.</>,
+            <>The Archer dies after 5 wounds, the Warden after 6 and the Netter after 4.</>,
+            <>{kw("fury", "Fury")}: once per game, the Warden can take a wound to give the dwarves a third action.</>,
         ],
     ],
     [
@@ -133,11 +130,11 @@ const PAGES = [
         "rules",
         "",
         () => [
-            <>Tap a card, then a glowing hex or dwarf. A card with only one possible play waits: tap it again to play it.</>,
-            <>To read a card, hold a finger on it, right-click it, or press I on it.</>,
-            <>Keyboard: Tab and Enter pick cards and buttons, arrow keys move on the board, Escape cancels.</>,
-            <>Right-drag or one finger turns the view; scroll or pinch zooms.</>,
-            <>Practice plays the computer on this device only.</>,
+            <>Tap a card, then a glowing hex or dwarf. If the card can only be played in one way, tap it again to play it.</>,
+            <>To see what a card does, hold a finger on it, right-click it or press I.</>,
+            <>On a keyboard, use Tab and Enter for cards and buttons, the arrow keys on the board, and Escape to cancel.</>,
+            <>On the 3D board, drag with one finger or the right mouse button to turn the view. Pinch or scroll to zoom.</>,
+            <>Practice games are against the computer. They stay on this device.</>,
         ],
     ],
 ];
@@ -200,7 +197,7 @@ export function CardDetail() {
                 const dialog = useDialog(() => showCardDetail(-1));
                 const blocks = card().opts.map((o) => o.k === "guard" || o.k === "shield");
                 const free = blocks.every(Boolean);
-                const cost = free ? "Free: blocking costs no action." : blocks.some(Boolean) ? "Playing it costs one action; blocking with it is free." : "Playing it costs one action.";
+                const cost = free ? "Blocking costs no action." : blocks.some(Boolean) ? "Playing it costs one action. Blocking with it costs none." : "Playing it costs one action.";
                 return (
                     // closes on a tap that starts on it: the click from lifting the finger that opened it is ignored
                     <section

@@ -1,0 +1,281 @@
+// Draws a frame of the flat board: the lit hexes, the figures and the effects. The methods are
+// copied onto the board (see board2d.js).
+import { DIRS } from "../rules.js";
+import { hexCentre, smooth } from "../board/geometry.js";
+import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
+import { HURT_TIME, newState } from "./figures.js";
+
+export const drawMethods = {
+    /** Draws a frame: the lit hexes and the shadows on the ground, then everything that stands on it. */
+    draw() {
+        const c = this.canvas.getContext("2d");
+        c.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+        c.clearRect(0, 0, this.width, this.height);
+        c.imageSmoothingQuality = "high";
+
+        const standing = [...this.plannedDwarves(), ...this.figures().map((figure) => ({ figure, opacity: this.isGhost(figure) ? 0.75 : 1 }))];
+        this.drawHexes(c);
+        for (const effect of this.effects) if (effect.kind === "ring") this.drawPulse(c, effect, this.progressOf(effect));
+        for (const { figure, opacity } of standing) this.drawShadow(c, figure, opacity);
+
+        // what is nearer to the viewer covers what is farther away
+        const layers = standing.map(({ figure, opacity }) => ({ at: nearness(this.shownAt(figure)), paint: () => this.drawFigure(c, figure, opacity) }));
+        for (const effect of this.effects) layers.push(...this.effectLayers(c, effect));
+        layers.sort((a, b) => a.at - b.at);
+        for (const { paint } of layers) paint();
+    },
+
+    /** How far an effect has played, from 0 to 1. */
+    progressOf(effect) {
+        return (this.time - effect.start) / effect.length;
+    },
+
+    /** Whether a figure is a dwarf shown on the hovered hex, before the player places him there. */
+    isGhost(figure) {
+        return figure !== this.dragon && this.view.dwarves[figure.number].ghost;
+    },
+
+    /** The plan of a move: a fainter copy of each moving dwarf where it would take him. */
+    plannedDwarves() {
+        return this.view.dwarves.flatMap(({ pos, preview }, i) => {
+            if (!pos || !preview) return [];
+            const { x, z } = hexCentre(preview[0], preview[1]);
+            const figure = { ...this.dwarves[i], ...newState(), at: { x, y: 0, z }, visible: true };
+            return [{ figure, opacity: 0.55 }];
+        });
+    },
+
+    /** What an effect draws, each part with how near to the viewer it is. */
+    effectLayers(c, effect) {
+        const progress = this.progressOf(effect);
+        const inFront = Infinity;
+        switch (effect.kind) {
+            case "fire": {
+                // the dragon's head hides the flames it breathes away from the viewer
+                const isAway = hexCentre(...DIRS[effect.dir]).z < 0;
+                const at = isAway ? nearness(this.dragon.at) - 0.01 : inFront;
+                return [{ at, paint: () => this.drawFire(c, effect, progress) }];
+            }
+            case "bolt":
+                return [{ at: inFront, paint: () => this.drawBolt(c, effect, progress) }];
+            case "net":
+                return [{ at: inFront, paint: () => this.drawNet(c, effect, progress) }];
+            case "dust":
+                // the ring of dust rolls out behind the figure and in front of it
+                return [-1, 1].map((side) => ({ at: nearness(effect.at) + side * 0.01, paint: () => this.drawDust(c, effect, progress, side) }));
+            default:
+                return [];
+        }
+    },
+
+    /** A widening ring around a dwarf, for "pick one of these". */
+    drawPulse(c, { figure }, progress) {
+        this.drawGroundRing(c, figure, 0.5 + 0.9 * progress, `rgba(127, 224, 255, ${0.9 * (1 - progress)})`);
+    },
+
+    /** Lights the hexes the player can pick, points at, or could reach. */
+    drawHexes(c) {
+        const { view } = this;
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+        const picked = view.pickedDwarves || [];
+        const isHover = (h) => view.hover && h[0] === view.hover[0] && h[1] === view.hover[1];
+        const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
+
+        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h)) this.fillHex(c, h, "rgba(127, 224, 255, 0.24)");
+        for (const h of view.targetHexes) this.fillHex(c, h, `rgba(127, 224, 255, ${0.36 + 0.2 * pulse + (isHover(h) ? 0.2 : 0)})`);
+        if (view.hover && !isTarget(view.hover)) this.fillHex(c, view.hover, "rgba(255, 255, 255, 0.25)");
+        for (const i of picked) if (view.dwarves[i].pos) this.fillHex(c, view.dwarves[i].pos, "rgba(255, 201, 74, 0.6)");
+
+        for (const i of view.reachDwarves || []) this.drawGroundRing(c, this.dwarves[i], 0.6, "rgba(255, 211, 110, 0.45)");
+        for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
+    },
+
+    fillHex(c, [q, r], colour) {
+        const centre = hexCentre(q, r);
+        c.beginPath();
+        for (let k = 0; k < 6; k++) {
+            const angle = (Math.PI / 3) * k;
+            const at = this.toScreen(centre.x + 0.9 * Math.cos(angle), 0, centre.z + 0.9 * Math.sin(angle));
+            c.lineTo(at.x, at.y);
+        }
+        c.closePath();
+        c.fillStyle = colour;
+        c.fill();
+    },
+
+    /** A ring lying on the ground around a figure. */
+    drawGroundRing(c, figure, radius, colour) {
+        if (!figure.at) return;
+        const at = this.toScreen(figure.at.x, 0, figure.at.z);
+        const flatness = project(0, 0, 1).y;
+        c.beginPath();
+        c.ellipse(at.x, at.y, radius * at.unit, radius * flatness * at.unit, 0, 0, 2 * Math.PI);
+        c.lineWidth = 0.09 * at.unit;
+        c.strokeStyle = colour;
+        c.stroke();
+    },
+
+    /** Draws a figure in its pose, from its sheet. */
+    drawFigure(c, figure, opacity) {
+        const pose = this.poseOf(figure);
+        const { sheet, image } = this.sheetFor(figure, pose);
+        const cell = cellSize(sheet);
+        const angle = this.angleOf(figure);
+        const column = nearestFacing(angle) * cell;
+        const row = Object.keys(sheet.poses).indexOf(pose) * cell;
+
+        const { x, y, z } = this.shownAt(figure);
+        const foot = this.toScreen(x, y, z);
+        const half = sheet.halfSize * foot.unit;
+        const lift = sheet.lift * foot.unit;
+        const paint = () => c.drawImage(image, column, row, cell, cell, -half, -lift - half, 2 * half, 2 * half);
+
+        // a slow breath: the figure stretches a little from its base up
+        const breath = pose === "idle" ? 1 + 0.012 * Math.sin(this.time * 2.2 + figure.number * 1.7) : 1;
+        c.save();
+        c.translate(foot.x, foot.y);
+        c.scale(isMirrored(angle) ? -1 : 1, breath);
+        c.globalAlpha = opacity;
+        paint();
+
+        const sinceHurt = (this.time - figure.hurtAt) / HURT_TIME;
+        if (sinceHurt < 1) {
+            // a flash of light over the picture's own shape
+            c.globalCompositeOperation = "lighter";
+            c.globalAlpha = 0.6 * (1 - sinceHurt);
+            paint();
+        }
+        c.restore();
+    },
+
+    /** The sheet and picture that hold a figure's pose. */
+    sheetFor(figure, pose) {
+        if (figure !== this.dragon) return { sheet: DWARF_SHEET, image: this.images["dwarf" + figure.number] };
+        if (pose in FLIGHT_SHEET.poses) return { sheet: FLIGHT_SHEET, image: this.images.flight };
+        return { sheet: DRAGON_SHEET, image: this.images.dragon };
+    },
+
+    /** The soft shadow on the ground under a figure: smaller and fainter the higher it is. */
+    drawShadow(c, figure, opacity) {
+        const isDragon = figure === this.dragon;
+        const { x, y, z } = this.shownAt(figure);
+        const height = Math.min(y, 4);
+        const at = this.toScreen(x, 0, z);
+        const radius = (isDragon ? 1.36 : 0.68) - 0.12 * height;
+        const strength = opacity * (0.6 - 0.09 * height);
+        this.drawGlow(c, at, radius * at.unit, project(0, 0, 1).y, `rgba(8, 10, 4, ${strength})`, "rgba(8, 10, 4, 0)", 0.25);
+    },
+
+    /** A soft round spot, pressed flat by `flatness`. It starts to fade at `core`, a share of its radius. */
+    drawGlow(c, at, radius, flatness, inner, outer, core = 0) {
+        c.save();
+        c.translate(at.x, at.y);
+        c.scale(1, flatness);
+        const glow = c.createRadialGradient(0, 0, 0, 0, 0, radius);
+        glow.addColorStop(core, inner);
+        glow.addColorStop(1, outer);
+        c.fillStyle = glow;
+        c.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+        c.restore();
+    },
+
+    /** The dragon's fire: flames that shoot along its line of hexes, white-hot at first and red as they burn out. */
+    drawFire(c, { dir }, t) {
+        const from = this.dragon.at;
+        const step = hexCentre(...DIRS[dir]);
+        const along = this.alongFire(dir, 1.6);
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        // the light it throws on the ground
+        const strength = Math.min(1, t * 5, (1 - t) * 3);
+        const lit = this.toScreen(along.x, 0, along.z);
+        this.drawGlow(c, lit, 2.6 * lit.unit, 0.75, `rgba(255, 120, 30, ${0.4 * strength})`, "rgba(255, 80, 0, 0)");
+        const flames = 70;
+        for (let i = 0; i < flames; i++) {
+            // each flame leaves the mouth at its own moment and lives for a third of the burst
+            const age = (t - (i / flames) * 0.64) / 0.36;
+            if (age <= 0 || age >= 1) continue;
+            const spread = scatter(i) * 0.95 * age;
+            const reach = 0.55 + (2.1 + 0.5 * scatter(i + 500)) * age;
+            const at = this.toScreen(from.x + step.x * reach - step.z * spread, 0.85 - 0.45 * age, from.z + step.z * reach + step.x * spread);
+            const radius = (0.13 + 0.4 * age) * at.unit;
+            const fade = 0.85 * (1 - age * age);
+            this.drawGlow(c, at, radius, 1, `rgba(255, ${Math.round(225 - 135 * age)}, ${Math.round(140 - 120 * age)}, ${fade})`, "rgba(210, 40, 0, 0)");
+        }
+        c.restore();
+    },
+
+    /** The Archer's bolt on its way to the dragon. */
+    drawBolt(c, { from }, t) {
+        const to = this.dragon.at;
+        const point = (s) => this.toScreen(from.x + (to.x - from.x) * s, 0.6 + 0.2 * s, from.z + (to.z - from.z) * s);
+        const tail = point(Math.max(0, t - 0.18));
+        const head = point(t);
+        c.lineCap = "round";
+        for (const [width, colour] of [
+            [0.1, "rgba(30, 18, 8, 0.8)"],
+            [0.05, "#f0d9a8"],
+        ]) {
+            c.lineWidth = width * head.unit;
+            c.strokeStyle = colour;
+            c.beginPath();
+            c.moveTo(tail.x, tail.y);
+            c.lineTo(head.x, head.y);
+            c.stroke();
+        }
+    },
+
+    /** The Netter's net, spinning open on its way to the dragon. */
+    drawNet(c, { from }, t) {
+        const to = this.dragon.at;
+        const at = this.toScreen(from.x + (to.x - from.x) * t, 0.8 + 1.4 * Math.sin(Math.PI * t * 0.7), from.z + (to.z - from.z) * t);
+        const radius = (0.25 + 0.75 * t) * at.unit;
+        c.save();
+        c.translate(at.x, at.y);
+        c.scale(1, 0.7);
+        c.rotate(t * 3);
+        c.strokeStyle = "#d2b67c";
+        c.lineWidth = 0.035 * at.unit;
+        c.beginPath();
+        for (let k = 0; k < 8; k++) {
+            const angle = (Math.PI / 4) * k;
+            c.moveTo(0, 0);
+            c.lineTo(radius * Math.cos(angle), radius * Math.sin(angle));
+        }
+        for (const ring of [0.35, 0.68, 1]) {
+            c.moveTo(radius * ring, 0);
+            for (let k = 1; k <= 8; k++) c.lineTo(radius * ring * Math.cos((Math.PI / 4) * k), radius * ring * Math.sin((Math.PI / 4) * k));
+        }
+        c.stroke();
+        c.restore();
+    },
+
+    /** Dust that rolls outward from where something heavy came down: the half away from the viewer (`side` -1) or towards them (1). */
+    drawDust(c, { at }, t, side) {
+        for (let k = 0; k < 12; k++) {
+            const angle = (Math.PI / 6) * k + 0.3 * Math.sin(k * 7);
+            if (Math.sign(Math.sin(angle)) !== side) continue;
+            const reach = 0.5 + 0.6 * smooth(t);
+            const puff = this.toScreen(at.x + reach * Math.cos(angle), 0.1 + 0.15 * t, at.z + reach * Math.sin(angle));
+            this.drawGlow(c, puff, (0.2 + 0.25 * t) * puff.unit, 0.8, `rgba(170, 148, 112, ${0.5 * (1 - t)})`, "rgba(170, 148, 112, 0)");
+        }
+    },
+};
+
+/** A repeatable random number from -0.5 to 0.5 for each whole number. */
+function scatter(i) {
+    const x = Math.sin(i * 127.1 + 11.7) * 43758.5453;
+    return x - Math.floor(x) - 0.5;
+}
+
+/** The column of the figures' sheets that shows an angle best, itself or mirrored. */
+function nearestFacing(angle) {
+    const turn = Math.abs(angle);
+    const distance = (facing) => Math.abs(Math.abs(facing) - turn);
+    return FACINGS.reduce((best, facing, i) => (distance(facing) < distance(FACINGS[best]) ? i : best), 0);
+}
+
+/** Whether a figure looking this way shows the side the sheets hold mirrored: it looks to the viewer's right. */
+export function isMirrored(angle) {
+    return angle > 0.01 && angle < Math.PI - 0.01;
+}

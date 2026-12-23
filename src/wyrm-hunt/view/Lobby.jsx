@@ -16,13 +16,13 @@ const SIDES = [
     {
         side: 0,
         name: "The Dragon",
-        blurb: "Trapped in the valley. Burn, bite and fly until the hunters break.",
+        blurb: "You are trapped in the valley. Kill all three dwarves, or survive until they run out of cards.",
         roster: () => ["bite", "fire", "flight", "guard"].map((k) => <Wax icon={k} />),
     },
     {
         side: 1,
         name: "The Dwarves",
-        blurb: "Archer, Warden and Netter. Pin the beast down and bleed it dry.",
+        blurb: "You lead the Archer, the Warden and the Netter. Kill the dragon before you run out of cards.",
         roster: () => DWARF_SEAL.map((kind, i) => <Wax kind={kind}>{DWARF_LETTER[i]}</Wax>),
     },
 ];
@@ -82,7 +82,7 @@ export function Lobby() {
         <section class="lobby" ref={(el) => (ui.lobbyEl = el)}>
             <header class="paper burnt title-banner" ref={torn("tblr", 6, 3)}>
                 <h1>Wyrm Hunt</h1>
-                <p>A dragon against three dwarves, for two players</p>
+                <p>A two-player card game: one dragon against three dwarves</p>
             </header>
             <div class="side-pick" role="radiogroup" aria-label="Play as">
                 <For each={SIDES}>{(s) => <SideCard {...s} />}</For>
@@ -114,7 +114,7 @@ export function Lobby() {
                     </span>
                     <Show when={HOSTED}>
                         <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
-                            Challenge the room
+                            {starting() ? "Creating the game..." : "Challenge the room"}
                         </button>
                         <label class="check">
                             <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite

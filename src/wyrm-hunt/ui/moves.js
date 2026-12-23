@@ -1,8 +1,7 @@
 // Sending room events: moves, new games, joining, and revealing the creator's seed.
 import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
-import { Sfx } from "../sfx.js";
-import { sha256, randomHex, actorOf, applyAct } from "../rules.js";
+import { sha256, randomHex, actorOf } from "../rules.js";
 import { sound } from "../audio.js";
 import { turnSend, turnState } from "./turn.js";
 import { storeSet } from "./dom.js";
@@ -11,10 +10,12 @@ import { postInvite } from "./invite.js";
 import { flash, refreshView, showLobbyNote, wantInvite } from "../view/store.js";
 import { nameOf } from "./members.js";
 import { applyLocal, botSoon } from "./practice.js";
-import { describeMove, ingest, pushLog, recordEvent, seatOf } from "./room.js";
+import { sendDirect } from "./direct.js";
+import { queueMove } from "./outbox.js";
+import { ingest, playOwnMove, seatOf } from "./room.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, seenEvents, view } from "./state.js";
+import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, view } from "./state.js";
 
 export function sendGameEvent(content) {
     return ZamWidget.sendEvent(EVENT_TYPE, content);
@@ -30,95 +31,48 @@ function sealKeyText(seedHash) {
 function sealKeyOf(g) {
     return ZamGames.isV2Id(g.gid) ? sealKeyText(g.seedHash) : me + ":" + g.gid + ":seed";
 }
-/** Plays `act` for the player: at once in a practice game, else as a room event. */
-export async function sendAct(act) {
+/**
+ * Plays `act` for the player. It shows at once; in a room game it then goes to the other
+ * player's device and to the room.
+ */
+export function sendAct(act) {
     const g = curGame();
-    if (!g || !g.state || turnState() === "sending") return;
+    if (!g || !g.state) return;
     if (turnState() === "watching") {
-        flash("It is not your turn.");
+        flash("It's not your turn.");
         return;
     }
-    const slot = seatOf(g, me);
-    const st = g.state;
+    if (!g.local && !ZamWidget.hasCapability(CAP_SEND)) {
+        flash("Zam hasn't given this game permission to send moves.");
+        return;
+    }
+
     sound(act.t === "draw" ? "draw" : "lock", { v: act.t === "draw" ? 0.8 : 0.9 });
-    if (g.local) {
-        turnSend("send");
-        let legal = false;
-        try {
-            legal = applyLocal(g, me, act);
-        } finally {
-            turnSend("done");
-        }
-        if (!legal) flash("That move is not legal.");
-        refresh();
-        botSoon(g);
-        return;
-    }
-    if (!ZamWidget.hasCapability(CAP_SEND)) {
-        flash("Zam did not allow this widget to send moves.");
-        return;
-    }
-    const next = applyAct(st, act);
-    if (!next) {
-        flash("That move is not legal.");
-        refresh();
-        return;
-    }
-    const content = {
-        v: 1,
-        kind: "move",
-        n: g.n + 1,
-        act,
-        players: g.players.slice(),
-    };
-    // the move that ends the game names its winner, so the game can leave the live list
-    const end = next.winner !== -1 ? { winners: [g.players[next.winner]] } : null;
-    const who =
-        next.winner !== -1 ? g.players[1 - slot] : g.players[actorOf(next)];
-    addMention(content, who, nameOf(me) + " moved in Wyrm Hunt. Your turn.", true);
-    const saved = {
-        state: g.state,
-        n: g.n,
-        last: g.last,
-        ts: g.ts,
-        log: (g.log || []).slice(),
-    };
-    g.state = next;
-    g.n = g.n + 1;
-    g.last = { n: g.n, sender: me, act, fx: next.fx, live: false, shown: true };
-    pushLog(g, describeMove(me, act, next.fx));
-    g.ts = Date.now();
-    storeSet(seenKey(g.gid), String(g.n));
     turnSend("send");
-    playFx(next.fx, next.winner);
-    // linked just before the send, so the heads are the ones this device knows
-    ZamGames.link(g.gid, content, end);
-    try {
-        const r = await sendGameEvent(content);
-        if (r && r.event_id) {
-            seenEvents.add(r.event_id);
-            recordEvent(g.gid, r.event_id, me, "move");
-            ZamGames.note({
-                type: EVENT_TYPE,
-                sender: me,
-                content,
-                event_id: r.event_id,
-                origin_server_ts: Date.now(),
-            });
-        }
-    } catch (e) {
-        Object.assign(g, saved); // the room never saw this move
-        Sfx.cancel();
-        Sfx.play("error");
-        flash("Could not send your move. Try again.");
-    } finally {
-        turnSend("done");
-        refresh();
-    }
+    const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
+    if (!isLegal) flash("The rules don't allow that move.");
+    refresh();
+    if (g.local) botSoon(g);
+}
+/** Plays the player's move in a room game. Returns whether the rules allow it. */
+function playInRoom(g, act) {
+    if (!playOwnMove(g, act)) return false;
+    const { n, state } = g;
+    storeSet(seenKey(g.gid), String(n));
+    playFx(state.fx, state.winner);
+    sendDirect(g, n, act);
+
+    const content = { v: 1, kind: "move", n, act, players: g.players.slice() };
+    const isOver = state.winner !== -1;
+    const next = isOver ? g.players[1 - seatOf(g, me)] : g.players[actorOf(state)];
+    addMention(content, next, nameOf(me) + " moved in Wyrm Hunt. Your turn.", true);
+    // the move that ends the game names its winner, so the game can leave the live list
+    queueMove(g, { n, content, end: isOver ? { winners: [g.players[state.winner]] } : null });
+    return true;
 }
 export async function newGame(opponent, rematchOf, side) {
     if (!ZamWidget.hasCapability(CAP_SEND)) {
-        showLobbyNote("Zam did not allow this widget to send moves.", true);
+        showLobbyNote("Zam hasn't given this game permission to send moves.", true);
         return null;
     }
     const seed = randomHex(16);
@@ -147,7 +101,7 @@ export async function newGame(opponent, rematchOf, side) {
         gid = null;
     }
     if (!gid) {
-        showLobbyNote("Could not start a game in this room.", true);
+        showLobbyNote("The game couldn't be created. Check your connection and try again.", true);
         return null;
     }
     mySeeds.set(gid, seed);

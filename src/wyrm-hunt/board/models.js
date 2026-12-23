@@ -697,6 +697,7 @@ function contactShadow(radius) {
         new THREE.PlaneGeometry(radius * 2, radius * 2),
         new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
     );
+    blob.name = "contact-shadow";
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.006;
     blob.renderOrder = 1;

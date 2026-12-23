@@ -7,11 +7,13 @@ import { sound, music } from "./audio.js";
 import { cursorHex, draw, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
 import { picks, turnState } from "./ui/turn.js";
+import { listenForDirect } from "./ui/direct.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, parseLaunch } from "./ui/launch.js";
 import { lobbyReady } from "./ui/loading.js";
 import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
+import { sendWaiting } from "./ui/outbox.js";
 import { BOT, restorePractice } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
@@ -166,17 +168,28 @@ ZamWidget.onEvent((ev) => {
     }
     const g = ingest(ev, true);
     if (!g) return;
+    sendWaiting(g);
     revealDue();
     if (ui.pendingLaunch === g.gid) launch(g.gid);
-    if (view.gid === g.gid) {
-        if (ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first. You can watch this game.");
-        if (g.last && g.last.live && !g.last.shown) {
-            g.last.shown = true;
-            playFx(g.last.fx, g.state ? g.state.winner : undefined);
-        }
-        refresh();
-    } else refreshView();
+    if (view.gid === g.gid && ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first, so you can only watch this game.");
+    showNews(g);
 });
+listenForDirect(showNews);
+
+/** Redraws after a change to game `g`, and plays the other player's latest move if it has just arrived. */
+function showNews(g) {
+    if (view.gid !== g.gid) {
+        refreshView();
+        return;
+    }
+    if (g.wasCorrected) flash("The last move was not the one the room has, so the board was corrected.");
+    g.wasCorrected = false;
+    if (g.last && g.last.live && !g.last.shown) {
+        g.last.shown = true;
+        playFx(g.last.fx, g.state ? g.state.winner : undefined);
+    }
+    refresh();
+}
 
 restorePractice();
 render(App, document.getElementById("app"));
@@ -184,7 +197,7 @@ lobbyReady();
 startBoard();
 const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));
 ZamWidget.ready.then(async () => {
-    if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam did not allow this widget to send moves, so you can only watch.", true);
+    if (!ZamWidget.hasCapability(CAP_SEND)) showLobbyNote("Zam hasn't given this game permission to send moves, so you can only watch.", true);
     // the members read runs alongside the games read; names fill in when it returns
     if (ZamWidget.hasCapability(CAP_MEMBERS)) {
         hostRequest("org.matrix.msc2876.read_events", { type: "m.room.member", state_key: true })

@@ -8,10 +8,10 @@
 // index.html is the page, style.css its styles, and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
-// The models come from free asset packs (see README.md). They are downloaded at pinned
-// revisions, cached in node_modules/.cache, trimmed to the parts the board uses,
-// compressed (meshopt, then gzip, which the browser undoes with DecompressionStream), and
-// inlined as base64 strings. The music, sounds and fonts are already compressed formats,
+// The models come from free asset packs (see README.md). The dragon is in models/. The others are
+// downloaded at pinned revisions, trimmed to the parts the board uses and compressed (meshopt).
+// All are then gzipped, which the browser undoes with DecompressionStream, cached in
+// node_modules/.cache, and inlined as base64 strings. The music, sounds and fonts are already compressed formats,
 // which gzip shrinks by a few per cent at most, so they go in as they are.
 //
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
@@ -49,11 +49,8 @@ mkdirSync(cache, { recursive: true });
 const KAYKIT = "https://raw.githubusercontent.com/KayKit-Game-Assets";
 const ADVENTURERS = `${KAYKIT}/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf`;
 const HEXAGONS = `${KAYKIT}/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf`;
-// poly.pizza serves this file at a fixed address, so its hash pins the version
-const DRAGON = {
-    url: "https://static.poly.pizza/7523af18-fbad-4f98-a1e4-e88a8dacd4ff.glb",
-    sha256: "0cd6af8839fb47442a7ecc5528391ec40513664913c20aedd65ede1295af9e20",
-};
+// already compressed (see models/README.md)
+const DRAGON = "models/dragon.glb";
 
 /** Dwarf clips the board plays; the Barbarian file carries them for all three dwarves (they share one skeleton). */
 const DWARF_CLIPS = [
@@ -119,16 +116,14 @@ const SCENERY = {
     ],
 };
 
-async function download(url, sha256) {
+async function download(url) {
     const name = createHash("sha256").update(url).digest("hex").slice(0, 16) + "-" + url.split("/").pop();
     const path = join(cache, name);
-    const sum = (b) => createHash("sha256").update(b).digest("hex");
-    if (existsSync(path) && (!sha256 || sum(readFileSync(path)) === sha256)) return readFileSync(path);
+    if (existsSync(path)) return readFileSync(path);
     console.log(`Downloading ${url}`);
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
     const bytes = Buffer.from(await res.arrayBuffer());
-    if (sha256 && sum(bytes) !== sha256) throw new Error(`${url}: SHA-256 mismatch`);
     writeFileSync(path, bytes);
     return bytes;
 }
@@ -166,11 +161,6 @@ async function buildCharacter(io, name) {
     return io.writeBinary(await compress(doc));
 }
 
-async function buildDragon(io) {
-    const doc = await io.readBinary(await download(DRAGON.url, DRAGON.sha256));
-    return io.writeBinary(await compress(doc));
-}
-
 /** One file with every scenery piece as a top-level node named after the piece. */
 async function buildScenery(io) {
     const doc = await io.readJSON({ json: { asset: { version: "2.0" } }, resources: {} });
@@ -197,12 +187,13 @@ async function buildScenery(io) {
 function modelSources() {
     const characters = Object.keys(CHARACTER_PARTS).map((name) => `${ADVENTURERS}/${name}.glb`);
     const scenery = Object.entries(SCENERY).flatMap(([folder, names]) => names.map((name) => `${HEXAGONS}/${folder}/${name}.gltf`));
-    return [DRAGON.url, ...characters, ...scenery];
+    return [...characters, ...scenery];
 }
 
-/** The compressed models as a JS module of base64 strings, cached until this file changes. */
+/** The compressed models as a JS module of base64 strings, cached until this file or the dragon changes. */
 async function assetModule() {
-    const key = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).digest("hex").slice(0, 16);
+    const dragon = readFileSync(join(here, DRAGON));
+    const key = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).update(dragon).digest("hex").slice(0, 16);
     const path = join(cache, `assets-${key}.js`);
     if (existsSync(path)) return readFileSync(path, "utf8");
     await MeshoptEncoder.ready;
@@ -210,7 +201,7 @@ async function assetModule() {
         "meshopt.encoder": MeshoptEncoder,
     });
     const assets = {
-        dragon: await buildDragon(io),
+        dragon,
         barbarian: await buildCharacter(io, "Barbarian"),
         knight: await buildCharacter(io, "Knight"),
         rogue: await buildCharacter(io, "Rogue"),
@@ -332,7 +323,7 @@ function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({
-        local: files.filter((path) => packagePath(path) === null),
+        local: [DRAGON, ...files.filter((path) => packagePath(path) === null)],
         packages: [...files.map(packagePath).filter(Boolean), ...fonts],
         downloads: modelSources(),
     });

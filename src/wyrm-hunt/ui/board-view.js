@@ -32,7 +32,7 @@ async function createBoard(stage, options) {
         }
     }
     const board = await createFlatBoard(stage, options);
-    if (wanted !== "flat") showLobbyNote("Graphics acceleration is off, so you see a simpler board. Turn it on in the browser's settings for the 3D one.");
+    if (wanted !== "flat") showLobbyNote("Your browser can't draw the 3D board, so you see a flat one. To get the 3D board, turn on graphics acceleration in the browser's settings.");
     return board;
 }
 

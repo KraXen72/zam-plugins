@@ -4,6 +4,9 @@ import { ZamWidget } from "../widget-api.js";
 export const EVENT_TYPE = "moe.crafty.wyrmhunt";
 export const CAP_SEND = "org.matrix.msc2762.send.event:" + EVENT_TYPE;
 export const CAP_IMAGE = "org.matrix.msc2762.send.event:m.room.message#m.image";
+// moves sent from device to device (see direct.js)
+export const DIRECT_TYPE = "moe.crafty.wyrmhunt.move";
+export const CAP_DIRECT_SEND = "org.matrix.msc3819.send.to_device:" + DIRECT_TYPE;
 export const CAP_READ_IMAGES =
     "org.matrix.msc2762.receive.event:m.room.message#m.image";
 export const CAP_TEXT = "org.matrix.msc2762.send.event:m.room.message#m.text";
@@ -51,7 +54,10 @@ export const HOSTED = window.parent !== window && !!ZamWidget.userId;
 // gid -> { gid, creator, players: [dragon user|null, dwarves user|null], seedHash, sealed,
 //          creatorSeed, joins (every join seen, oldest first), join (the seated one), acceptedJoin
 //          (the id the start names), joinSeed, invited (the opponent was named), state (rules state or null), n, last, cancelled, log,
-//          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts }
+//          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts,
+//          early (moves shown before the room has them, see early.js), outbox (the player's moves still
+//          to be sent, see outbox.js), direct (move number -> act that arrived from the other player's
+//          device), wasCorrected (the room had another move than an early one) }
 export const games = new Map();
 export const seenEvents = new Set();
 export const gameEvents = new Map();

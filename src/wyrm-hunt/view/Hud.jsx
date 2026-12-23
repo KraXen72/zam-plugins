@@ -13,7 +13,7 @@ import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
-import { choosingArea, incomingWounds } from "./model.js";
+import { choosingArea, incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, watch } from "./store.js";
 
@@ -40,6 +40,7 @@ export function TopBar() {
                     cards: st ? st.hands[s].length : null,
                     active: !!st && st.winner === -1 && actorOf(st) === s,
                     mine: s === slot,
+                    sending: s === slot ? sendingNote(g) : "",
                 })),
                 canResign: !finished && slot !== -1,
                 // resigning a game nobody has joined cancels it
@@ -78,6 +79,11 @@ export function TopBar() {
                         >
                             <Wax kind={side ? "woad" : ""} icon={side ? "dwarf" : "dragon"} />
                             <span class="who">{p().who}</span>
+                            <Show when={p().sending}>
+                                <span class="sending" title={p().sending}>
+                                    <Icon name="wait" />
+                                </span>
+                            </Show>
                             <Show when={p().cards !== null}>
                                 <span class="cards" title={p().cards + " cards in hand"}>
                                     <Icon name="hand" />
@@ -144,7 +150,7 @@ export function HuntTimer() {
         <Show when={left() !== null}>
             <div
                 class={"fuse" + (left() <= 8 ? " low" : "")}
-                title="Dwarf cards left in deck and hand. When they run out, the dragon wins."
+                title="The cards the dwarves have left, in their deck and hand. When they run out, the dragon wins."
                 style={{ "--left": String(left() / DWARF_DECK_SIZE) }}
             >
                 <Wax class="end" kind="woad" icon="wait" />
@@ -164,7 +170,7 @@ export function HuntTimer() {
 
 const AREA_ICON = ["armor", "flight", "fire", "move"];
 /** What a full wound area takes from the dragon. */
-const AREA_LOSS = ["", "it can no longer fly", "it can no longer breathe fire", "it can no longer move"];
+const AREA_LOSS = ["", "the dragon can't fly", "the dragon can't breathe fire", "the dragon can't move"];
 
 /**
  * A row of blood-drop spaces. Wounds fill them; the `coming` wounds of an attack being picked
@@ -216,7 +222,7 @@ export function DragonLedger() {
                         lost: a > 0 && w >= A.cap,
                         losing: coming > 0 && w < A.cap && w + coming >= A.cap,
                         pick: choosing && a > 0 && w < A.cap,
-                        title: a === 0 ? "Armour: the first " + A.cap + " wounds land here" : A.name + ": " + w + " of " + A.cap + " wounds. When full, " + AREA_LOSS[a] + ".",
+                        title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, " + AREA_LOSS[a] + ".",
                     };
                 }),
             };
@@ -229,7 +235,7 @@ export function DragonLedger() {
             <div class="ledger-head">
                 <Wax icon="dragon" />
                 <h3 class="ledger-title">Dragon</h3>
-                <span class="tally" title="Wounds left to slay the dragon">
+                <span class="tally" title="Wounds left until the dragon dies">
                     <span class="num">{model().left}</span>
                     <span class="slot wound" />
                 </span>
@@ -253,7 +259,7 @@ export function DragonLedger() {
                 )}
             </Index>
             <Show when={model().netted}>
-                <div class="lrow netted" title="Netted: the dragon can't move or fly until it breaks free">
+                <div class="lrow netted" title="The dragon is caught in a net. It can't move or fly until it breaks free.">
                     <Icon name="net" />
                     <span class="name">Netted</span>
                     <span class="slots">
@@ -299,7 +305,7 @@ export function DwarfLedger() {
                         <span class="name">
                             {d().name}
                             <Show when={d().i === 1}>
-                                <span class={"fury-chip" + (model().fury === "used" ? " used" : "")} title={model().fury === "used" ? "Fury used" : "Fury: once a game, the Warden takes a wound for a third action"}>
+                                <span class={"fury-chip" + (model().fury === "used" ? " used" : "")} title={model().fury === "used" ? "Fury used" : "Fury: once per game, the Warden can take a wound to give the dwarves a third action"}>
                                     <Icon name="fury" />
                                 </span>
                             </Show>
@@ -357,7 +363,7 @@ export function FuryButton() {
     };
     return (
         <Show when={show()}>
-            <button type="button" class="btn fury" title="The Warden loses 1 health; the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
+            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
                 <Orb state="plus" />
                 Fury
             </button>

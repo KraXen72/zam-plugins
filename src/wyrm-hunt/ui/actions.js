@@ -28,7 +28,7 @@ export async function joinOpenGame() {
     try {
         await joinGame(g);
     } catch (e) {
-        flash("Could not join this game.");
+        flash("You couldn't join the game. Check your connection and try again.");
     }
 }
 
@@ -67,13 +67,14 @@ export async function resign() {
     addMention(content, other, nameOf(me) + " resigned your Wyrm Hunt game.");
     // the resignation ends the game: the other player wins
     ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
+    flash("Sending your resignation...");
     try {
         const r = await sendGameEvent(content);
         // never older than what was seen already: a slow clock must not turn a resignation into a cancel
         ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
         refresh();
     } catch (e) {
-        flash("Could not reach the room.");
+        flash("Your resignation wasn't sent. Check your connection and try again.");
     }
 }
 
@@ -123,7 +124,7 @@ export async function deleteGame() {
             failed++;
         }
     }
-    showLobbyNote(failed ? "Some of the game's events could not be deleted." : "Game deleted.", !!failed);
+    showLobbyNote(failed ? "Part of the game couldn't be deleted, so the other player may still see it." : "Game deleted.", !!failed);
 }
 
 /** Hides the result of a finished game, so the player can look at the board in colour. */

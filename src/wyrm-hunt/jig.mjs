@@ -25,7 +25,7 @@ export const DWARF_HAND = ["strike 1/step 1", "crossbow 1/march 1", "step 1/shie
 export const PIECES = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [2, -2]] };
 export const LOG = [
     { n: 1, sender: "@computer:practice", side: DWARVES, text: "played Step 1." },
-    { n: 2, sender: "@computer:practice", side: DWARVES, text: "played Crossbow 1: dragon wounded (Armor).", passes: DRAGON },
+    { n: 2, sender: "@computer:practice", side: DWARVES, text: "played Crossbow 1: dragon wounded (Armour).", passes: DRAGON },
     { n: 3, sender: "@you:local", side: DRAGON, text: "drew two cards." },
 ];
 
