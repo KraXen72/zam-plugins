@@ -105,7 +105,8 @@ export function play(match, person, { n, act }, now) {
     if (!next) return { error: "The rules don't allow that move." };
     match.state = next;
     match.n++;
-    match.moves.push({ n: match.n, side, act, fx: next.fx });
+    // `netted` and `winner` are for the line about the move (see describeMove in ui/room.js)
+    match.moves.push({ n: match.n, side, act, fx: next.fx, netted: next.dragon.netted, winner: next.winner });
     match.lastMoveAt = now;
     if (next.winner !== -1) countWin(match);
     return {};

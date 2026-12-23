@@ -3,7 +3,7 @@ import { Sfx } from "../sfx.js";
 import { music } from "../audio.js";
 import { refreshView } from "../view/store.js";
 import { draw, resize } from "./board-view.js";
-import { syncTurn } from "./turn.js";
+import { syncTurn, turnState } from "./turn.js";
 import { storeGet, storeSet } from "./dom.js";
 import { awaitResult } from "./ending.js";
 import { syncLessons } from "./lessons.js";
@@ -90,7 +90,9 @@ export function closeDeleted(gid) {
 export function refresh() {
     const g = curGame();
     if (g) markSeen(g);
-    syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
+    // an online move on its way to the server stays "sent" until the server answers, so no other one can follow it
+    const isMoveOnItsWay = !!g?.sending && turnState() === "sent";
+    if (!isMoveOnItsWay) syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
     syncLessons();
     if (g) awaitResult(g);
     refreshView();

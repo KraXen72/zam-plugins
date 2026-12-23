@@ -4,7 +4,7 @@ import { createEffect, createMemo, For, onMount, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { rematch } from "../ui/actions.js";
 import { shownResult } from "../ui/ending.js";
-import { closeGame } from "../ui/screens.js";
+import { closeGame, curGame } from "../ui/screens.js";
 import { CARDS, KIND_NAME } from "../rules.js";
 import { ui } from "../ui/state.js";
 import { optionText } from "./cardText.js";
@@ -64,6 +64,8 @@ export function Ending(props) {
 
 /** Another game with the same players, on the same sides or swapped. */
 function PlayAgain() {
+    // an online match offers the rematch to the other player first
+    if (curGame()?.online) return <ui.online.Rematch />;
     return (
         <>
             <button type="button" class="btn primary big" disabled={isOnItsWay("rematch")} onClick={() => rematch(false)}>

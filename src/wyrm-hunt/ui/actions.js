@@ -11,7 +11,7 @@ import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { mergeRematches, seatOf } from "./room.js";
 import { maySend, roomErrand } from "./room-errand.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
-import { games, me } from "./state.js";
+import { games, me, ui } from "./state.js";
 
 /** Starts a game against the computer on this device. */
 export function startPractice(side, level) {
@@ -71,6 +71,10 @@ function armed(button) {
 export async function resign() {
     const g = curGame();
     if (!g || !armed("resign")) return;
+    if (g.online) {
+        ui.online.resign();
+        return;
+    }
     if (g.local) {
         clearTimeout(g.botTimer);
         g.resignedBy = seatOf(g, me);

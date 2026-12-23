@@ -231,9 +231,9 @@ export function dropErrands(g) {
 export function hasJoined(g) {
     return g.joins.some((join) => join.sender === me);
 }
-/** Whether this player may take the seat that is free, or the one that was kept for them. */
+/** Whether this player may take the seat that is free, or the one that was kept for them. An online match has a form of its own for that (view/Online.jsx). */
 export function canJoin(g) {
-    return !g.state && !g.cancelled && g.creator !== me && !hasJoined(g) && (seatOf(g, me) !== -1 || g.players.includes(null));
+    return !g.online && !g.state && !g.cancelled && g.creator !== me && !hasJoined(g) && (seatOf(g, me) !== -1 || g.players.includes(null));
 }
 /** Whether this player joined the game, but the creator accepted somebody else. */
 export function lostSeat(g) {
@@ -415,6 +415,8 @@ export function resultText(g) {
     if (g.cancelled) return "This game was cancelled.";
     if (g.resignedBy !== -1 && g.resignedBy !== undefined)
         base = nameOf(g.players[g.resignedBy]) + " resigned.";
+    else if (st.reason === "claim")
+        base = nameOf(g.players[1 - st.winner]) + " left the game.";
     else if (st.winner === 0)
         base =
             st.reason === "time"

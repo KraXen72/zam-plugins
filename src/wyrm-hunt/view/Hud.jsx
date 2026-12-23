@@ -25,6 +25,9 @@ const game = () => {
     return curGame();
 };
 
+/** Whether game `g` has a second player, so resigning it is more than cancelling. An online game has one once it is dealt. */
+const hasOpponent = (g) => (g.online ? !!g.state : !!g.players[1]);
+
 /** Three dots in a column, for the phone's tool menu. */
 const MORE_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="19" r="2.2" fill="currentColor"/></svg>';
 
@@ -64,7 +67,7 @@ export function TopBar() {
                 })),
                 canResign: !finished && slot !== -1,
                 // resigning a game nobody has joined cancels it
-                resignLabel: armed === "resign" ? (g.players[1] ? "Tap again to resign" : "Tap again to cancel") : g.players[1] ? "Resign" : "Cancel game",
+                resignLabel: armed === "resign" ? (hasOpponent(g) ? "Tap again to resign" : "Tap again to cancel") : hasOpponent(g) ? "Resign" : "Cancel game",
                 canDelete: finished && slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
                 deleteLabel: armed === "delete" ? "Tap again to delete" + (g.local ? "" : " for both players") : g.local ? "Delete" : "Delete for both",
                 armed,

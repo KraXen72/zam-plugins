@@ -17,7 +17,7 @@ import { playOwnMove, seatOf } from "./room.js";
 import { maySend, roomErrand } from "./room-errand.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { CAP_SEND, games, HEX32, me, mySeeds } from "./state.js";
+import { CAP_SEND, games, HEX32, me, mySeeds, ui } from "./state.js";
 
 /**
  * The text a new game's seed is sealed with, for the creator's own devices. A v2 game's id
@@ -45,7 +45,7 @@ export function sendAct(act) {
         say("It's not your turn.");
         return;
     }
-    if (!g.local && !maySend(g.gid)) {
+    if (!g.local && !g.online && !maySend(g.gid)) {
         // back to the state the rules call for: the turn machine waits for this move to go
         refresh();
         return;
@@ -55,6 +55,12 @@ export function sendAct(act) {
     stopWaiting(awaited());
     endSentence(sentence());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
+    if (g.online) {
+        // the server checks the move; the board changes when it answers
+        ui.online.play(g, act);
+        refresh();
+        return;
+    }
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) say("The rules don't allow that move.", { isNews: true });
     refresh();

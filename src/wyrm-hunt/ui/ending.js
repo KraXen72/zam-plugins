@@ -42,6 +42,7 @@ export function shownResult() {
 function endingReason(g) {
     const st = g.state;
     if (g.resignedBy !== -1 && g.resignedBy !== undefined) return { who: nameOf(g.players[g.resignedBy]), reason: "resigned." };
+    if (st.reason === "claim") return { who: nameOf(g.players[1 - st.winner]), reason: "left the game." };
     if (st.winner === SIDE_DWARVES) return { reason: "The dwarves killed the dragon." };
     if (st.reason === "time") return { reason: "The dwarves ran out of cards, and the dragon got away." };
     return { reason: "All three dwarves are dead." };

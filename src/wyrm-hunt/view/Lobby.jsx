@@ -44,7 +44,8 @@ export function Lobby() {
         const playing = [];
         const all = Array.from(games.values()).sort((a, b) => b.ts - a.ts);
         for (const g of all) {
-            if (g.merged) continue;
+            // an online match is reached through its link or **Continue your match**
+            if (g.merged || g.online) continue;
             const slot = seatOf(g, me);
             if (isDone(g)) {
                 if (slot !== -1 && !g.cancelled) done.push(g);
@@ -137,6 +138,7 @@ export function Lobby() {
                         <ShakeToggle />
                     </span>
                 </div>
+                {ui.online && <ui.online.LobbyPanel />}
                 <Show when={lobbyNote()}>{(note) => <p ref={noteLine} class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
@@ -153,6 +155,7 @@ export function Lobby() {
                     </section>
                 </Show>
             </div>
+            {ui.online && <ui.online.LobbyNotice />}
         </section>
     );
 }
