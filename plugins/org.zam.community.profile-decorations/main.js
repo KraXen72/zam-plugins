@@ -1601,6 +1601,7 @@ function isRowAuthorAvatar(img, box) {
     return false;
   }
 }
+var NOT_FOOTER_SELECTOR = ["[data-chat-area]", ...["room-header", "timeline", "composer", "member-list", "call"].map((r) => `[data-zam-region="${r}"]`)].join(",");
 function isFooterAvatar(img, box) {
   try {
     if (isTimelineAvatar(img)) return false;
@@ -1608,6 +1609,9 @@ function isFooterAvatar(img, box) {
     // The account menu's avatars sit in buttons too, but its rows aren't
     // the account panel: no nameplate there.
     if (img.closest(".fixed.inset-0.isolate")) return false;
+    // A DM's room header has the peer's avatar in a positioned button too;
+    // taken for the account panel, it put the nameplate behind the whole chat.
+    if (img.closest(NOT_FOOTER_SELECTOR)) return false;
     const anchor = box.parentElement;
     if (!anchor || anchor.tagName.toLowerCase() !== "button") return false;
     return window.getComputedStyle(anchor).position !== "static";
@@ -1619,6 +1623,9 @@ function footerPanelOf(box) {
   try {
     const panel = box.parentElement?.parentElement?.parentElement ?? null;
     if (!panel || panel.tagName.toLowerCase() !== "div") return null;
+    // The account panel is a small bar: never a wrapper around (or itself)
+    // one of Zam's regions.
+    if (panel.matches("[data-zam-region]") || panel.querySelector("[data-zam-region]")) return null;
     return panel;
   } catch {
     return null;
