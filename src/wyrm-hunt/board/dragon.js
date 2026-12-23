@@ -7,9 +7,10 @@ import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
 import { DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import { bakeClip } from "../anim/bake.js";
+import { Blender } from "../anim/blend.js";
 import {
     BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, DRAGON_CLIPS, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
-    FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
+    FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
 
@@ -31,7 +32,7 @@ const WALK_EASE = 0.22;
 const TURN_TIME = 0.42;
 const TURN_STEPS = 0.3;
 /** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
-const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.1, guard: 0.12, fall: 0.15 };
+const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
 const FADE = 0.2;
 /** What the dragon does with nothing else to do (see poseAtRest). */
 const RESTING = new Set(["idle", "walk", "turn", "netted"]);
@@ -138,6 +139,7 @@ export const dragonMethods = {
             baseMaterials,
             mixer,
             actions,
+            blender: new Blender(actions.idle),
             states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
             // board time until which a crossfade between two clips runs
@@ -186,13 +188,13 @@ export const dragonMethods = {
     playDragon(name, at = 0) {
         const D = this.dragon;
         if (D.clip === name) return;
-        const from = D.actions[D.clip];
         const to = D.actions[name];
-        to.reset();
-        to.time = at;
+        // a loop still fading out goes on from where it is
+        if (!RESTING.has(name) || !D.blender.weightOf(to)) to.reset();
+        if (at) to.time = at;
         to.play();
         const fade = FADES[name] ?? FADE;
-        from.crossFadeTo(to, fade, false);
+        D.blender.fadeTo(to, fade);
         D.clip = name;
         D.fadeUntil = this.time + fade;
     },
@@ -227,7 +229,7 @@ export const dragonMethods = {
         D.model.position.set(0, 0, 0);
         for (const mat of D.materials) if (mat.name !== "Yellow") mat.emissive.setRGB(0, 0, 0);
         D.mixer.stopAllAction();
-        D.actions.idle.reset().play();
+        D.blender.start(D.actions.idle.reset().play());
         D.clip = "idle";
         D.states.send("reset");
     },
@@ -246,6 +248,7 @@ export const dragonMethods = {
         }
         // a fallen dragon lies still
         if (D.fall > 0 && !held && D.states.send("fall") && D.fall >= FALL_TIME) D.actions.fall.time = D.actions.fall.getClip().duration;
+        D.blender.update(dt);
         D.mixer.update(dt);
 
         // walking on its base or flying between hexes
@@ -503,6 +506,8 @@ export const dragonMethods = {
             if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - FALL_IMPACT) / 1.1)) + 0.05;
 
         if (before < FALL_IMPACT && s >= FALL_IMPACT) {
+            this.cue("thud");
+            this.shakeCamera(0.09);
             // dust under its chest and its hips, the length of the flank that hits the ground
             D.model.updateWorldMatrix(true, false);
             for (const z of [0.25, -0.4]) {
@@ -511,6 +516,7 @@ export const dragonMethods = {
             }
         }
         if (before < FALL_HEAD_DOWN && s >= FALL_HEAD_DOWN) {
+            this.cue("thud", 0.5);
             // a smaller puff where the head hits the ground, a beat after the body
             const at = mouthTip(D.bones).setY(0.12);
             this.sparkBurst(at, null, { color: "#9a8466", count: 18, speed: 1.4, size: 0.4, life: 1.2, dust: true });
@@ -571,6 +577,8 @@ export const dragonMethods = {
                 run: () => {
                     const d = this.dwarves[target];
                     this.dragonFlinch(0.4, false);
+                    this.cue("clang");
+                    this.shakeCamera(0.03);
                     // the dwarf is shoved back hard behind his guard but holds
                     this.shoveDwarf(target);
                     if (DWARF_SHIELD[target]) this.playDwarf(target, "Block_Hit", { fade: 0.08 });
@@ -586,6 +594,8 @@ export const dragonMethods = {
             events.push({
                 at: BITE_CONTACT,
                 run: () => {
+                    this.cue("strike");
+                    this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
                     this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s));
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
@@ -633,6 +643,8 @@ export const dragonMethods = {
         const D = this.dragon;
         const at = D.bones["Claw" + side].getWorldPosition(new THREE.Vector3());
         at.y -= 0.05;
+        this.cue("thud", 0.6);
+        this.shakeCamera(0.03);
         const out = at.clone().sub(D.figure.position).setY(0).normalize().multiplyScalar(0.35);
         this.sparkBurst(at, out, { color: "#9a8466", count: 22, speed: 1.8, size: 0.45, life: 1.1, dust: true });
     },
@@ -660,7 +672,7 @@ export const dragonMethods = {
         next.reset();
         next.time = playing.time;
         next.play();
-        playing.crossFadeTo(next, 0.1, false);
+        D.blender.fadeTo(next, 0.1);
     },
 
     /**
@@ -712,6 +724,8 @@ export const dragonMethods = {
             to.y = 0.4;
             // the flames keep leaving the mouth as the head moves while it breathes out
             this.fire.start(() => mouthTip(D.bones), to, blockers, via);
+            // the flames roar as long as they pour
+            for (const at of [0, 0.3, 0.6, 0.9]) this.later(at, () => this.cue("fire"));
         });
         // the flame front travels the burst's length in about 0.6 s (see FireBurst.tick)
         let last = start;
@@ -729,6 +743,7 @@ export const dragonMethods = {
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
+                    this.cue("clang", 0.6);
                     const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
                     this.sparkBurst(spot, toDragon, { color: "#ffb060" });
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
@@ -756,7 +771,14 @@ export const dragonMethods = {
      * dies away and it begins to come down (ROAR_END).
      */
     dragonRoar() {
-        this.dragon.act = { kind: "roar", t: 0, events: this.stompDust(ROAR_STOMPS) };
+        const outcry = {
+            at: ROAR_START,
+            run: () => {
+                this.cue("roar");
+                this.shakeCamera(0.022, ROAR_END - ROAR_START - 0.2);
+            },
+        };
+        this.dragon.act = { kind: "roar", t: 0, events: [outcry, ...this.stompDust(ROAR_STOMPS)] };
         this.dragon.states.send("roar");
         return ROAR_END;
     },
@@ -821,6 +843,8 @@ export const dragonMethods = {
     dragonTouchdown() {
         const D = this.dragon;
         D.holdUntil = this.time + LAND_SETTLED - LAND_TOUCHDOWN;
+        this.cue("thud", 0.8);
+        this.shakeCamera(0.055);
         this.sparkBurst(D.figure.position.clone().setY(0.12), null, { color: "#9a8466", count: 32, speed: 1.9, size: 0.5, life: 1.3, dust: true });
     },
 

@@ -90,6 +90,7 @@ function usablePowerPreference(allowEmulated) {
  * @param {object} options
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
  * @param {() => void} [options.onArt] called once every card picture is baked
+ * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
  * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
@@ -162,6 +163,7 @@ class Board {
         this.bolts = [];
         this.pops = [];
         this.sparks = [];
+        this.shake = null;
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -401,6 +403,7 @@ class Board {
         this.timers.length = 0;
         this.pendingAttack = null;
         this.clearEffects();
+        this.shake = null;
         this.fire.stop();
         for (const b of this.bolts) this.scene.remove(b.holder);
         this.bolts = [];
@@ -428,7 +431,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.timers.length > 0 || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.timers.length > 0 || !!this.shake || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -466,8 +469,11 @@ class Board {
         this.animateBolts(dt);
         this.animateSparks(dt);
         if (this.windTime) this.windTime.value = this.time;
+        const shake = this.stepShake(dt);
+        if (shake) this.camera.position.add(shake);
         this.composer.render(dt);
         this.placeLabels();
+        if (shake) this.camera.position.sub(shake);
     }
 
     placeLabels() {

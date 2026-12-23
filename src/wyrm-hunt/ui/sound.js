@@ -7,6 +7,9 @@ import { seatOf } from "./room.js";
 import { curGame } from "./screens.js";
 import { FX_SOUND, me, ui } from "./state.js";
 
+/** The effects whose sounds the 3D board plays itself, as each blow lands. */
+const BOARD_CUES = new Set(["fire", "net", "hit", "wound", "dead", "block", "fury"]);
+
 export function playFx(fx, winner) {
     const list = fx || [];
     const won = winner !== undefined && winner !== null && winner !== -1;
@@ -18,8 +21,8 @@ export function playFx(fx, winner) {
     const turn = list.find((f) => f.t === "turn");
     if (turn && g && !won) turnSplash(g, turn.side);
     if (won) ui.endingAt = performance.now() + endingDelay(winner);
-    const start = () => {
-        playSounds(list.filter((f) => !moves.includes(f)));
+    const start = (boardCues = false) => {
+        playSounds(list.filter((f) => !moves.includes(f) && !(boardCues && BOARD_CUES.has(f.t))));
         if (!won) return;
         const mine = seatOf(curGame() || { players: [] }, me);
         Sfx.later(250, mine === -1 || winner === mine ? "win" : "lose");

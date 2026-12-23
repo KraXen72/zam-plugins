@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
+import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
 import { fallClip, fallLands, fallSink } from "../anim/dwarf-clips.js";
 
@@ -131,7 +132,7 @@ export const dwarfMethods = {
             idle.play();
             idle.timeScale = IDLE_PACE[i];
             idle.time = Math.random() * idle.getClip().duration;
-            return { figure, root, base, bones, mixer, actions, current: idle };
+            return { figure, root, base, bones, mixer, actions, blender: new Blender(idle), current: idle };
         };
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
@@ -208,17 +209,15 @@ export const dwarfMethods = {
         // nothing moves a dwarf who has fallen
         if (d.lie && name !== "Fall") return;
         d.stepping = false;
-        const before = d.current;
-        next.reset();
+        // a loop still fading out goes on from where it is
+        if (!loop || !d.blender.weightOf(next)) next.reset();
         next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
         next.clampWhenFinished = true;
         next.timeScale = speed;
-        next.time = at;
-        if (before !== next) {
-            next.crossFadeFrom(before, fade, false);
-            d.fadeUntil = this.time + fade;
-        }
+        if (at) next.time = at;
         next.play();
+        d.blender.fadeTo(next, fade);
+        d.fadeUntil = this.time + fade;
         d.current = next;
         d.mixer.removeEventListener("finished", d.onFinished);
         d.onFinished = (e) => {
@@ -267,6 +266,7 @@ export const dwarfMethods = {
             idle.reset().setLoop(THREE.LoopRepeat, Infinity).play();
             idle.timeScale = IDLE_PACE[i];
             idle.time = at;
+            d.blender.start(idle);
             d.current = idle;
         });
     },
@@ -457,7 +457,9 @@ export const dwarfMethods = {
     throwDwarf(i, strength = 1) {
         const d = this.dwarves[i];
         d.knock = { t: 0, away: this.awayFromDragon(d), strength, thrown: true };
-        this.playDwarf(i, "Hit_B", { at: 0.08, fade: 0.08 });
+        // out of the dragon's jaws he is bent back already
+        if (d.current === d.actions.Hit_B) d.current.timeScale = 1;
+        else this.playDwarf(i, "Hit_B", { at: 0.08, fade: 0.1 });
     },
 
     /** A blow on his guard shoves dwarf i back on his heels; he holds, and steps up again. */
@@ -478,7 +480,7 @@ export const dwarfMethods = {
      */
     shakeDwarf(i, len, swing) {
         this.dwarves[i].shake = { t: 0, len, swing };
-        this.playDwarf(i, "Hit_B", { at: 0.05, hold: true, speed: 0.3, fade: 0.08 });
+        this.playDwarf(i, "Hit_B", { at: 0.05, speed: 0.3, fade: 0.1 });
     },
 
     /**
@@ -541,6 +543,7 @@ export const dwarfMethods = {
         for (const [bone, was] of d.layers) bone.quaternion.copy(was);
         d.layers.clear();
         if (d.swing) this.paceSwing(d);
+        d.blender.update(dt);
         d.mixer.update(dt);
         if (d.shake) this.dangleLegs(d);
         if (d.parry) this.parryPose(d, dt);
@@ -722,6 +725,7 @@ export const dwarfMethods = {
         }
         this.playDwarf(i, "Fall", { hold: true, fade: 0.12 });
         this.later(fallLands(i), () => {
+            this.cue("thud", 0.45);
             const at = d.bones.hips.getWorldPosition(new THREE.Vector3()).setY(0.1);
             this.sparkBurst(at, null, { color: "#9a8466", count: 16, speed: 1.2, size: 0.32, life: 1, dust: true });
         });

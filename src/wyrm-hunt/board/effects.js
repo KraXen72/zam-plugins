@@ -5,7 +5,37 @@ import * as THREE from "three";
 import { puffTextureOf } from "./models.js";
 import { fireTexture } from "./fire.js";
 
+/** How fast the camera's shake swings, in radians a second, across, up and along. */
+const SHAKE = [47, 59, 41];
+/** How long a shake takes to die away, in seconds. */
+const SHAKE_FADE = 0.35;
+
+const SHAKE_OFFSET = new THREE.Vector3();
+
 export const effectMethods = {
+    /** Tells the game to play sound `name` now, at `volume` (0..1): a blow is heard as it lands (see ui/sound.js). */
+    cue(name, volume = 1) {
+        this.options.onCue?.(name, volume);
+    },
+
+    /** Shakes the camera by up to `strength` units, for `length` seconds before it dies away. */
+    shakeCamera(strength, length = 0) {
+        this.shake = { t: 0, strength, length };
+    },
+
+    /** How far the camera's shake has moved it in this frame, or null when it is still. */
+    stepShake(dt) {
+        const s = this.shake;
+        if (!s) return null;
+        s.t += dt;
+        const left = 1 - Math.max(0, s.t - s.length) / SHAKE_FADE;
+        if (left <= 0) {
+            this.shake = null;
+            return null;
+        }
+        return SHAKE_OFFSET.fromArray(SHAKE.map((speed) => Math.sin(s.t * speed) * s.strength * left * left));
+    },
+
     /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
     popText(figure, height, text, kind) {
         const el = document.createElement("div");

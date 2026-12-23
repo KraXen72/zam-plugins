@@ -23,14 +23,15 @@ export const playMethods = {
      * Animates the effects of a move. `winner` is the side that just won, if any. The
      * dragon's own move starts at once (see update); while the dragon is on its way, the
      * rest waits until it has arrived, so it never bites, guards or takes a blow on the move.
-     * `onStart` runs when the rest starts, so the move's sounds play with it.
+     * `onStart(true)` runs when the rest starts; the true says that the board plays the sounds of
+     * the blows itself, as they land (see cue).
      */
     play(fx, winner, reason, onStart) {
         const list = fx || [];
         const move = list.find((f) => f.t === "dragon");
         if (move) this.dragon.nextFly = !!move.fly;
         const start = () => {
-            onStart();
+            onStart(true);
             this.playEffects(list, winner, reason);
         };
         if (!this.dragonAfterLanding(start)) start();
@@ -85,6 +86,7 @@ export const playMethods = {
                 this.later(wait, () => {
                     this.faceDragon(2, true);
                     this.playDwarf(2, "Throw");
+                    this.later(NET_RELEASE, () => this.cue("net"));
                 });
             } else if (f.t === "hit")
                 this.later(delay, () => {
@@ -94,12 +96,16 @@ export const playMethods = {
             else if (f.t === "block" && f.target >= 0)
                 this.later(delay, () => {
                     this.blockDwarf(f.target);
+                    this.cue("clang");
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             else if (f.t === "block") {
                 // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
                 this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
-                this.later(delay, () => this.popText(this.dragon.figure, 1.7, "Guarded", "blocked"));
+                this.later(delay, () => {
+                    this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
+                    this.cue("thud", 0.5);
+                });
             }
             else if (f.t === "wound") {
                 // several wounds from one hit rise one after another
@@ -107,6 +113,7 @@ export const playMethods = {
                 if (!n) this.dragonFallsWith(delay);
                 this.later(delay + n * 0.18, () => {
                     this.dragonFlinch(1);
+                    this.cue("strike");
                     this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
                 });
             }
@@ -125,6 +132,7 @@ export const playMethods = {
 
     /** A blow lands on dwarf `i` and throws him back; the one that kills him (`dies`) fells him. */
     strikeDwarf(i, dies) {
+        this.cue("strike");
         if (dies) this.fellDwarf(i);
         else this.throwDwarf(i);
     },
