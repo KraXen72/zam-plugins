@@ -3,6 +3,8 @@
 //   pnpm build:wyrm-hunt         (then pnpm build:widgets)
 //   pnpm build:wyrm-hunt --watch (rebuilds on every change in this folder)
 //   pnpm build:wyrm-hunt --web   (the web build in _artifacts/wyrm-hunt-web/; see writeWeb)
+//   pnpm build:wyrm-hunt --online (the web build with online matches, in _artifacts/wyrm-hunt-online/,
+//                                  served by the Worker in online/)
 //
 // Zam runs a widget as one self-contained HTML file, so the build inlines everything:
 // index.html is the page, style.css its styles, and game.js the entry of a script bundle
@@ -44,10 +46,16 @@ import { cachedModelBytes, fetchedModelSource, inlineModelSource, packedModelSou
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const widgetFile = join(root, "widgets", "com.zam.wyrm-hunt", "widget.html");
-const WEB = process.argv.includes("--web");
+/** The online build is the web build, started from online/entry.js and served from the site's root. */
+const ONLINE = process.argv.includes("--online");
+const WEB = ONLINE || process.argv.includes("--web");
 /** Whether the files the script needs go next to it, for the loader to unpack (see packScript). */
 const PACKED = !WEB && !process.env.NOMINIFY;
-const webDir = join(root, "_artifacts", "wyrm-hunt-web");
+const webDir = join(root, "_artifacts", ONLINE ? "wyrm-hunt-online" : "wyrm-hunt-web");
+// match links (/m/<code>) show the same page, so its files are addressed from the site's root
+const BASE = ONLINE ? "/" : "";
+// the picture a chat app shows for a match link: the Matrix invite card (see online/bake-preview.mjs)
+const PREVIEW_IMAGE = join(here, "online", "preview.jpg");
 const webAssets = join(webDir, "assets");
 const cache = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt");
 mkdirSync(cache, { recursive: true });
@@ -318,7 +326,7 @@ function modelModule() {
 }
 
 const options = {
-    entryPoints: ["game.js"],
+    entryPoints: [ONLINE ? "online/entry.js" : "game.js"],
     absWorkingDir: here,
     bundle: true,
     write: false,
@@ -332,7 +340,7 @@ const options = {
     target: "es2020",
     // sounds and pictures: files of their own for the web build, inside the readable widget's script
     loader: Object.fromEntries(Object.keys(MEDIA_TYPES).map((ext) => [ext, WEB ? "file" : "dataurl"])),
-    ...(WEB ? { outdir: webAssets, entryNames: "game", assetNames: "[name]-[hash]", publicPath: "assets" } : {}),
+    ...(WEB ? { outdir: webAssets, entryNames: "game", assetNames: "[name]-[hash]", publicPath: BASE + "assets" } : {}),
     plugins: [
         ...(PACKED ? [packFilesPlugin] : []),
         {
@@ -391,7 +399,7 @@ function writeModelFiles(cached) {
     for (const [name, bytes] of Object.entries(cachedModelBytes(cached))) {
         const file = `${name}-${contentHash(bytes)}.bin`;
         writeFileSync(join(webAssets, file), bytes);
-        files[name] = "assets/" + file;
+        files[name] = BASE + "assets/" + file;
     }
     return files;
 }
@@ -482,8 +490,9 @@ async function writeWeb(outputs, inputs) {
 
     // the fonts are copied next to the styles
     const copyFont = (path) => hashed(basename(path, ".woff2"), "woff2", readFileSync(join(root, "node_modules", path)));
-    const { css, page } = stylesAndPage(inputs, copyFont, (path) => "assets/" + copyFont(path));
+    const { css, page } = stylesAndPage(inputs, copyFont, (path) => BASE + "assets/" + copyFont(path));
     const styleFile = hashed("style", "css", css);
+    const previewFile = ONLINE ? hashed("preview", "jpg", readFileSync(PREVIEW_IMAGE)) : null;
 
     let scriptFile;
     for (const file of outputs) {
@@ -495,21 +504,41 @@ async function writeWeb(outputs, inputs) {
     // files of earlier builds go; the models stay, writeModelFiles wrote them for this one
     for (const name of readdirSync(webAssets)) if (!written.has(name)) rmSync(join(webAssets, name));
     const assets = [...written].sort().map((name) => "assets/" + name);
-    // only browsers without WebGL need the flat board's pictures
-    const onDemand = assets.filter((path) => path.endsWith(".avif"));
+    // only browsers without WebGL need the flat board's pictures, and only chat apps the preview
+    const onDemand = assets.filter((path) => path.endsWith(".avif") || path.startsWith("assets/preview-"));
     writeFileSync(join(webDir, "sw.js"), serviceWorker(assets, onDemand));
 
     const html = page
-        .replace("<!-- build:style -->", "")
+        .replace("<!-- build:style -->", () => (ONLINE ? previewTags(BASE + "assets/" + previewFile) : ""))
         // after the loading screen, which then shows without waiting for the styles
-        .replace("<!-- build:page -->", () => `<link rel="stylesheet" href="assets/${styleFile}">`)
+        .replace("<!-- build:page -->", () => `<link rel="stylesheet" href="${BASE}assets/${styleFile}">`)
         .replace(
             "<!-- build:script -->",
-            () => `<script src="assets/${scriptFile}"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"))</script>`,
+            () =>
+                `<script src="${BASE}assets/${scriptFile}"></script><script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("${BASE}sw.js"))</script>`,
         );
     writeFileSync(join(webDir, "index.html"), html);
     const total = assets.reduce((sum, path) => sum + readFileSync(join(webDir, path)).length, Buffer.byteLength(html));
     console.log(`web build: ${assets.length + 2} files, ${(total / 1024).toFixed(0)} KB, in ${webDir}`);
+}
+
+/**
+ * The tags chat apps such as Discord and WhatsApp read for a link's preview. The Worker makes
+ * the picture's address absolute and sets og:url to the link itself (see online/worker.js).
+ */
+function previewTags(image) {
+    const description = "Play Wyrm Hunt with me: one dragon against three dwarves, in the browser.";
+    return [
+        `<meta name="description" content="${description}">`,
+        `<meta property="og:type" content="website">`,
+        `<meta property="og:title" content="Wyrm Hunt">`,
+        `<meta property="og:description" content="${description}">`,
+        `<meta property="og:image" content="${image}">`,
+        `<meta property="og:image:width" content="800">`,
+        `<meta property="og:image:height" content="420">`,
+        `<meta property="og:url" content="/">`,
+        `<meta name="twitter:card" content="summary_large_image">`,
+    ].join("");
 }
 
 /**
@@ -518,6 +547,7 @@ async function writeWeb(outputs, inputs) {
  * page, the worker itself) comes from the network, or from the cache when offline. Once a new
  * build's worker takes over, it drops the cached files the new build no longer lists and adds
  * the ones it lacks, except those in `onDemand`, which it keeps once the page has asked for them.
+ * Every match link (m/<code>) shows the same page, so they share one cached copy.
  */
 function serviceWorker(assets, onDemand) {
     return `// generated by build.mjs --web
@@ -563,12 +593,14 @@ async function cacheFirst(request) {
 
 async function networkFirst(request) {
     const cache = await caches.open(PAGES);
+    const path = request.url.slice(self.registration.scope.length);
+    const key = request.mode === "navigate" && path.startsWith("m/") ? new URL("m/", self.registration.scope).href : request;
     try {
         const response = await fetch(request);
-        if (response.ok) await cache.put(request, response.clone());
+        if (response.ok) await cache.put(key, response.clone());
         return response;
     } catch (error) {
-        const hit = await cache.match(request, { ignoreSearch: true });
+        const hit = await cache.match(key, { ignoreSearch: true });
         if (hit) return hit;
         throw error;
     }

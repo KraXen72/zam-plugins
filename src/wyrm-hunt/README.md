@@ -15,6 +15,11 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm test` | Runs the repo's tests. |
 | `pnpm vitest run src/wyrm-hunt` | Runs only this game's tests. |
 | `pnpm build:wyrm-hunt:web` | Builds the game as a website in `_artifacts/wyrm-hunt-web/`: a small `index.html` and hash-named files that a service worker caches, so returning visitors download only what changed. |
+| `pnpm dev:wyrm-hunt` | Builds the online version and runs it with its match server on this computer, at `http://localhost:8787`. The password is `dragon`. |
+| `pnpm build:wyrm-hunt:online` | Builds the online version into `_artifacts/wyrm-hunt-online/`. |
+| `pnpm deploy:wyrm-hunt` | Runs this game's tests, builds the online version and deploys it to Cloudflare. |
+| `pnpm preview:wyrm-hunt` | Bakes the picture chat apps show for a match link, `online/preview.jpg`, from the invite card the built widget posts into a Matrix room. Run it after the card or the side pictures change, then build the online version again. |
+| `pnpm online:wyrm-hunt password [off]` | Asks for a new password for creating online matches, or with `off` lets anyone create them. |
 | `pnpm anim:wyrm-hunt sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
 | `pnpm anim:wyrm-hunt record` | Records the dragon's clips and the Archer's reload in `anim/clips.json`, which the game plays. Run it after changing `anim/dragon-clips.js`, `anim/reload.js`, `anim/rig.js` or the dragon's model, then build again; a test fails until you do. |
 | `pnpm anim:wyrm-hunt check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
@@ -29,6 +34,20 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
+
+## Online matches
+
+The online version lets two people play by sharing a link, in any browser. It is the web build plus online matches, served by a Cloudflare Worker (`online/worker.js`). Each match has its own small server, a Durable Object (`online/match-server.js`), which deals the cards, checks every move and sends each player only their own hand. The match logic itself is plain functions in `online/match.js`, with its tests next to it.
+
+1. A player picks a side and presses **Play with a friend**. Creating a match needs the password, which the browser remembers.
+2. The friend opens the link, types a name and presses **Join**. Anyone who opens the link later watches.
+3. After a game, either player can offer a rematch on the same link.
+
+Practice against the computer needs no password and no server. The widget and `--web` builds leave the online code out: it enters through `online/entry.js`, which hands the interface its hooks in `ui.online`.
+
+The password is the Worker secret `CREATE_PASSWORD`. Without it, nobody can create matches, so a first deployment stays closed until you run `pnpm online:wyrm-hunt password`. Before the first deployment, log in with `pnpm exec wrangler login`. `online/wrangler.jsonc` holds the Worker's settings, and its `account_id` decides which Cloudflare account a deployment goes to.
+
+Matches are deleted 24 hours after their last move. A deployment briefly disconnects everyone; pages reconnect and matches continue.
 
 The dragon model is in `models/`. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt). Later builds reuse that cache until `build.mjs` changes.
 
@@ -51,6 +70,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
+| `online/` | Online matches: `worker.js` (password, limits, match links), `match-server.js` (the Durable Object), `match.js` (seats, moves, claims, rematches, what each person sees), `connection.js` and `client.js` (the browser's side), `install.js` and `entry.js` (the online build's start), `admin.mjs` (the password command) and `wrangler.jsonc`. Its screens are in `view/Online.jsx`. |
 | `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (making moves), `early.js`, `outbox.js` and `direct.js` (moves on a slow connection, see below), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now and what they have picked), `choices.js` (taps on cards, hexes and dwarves), `reasons.js` (why a card can't be played), `screens.js` (which game is open), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |
 | `view/` | The interface in SolidJS: `App.jsx`, `Lobby.jsx`, `Hud.jsx`, `Hand.jsx` (with `handLayout.js`), `Tray.jsx` (the controls above the hand), `Overlays.jsx` (rules and banners), `parts.jsx`, `cardText.js`, `model.js` (what the screen says) and `store.js` (how the logic tells the interface to redraw). |
 | `board3d.js`, `board/` | The 3D board: scene, frames and update. Its parts live in `board/`: `camera.js`, `valley.js`, `hexes.js`, `play.js` (what a move shows), `dragon.js`, `dwarves.js`, `effects.js`, `fire.js`, `card-art.js` (the card pictures), `models.js` and `geometry.js`. `layout.js` fits either board to the screen, clear of the interface. |
