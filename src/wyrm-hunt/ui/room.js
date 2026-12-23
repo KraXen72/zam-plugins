@@ -371,6 +371,8 @@ export function resultText(g) {
     if (g.cancelled) return "This game was cancelled.";
     if (g.resignedBy !== -1 && g.resignedBy !== undefined)
         base = nameOf(g.players[g.resignedBy]) + " resigned.";
+    else if (st.reason === "claim")
+        base = nameOf(g.players[1 - st.winner]) + " left the game.";
     else if (st.winner === 0)
         base =
             st.reason === "time"

@@ -93,4 +93,7 @@ export const ui = {
     // The lobby and the game screen elements: where the loading bar and the leaderboard go.
     lobbyEl: null,
     gameEl: null,
+    // Online matches, in the online build only (see online/install.js): sending moves and
+    // resigning, and the screens the interface shows for them. null in every other build.
+    online: null,
 };

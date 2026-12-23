@@ -15,7 +15,7 @@ import { queueMove } from "./outbox.js";
 import { ingest, playOwnMove, seatOf } from "./room.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, view } from "./state.js";
+import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, ui, view } from "./state.js";
 
 export function sendGameEvent(content) {
     return ZamWidget.sendEvent(EVENT_TYPE, content);
@@ -42,13 +42,19 @@ export function sendAct(act) {
         flash("It's not your turn.");
         return;
     }
-    if (!g.local && !ZamWidget.hasCapability(CAP_SEND)) {
+    if (!g.local && !g.online && !ZamWidget.hasCapability(CAP_SEND)) {
         flash("Zam hasn't given this game permission to send moves.");
         return;
     }
 
     sound(act.t === "draw" ? "draw" : "lock", { v: act.t === "draw" ? 0.8 : 0.9 });
     turnSend("send");
+    if (g.online) {
+        // the server checks the move; the board changes when it answers
+        ui.online.play(g, act);
+        refresh();
+        return;
+    }
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) flash("The rules don't allow that move.");
     refresh();

@@ -89,6 +89,7 @@ function Game() {
             <CardDetail />
             <Ending canRematch={model().canRematch} />
             <SinceYouLeft />
+            {ui.online && <ui.online.MatchOverlay />}
         </section>
     );
 }

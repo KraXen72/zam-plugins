@@ -9,7 +9,7 @@ import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { ingest, mergeRematches, seatOf } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
-import { EVENT_TYPE, games, me, view } from "./state.js";
+import { EVENT_TYPE, games, me, ui, view } from "./state.js";
 
 /** Starts a game against the computer on this device. */
 export function startPractice(side, level) {
@@ -54,6 +54,10 @@ function armed(key) {
 export async function resign() {
     const g = curGame();
     if (!g || !armed("resignArmed")) return;
+    if (g.online) {
+        ui.online.resign();
+        return;
+    }
     if (g.local) {
         clearTimeout(g.botTimer);
         g.resignedBy = seatOf(g, me);

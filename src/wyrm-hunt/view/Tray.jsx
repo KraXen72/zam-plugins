@@ -8,7 +8,7 @@ import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit }
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
-import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
+import { DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
 import { picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
@@ -27,7 +27,8 @@ function trayModel() {
     const sel = picks();
     const finished = isDone(g);
     const m = { state, st, sel, slot };
-    m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
+    // an online visitor joins through the match's own form (view/Online.jsx)
+    m.join = !finished && !g.online && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled;
     m.breakFree = state === "ready" && slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2;
     m.canRedraw = !!st && slot !== -1 && !st.redrawn[slot];
@@ -210,6 +211,8 @@ function JoinButton() {
 
 /** Another game with the same players, on the same sides or swapped. */
 export function PlayAgain(props) {
+    // an online match offers the rematch to the other player first
+    if (ui.online && curGame()?.online) return <ui.online.Rematch big={props.big} />;
     const [busy, setBusy] = createSignal(false);
     const go = async (swap) => {
         setBusy(true);

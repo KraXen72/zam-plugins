@@ -71,7 +71,8 @@ export function closeGame() {
 export function refresh() {
     const g = curGame();
     if (g) markSeen(g);
-    syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
+    // an online move on its way to the server locks the controls until the server answers
+    syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) || !!g.sending : true);
     scheduleEnding(g);
     refreshView();
     draw();

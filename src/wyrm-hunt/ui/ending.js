@@ -55,6 +55,7 @@ function resultOf(g) {
 function endingReason(g) {
     const st = g.state;
     if (g.resignedBy !== -1 && g.resignedBy !== undefined) return nameOf(g.players[g.resignedBy]) + " resigned.";
+    if (st.reason === "claim") return nameOf(g.players[1 - st.winner]) + " left the game.";
     if (st.winner === SIDE_DWARVES) return "The dwarves killed the dragon.";
     if (st.reason === "time") return "The dwarves ran out of cards, and the dragon got away.";
     return "All three dwarves are dead.";
