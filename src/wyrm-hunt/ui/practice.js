@@ -6,7 +6,7 @@ import { storeGet, storeSet } from "./dom.js";
 import { describeMove, isDone, pushLog } from "./room.js";
 import { refresh } from "./screens.js";
 import { playFx } from "./sound.js";
-import { games, me, view } from "./state.js";
+import { games, me, ui, view } from "./state.js";
 
 // A practice game lives only on this device: no room events. The computer plays the other
 // side (ai.js). The latest unfinished one is kept in local storage, so a reload can go on.
@@ -15,6 +15,8 @@ export const BOT = "@computer:practice";
 // starts thinking within that pause
 const BOT_THINK_AFTER_MS = 700;
 const BOT_MOVE_AFTER_MS = 1150;
+// it also waits until the last move has played out on the board, but no longer than this
+const BOT_WAITS_FOR_BOARD_MS = 6000;
 
 function practiceGame({ gid, side, level, state, n, log, ts }) {
     const g = {
@@ -69,6 +71,11 @@ export function applyLocal(g, who, act) {
     if (view.gid === g.gid) playFx(next.fx, next.winner);
     return true;
 }
+/** Resolves once the board has played out the moves of game `g`, or at `deadline` (performance.now()). A game that is not on screen has nothing to wait for. */
+async function boardPlayedOut(g, deadline) {
+    while (view.gid === g.gid && ui.board3d && !ui.board3d.hasPlayedOut() && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
 /** Lets the computer move after a pause, for as long as it is its turn. */
 export function botSoon(g) {
     if (g.botTimer || isDone(g) || g.players[actorOf(g.state)] !== BOT) return;
@@ -78,6 +85,7 @@ export function botSoon(g) {
         const act = await thinkMove(state, g.level);
         const left = started + BOT_MOVE_AFTER_MS - performance.now();
         if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+        await boardPlayedOut(g, started + BOT_WAITS_FOR_BOARD_MS);
         if (g.botTimer !== timer) return;
         g.botTimer = 0;
         // resigned, deleted or moved on while the computer was thinking: drop its answer

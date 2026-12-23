@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
-import { decodeText, encodeText, gzipSmallest, packScript } from "./pack.mjs";
+import { checksum, decodeText, encodeText, gzipSmallest, packScript } from "./pack.mjs";
 
 /** The 7-bit values encodeText must never write as plain characters: NUL, CR and `<`. */
 const RESERVED_VALUES = [0x00, 0x0d, 0x3c];
@@ -231,11 +231,11 @@ describe("gzipSmallest", () => {
     });
 });
 
-describe("gzip, encodeText and decodeText together", () => {
-    it("never unpacks packed gzip data with a corrupted character into different data", () => {
+describe("encodeText, decodeText and checksum together", () => {
+    it("notice every corrupted character", () => {
         const random = randomSource(SEED + 7);
-        const data = Buffer.from(Array.from({ length: 1000 }, (_, i) => `line ${i}: ${random.int(1e9)}\n`).join(""));
-        const packed = gzipSync(data, { level: 9 });
+        const packed = random.bytes(10_000);
+        const expected = checksum(packed);
         const text = encodeText(packed);
 
         for (let round = 0; round < 3000; round++) {
@@ -245,15 +245,14 @@ describe("gzip, encodeText and decodeText together", () => {
             if (replacement === original) replacement ^= 1;
             const tampered = text.slice(0, at) + String.fromCharCode(replacement) + text.slice(at + 1);
 
-            let unpacked = null;
+            let decoded = null;
             try {
-                unpacked = gunzipSync(decodeText(tampered, packed.length));
+                decoded = decodeText(tampered, packed.length);
             } catch {
                 continue; // detected: the loader would fail instead of running damaged code
             }
 
-            // gzip ignores some header fields (time stamp, OS), so a change there is harmless
-            expect(unpacked.equals(data), `character ${at} changed from ${original} to ${replacement}`).toBe(true);
+            expect(checksum(decoded), `character ${at} changed from ${original} to ${replacement}`).not.toBe(expected);
         }
     }, 30_000);
 });
@@ -315,11 +314,38 @@ describe("packed data in a real browser", () => {
         expect(decoded).toEqual(samples.map((bytes) => [...bytes]));
     });
 
+    it("gives the script its compressed and stored files, byte for byte", async () => {
+        const random = randomSource(SEED + 12);
+        const files = {
+            compressed: { "models/a": new Uint8Array(3000).fill(7), "models/b": random.bytes(1) },
+            stored: { "flat/c.avif": random.bytes(5000), "sounds/empty": new Uint8Array(0) },
+        };
+        const code = `window.received = Object.fromEntries(Object.entries(window.packedFiles).map(([name, bytes]) => [name, [...bytes]]));`;
+
+        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${packScript(code, files)}</body>`);
+        const received = await page.waitForFunction(() => window.received).then((handle) => handle.jsonValue());
+
+        const expected = Object.entries({ ...files.compressed, ...files.stored }).map(([name, bytes]) => [name, [...bytes]]);
+        expect(received).toEqual(Object.fromEntries(expected));
+    });
+
+    it("does not run the script when a character of the packed data has changed", async () => {
+        const html = packScript(`window.packedResult = "ran"; /* ${randomSource(SEED).int(1e9)} */`);
+        const at = html.indexOf(">") + 40;
+        const tampered = html.slice(0, at) + (html[at] === "A" ? "B" : "A") + html.slice(at + 1);
+        const failure = page.waitForEvent("pageerror");
+
+        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${tampered}</body>`);
+
+        expect((await failure).message).toMatch(/damaged|does not match|longer than its data/);
+        expect(await page.evaluate(() => window.packedResult)).toBeUndefined();
+    });
+
     it("runs a packed script whose code holds </script> and non-ASCII text", async () => {
         const marker = "Wyrm é 🐉 </script><script>";
         const code = `window.packedResult = ${JSON.stringify(marker)};`;
 
-        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${await packScript(code)}</body>`);
+        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${packScript(code)}</body>`);
         const result = await page.waitForFunction(() => window.packedResult).then((handle) => handle.jsonValue());
 
         expect(result).toBe(marker);
@@ -332,7 +358,7 @@ describe("packed data in a real browser", () => {
         const code = `window.seen = []; addEventListener("message", (e) => window.seen.push(e.data)); /* ${filler} */`;
         const postEarly = `<script>postMessage({ request: "capabilities" }, "*")</script>`;
 
-        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${await packScript(code)}${postEarly}</body>`);
+        await page.setContent(`<!doctype html><meta charset="utf-8"><body>${packScript(code)}${postEarly}</body>`);
         // the loader hands queued messages over synchronously, right after the script runs
         await page.waitForFunction(() => window.seen?.length > 0);
         const seen = await page.evaluate(() => window.seen);

@@ -2,7 +2,10 @@
 // plays, and the board's events move it between them. A move that does not fit the current
 // state is ignored, e.g. a guard while flying.
 //
-//   idle         standing on its folded wings; it also glides to another hex on its base this way
+//   idle         watching its prey (walk, turn, net)
+//   walk         stalking to another hex (rest: idle)
+//   turn         stepping round to face something (rest: idle)
+//   netted       struggling under the Netter's net (rest: idle)
 //   takeoff      crouch and first wing beats, for a flight or to leave the valley (finished: fly)
 //   fly          flying to another hex or out of the valley (land: landing)
 //   land         flaring the wings and touching down (finished: idle)
@@ -29,11 +32,16 @@ const fall = transition("fall", "fall");
 const moves = [transition("takeoff", "takeoff")];
 const attacks = [transition("rear", "rear"), transition("bite", "bite"), transition("biteBlocked", "biteBlocked"), transition("inhale", "inhale"), transition("breathe", "breathe")];
 const reactions = [transition("guard", "guard"), transition("hurt", "hurt"), transition("roar", "roar")];
+// what a dragon with nothing else to do does; the board says which (see poseAtRest in board/dragon.js)
+const resting = [transition("rest", "idle"), transition("walk", "walk"), transition("turn", "turn"), transition("net", "netted")];
 /** Everything a dragon standing on the ground can start, besides its own way out. */
 const grounded = [reset, leave, fall, ...moves, ...attacks, ...reactions];
 
 const machine = createMachine("idle", {
-    idle: state(...grounded),
+    idle: state(...grounded, ...resting),
+    walk: state(...grounded, ...resting),
+    turn: state(...grounded, ...resting),
+    netted: state(...grounded, ...resting),
     takeoff: state(reset, fall, transition("finished", "fly"), transition("land", "land")),
     fly: state(reset, fall, transition("land", "land")),
     land: state(back, ...grounded),

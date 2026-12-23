@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { keys } from "./bake.js";
 import { mouthTip } from "../board/models.js";
-import { X } from "./rig.js";
+import { X, Y } from "./rig.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -56,13 +56,14 @@ const SIDES = [
  *   head {pitch, yaw, roll}  turns the head from its stance direction (pitch > 0 looks up)
  *   jaw  0 snarling (lips back from the teeth) .. 1 wide open; -0.14 clamps the jaws shut
  *   step  0..1 moves both wrist claws forward a stride, lifting them on the way
+ *   stride  moves each wrist claw by itself from its stance spot ({ L, R }, vectors)
  *   wrists  1 planted as front legs .. 0 lifted into the open-wing pose
  *   wings {raise, sweep, twist, fold, spread}  poses the wings before the wrists are planted
  *   tail  the path the tail lies along instead of the stance's (`tailWeight` blends to it)
  */
 function stand(rig, o = {}) {
     const { forward = 0, lift = 0, pitch = 0, roll = 0, yaw = 0, breath = 0, sway = 0 } = o;
-    const { neck = [0, 0, 0], rise = 0, head = {}, jaw = 0, step = 0, wrists = 1, wings = null, tail = null, tailWeight = 1 } = o;
+    const { neck = [0, 0, 0], rise = 0, head = {}, jaw = 0, step = 0, stride = null, wrists = 1, wings = null, tail = null, tailWeight = 1 } = o;
     rig.body({ forward, pitch: STANCE_PITCH + pitch + breath * 0.025, lift: STANCE_LIFT + lift + breath * 0.012, side: sway * 0.025, roll: roll - sway * 0.03, yaw: yaw + sway * 0.02 });
     // breathing in lifts the chest
     rig.back({ pitch: breath * 0.04 });
@@ -78,38 +79,171 @@ function stand(rig, o = {}) {
     for (const [side, s] of SIDES) {
         if (wings) rig.wing(side, wings);
         const at = STANCE_WRIST(s).add(V(0, 0.35 * step * (1 - step) + 0.02 * step, 0.18 * step));
+        if (stride) at.add(stride[side]);
         rig.wingFoot(side, at, wrists);
     }
 }
 
 /**
- * Standing watch, chest out and head held high and still. It takes two slow, deep breaths a
- * loop, the chest swelling as it draws in (1.65 s) and settling as it breathes out (1.35 s),
- * and glances deliberately to its right and then its left, holding each look: the head turns
- * first and the neck and shoulders follow it round, the weight shifting onto that side, so the
- * head stays locked on what it looks at while the body comes round under it. The tail barely
- * stirs. Loops every 6 s.
+ * How the dragon carries itself while nothing happens, as offsets from the stance: like a
+ * predator sizing up its prey. The chest sinks between the shoulders, and the neck comes down
+ * and forward, so the head hangs low ahead of the body and looks at the dwarves from under its horns.
+ */
+const PROWL = { lift: -0.03, pitch: -0.07, neck: [0, -0.2, 0.2], rise: -0.08, head: 0.02 };
+
+/**
+ * Watching its prey. The head hangs low and weaves slowly from its right to its left, holding
+ * each look: the head turns first and the neck and shoulders follow it round, the weight
+ * shifting onto that side. It takes two slow, deep breaths a loop, the chest swelling as it
+ * draws in; each comes out as a growl, the lips drawn back and the head pushing forward a
+ * little. The tail tip twitches like a cat's. Loops every 6 s.
  */
 export const idle = {
     name: "idle",
     duration: 6,
     loop: true,
     pose(t, rig) {
-        // deeper than the stance's breathing (breath 1): the chest swells and lifts with each one
-        const breath = 1.6 * keys(t % 3, [[0, 0], [1.65, 1], [3, 0]]);
+        const breath = keys(t % 3, [[0, 0], [1.5, 1], [3, 0]]);
+        const growl = keys(t % 3, [[1.5, 0], [1.85, 1], [2.5, 0.7], [3, 0]]);
         // the look, to its right and then its left; the neck lags the head, and the shoulders the neck
-        const look = (lag) => keys(t - lag, [[0.9, 0], [1.6, -1], [2.9, -1], [3.8, 0.85], [4.9, 0.85], [5.6, 0]]);
+        const look = (lag) => keys((t - lag + 6) % 6, [[0.5, 0.85], [1.7, -1], [2.9, -1], [4.3, 0.85], [6, 0.85]]);
+        // a growl rattles in the throat
+        const rattle = growl * Math.sin(t * Math.PI * 2 * 11);
         stand(rig, {
-            breath,
-            pitch: 0.02,
-            yaw: 0.06 * look(0.2),
-            sway: 0.3 * look(0.25),
-            neck: [0.06 * look(0.1), 0.04 + 0.008 * breath, -0.015 * Math.abs(look(0.1))],
-            rise: 0.03,
-            head: { yaw: 0.3 * look(0), pitch: 0.06 },
-            jaw: 0.025 * (1.6 - breath),
+            breath: 1.7 * breath,
+            lift: PROWL.lift,
+            pitch: PROWL.pitch,
+            forward: 0.02 * growl,
+            yaw: 0.09 * look(0.35),
+            sway: 0.7 * look(0.4),
+            neck: [0.13 * look(0.18), PROWL.neck[1] + 0.02 * breath - 0.03 * growl, PROWL.neck[2] - 0.02 * Math.abs(look(0.18)) + 0.05 * growl],
+            rise: PROWL.rise,
+            head: { yaw: 0.32 * look(0), pitch: PROWL.head - 0.05 * growl + 0.003 * rattle, roll: 0.07 * look(0.1) },
+            jaw: 0.02 + 0.13 * growl + 0.01 * rattle,
         });
-        rig.tail({ wave: (t / 6) * Math.PI * 2, waveSize: 0.035 });
+        rig.back({ yaw: 0.05 * look(0.3) });
+        // two quick flicks of the tail's tip a loop
+        const flick = keys(t, [[2.0, 0], [2.18, 1], [2.36, -0.7], [2.6, 0]]) + keys(t, [[4.9, 0], [5.06, -1], [5.24, 0.6], [5.5, 0]]);
+        rig.tail({ wave: (t / 6) * Math.PI * 2, waveSize: 0.05 });
+        rig.bend(["Tail005", "Tail006", "Tail007"], Y, 0.35 * flick, [1, 2, 3]);
+    },
+};
+
+/** How long a cycle of the walk takes (a step with each foot and each wrist), and how fast it carries the dragon over the ground (units a second). */
+const WALK_CYCLE = 0.92;
+export const WALK_SPEED = 0.8;
+/** The part of the cycle each foot spends on the ground. */
+const WALK_DUTY = 0.62;
+/** When in the cycle each foot is halfway through its time on the ground: a hind foot, then the wrist on the same side, then the other two, as four-legged animals walk. */
+const WALK_PHASE = { hindL: 0, wristL: 0.25, hindR: 0.5, wristR: 0.75 };
+/** How far ahead of the stance's spots the hind feet tread, to stay within the legs' reach at the back of a step. */
+const WALK_FEET = V(0, 0, 0.07);
+/**
+ * Which way the elbow on side `s` points while the wrist steps: out to the side, where the
+ * stance has it. The stance's own direction (foldedElbow) runs almost along the line from the
+ * shoulder to the wrist, so a stepping wrist would swing the elbow round the shoulder and pull
+ * the arm through the folded skin.
+ */
+const WALK_ELBOW = (s) => V(s, 0.05, -0.2);
+/** The tail's path on the move: carried behind the hips, off the ground, as a counterweight. */
+const WALK_TAIL = [V(0, 0.46, -0.95), V(0, 0.4, -1.35), V(0, 0.4, -1.75), V(0, 0.48, -2.2)];
+
+/** Where a walking foot is at `phase` of the cycle, from the spot it stands on: carried back under the body, then lifted and swung ahead. `lifted` is 0..1. */
+function walkFoot(phase, stride, height) {
+    const p = ((phase % 1) + 1) % 1;
+    if (p < WALK_DUTY) return { at: V(0, 0, stride * (0.5 - p / WALK_DUTY)), lifted: 0 };
+    const u = (p - WALK_DUTY) / (1 - WALK_DUTY);
+    const lifted = Math.sin(Math.PI * u) ** 2;
+    // it leaves the ground and comes back to it at the ground's own pace, so it never skids or jolts
+    const drift = (1 - WALK_DUTY) / WALK_DUTY;
+    const swing = u * u * (3 - 2 * u) - 0.5 - drift * u * (1 - u) * (1 - 2 * u);
+    return { at: V(0, height * lifted, stride * swing), lifted };
+}
+
+/**
+ * One frame of walking on all fours with steps `stride` long, the folded wings for front legs:
+ * each shoulder sinks as its wrist takes the weight and reaches forward with the wrist that
+ * swings, the hips roll over the hind feet, and the head stays steady and low, fixed on what
+ * lies ahead. `trail` (0..1) carries the tail behind.
+ */
+function walkPose(t, rig, stride, trail) {
+    const phase = t / WALK_CYCLE;
+    const cycle = phase * Math.PI * 2;
+    // which hind foot, and which wrist, carries the weight: -1 the right .. 1 the left
+    const hips = Math.cos(cycle);
+    const shoulders = Math.sin(cycle);
+    // the chest is lowest as a wrist takes the weight, twice a cycle
+    const dip = -Math.cos(2 * cycle);
+    stand(rig, {
+        lift: PROWL.lift - 0.02 - 0.016 * dip,
+        pitch: PROWL.pitch - 0.05 * trail - 0.02 * dip,
+        roll: 0.05 * shoulders,
+        yaw: 0.05 * shoulders,
+        sway: 0.5 * hips,
+        breath: 0.4,
+        jaw: 0.04,
+        tail: WALK_TAIL,
+        tailWeight: trail,
+    });
+    // the shoulders swing against the hips
+    rig.back({ yaw: -0.1 * hips, roll: 0.04 * shoulders });
+    rig.neckTo(STANCE_SKULL.clone().add(V(-0.04 * shoulders, PROWL.neck[1] + 0.02 * dip, PROWL.neck[2] + 0.05)), { rise: 0.45 + PROWL.rise, arrive: 0.2 });
+    rig.head({ pitch: STANCE_HEAD_PITCH + PROWL.head, roll: 0.025 * shoulders });
+    for (const [side, s] of SIDES) {
+        const foot = (name, height) => walkFoot(phase - WALK_PHASE[name + side] + WALK_DUTY / 2, stride, height);
+        const hind = foot("hind", 0.1);
+        // the toes hang as the foot swings
+        rig.step(side, HIND_FORWARD.clone().add(WALK_FEET).add(hind.at), 0.35 * hind.lifted);
+        const wrist = foot("wrist", 0.13);
+        rig.wingFoot(side, STANCE_WRIST(s).add(wrist.at).add(V(s * 0.03 * wrist.lifted, 0, 0)), 1, WALK_ELBOW(s));
+    }
+    rig.tail({ sway: -0.12 * shoulders, wave: cycle, waveSize: 0.1 + 0.1 * trail });
+}
+
+/** Stalking to another hex on all fours, low to the ground. The board moves the dragon as fast as its feet pass over the ground (WALK_SPEED at the clip's own pace). */
+export const walk = { name: "walk", duration: WALK_CYCLE, loop: true, speed: WALK_SPEED, pose: (t, rig) => walkPose(t, rig, WALK_SPEED * WALK_CYCLE * WALK_DUTY, 1) };
+
+/** Stepping round on the spot, to face something. */
+export const turn = { name: "turn", duration: WALK_CYCLE, loop: true, pose: (t, rig) => walkPose(t, rig, 0.05, 0.15) };
+
+/** How long the netted dragon's loop is, and when in it each heave against the net is hardest. */
+const NETTED_TIME = 4;
+const NETTED_HEAVES = [0.55, 1.05, 2.9];
+
+/** How hard the netted dragon heaves against its net, `t` seconds into its clip (0..1): the board shakes the net with it. */
+export function nettedHeave(t) {
+    return Math.max(...NETTED_HEAVES.map((at) => keys(t % NETTED_TIME, [[at - 0.22, 0], [at, 1], [at + 0.4, 0]])));
+}
+
+/**
+ * Caught under the net: pressed low to the ground on its wrists with its neck folded down and
+ * its head held close. It heaves up against the ropes twice with its shoulders and once more
+ * after a rest, throwing its head from side to side and snapping, and sinks back under the
+ * weight each time. Loops.
+ */
+export const netted = {
+    name: "netted",
+    duration: NETTED_TIME,
+    loop: true,
+    pose(t, rig) {
+        const heave = nettedHeave(t);
+        const late = nettedHeave((t - 0.08 + NETTED_TIME) % NETTED_TIME);
+        // it throws its weight to one side, then the other
+        const side = keys(t, [[0.2, 0], [0.55, 1], [1.05, -1], [1.6, 0], [2.6, 0], [2.9, 0.8], [3.4, 0]]);
+        const pant = 0.5 - 0.5 * Math.cos((t / NETTED_TIME) * Math.PI * 2 * 5);
+        lockDown(rig, {
+            lock: 1,
+            lift: -0.03 + 0.09 * heave,
+            pitch: -0.02 + 0.12 * heave,
+            roll: 0.09 * side,
+            yaw: 0.06 * side,
+            breath: 0.5 * pant * (1 - heave),
+            neck: [0.12 * side, -0.47 + 0.12 * late, 0.12],
+            rise: -0.12,
+            head: { pitch: -0.12 + 0.3 * late, yaw: 0.35 * side, roll: 0.25 * side },
+            jaw: 0.06 + 0.1 * pant + 0.6 * late,
+        });
+        rig.tail({ sway: 0.12 * side });
     },
 };
 
@@ -124,6 +258,8 @@ export const BITE_RELEASE = 1.3;
 /** The thrash starts just after the jaws close; each swing to the dragon's left and back takes BITE_THRASH_PERIOD seconds. */
 const BITE_THRASH_START = BITE_CONTACT + 0.06;
 const BITE_THRASH_PERIOD = 0.36;
+/** How far the jaws lift a bitten dwarf off his feet. */
+export const BITE_LIFT = 0.1;
 /** How long the bite that lands and the blocked bite take. */
 const BITE_LENGTH = 2.0;
 const BITE_BLOCKED_LENGTH = 2.12;
@@ -343,7 +479,9 @@ function bitePose(t, rig, guard = null) {
         rig.back({ yaw: 0.07 * body });
         biteWrists(rig, t, R + 0.12);
         // the mouth holds the dwarf's shoulder, swinging with him, until the toss
-        rig.reach(BITE_AT.clone().setX(rig.mid + 0.12 * swing), strike * keys(t, [[R - 0.05, 1], [R + 0.1, 0]]));
+        const hold = BITE_AT.clone().setX(rig.mid + 0.12 * swing);
+        hold.y += BITE_LIFT * keys(t, [[C, 0], [C + 0.1, 1]]);
+        rig.reach(hold, strike * keys(t, [[R - 0.05, 1], [R + 0.1, 0]]));
         rig.twistHead(0.35 * swing);
         rig.tail({ sway: 0.04 * (coil + load) + 0.06 * jolt(0.1) - 0.1 * biteThrash(t - 0.1) });
         return;
@@ -555,8 +693,10 @@ export const BREATHE_STOMPS = { L: 0.18, R: 0.42 };
 /** A breath of fire after an inhale skips the clip's own brace and quick charge (its first BREATHE_FROM_INHALE seconds); the inhale goes on from there. */
 export const BREATHE_FROM_INHALE = 0.6;
 
-/** Where each clip starts when it follows another, by "from>to": a bite after the rear, a breath after the inhale. */
-export const CLIP_START_AFTER = { "rear>bite": BITE_FROM_REAR, "rear>biteBlocked": BITE_FROM_REAR, "inhale>breathe": BREATHE_FROM_INHALE };
+/** A take-off straight from a roar starts this far in, with the wings high already. */
+export const TAKEOFF_FROM_ROAR = 0.48;
+/** Where each clip starts when it follows another, by "from>to": a bite after the rear, a breath after the inhale, a take-off out of a roar. */
+export const CLIP_START_AFTER = { "rear>bite": BITE_FROM_REAR, "rear>biteBlocked": BITE_FROM_REAR, "inhale>breathe": BREATHE_FROM_INHALE, "roar>takeoff": TAKEOFF_FROM_ROAR };
 
 /** When the flames leave the jaws, in seconds into the breathe clip: the jaws reach full gape as the neck reaches full stretch. The board starts the fire then. */
 export const BREATHE_FIRE = BREATHE_FROM_INHALE + 0.3;
@@ -655,55 +795,72 @@ export const breatheClose = {
     },
 };
 
-/** When each of the roar's wrists stomps into the ground, in seconds into the clip: the left, then the right. The board raises dust under each then. */
-export const ROAR_STOMPS = { L: 0.4, R: 0.7 };
-/** When the roar dies away and the dragon begins to stand up again, in seconds into the clip. */
-export const ROAR_END = 2.05;
+/** When the roar's wrists slam back down onto the ground, in seconds into the clip: the left, then the right. The board raises dust under each then. */
+export const ROAR_STOMPS = { L: 2.72, R: 2.8 };
+/** When the roar breaks from the jaws, and when it dies away and the dragon begins to come down. */
+export const ROAR_START = 0.72;
+export const ROAR_END = 2.3;
 
 /**
- * A roar. It leans its weight off its left wrist, lifts it high and stomps it down wide and
- * dug in (0.4 s); then the right, as the weight comes onto the left (0.7 s, ROAR_STOMPS). Each
- * stomp drops the chest a step lower between the arms, and its jolt runs on up the neck to the
- * head and out along the tail. Locked down, it drives its neck straight up and throws its head
- * back to the sky with the jaws wide (by 1.05 s), and holds the roar until ROAR_END: chest
- * pushing forward, only a tremor in its throat. Then it shuts its jaws, lowers its head, and
- * steps its wrists back one at a time to stand (2.65 s).
+ * A roar. It crouches and draws breath, neck pulled back (to 0.35 s), then throws itself up on
+ * its hind legs: the wrists come off the ground and the wings snap open, high and wide, over the
+ * dwarves. As it reaches its full height the neck lunges forward and the roar breaks out, jaws
+ * wide (ROAR_START). It holds until ROAR_END, chest heaving forward and wings shuddering, while
+ * the head sweeps from its right to its left so that nobody is left out. Then its jaws shut, the
+ * wings fold, and it drops: its wrists slam back onto the ground (ROAR_STOMPS), the jolt runs on
+ * up its neck, and it settles into its watch (3.3 s).
  */
 export const roar = {
     name: "roar",
-    duration: ROAR_END + 0.6,
+    duration: 3.3,
     loop: false,
     pose(t, rig) {
+        const S = ROAR_START;
         const E = ROAR_END;
-        const brace = braceStomps(t, ROAR_STOMPS, { lead: 0.3, fall: 0.12, height: 0.17 });
-        // it rises a little as the first wrist comes up, and sinks back with each stomp
-        const windup = keys(t, [[0.05, 0], [0.28, 1]]) * (1 - brace.lock);
-        const lock = brace.lock * (1 - keys(t, [[E + 0.15, 0], [E + 0.58, 1]]));
-        // the head goes up once the second jolt has passed, overshooting a little, and comes down heavily
-        const up = keys(t, [[0.74, 0], [1.02, 1.05], [1.15, 1], [E, 1], [E + 0.42, -0.04], [E + 0.6, 0]]);
-        const push = keys(t, [[1.1, 0], [1.9, 1], [E, 1], [E + 0.3, 0]]);
-        const tremble = keys(t, [[1.1, 0], [1.25, 1], [E - 0.1, 1], [E + 0.05, 0]]);
-        const shiver = tremble * braceTremor(t * 1.7);
-        lockDown(rig, {
-            lock,
-            steps: t < E + 0.15 ? brace.steps : { L: braceStepBack(t, E + 0.15), R: braceStepBack(t, E + 0.28) },
-            roll: brace.roll,
-            forward: -0.03 * windup + 0.04 * push,
-            lift: 0.05 * windup - 0.05 * brace.dip[0],
-            pitch: 0.1 * windup - 0.05 * brace.dip[0] + 0.05 * up,
-            breath: 0.8 * windup + 0.8 * up,
-            neck: [0, 0.12 * up - 0.06 * brace.dip[1], 0],
-            rise: 0.15 * up,
-            // the chin tucks in the wind-up and dips with each jolt, then the head is thrown back to the sky
-            head: { pitch: -0.14 * windup - 0.12 * brace.dip[2] + 1.15 * up },
-            jaw: keys(t, [[0, 0], [0.3, -0.1], [0.75, 0], [1.04, 1.15], [E, 1.1], [E + 0.3, 0]]),
-            chest: { pitch: 0.06 * push + 0.006 * shiver, roll: 0.004 * tremble * braceTremor(t * 1.7 + 0.4) },
-            throat: 0.012 * tremble * braceTremor(t * 2.3 + 0.9),
+        const D = ROAR_STOMPS.L;
+        const load = keys(t, [[0, 0], [0.32, 1], [0.6, 0]]);
+        const up = t < E ? keys(t, [[0.32, 0], [S - 0.05, 1.08], [S + 0.15, 1]]) : 1 - braceSlam(t, E + 0.12, D);
+        const voice = keys(t, [[S - 0.12, 0], [S + 0.06, 1], [E - 0.05, 0.92], [E + 0.2, 0]]);
+        const sweep = keys(t, [[S, 0], [S + 0.4, -1], [E - 0.35, 1], [E + 0.25, 0]]);
+        const shudder = voice * braceTremor(t * 1.9);
+        const jolt = (lag) => braceJolt(t, D, lag);
+        // from the stance into its watch as it ends, so nothing moves when the idle takes over
+        const watch = keys(t, [[D + 0.1, 0], [3.3, 1]]);
+        stand(rig, {
+            lift: -0.07 * load + 0.06 * up - 0.05 * jolt(0) + PROWL.lift * watch,
+            forward: -0.05 * load - 0.12 * up + 0.05 * voice,
+            pitch: -0.08 * load + 0.3 * up - 0.05 * jolt(0.02) + PROWL.pitch * watch,
+            yaw: 0.1 * sweep,
+            breath: 1.2 * load + 1.1 * up + 0.05 * shudder,
+            neck: [
+                0.16 * sweep,
+                -0.12 * load + 0.06 * up - 0.16 * voice - 0.05 * jolt(0.05) + PROWL.neck[1] * watch,
+                -0.14 * load - 0.08 * up + 0.42 * voice + PROWL.neck[2] * watch,
+            ],
+            rise: 0.1 * load - 0.12 * voice + PROWL.rise * watch,
+            head: { pitch: -0.2 * load + 0.22 * voice - 0.1 * jolt(0.08) + 0.012 * shudder + PROWL.head * watch, yaw: 0.4 * sweep, roll: 0.12 * sweep + 0.01 * shudder },
+            jaw: keys(t, [[0, 0], [0.3, -0.1], [S - 0.12, 0.1], [S + 0.06, 1.18], [E - 0.05, 1.08], [E + 0.25, 0]]),
+            // the tail comes up off the ground as the hips sink under the raised body
+            tail: TAIL_PATH.map(([x, y, z], i) => V(x, y + 0.07 * Math.max(0, up) * Math.min(1, i / 2), z)),
         });
-        // the roar rattles in the jaws
-        rig.jaw(0.03 * tremble * braceTremor(t * 2.9 + 0.2));
-        // the tail lashes with each stomp, towards the stomping side
-        rig.tail({ lift: 0.05 * windup, sway: 0.08 * (braceJolt(t, ROAR_STOMPS.L, 0.12) - braceJolt(t, ROAR_STOMPS.R, 0.12)) });
+        // the roar rattles in the throat and jaws
+        rig.bend(["Spine006", "Spine007", "Spine008"], X, 0.012 * voice * braceTremor(t * 2.3 + 0.9));
+        rig.jaw(0.035 * voice * braceTremor(t * 2.9 + 0.2));
+
+        // the wings come up folded, snap open over the back and shudder with the roar; then they
+        // fold again as the wrists drop faster and faster onto the ground
+        const wings = {
+            stroke: keys(t, [[0.3, 0.45], [0.5, 0.75], [S, 1.02], [S + 0.3, 0.86], [E, 0.92], [E + 0.25, 0.6]]) + 0.012 * shudder,
+            reach: keys(t, [[0.3, 0.62], [0.5, 0.7], [S, 1], [E, 0.97], [E + 0.25, 0.75]]),
+            sweep: keys(t, [[0.4, 0], [S, 0.12], [S + 0.3, 0.3], [E, 0.34], [E + 0.25, 0.1]]),
+            fan: keys(t, [[0.3, 0], [0.48, 0.1], [S, 1], [E, 1], [E + 0.25, 0.3]]),
+            twist: keys(t, [[0.3, 0.85], [0.5, 0.6], [S, -0.1], [E, -0.18], [E + 0.25, 0.4]]) + 0.02 * shudder,
+        };
+        for (const [side, s] of SIDES) {
+            const open = t < E ? keys(t, [[0.28, 0], [0.5, 1]]) : 1 - braceSlam(t, E + 0.08, ROAR_STOMPS[side]);
+            flightWing(rig, side, s, wings, open, t < E ? open : keys(t, [[E + 0.05, 1], [D - 0.06, 0]]));
+        }
+        rig.tail({ lift: 0.05 * jolt(0.12), sway: 0.16 * sweep - 0.06 * load, wave: t * 9, waveSize: 0.1 * voice });
     },
 };
 
@@ -744,9 +901,11 @@ export const hurt = {
  * its left side; and when its head, whipping down last, hits the ground after it (the board
  * raises dust at both).
  */
-export const FALL_TIME = 3.2;
-export const FALL_IMPACT = 1.75;
-export const FALL_HEAD_DOWN = FALL_IMPACT + 0.14;
+export const FALL_TIME = 5;
+export const FALL_IMPACT = 3.15;
+export const FALL_HEAD_DOWN = FALL_IMPACT + 0.2;
+/** When its legs have given way under it and it begins to tip over. */
+const FALL_TIP = 1.95;
 
 /** It topples over its left side about a line along the ground this far to its left, and slides this far back across it, so it comes to lie on its own hex (see rig.fallOver). */
 const DEAD_PIVOT = 0.42;
@@ -860,14 +1019,15 @@ function deadResample(points, count) {
 }
 
 /**
- * The death. The killing blow rocks it back (to 0.1 s); it thrashes, its head and neck
- * whipping hard to the right and then up to the left, the body swinging heavily under them
- * and the wings jerking half open (to 0.9 s). It rears up one last time, jaws wide (to 1.3 s),
- * and topples over onto its left side, falling faster and faster: its body hits the ground hard
- * (FALL_IMPACT) and bounces once, and its head, trailing the fall, whips down last and hits the
- * ground after it (FALL_HEAD_DOWN). It lies on its side, curled: the left wing pinned flat
- * under it, the right one draped loosely over its flank, the legs and tail drawn in and the
- * neck bent towards its belly. A last breath goes out of it (to 2.85 s) and it is still.
+ * The death. The killing blow rocks it back (to 0.14 s); it thrashes, its head and neck
+ * swinging hard to the right and then up to the left, the body dragged heavily after them and the
+ * wings jerking half open (to 1.25 s). It hauls itself up one last time, jaws wide, but its legs
+ * give: it sags back onto its haunches, its head sinking (from 1.6 s). It hangs there, and
+ * begins to tip over to its left, slowly at first, as a great weight does, and then faster and
+ * faster until its flank hits the ground (FALL_IMPACT). It rocks once, and its head, trailing the fall,
+ * comes down last (FALL_HEAD_DOWN). It lies on its side, curled: the left wing pinned flat under
+ * it, the right one settling loosely over its flank, the legs and tail drawn in and the neck
+ * bent towards its belly. A last long breath goes out of it (to 4.7 s) and it is still.
  */
 export const fall = {
     name: "fall",
@@ -875,51 +1035,58 @@ export const fall = {
     loop: false,
     pose(t, rig) {
         const I = FALL_IMPACT;
-        // the throes: the head and neck whip, trailed a beat by the body and the tail
-        const swing = (lag) => keys(t - lag, [[0.1, 0], [0.22, -1], [0.34, -0.8], [0.48, 0.9], [0.6, 0.75], [0.72, -0.35], [0.9, 0]]);
-        const toss = (lag) => keys(t - lag, [[0, 0], [0.1, 0.8], [0.22, 0.2], [0.48, 0.9], [0.6, 0.7], [0.72, -0.4], [0.9, 0]]);
-        const recoil = keys(t, [[0, 0], [0.1, 1], [0.3, 0.35], [0.7, 0], [0.9, 0]]);
-        // the topple: slow to start, then faster and faster until it hits; one bounce
-        const g = Math.min(1, Math.max(0, (t - 1.3) / (I - 1.3)));
-        const tip = g * g;
-        const bounce = keys(t, [[I, 0], [I + 0.1, 1], [I + 0.24, 0]]);
-        // the last rear-up, given up as it goes over
-        const up = keys(t, [[0.8, 0], [1.15, 1], [1.3, 0.9], [I, 0]]);
-        // the body takes its lying pose as it falls and the tail falls with it; the legs draw in after
-        const lie = keys(t, [[1.3, 0], [I, 1]]);
-        const draw = keys(t, [[1.5, 0], [I + 0.5, 1]]);
-        const tailDraw = keys(t, [[1.3, 0], [I, 1]]);
+        const T = FALL_TIP;
+        // the throes: the head and neck swing, trailed a beat by the body and the tail
+        const swing = (lag) => keys(t - lag, [[0.12, 0], [0.32, -1], [0.46, -0.85], [0.72, 0.95], [0.86, 0.8], [1.1, -0.3], [1.35, 0]]);
+        const toss = (lag) => keys(t - lag, [[0, 0], [0.14, 0.8], [0.32, 0.2], [0.72, 0.9], [0.86, 0.7], [1.1, -0.4], [1.35, 0]]);
+        const recoil = keys(t, [[0, 0], [0.14, 1], [0.42, 0.35], [1.0, 0]]);
+        // the last rear-up, and the legs giving way under it
+        const up = keys(t, [[1.1, 0], [1.5, 1], [1.62, 0.95], [2.05, 0]]);
+        const sag = keys(t, [[1.6, 0], [2.15, 1]]);
+        // tipping over: like a tree, hardly moving at first, then faster and faster until it hits
+        const g = Math.min(1, Math.max(0, (t - T) / (I - T)));
+        const tip = (Math.exp(3.1 * g) - 1) / (Math.exp(3.1) - 1);
+        // it rocks back a little off its flank and comes to rest
+        const bounce = keys(t, [[I, 0], [I + 0.13, 1], [I + 0.32, 0], [I + 0.45, 0.2], [I + 0.62, 0]]);
+        // the body takes its lying pose as it goes over, and the tail falls with it; the legs draw in after
+        const lie = keys(t, [[T + 0.45, 0], [I, 1]]);
+        const draw = keys(t, [[T + 0.7, 0], [I + 0.7, 1]]);
         // the thrashing tail is held a little off the ground until it falls
-        const lash = 0.07 * keys(t, [[0, 0.5], [0.1, 1], [1.3, 1], [I, 0]]);
-        // the neck goes limp as it falls, the head trailing the body, then whips down onto the
+        const lash = 0.07 * keys(t, [[0, 0.5], [0.12, 1], [T, 1], [I, 0]]);
+        // the neck goes limp as it falls, the head trailing the body, then drops onto the
         // ground after it, bounces a little and settles
-        const hang = tip;
-        const drop = t < FALL_HEAD_DOWN ? Math.max(0, (t - I) / (FALL_HEAD_DOWN - I)) : keys(t, [[FALL_HEAD_DOWN, 1], [FALL_HEAD_DOWN + 0.1, 0.9], [FALL_HEAD_DOWN + 0.3, 1]]);
-        // the last breath
-        const last = keys(t, [[2.45, 0], [2.6, 0.5], [2.85, 0]]);
-        const neck = [0.2 * swing(0), 0.1 * toss(0) + 0.08 * up, -0.05 * recoil + 0.04 * Math.abs(swing(0))];
-        const rise = 0.08 * toss(0) + 0.05 * up;
-        const head = { yaw: 0.5 * swing(0.05), pitch: 0.4 * toss(0.05) + 0.5 * up };
+        const hang = keys(g, [[0.3, 0], [1, 1]]);
+        const drop = t < FALL_HEAD_DOWN ? Math.max(0, (t - I) / (FALL_HEAD_DOWN - I)) ** 2 : keys(t, [[FALL_HEAD_DOWN, 1], [FALL_HEAD_DOWN + 0.12, 0.92], [FALL_HEAD_DOWN + 0.32, 1]]);
+        // the last breath: drawn in with a shudder, and let go for good
+        const last = keys(t, [[I + 0.7, 0], [I + 1.0, 0.7], [I + 1.1, 0.65], [I + 1.6, 0]]);
+        const limp = sag * (1 - lie);
+        const neck = [
+            0.2 * swing(0) + 0.06 * limp,
+            0.1 * toss(0) + 0.08 * up - 0.3 * limp,
+            -0.05 * recoil + 0.04 * Math.abs(swing(0)) + 0.16 * limp,
+        ];
+        const rise = 0.08 * toss(0) + 0.05 * up - 0.1 * limp;
+        const head = { yaw: 0.5 * swing(0.07) + 0.12 * limp, pitch: 0.4 * toss(0.07) + 0.55 * up - 0.45 * limp };
         stand(rig, {
-            forward: -0.1 * recoil + 0.03 * swing(0.04) - 0.05 * up,
-            lift: 0.02 * recoil + 0.04 * up + DEAD_BODY.lift * lie,
-            pitch: 0.12 * recoil + 0.04 * toss(0) + 0.16 * up + DEAD_BODY.pitch * lie,
-            roll: -0.06 * swing(0.06),
-            yaw: 0.08 * swing(0.02),
+            forward: -0.1 * recoil + 0.03 * swing(0.06) - 0.05 * up - 0.05 * limp,
+            lift: 0.02 * recoil + 0.04 * up - 0.1 * limp + DEAD_BODY.lift * lie,
+            pitch: 0.12 * recoil + 0.04 * toss(0) + 0.18 * up - 0.12 * limp + DEAD_BODY.pitch * lie,
+            roll: -0.07 * swing(0.09) + 0.05 * limp,
+            yaw: 0.08 * swing(0.04),
             breath: 0.5 * recoil + up + last,
             neck,
             rise,
             head,
-            jaw: keys(t, [[0, 0.3], [0.1, 0.9], [0.3, 0.6], [0.48, 1], [0.7, 0.8], [0.9, 0.5], [1.15, 1], [I, 0.8], [FALL_HEAD_DOWN + 0.2, 0.15]]),
-            tail: TAIL_PATH.map((p, i) => V(...p).lerp(DEAD_TAIL[i], tailDraw).add(V(0, lash * Math.min(1, i / 2), 0))),
+            jaw: keys(t, [[0, 0.3], [0.12, 0.9], [0.4, 0.6], [0.7, 1], [1.0, 0.7], [1.2, 0.5], [1.5, 1.05], [1.75, 0.8], [2.3, 0.35], [I, 0.5], [FALL_HEAD_DOWN + 0.05, 0.25], [I + 1.0, 0.32], [I + 1.6, 0.16]]),
+            tail: TAIL_PATH.map((p, i) => V(...p).lerp(DEAD_TAIL[i], lie).add(V(0, lash * Math.min(1, i / 2), 0))),
         });
         for (const f of rig.feet) rig.step(f.side, HIND_FORWARD.clone().lerp(DEAD_FEET[f.side].clone().sub(f.at), draw));
-        deadJerkWings(rig, keys(t, [[0.12, 0], [0.2, 1], [0.36, 0.3], [0.48, 0.9], [0.66, 0.2], [1.0, 0.4], [1.2, 0.45], [1.4, 0]]));
+        deadJerkWings(rig, keys(t, [[0.14, 0], [0.28, 1], [0.5, 0.3], [0.7, 0.9], [0.95, 0.2], [1.35, 0.45], [1.6, 0.45], [2.0, 0]]));
         deadPinnedWing(rig, lie);
         deadDrapedWing(rig, tip);
         deadNeck(rig, { hang, drop, neck, rise, head });
-        rig.tail({ sway: -0.12 * swing(0.12) });
-        rig.fallOver(DEAD_TIP * tip - 0.12 * bounce, DEAD_PIVOT, DEAD_SLIDE * tip);
+        rig.tail({ sway: -0.12 * swing(0.16) });
+        rig.fallOver(DEAD_TIP * tip - 0.08 * bounce, DEAD_PIVOT, DEAD_SLIDE * tip);
     },
 };
 
@@ -1010,10 +1177,11 @@ const FLY_HEAD_PITCH = -0.15;
  *   sweep   swings the span forward
  *   fan     spreads the fingers: 1 wide .. 0 swept back together
  *   twist   tips the trailing edge down, feathering the wing; negative cups it to brake
+ *   flex    bends the fingers up (towards the back) or, negative, down: the air holds them back, so the tips trail the stroke
  * The elbow points back and the skin's inner edge runs back along the flank. `weight` blends
  * from the current pose (the stance's folded wing), `fingerWeight` the fingers alone.
  */
-function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist = 0 }, weight = 1, fingerWeight = weight) {
+function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist = 0, flex = 0 }, weight = 1, fingerWeight = weight) {
     const shoulder = rig.B["Arm" + side].getWorldPosition(new THREE.Vector3());
     const up = V(-s * Math.sin(stroke), Math.cos(stroke), 0);
     const out = V(s * Math.cos(stroke), Math.sin(stroke), 0).applyAxisAngle(up, -s * sweep);
@@ -1021,7 +1189,7 @@ function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist
     const chord = back.clone().multiplyScalar(Math.cos(twist)).addScaledVector(up, -Math.sin(twist));
     const fingers = (i) => {
         const a = FLY_FAN_SHUT[i] + (FLY_FAN_OPEN[i] - FLY_FAN_SHUT[i]) * fan;
-        return out.clone().multiplyScalar(Math.cos(a)).addScaledVector(chord, Math.sin(a));
+        return out.clone().multiplyScalar(Math.cos(a)).addScaledVector(chord, Math.sin(a)).addScaledVector(up, flex);
     };
     const elbow = out.clone().multiplyScalar(0.5).addScaledVector(back, 0.6).addScaledVector(up, 0.25);
     const edge = shoulder.clone().addScaledVector(out, 0.3).addScaledVector(back, 0.75);
@@ -1043,6 +1211,7 @@ function flyStroke(p) {
         sweep: keys(p, [[0, 0], [0.3, 0.25], [FLY_DOWN, 0.2], [0.66, -0.2], [1, 0]]),
         fan: keys(p, [[FLY_DOWN, 1], [0.62, 0.35], [0.92, 1]]),
         twist: keys(p, [[0, 0], [0.22, -0.15], [FLY_DOWN, 0], [0.62, 0.4], [0.92, 0.05], [1, 0]]),
+        flex: keys(p, [[0, -0.1], [0.24, 0.42], [FLY_DOWN, 0.12], [0.6, -0.4], [0.86, -0.28], [1, -0.1]]),
     };
 }
 
@@ -1190,6 +1359,7 @@ export const takeoff = {
             sweep: keys(t, [[0.64, 0], [0.85, 0.3], [0.93, 0.25], [1.12, -0.2], [TAKEOFF_TIME, 0]]),
             fan: keys(t, [[0.12, 0], [0.3, 0.1], [0.52, 1], [0.93, 1], [1.1, 0.35], [1.28, 1]]),
             twist: keys(t, [[0.12, 0.9], [0.32, 0.8], [0.52, 0], [0.64, 0], [0.8, -0.15], [0.93, 0], [1.1, 0.4], [1.28, 0.05], [TAKEOFF_TIME, 0]]),
+            flex: keys(t, [[0.2, 0], [0.4, -0.3], [0.6, 0], [0.8, 0.45], [0.95, 0.1], [1.12, -0.4], [TAKEOFF_TIME, -0.1]]),
         };
         const open = keys(t, [[0.1, 0], [0.32, 1]]);
         flightCrouch(rig, Math.min(0, lift), forward);
@@ -1267,6 +1437,7 @@ export const land = {
             sweep: keys(t, [[0, 0], [0.22, 0.55], [0.48, 0.65], [LAND_TOUCHDOWN, 0.4]]),
             twist: keys(t, [[0, 0], [0.22, -0.7], [0.48, -0.9], [LAND_TOUCHDOWN, -0.4]]),
             reach: keys(t, [[0.48, 1], [LAND_TOUCHDOWN, 0.9]]),
+            flex: keys(t, [[0, -0.1], [0.3, 0.4], [0.5, 0.3], [LAND_TOUCHDOWN, 0]]),
         };
         // the wrists come down faster and faster, onto the ground at LAND_SLAM
         const fall = Math.min(1, Math.max(0, (t - LAND_TOUCHDOWN) / (LAND_SLAM - LAND_TOUCHDOWN)));
@@ -1283,4 +1454,4 @@ export const land = {
     },
 };
 
-export const DRAGON_CLIPS = [idle, rear, bite, biteBlocked, biteParried, inhale, breathe, breatheClose, roar, hurt, fall, guard, takeoff, fly, land];
+export const DRAGON_CLIPS = [idle, walk, turn, netted, rear, bite, biteBlocked, biteParried, inhale, breathe, breatheClose, roar, hurt, fall, guard, takeoff, fly, land];

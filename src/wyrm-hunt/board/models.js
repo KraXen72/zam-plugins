@@ -6,7 +6,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { modelBytes } from "wyrm-assets";
+import { dwarfClips, modelBytes } from "wyrm-assets";
+import { readClip } from "../anim/recording.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
 /** Loads every model. `onModel(loaded, total)` is called after each one. */
@@ -15,24 +16,20 @@ export async function loadModels(onModel) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let loaded = 0;
     const load = async (name) => {
-        const model = await loader.parseAsync(await gunzip(await modelBytes(name)), "");
+        const model = await loader.parseAsync(await modelBytes(name), "");
         loaded++;
         onModel?.(loaded, names.length);
         return model;
     };
     const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(names.map(load));
+    // the build keeps the clips apart from the model they came in, because they take less room that way
+    barbarian.animations = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);
     simplifyMaterials(scenery.scene);
     weather(scenery.scene);
     return { dragon, barbarian, knight, rogue, pieces };
-}
-
-/** The build gzips each model (see model-source.mjs); the browser's own DecompressionStream unpacks it. */
-function gunzip(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).arrayBuffer();
 }
 
 /**
@@ -244,7 +241,7 @@ export function assembleDwarf(m, parts) {
  * Draws a dwarf's parts in as few meshes as it can: the skinned parts that share a material,
  * and the rigid parts riding a bone (horns, helmet, cape), become one skinned mesh, on one
  * skeleton. Twenty-odd draws and bone textures a frame become a handful. What the game moves
- * or hides by itself stays apart: the weapons in the hand slots and the net roll.
+ * or hides by itself stays apart: the weapons in the hand slots and the Netter's net.
  */
 function mergeParts(root) {
     const skinned = [];
@@ -376,7 +373,7 @@ function bindTransform(mesh, skeleton) {
 
 /**
  * Builds dwarf `i` as the board shows it: the assembled parts, the Warden's horns and tucked
- * beard, the Netter's net roll, scaled to DWARF_HEIGHT and standing on its miniature base.
+ * beard, the net on the Netter's back, scaled to DWARF_HEIGHT and standing on its miniature base.
  */
 export function buildDwarfFigure(m, i, colour) {
     const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
@@ -384,7 +381,8 @@ export function buildDwarfFigure(m, i, colour) {
         addHorns(bones);
         tuckBeard(root.getObjectByName("Barbarian_Head"));
     }
-    if (i === 2) addNetRoll(bones);
+    if (i === 2) addWornNet(bones);
+    if (i === 0) addBowstring(root.getObjectByName("2H_Crossbow"));
     const box = new THREE.Box3().setFromObject(root, true);
     mergeParts(root);
     const k = DWARF_HEIGHT / (box.max.y - box.min.y);
@@ -397,6 +395,70 @@ export function buildDwarfFigure(m, i, colour) {
     figure.add(base);
     figure.add(root);
     return { figure, root, bones, base };
+}
+
+/** The names of the crossbow's string and of the bolt that lies on it, which the Archer's clips move (see anim/reload.js). */
+export const BOWSTRING = "bowstring";
+export const LOADED_BOLT = "loaded-bolt";
+/**
+ * The string in the crossbow's own frame (it points along +Z, its deck faces +Y): where it is
+ * tied to the tips of the bow, where its middle crosses the deck, and how far back the catch
+ * holds it when it is drawn.
+ */
+export const STRING_TIP = new THREE.Vector3(0.82, 0, 0);
+export const STRING_MIDDLE = new THREE.Vector3(0, 0.2, 0);
+export const STRING_DRAW = 0.42;
+
+/** A string for the crossbow, whose model has none, and a bolt on its deck. The string's one morph target draws it (0 at rest, 1 on the catch). */
+function addBowstring(crossbow) {
+    const thickness = 0.022;
+    const positions = [];
+    const drawn = [];
+    const index = [];
+    for (const side of [-1, 1]) {
+        const first = positions.length / 3;
+        for (const [end, back] of [
+            [STRING_TIP.clone().setX(side * STRING_TIP.x), 0],
+            [STRING_MIDDLE, -STRING_DRAW],
+        ])
+            for (const [y, z] of [
+                [-1, -1],
+                [1, -1],
+                [1, 1],
+                [-1, 1],
+            ]) {
+                positions.push(end.x, end.y + y * thickness, end.z + z * thickness);
+                drawn.push(0, 0, back);
+            }
+        for (let k = 0; k < 4; k++) {
+            const [a, b] = [first + k, first + ((k + 1) % 4)];
+            index.push(a, b, b + 4, a, b + 4, a + 4);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(drawn, 3)];
+    geometry.morphTargetsRelative = true;
+    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#e6d9b8", roughness: 0.8, side: THREE.DoubleSide }));
+    string.name = BOWSTRING;
+    string.morphTargetInfluences[0] = 1;
+
+    const bolt = boltMesh();
+    const holder = new THREE.Group();
+    holder.name = LOADED_BOLT;
+    holder.add(bolt);
+    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight
+    holder.position.set(0, STRING_MIDDLE.y + 0.05, 0.25);
+    holder.scale.setScalar(3);
+    crossbow.add(string, holder);
+}
+/** A crossbow bolt, lying along its holder's forward axis. */
+export function boltMesh() {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#d8cdb8" }));
+    bolt.rotation.x = Math.PI / 2;
+    return bolt;
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
@@ -450,51 +512,53 @@ export function tuckBeard(head) {
 // is drawn back by up to `pull` of its distance to that line
 const BEARD_TUCK = { below: 0.3, behind: 0.6, pull: 0.6 };
 
+/** The name of the net on the Netter's back, which the board hides while the net lies on the dragon. */
+export const WORN_NET = "worn-net";
+
 /**
- * A rolled-up net slung across the Netter's back, so it is clear who throws the net. It is
- * a rope mesh wound around a darker core, tied at both ends.
+ * The Netter's throwing net, hung open from his shoulders so it is clear who throws it: the
+ * ropes and stone weights of the net that lands on the dragon (see buildNet), in larger meshes
+ * that still show at the board's distance. It flares wider than he is, to show from the front too.
  */
-export function addNetRoll(bones) {
+export function addWornNet(bones) {
     const chest = bones.chest;
     if (!chest) return;
-    const roll = new THREE.Group();
-    roll.name = "net-roll";
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.05, 12), new THREE.MeshStandardMaterial({ color: "#5c4526", roughness: 0.9 }));
-    const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.26, 0.26, 1.15, 16, 1, true),
-        new THREE.MeshStandardMaterial({ color: "#d8bd84", map: netTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }),
-    );
-    roll.add(core, mesh);
-    for (const end of [-1, 1]) {
-        const tie = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.045, 6, 16), new THREE.MeshStandardMaterial({ color: "#3e2c17", roughness: 1 }));
-        tie.rotation.x = Math.PI / 2;
-        tie.position.y = end * 0.42;
-        roll.add(tie);
-    }
-    // across the back, from the left shoulder down to the right hip
-    roll.position.set(0, 0.25, -0.55);
-    roll.rotation.z = 1.0;
-    chest.add(roll);
-}
+    const ROWS = 5; // rows of half meshes from the shoulders down to the hem
+    const MESHES = 6; // meshes across
+    const ROPE = 0.034;
 
-/** A diamond lattice of rope on a transparent ground, for the rolled net. */
-function netTexture() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d");
-    g.strokeStyle = "#fff";
-    g.lineWidth = 7;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(64, 64);
-    g.moveTo(64, 0);
-    g.lineTo(0, 64);
-    g.stroke();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(5, 6);
-    return tex;
+    // a knot `across` (-1 his right .. 1 his left) and `down` (0 the shoulders .. 1 the hem), round his back
+    const knotAt = (across, down) => {
+        const angle = across * (0.95 + 0.35 * down);
+        const fold = 0.05 * down * Math.cos(across * 9);
+        const radius = 0.56 + 0.5 * down ** 0.8 + fold;
+        return new THREE.Vector3(Math.sin(angle) * radius, 0.44 - 1.02 * down, -Math.cos(angle) * radius);
+    };
+    // odd rows sit half a mesh over, and reach the edges with a knot more
+    const rows = Array.from({ length: ROWS + 1 }, (_, row) => {
+        const count = MESHES + 1 - (row % 2);
+        return Array.from({ length: count }, (_, k) => knotAt(((k + (row % 2) * 0.5) / MESHES) * 2 - 1, row / ROWS));
+    });
+
+    const ropes = [];
+    for (let row = 0; row < ROWS; row++) {
+        const shift = row % 2 ? 0 : -1;
+        rows[row].forEach((knot, k) => {
+            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) ropes.push([knot, next]);
+        });
+    }
+    // the edges: a cord along the shoulders, down both sides and round the hem
+    const edges = [rows[0], rows[ROWS]];
+    for (const last of [false, true]) edges.push(rows.filter((_, row) => row % 2 === 0).map((knots) => knots[last ? knots.length - 1 : 0]));
+    const cords = edges.flatMap((knots) => knots.slice(1).map((knot, k) => [knots[k], knot]));
+
+    const rope = new THREE.MeshStandardMaterial({ color: "#dcc48e", roughness: 1 });
+    const stone = new THREE.MeshStandardMaterial({ color: "#8b857a", roughness: 0.9 });
+    const net = new THREE.Group();
+    net.name = WORN_NET;
+    net.add(instancedRopes(ropes, ROPE, rope), instancedRopes(cords, ROPE * 1.5, rope), instancedBalls(rows.flat(), ROPE * 1.7, rope));
+    net.add(instancedBalls(rows[ROWS], 0.1, stone));
+    chest.add(net);
 }
 
 /** Every dwarf's parts, by dwarf index (Archer, Warden, Netter). */
@@ -534,10 +598,15 @@ export const DWARF_PARTS = [
     ],
 ];
 
-export const DWARF_ATTACK = [
-    "2H_Ranged_Shoot",
-    "1H_Melee_Attack_Chop",
-    "Dualwield_Melee_Attack_Chop",
+/**
+ * How each dwarf strikes: the Archer swings his crossbow like a club, the Warden chops, and the
+ * Netter brings both axes down. `raise` is when in the clip the weapon is drawn back, and
+ * `lands` when it strikes.
+ */
+export const DWARF_STRIKES = [
+    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.45 },
+    { clip: "1H_Melee_Attack_Chop", raise: 0.42, lands: 0.62 },
+    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.42, lands: 0.6 },
 ];
 
 /** The idle stance per dwarf: the Archer holds his crossbow in both hands, like a rifle. */

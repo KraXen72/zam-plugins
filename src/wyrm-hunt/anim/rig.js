@@ -41,7 +41,7 @@ function aim(bone, from, to, weight = 1) {
     turnBy(bone, spin);
 }
 /** Sets a bone's world rotation. */
-function setWorldQuaternion(bone, q) {
+export function setWorldQuaternion(bone, q) {
     bone.parent.getWorldQuaternion(parentWorld);
     bone.quaternion.copy(parentWorld.invert().multiply(q));
     bone.updateMatrixWorld(true);
@@ -126,6 +126,8 @@ export class DragonRig {
             q: this.B["Foot" + s].getWorldQuaternion(new THREE.Quaternion()),
             // set by a pose for the frame: where the foot is, relative to its planted spot
             offset: new THREE.Vector3(),
+            // and how far its toes point down
+            droop: 0,
         }));
         // the body's centre line (x)
         this.mid = pos(this.B.Spine001).x;
@@ -146,7 +148,10 @@ export class DragonRig {
         this.root.updateMatrixWorld(true);
         this.plant = 1;
         this.toppled = null;
-        for (const f of this.feet) f.offset.set(0, 0, 0);
+        for (const f of this.feet) {
+            f.offset.set(0, 0, 0);
+            f.droop = 0;
+        }
     }
 
     /**
@@ -303,10 +308,11 @@ export class DragonRig {
      * The wyvern stance: the folded wing becomes a front leg. The wrist claw is planted at
      * `at` (model frame) with the elbow bent high like a bat's, and the fingers fold back over
      * the flank, so the membrane lies along the body like a cloak. `weight` blends from the
-     * current wing pose (0, e.g. spread for flight) to the full stance (1).
+     * current wing pose (0, e.g. spread for flight) to the full stance (1). `elbow` points the
+     * elbow another way than the stance does.
      */
-    wingFoot(side, at, weight = 1) {
-        this.placeWing(side, at, { fingers: (i) => this.foldedFinger(side, i), edge: this.foldedEdge(side), weight });
+    wingFoot(side, at, weight = 1, elbow = this.foldedElbow(side)) {
+        this.placeWing(side, at, { fingers: (i) => this.foldedFinger(side, i), edge: this.foldedEdge(side), elbow, weight });
     }
 
     /**
@@ -443,20 +449,23 @@ export class DragonRig {
         }
     }
 
-    /** Moves hind foot `side` ("L" or "R") this frame by `offset` (model frame) from its planted spot, e.g. to step. */
-    step(side, offset) {
-        this.feet.find((f) => f.side === side).offset.copy(offset);
+    /** Moves hind foot `side` ("L" or "R") this frame by `offset` (model frame) from its planted spot, e.g. to step; `droop` points its toes down (radians). */
+    step(side, offset, droop = 0) {
+        const foot = this.feet.find((f) => f.side === side);
+        foot.offset.copy(offset);
+        foot.droop = droop;
     }
 
     /**
      * Ends a frame: puts both hind feet on their planted spots (two-joint leg IK, feet kept
-     * flat), as far as `plant` says, then tips the dragon over if it is falling (see fallOver).
+     * flat but for their droop), as far as `plant` says, then tips the dragon over if it is falling (see fallOver).
      */
     settle() {
         if (this.plant > 0) {
             for (const f of this.feet) {
                 solveLimb(this.limbs["leg" + f.side], pos(f.foot).lerp(f.at.clone().add(f.offset), this.plant), this.hock);
                 setWorldQuaternion(f.foot, f.q);
+                turn(f.foot, X, f.droop);
             }
         }
         if (!this.toppled) return;
@@ -476,7 +485,7 @@ export class DragonRig {
  * lower bone's rest rotation, both bones' directions, and the hinge they bend about, in the
  * upper bone's own frame.
  */
-function limb(upper, lower, end) {
+export function limb(upper, lower, end) {
     const upperDir = lower.position.clone().normalize();
     const lowerDir = end.position.clone().normalize().applyQuaternion(lower.quaternion);
     const hinge = new THREE.Vector3().crossVectors(upperDir, lowerDir).normalize();
@@ -496,7 +505,7 @@ function frame(along, across) {
  * only about the limb's hinge, as a real elbow or knee does, so neither bone twists
  * however far the limb swings. A target out of reach is approached as far as the limb goes.
  */
-function solveLimb(l, target, pole = null) {
+export function solveLimb(l, target, pole = null) {
     const A = pos(l.upper, new THREE.Vector3());
     const Bp = pos(l.lower, new THREE.Vector3());
     const la = A.distanceTo(Bp);

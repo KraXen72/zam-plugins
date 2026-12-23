@@ -25,8 +25,8 @@ export const SOUNDS = {
     "book-open": { inputs: ["rpg-audio/Audio/bookOpen.ogg"], codec: "mp3", kbps: 64 },
     "book-close": { inputs: ["rpg-audio/Audio/bookClose.ogg"], codec: "mp3", kbps: 64 },
     page: { inputs: ["rpg-audio/Audio/bookFlip1.ogg"], codec: "mp3", kbps: 64 },
-    "music-menu": { inputs: ["bards.wav"], codec: "mp3", kbps: 64 },
-    "music-game": { inputs: ["battle.wav"], codec: "mp3", kbps: 64 },
+    "music-menu": { inputs: ["bards.wav"], codec: "opus", kbps: 40 },
+    "music-game": { inputs: ["battle.wav"], codec: "opus", kbps: 48 },
 };
 
 /**
@@ -46,5 +46,12 @@ export const CODECS = {
         // libvorbis has no mono 44.1 kHz mode below 32 kbps, nor a 22.05 kHz one below 16
         sampleRates: { 64: 44100, 56: 44100, 48: 44100, 40: 44100, 32: 44100, 24: 22050, 16: 22050 },
         args: (kbps) => ["-c:a", "libvorbis", "-b:a", `${kbps}k`, "-map_metadata", "-1"],
+    },
+    opus: {
+        // Safari decodes Opus for Web Audio from WebM since 15.4, but from Ogg only since 18.4
+        extension: "webm",
+        sampleRates: { 64: 48000, 56: 48000, 48: 48000, 40: 48000, 32: 48000, 24: 48000, 16: 48000 },
+        // long frames cost a loop nothing and save a few per cent; bitexact leaves out the random file id
+        args: (kbps) => ["-c:a", "libopus", "-b:a", `${kbps}k`, "-frame_duration", "60", "-map_metadata", "-1", "-fflags", "+bitexact"],
     },
 };

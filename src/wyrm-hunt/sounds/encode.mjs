@@ -1,8 +1,8 @@
 // Encodes the widget's sounds from the original recordings (see sources.mjs). Needs ffmpeg
-// with libmp3lame and libvorbis.
+// with libmp3lame, libvorbis and libopus.
 //
-//   pnpm sounds:wyrm-hunt
-//       writes each sound at its chosen codec and bitrate
+//   pnpm sounds:wyrm-hunt [sound ...]
+//       writes the sounds (default: all) at their chosen codec and bitrate
 //   pnpm sounds:wyrm-hunt --compare [codec] [sound ...]
 //       encodes the sounds (default: all) at every bitrate of the codec (default: mp3) and
 //       writes a page to listen and pick; paste its choices into sources.mjs, then run
@@ -48,8 +48,9 @@ async function inParallel(tasks, limit = 8) {
     await Promise.all(Array.from({ length: limit }, worker));
 }
 
-async function writeChosen() {
-    const tasks = Object.entries(SOUNDS).map(([name, sound]) => async () => {
+async function writeChosen(names) {
+    const tasks = names.map((name) => async () => {
+        const sound = SOUNDS[name];
         const out = join(here, `${name}.${CODECS[sound.codec].extension}`);
         const old = currentFile(name);
         if (old && old !== out) rmSync(old);
@@ -90,8 +91,10 @@ async function writeComparison(codec, names) {
 }
 
 const compare = process.argv.indexOf("--compare");
-if (compare < 0) await writeChosen();
-else {
+if (compare < 0) {
+    const names = process.argv.slice(2);
+    await writeChosen(names.length ? names : Object.keys(SOUNDS));
+} else {
     const [codec = "mp3", ...names] = process.argv.slice(compare + 1);
     if (!CODECS[codec]) throw new Error(`unknown codec ${codec}: one of ${Object.keys(CODECS).join(", ")}`);
     await writeComparison(codec, names.length ? names : Object.keys(SOUNDS));

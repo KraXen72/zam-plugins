@@ -63,6 +63,24 @@ Sfx.define({
         Sfx.tone({ f: 260, f2: 140, type: "triangle", d: 0.1, v: 0.25 * o.v });
         Sfx.noise({ f: 2200, q: 2, d: 0.05, v: 0.1 * o.v });
     },
+    // steel on teeth
+    clang(o) {
+        for (const [f, d] of [[930, 0.32], [1410, 0.24], [2280, 0.16]]) Sfx.tone({ f, f2: f * 0.985, type: "triangle", d, a: 0.002, v: 0.07 * o.v });
+        Sfx.noise({ f: 3600, q: 1.5, d: 0.05, v: 0.12 * o.v });
+    },
+    // something heavy hitting the ground
+    thud(o) {
+        Sfx.tone({ f: 95, f2: 38, type: "sine", d: 0.34, a: 0.004, v: 0.5 * o.v });
+        Sfx.noise({ f: 340, f2: 90, ft: "lowpass", q: 0.6, d: 0.26, a: 0.004, v: 0.3 * o.v });
+    },
+    // the dragon's roar: a low growl that swells, breaks upwards and falls away
+    roar(o) {
+        Sfx.tone({ f: 74, f2: 112, type: "sawtooth", d: 0.6, a: 0.12, v: 0.16 * o.v });
+        Sfx.tone({ f: 118, f2: 58, type: "sawtooth", at: 0.4, d: 1.25, a: 0.12, v: 0.17 * o.v });
+        Sfx.tone({ f: 171, f2: 83, type: "square", at: 0.42, d: 1.1, a: 0.2, v: 0.05 * o.v });
+        Sfx.noise({ f: 520, f2: 1150, q: 0.7, d: 0.7, a: 0.15, v: 0.2 * o.v });
+        Sfx.noise({ f: 1050, f2: 260, q: 0.6, at: 0.45, d: 1.25, a: 0.12, v: 0.24 * o.v });
+    },
     // paper: a fingertip brushing a card, a card sliding across paper, a longer swipe
     rustle(o) {
         Sfx.noise({ f: 3800, f2: 5200, q: 0.9, d: 0.07, a: 0.008, v: 0.035 * o.v });

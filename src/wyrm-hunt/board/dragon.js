@@ -2,14 +2,16 @@
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { angleBetween, glideTime, turnAngle, yawTowards, smooth, hexCentre } from "./geometry.js";
+import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_IDLE, DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
-import { bakeClip } from "../anim/bake.js";
+import { DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
+import recorded from "../anim/clips.json";
+import { readClip } from "../anim/recording.js";
+import { Blender } from "../anim/blend.js";
 import {
-    BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, DRAGON_CLIPS, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
-    FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_STOMPS, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, biteThrash,
+    BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
+    FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
 
@@ -24,6 +26,22 @@ const BEAT_CLIMB = 0.35;
 /** How fast the dragon is still rising at the top of an upstroke, and as its wings finish a downstroke (units per second). */
 const BEAT_FLOAT = 0.1;
 const BEAT_SURGE = 1.3;
+/** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
+export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
+const WALK_EASE = 0.22;
+/** About how long the dragon takes to turn to something, in seconds. It steps round when it has TURN_STEPS radians or more to go. */
+const TURN_TIME = 0.42;
+const TURN_STEPS = 0.3;
+/** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
+const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
+const FADE = 0.2;
+/** What the dragon does with nothing else to do (see poseAtRest). */
+const RESTING = new Set(["idle", "walk", "turn", "netted"]);
+/** The thrown net opens as it flies for NET_FLIGHT seconds and drops over the dragon in NET_DROP; a dragon breaking free bursts it NET_BURST seconds into its roar, and it is gone NET_GONE seconds later. */
+const NET_FLIGHT = 0.45;
+const NET_DROP = 0.28;
+const NET_BURST = 0.5;
+const NET_GONE = 0.7;
 /** At most how far from the dragon a dwarf on the next hex stands (its centre is √3 away, the hex after that twice as far). */
 const NEAR_HEX = 2.5;
 /** About how far ahead of the dragon's centre breatheClose holds its jaws (measured on the clip). */
@@ -81,16 +99,15 @@ const ANSWER_HOLD = 0.6;
 export const dragonMethods = {
     addDragon(m) {
         const { model, root, bones } = buildDragon(m);
-        // the clips are baked on the model itself, while it still stands at the origin
         const mixer = new THREE.AnimationMixer(root);
         const actions = {};
-        for (const def of DRAGON_CLIPS) {
-            const action = mixer.clipAction(bakeClip({ model, root, bones }, def));
-            if (!def.loop) {
+        for (const [name, recording] of Object.entries(recorded.dragon)) {
+            const action = mixer.clipAction(readClip(name, recording));
+            if (!recording.loop) {
                 action.setLoop(THREE.LoopOnce, 1);
                 action.clampWhenFinished = true;
             }
-            actions[def.name] = action;
+            actions[name] = action;
         }
         actions.idle.play();
         mergeDragon(root);
@@ -122,6 +139,7 @@ export const dragonMethods = {
             baseMaterials,
             mixer,
             actions,
+            blender: new Blender(actions.idle),
             states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
             // board time until which a crossfade between two clips runs
@@ -134,14 +152,19 @@ export const dragonMethods = {
             pos: null,
             yaw: 0,
             targetYaw: 0,
+            turnSpeed: 0,
             move: null,
-            // what waits for the dragon to come down from a flight (see dragonAfterLanding), and the board time until which it waits (see dragonHeld)
+            // what waits for the dragon to arrive from a walk or flight (see dragonAfterLanding), and the board time until which it waits (see dragonHeld)
             queue: [],
             holdUntil: 0,
             act: null,
             hurt: 0,
             hurtRed: false,
-            netAt: 0, // board time from which a net may show on the dragon
+            netAt: 0, // board time at which the net leaves the Netter's hand
+            cast: null, // the net on its way (see animateNet)
+            burst: null, // the net torn off
+            blowAt: 0, // board time at which the last blow lands on it
+            fallAt: null, // board time at which it dies
             fall: 0,
             label: this.makeLabel("dragon"),
         };
@@ -165,14 +188,15 @@ export const dragonMethods = {
     playDragon(name, at = 0) {
         const D = this.dragon;
         if (D.clip === name) return;
-        const from = D.actions[D.clip];
         const to = D.actions[name];
-        to.reset();
-        to.time = at;
+        // a loop still fading out goes on from where it is
+        if (!RESTING.has(name) || !D.blender.weightOf(to)) to.reset();
+        if (at) to.time = at;
         to.play();
-        from.crossFadeTo(to, 0.2, false);
+        const fade = FADES[name] ?? FADE;
+        D.blender.fadeTo(to, fade);
         D.clip = name;
-        D.fadeUntil = this.time + 0.2;
+        D.fadeUntil = this.time + fade;
     },
 
     /** Whether the dragon does more than stand and breathe. */
@@ -183,7 +207,8 @@ export const dragonMethods = {
         // it has left the valley well before 6 seconds; a fallen dragon lies still after FALL_TIME
         if (D.exit) return D.exit.t < 6;
         if (D.fall > 0) return D.fall < FALL_TIME;
-        return D.clip !== "idle" || Math.abs(angleBetween(D.yaw, D.targetYaw)) > 0.01;
+        if (D.fallAt !== null || D.cast || D.burst) return true;
+        return (D.clip !== "idle" && D.clip !== "netted") || Math.abs(angleBetween(D.yaw, D.targetYaw)) > 0.01;
     },
 
     /** Stands the dragon on its base again with nothing playing, before another game is shown. */
@@ -194,13 +219,17 @@ export const dragonMethods = {
         D.act = null;
         D.nextFly = false;
         D.hurt = 0;
-        D.netAt = 0;
+        D.netAt = D.blowAt = 0;
+        D.cast = D.burst = null;
+        D.net.visible = false;
+        D.turnSpeed = 0;
         D.fall = 0;
+        D.fallAt = null;
         D.fadeUntil = 0;
         D.model.position.set(0, 0, 0);
         for (const mat of D.materials) if (mat.name !== "Yellow") mat.emissive.setRGB(0, 0, 0);
         D.mixer.stopAllAction();
-        D.actions.idle.reset().play();
+        D.blender.start(D.actions.idle.reset().play());
         D.clip = "idle";
         D.states.send("reset");
     },
@@ -210,27 +239,27 @@ export const dragonMethods = {
         if (!D.figure.visible) return;
         const B = D.bones;
         const t = this.time;
-        // the net shows once the dragon has landed and the Netter's throw has reached it (see play)
-        const netted = !!(this.view && this.view.dragon && this.view.dragon.netted) && !D.move && this.time >= D.netAt;
-        D.net.visible = netted;
-        // the Netter's net is on the dragon now, no longer on his back
-        const roll = this.dwarves[2].netRoll;
-        if (roll) roll.visible = !netted;
-        // a dragon in the air dies only once it has landed, with the blow that felled it, which comes after whatever else waited for the landing (see dragonAfterLanding)
+        this.animateNet(dt);
+        // a dragon on its way dies only once it has arrived, with the blow that felled it, which comes after whatever else waited for it (see dragonAfterLanding)
         const held = this.dragonWaiting();
+        if (D.fallAt !== null && !held && this.time >= D.fallAt) {
+            D.fallAt = null;
+            D.fall = 0.001;
+        }
         // a fallen dragon lies still
         if (D.fall > 0 && !held && D.states.send("fall") && D.fall >= FALL_TIME) D.actions.fall.time = D.actions.fall.getClip().duration;
+        D.blender.update(dt);
         D.mixer.update(dt);
 
-        // gliding on its base or flying between hexes
+        // walking on its base or flying between hexes
         let sink = 0;
         if (D.move) {
             const mv = D.move;
             D.targetYaw = yawTowards(mv.from, mv.to);
-            // a glide starts once the dragon has turned the way it is going
-            const facing = Math.abs(angleBetween(D.yaw, D.targetYaw)) < 0.35;
+            // a walk starts once the dragon has turned about the way it is going
+            if (!mv.fly && Math.abs(angleBetween(D.yaw, D.targetYaw)) < 0.6) mv.facing = true;
             if (mv.fly) mv.t += dt / FLIGHT_TIME;
-            else if (facing) mv.t += dt / glideTime(mv.from.distanceTo(mv.to));
+            else if (mv.facing) mv.t += dt / mv.length;
             if (mv.fly) {
                 // the flight keeps time with the clips: on the ground through the take-off's
                 // crouch, up with its downstroke, a surge with every beat, and down onto the
@@ -243,7 +272,12 @@ export const dragonMethods = {
                 // the landing clip starts so that its feet touch down as the flight ends
                 const left = FLIGHT_TIME - s;
                 if (left <= LAND_TOUCHDOWN && D.states.send("land")) D.actions.land.time = LAND_TOUCHDOWN - left;
-            } else D.figure.position.lerpVectors(mv.from, mv.to, smooth(Math.min(1, mv.t)));
+            } else {
+                const { travelled, speed } = strideAt(Math.min(1, mv.t), WALK_EASE);
+                D.figure.position.lerpVectors(mv.from, mv.to, travelled);
+                // the feet keep pace with the ground
+                D.actions.walk.timeScale = Math.max(0.7, (speed * mv.from.distanceTo(mv.to)) / mv.length / WALK_SPEED);
+            }
             if (mv.t >= 1) {
                 D.figure.position.copy(mv.to);
                 D.move = null;
@@ -276,9 +310,9 @@ export const dragonMethods = {
         }
         // what waited for the dragon to land plays out once the landing has settled
         if (D.queue.length) this.dragonSettle();
-        D.yaw = turnAngle(D.yaw, D.targetYaw, dt * 4);
+        D.yaw = steer(D, D.yaw, D.targetYaw, TURN_TIME, dt);
+        this.poseAtRest();
         D.model.rotation.y = D.yaw;
-        D.net.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
 
@@ -291,12 +325,8 @@ export const dragonMethods = {
                     e.done = true;
                     e.run();
                 }
-            // each act lasts as long as its clip; a rearing or inhaling dragon holds its pose
-            // until the defender answers (or gives up after 30 s)
-            const clip = { fire: "breathe", roar: "roar", guard: "guard", bite: a.blocked ? "biteBlocked" : "bite" }[a.kind];
-            const len = clip ? D.actions[clip].getClip().duration : 30;
             if (a.kind === "inhale") this.inhaleEmbers(a, B);
-            if (a.t >= len) {
+            if (a.t >= this.actLength(a)) {
                 D.act = null;
                 // a rear that was never answered settles back into the stance
                 if (D.states.current === "rear" || D.states.current === "inhale") D.states.send("finished");
@@ -327,10 +357,116 @@ export const dragonMethods = {
         }
     },
 
+    /** Begins `act` (null for none). One it interrupts still lands its blow: a bitten dwarf is let go, or falls. */
+    startAct(act) {
+        const D = this.dragon;
+        const interrupted = D.act;
+        D.act = act;
+        for (const e of interrupted?.events || []) if (e.blow && !e.done) e.run();
+    },
+
+    /** How long an act lasts: as long as its clip. A rearing or inhaling dragon holds its pose until the defender answers (or gives up after 30 s). */
+    actLength(act) {
+        const clip = { fire: "breathe", roar: "roar", guard: "guard", bite: act.blocked ? "biteBlocked" : "bite" }[act.kind];
+        return clip ? this.dragon.actions[clip].getClip().duration : 30;
+    },
+
+    /** Chooses what the dragon does with nothing else to do: walking, stepping round, struggling under a net or watching its prey. */
+    poseAtRest() {
+        const D = this.dragon;
+        if (!RESTING.has(D.states.current)) return;
+        const off = Math.abs(angleBetween(D.yaw, D.targetYaw));
+        const turning = off > (D.states.current === "turn" ? 0.1 : TURN_STEPS);
+        if (D.move && !D.move.fly && D.move.facing) D.states.send("walk");
+        else if (this.isNetOn()) D.states.send("net");
+        else if (turning) D.states.send("turn");
+        else D.states.send("rest");
+    },
+
+    /** Whether the Netter's net lies on the dragon, or is about to: it has left his hand. */
+    isNetOn() {
+        const D = this.dragon;
+        return !!(this.view && this.view.dragon && this.view.dragon.netted) && !D.move && this.time >= D.netAt;
+    },
+
+    /**
+     * The Netter's net, from his hand to the dragon: it opens as it flies over, drops down over
+     * the dragon and shakes as the dragon heaves against it. A dragon that breaks free throws its
+     * wings open and tears it off.
+     */
+    animateNet(dt) {
+        const D = this.dragon;
+        const { net } = D;
+        const netter = this.dwarves[2];
+        const on = this.isNetOn();
+        // the net is on the dragon now, no longer on the Netter's back
+        if (netter.wornNet) netter.wornNet.visible = !on;
+
+        if (on && !net.visible) {
+            net.visible = true;
+            // a net already there when the board shows the game is not thrown again
+            const thrown = this.time - D.netAt < 0.1 && D.netAt > 0;
+            if (thrown) D.cast = { t: 0, from: netter.bones.handslotr.getWorldPosition(new THREE.Vector3()).sub(D.figure.position) };
+        } else if (!on && net.visible && !D.burst) {
+            D.cast = null;
+            D.burst = { t: D.act && D.act.kind === "roar" ? -NET_BURST : 0 };
+        }
+        if (on) D.burst = null;
+        if (!net.visible) return;
+
+        net.position.set(0, 0, 0);
+        net.scale.setScalar(1);
+        net.rotation.set(0, D.yaw, 0);
+        let opacity = 1;
+        if (D.cast) {
+            const c = D.cast;
+            c.t += dt;
+            const flight = Math.min(1, c.t / NET_FLIGHT);
+            const drop = smooth((c.t - NET_FLIGHT) / NET_DROP);
+            // it comes over the dragon's back as a wide, flat disc and falls down around it
+            const open = 0.12 + 0.98 * smooth(flight) - 0.1 * drop;
+            net.position.copy(c.from).multiplyScalar(1 - flight);
+            net.position.y += (1.35 * flight + 0.9 * Math.sin(Math.PI * flight)) * (1 - drop);
+            net.scale.set(open, 0.14 + 0.1 * flight + 0.76 * drop, open);
+            net.rotation.y += 4 * (1 - flight);
+            if (drop >= 1) D.cast = null;
+        } else if (D.burst) {
+            const b = D.burst;
+            b.t += dt;
+            const gone = Math.min(1, Math.max(0, b.t / NET_GONE));
+            // torn off by the opening wings: flung up and out behind the dragon
+            net.position.set(-Math.sin(D.yaw), 0, -Math.cos(D.yaw)).multiplyScalar(1.6 * gone);
+            net.position.y = 1.9 * gone - 0.7 * gone * gone;
+            net.scale.set(1 + 0.35 * gone, 1 - 0.55 * gone, 1 + 0.35 * gone);
+            net.rotation.x = -0.9 * gone * Math.cos(D.yaw);
+            net.rotation.z = 0.9 * gone * Math.sin(D.yaw);
+            opacity = 1 - smooth((gone - 0.35) / 0.65);
+            if (gone >= 1) {
+                D.burst = null;
+                net.visible = false;
+            }
+        } else if (D.states.current === "netted") {
+            const heave = nettedHeave(D.actions.netted.time);
+            net.scale.set(1 + 0.02 * heave, 1 + 0.07 * heave, 1 + 0.02 * heave);
+            net.position.y = 0.015 * heave;
+        }
+        net.traverse((o) => {
+            if (!o.isMesh) return;
+            o.material.transparent = opacity < 1;
+            o.material.opacity = opacity;
+        });
+    },
+
+    /** The next blow lands on the dragon in `delay` seconds; if it kills it, the dragon falls then. */
+    dragonFallsWith(delay) {
+        const D = this.dragon;
+        D.blowAt = this.time + delay;
+        if (D.fallAt !== null) D.fallAt = D.blowAt;
+    },
+
     /**
      * Turns the dragon to the target of the attack it is making (and, for a bite, measures
-     * the lunge again). An attack can start while the dragon is still gliding, which turns
-     * it along its way; it faces the target once it has arrived. (One made in flight waits for the landing.)
+     * the lunge again). An attack can start while the dragon still faces along the way it came.
      */
     faceAct() {
         const D = this.dragon;
@@ -358,7 +494,7 @@ export const dragonMethods = {
     dragonGuard(from) {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, from);
-        D.act = { kind: "guard", t: 0, from: from.clone() };
+        this.startAct({ kind: "guard", t: 0, from: from.clone() });
         D.states.send("guard");
     },
 
@@ -378,6 +514,8 @@ export const dragonMethods = {
             if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - FALL_IMPACT) / 1.1)) + 0.05;
 
         if (before < FALL_IMPACT && s >= FALL_IMPACT) {
+            this.cue("thud");
+            this.shakeCamera(0.09);
             // dust under its chest and its hips, the length of the flank that hits the ground
             D.model.updateWorldMatrix(true, false);
             for (const z of [0.25, -0.4]) {
@@ -386,6 +524,7 @@ export const dragonMethods = {
             }
         }
         if (before < FALL_HEAD_DOWN && s >= FALL_HEAD_DOWN) {
+            this.cue("thud", 0.5);
             // a smaller puff where the head hits the ground, a beat after the body
             const at = mouthTip(D.bones).setY(0.12);
             this.sparkBurst(at, null, { color: "#9a8466", count: 18, speed: 1.4, size: 0.4, life: 1.2, dust: true });
@@ -403,7 +542,7 @@ export const dragonMethods = {
     dragonRear(target) {
         // it turns to the dwarf it means to bite while the dwarves decide whether to block
         this.faceDwarf(target);
-        this.dragon.act = { kind: "rear", t: 0, target };
+        this.startAct({ kind: "rear", t: 0, target });
         this.dragon.states.send("rear");
     },
 
@@ -415,9 +554,9 @@ export const dragonMethods = {
      * Otherwise the jaws close on the dwarf, the dragon swings him in its thrash and throws him
      * back as it lets go. Both happen on the bite's own clock (see animateDragon), so the dwarf
      * reacts only when the teeth arrive. Returns the seconds until the bite is done with the
-     * dwarf: until the jaws meet his guard, or let go of a bitten dwarf.
+     * dwarf: until the jaws meet his guard, or let go of a bitten dwarf. One who `dies` of it falls as they let go.
      */
-    resolveBite(target, blocked, dmg) {
+    resolveBite(target, blocked, dmg, dies) {
         const D = this.dragon;
         // a dragon already coiled in its rear strikes at once, skipping the bite's own charge
         const t = D.act && D.act.kind === "rear" ? BITE_FROM_REAR : 0;
@@ -446,8 +585,11 @@ export const dragonMethods = {
                 run: () => {
                     const d = this.dwarves[target];
                     this.dragonFlinch(0.4, false);
+                    this.cue("clang");
+                    this.shakeCamera(0.03);
                     // the dwarf is shoved back hard behind his guard but holds
-                    this.knockBack(target, 0.85);
+                    this.shoveDwarf(target);
+                    if (DWARF_SHIELD[target]) this.playDwarf(target, "Block_Hit", { fade: 0.08 });
                     // sparks fly where the teeth hit it: at the tips of the jaws, posed for this frame
                     D.bones.Head001.updateWorldMatrix(true, false);
                     D.bones.Jaw002.updateWorldMatrix(true, false);
@@ -460,16 +602,17 @@ export const dragonMethods = {
             events.push({
                 at: BITE_CONTACT,
                 run: () => {
-                    this.playDwarf(target, "Hit_A", { then: DWARF_IDLE[target] });
+                    this.cue("strike");
+                    this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
                     this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s));
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
-            events.push({ at: BITE_RELEASE, run: () => this.knockBack(target) });
+            events.push({ at: BITE_RELEASE, blow: true, run: () => this.strikeDwarf(target, dies) });
         }
         this.faceDwarf(target);
-        D.act = { kind: "bite", t, blocked, events, target };
+        this.startAct({ kind: "bite", t, blocked, events, target });
         D.states.send(blocked ? "biteBlocked" : "bite");
         return (blocked ? BITE_CONTACT : BITE_RELEASE) - t;
     },
@@ -499,7 +642,7 @@ export const dragonMethods = {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, this.fireTarget(dir));
         const events = [...this.stompDust(BREATHE_STOMPS), { at: BREATHE_FROM_INHALE, run: () => D.states.send("inhale") }];
-        D.act = { kind: "inhale", t: 0, embers: BREATHE_FROM_INHALE, dir, events };
+        this.startAct({ kind: "inhale", t: 0, embers: BREATHE_FROM_INHALE, dir, events });
         D.states.send("breathe");
     },
 
@@ -508,6 +651,8 @@ export const dragonMethods = {
         const D = this.dragon;
         const at = D.bones["Claw" + side].getWorldPosition(new THREE.Vector3());
         at.y -= 0.05;
+        this.cue("thud", 0.6);
+        this.shakeCamera(0.03);
         const out = at.clone().sub(D.figure.position).setY(0).normalize().multiplyScalar(0.35);
         this.sparkBurst(at, out, { color: "#9a8466", count: 22, speed: 1.8, size: 0.45, life: 1.1, dust: true });
     },
@@ -535,7 +680,7 @@ export const dragonMethods = {
         next.reset();
         next.time = playing.time;
         next.play();
-        playing.crossFadeTo(next, 0.1, false);
+        D.blender.fadeTo(next, 0.1);
     },
 
     /**
@@ -545,9 +690,9 @@ export const dragonMethods = {
      * and the fire parts around him. A dwarf on the next hex who turns the fire aside or takes it
      * is breathed on from close: the dragon keeps its head low and back (breatheClose) and the
      * flame strikes him there, on his guard's face or his chest, before it flows on past him
-     * (see fireStrikePoint). Returns the seconds until the fire has reached the last of them.
+     * (see fireStrikePoint). The dwarves in `dying` fall as it reaches them. Returns the seconds until the fire has reached the last of them.
      */
-    resolveFire(dir, outcomes) {
+    resolveFire(dir, outcomes, dying) {
         const D = this.dragon;
         const far = this.fireTarget(dir);
         D.targetYaw = yawTowards(D.figure.position, far);
@@ -558,7 +703,7 @@ export const dragonMethods = {
         // Otherwise it stomps its wrists down first. The act runs on the clip's clock.
         const skip = D.act && D.act.kind === "inhale" ? Math.min(D.act.t, BREATHE_FROM_INHALE) : 0;
         const start = BREATHE_FIRE - skip;
-        D.act = { kind: "fire", t: skip, dir, events: this.stompDust(BREATHE_STOMPS, skip) };
+        this.startAct({ kind: "fire", t: skip, dir, events: this.stompDust(BREATHE_STOMPS, skip) });
         // where along the burst each dwarf stands, 0 at the dragon and 1 at the burst's end
         const reach = far.clone().sub(D.figure.position).setY(0);
         const length = reach.length();
@@ -587,6 +732,8 @@ export const dragonMethods = {
             to.y = 0.4;
             // the flames keep leaving the mouth as the head moves while it breathes out
             this.fire.start(() => mouthTip(D.bones), to, blockers, via);
+            // the flames roar as long as they pour
+            for (const at of [0, 0.3, 0.6, 0.9]) this.later(at, () => this.cue("fire"));
         });
         // the flame front travels the burst's length in about 0.6 s (see FireBurst.tick)
         let last = start;
@@ -604,14 +751,14 @@ export const dragonMethods = {
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
+                    this.cue("clang", 0.6);
                     const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
                     this.sparkBurst(spot, toDragon, { color: "#ffb060" });
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             } else
                 this.later(at, () => {
-                    this.knockBack(f.target);
-                    this.playDwarf(f.target, "Hit_A", { then: DWARF_IDLE[f.target] });
+                    this.strikeDwarf(f.target, dying.has(f.target));
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
         });
@@ -627,45 +774,56 @@ export const dragonMethods = {
     },
 
     /**
-     * Roars: the roar clip stomps one wrist down, then the other (dust flies under each at
-     * ROAR_STOMPS), throws the head to the sky and holds the roar. Returns the seconds until
-     * the roar dies away and the dragon begins to stand up again (ROAR_END).
+     * Roars: the dragon rears up with its wings spread and roars at the dwarves, then drops back
+     * onto its wrists (dust flies under each at ROAR_STOMPS). Returns the seconds until the roar
+     * dies away and it begins to come down (ROAR_END).
      */
     dragonRoar() {
-        this.dragon.act = { kind: "roar", t: 0, events: this.stompDust(ROAR_STOMPS) };
+        const outcry = {
+            at: ROAR_START,
+            run: () => {
+                this.cue("roar");
+                this.shakeCamera(0.022, ROAR_END - ROAR_START - 0.2);
+            },
+        };
+        this.startAct({ kind: "roar", t: 0, events: [outcry, ...this.stompDust(ROAR_STOMPS)] });
         this.dragon.states.send("roar");
         return ROAR_END;
     },
 
-    /** Moves the dragon to `to`, flying or gliding. A move made while it is in the air waits until it has landed. */
+    /** Moves the dragon to `to`, flying or on foot. A move made while it is still on its way, or busy with an attack, waits until that is done. */
     moveDragon(to, fly) {
         const D = this.dragon;
         const start = () => {
-            D.move = { from: D.figure.position.clone(), to, t: 0, fly };
+            const from = D.figure.position.clone();
+            D.move = { from, to, t: 0, fly, length: walkTime(from.distanceTo(to)), facing: false };
             if (fly) D.states.send("takeoff");
         };
+        const act = D.act;
+        // the last moments of an attack pass in the crossfade
+        if (act && act.kind !== "rear" && act.kind !== "inhale") D.holdUntil = Math.max(D.holdUntil, this.time + this.actLength(act) - act.t - 0.25);
         if (!this.dragonAfterLanding(start)) start();
     },
 
     /**
-     * Whether what the board shows next waits for the dragon: while it is in the air, until
-     * its landing has settled (LAND_SETTLED), and while an attack that waited for the
-     * landing holds before its answer (see dragonSettle).
+     * Whether what the board shows next waits for the dragon: while it is on its way, until
+     * a landing has settled (LAND_SETTLED), and while an attack that waited for it
+     * holds before its answer (see dragonSettle).
      */
     dragonHeld() {
         const D = this.dragon;
-        return !!(D.move && D.move.fly) || this.time < D.holdUntil;
+        return !!D.move || this.time < D.holdUntil;
     },
 
-    /** Whether anything still waits for the dragon to land (see dragonAfterLanding): the closing scene of a game starts only after it. */
+    /** Whether anything still waits for the dragon to arrive (see dragonAfterLanding): the closing scene of a game starts only after it. */
     dragonWaiting() {
         return this.dragonHeld() || this.dragon.queue.length > 0;
     },
 
     /**
-     * Runs `fn` once the dragon is down from its flight and the landing has settled, so a
-     * bite, a guard or the next move does not start in the air. Returns false when the
-     * dragon is on the ground already: then `fn` is the caller's to run at once. Whatever
+     * Runs `fn` once the dragon has walked to its hex, or is down from its flight and the
+     * landing has settled, so a bite, a guard or the next move does not start on the way.
+     * Returns false when the dragon stands there already: then `fn` is the caller's to run at once. Whatever
      * waits runs in the order it came, once the landing settles (see dragonSettle).
      */
     dragonAfterLanding(fn) {
@@ -693,6 +851,8 @@ export const dragonMethods = {
     dragonTouchdown() {
         const D = this.dragon;
         D.holdUntil = this.time + LAND_SETTLED - LAND_TOUCHDOWN;
+        this.cue("thud", 0.8);
+        this.shakeCamera(0.055);
         this.sparkBurst(D.figure.position.clone().setY(0.12), null, { color: "#9a8466", count: 32, speed: 1.9, size: 0.5, life: 1.3, dust: true });
     },
 
@@ -709,7 +869,8 @@ export const dragonMethods = {
         const D = this.dragon;
         const from = D.figure.position.clone();
         const away = from.lengthSq() > 0.01 ? from.clone().setY(0).normalize() : new THREE.Vector3(0, 0, -1);
-        D.exit = { t: 0, from, away };
+        this.startAct(null);
+        D.exit = { t: D.states.current === "roar" ? TAKEOFF_FROM_ROAR : 0, from, away };
         D.states.send("leave");
         D.targetYaw = Math.atan2(away.x, away.z);
     },

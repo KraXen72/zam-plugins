@@ -47,6 +47,11 @@ export const playMethods = {
         return this.time < this.landsAt;
     },
 
+    /** Whether the moves so far have played out (see the 3D board's hasPlayedOut). */
+    hasPlayedOut() {
+        return !this.dragonWaiting() && !this.timers.length && !this.figures().some((figure) => figure.move || figure.lunge);
+    },
+
     playEffects(list, winner, reason) {
         const delay = this.playAttack(list);
 

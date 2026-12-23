@@ -119,6 +119,9 @@ export function hideEnding() {
     setEnding(null);
 }
 
+/** Whether the player has slid the 3D board's view off the board's centre. */
+export const [viewPanned, setViewPanned] = createSignal(false);
+
 /* ---- the card a long press opened in full ------------------------------------------------- */
 
 const [detailCard, setDetailCard] = createSignal(-1);

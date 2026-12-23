@@ -1,6 +1,6 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hitPreview, playOptions, woundPlan } from "../rules.js";
+import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, playOptions, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
 import { sendingTrouble } from "../ui/outbox.js";
 import { resultText, seatOf } from "../ui/room.js";
@@ -72,8 +72,13 @@ export function hintOf(g) {
             const next = sel.place.indexOf(null);
             return next === -1 ? "Confirm the placement, or tap a dwarf to pick it up again." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
         }
-        case "blocking":
-            return "Tap a hit to block it with a " + KIND_NAME[defenceKind(slot)] + ". Tap it again to confirm.";
+        case "blocking": {
+            const defence = KIND_NAME[defenceKind(slot)];
+            const held = st.hands[slot].filter((id) => hasDefence(id, slot)).length;
+            if (!held) return "You have no " + defence + " to block with.";
+            if (sel.blocks.length) return "Confirm the block, or tap the blocked hit again.";
+            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it!";
+        }
         case "discarding":
             return "Tap " + st.needDiscard + (st.needDiscard === 1 ? " card" : " cards") + " to discard.";
         case "ready":

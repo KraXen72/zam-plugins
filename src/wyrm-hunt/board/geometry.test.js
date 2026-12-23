@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleBetween, turnAngle } from "./geometry.js";
+import { angleBetween, steer } from "./geometry.js";
 
 describe("angleBetween", () => {
     it.each([
@@ -13,11 +13,23 @@ describe("angleBetween", () => {
     });
 });
 
-describe("turnAngle", () => {
-    it("turns the short way and stops at the target's direction", () => {
-        const turned = turnAngle(3, -3, 1);
+describe("steer", () => {
+    /** Steers from 3 radians to `target` for `seconds` and returns every angle on the way. */
+    const turnFrom3 = (target, seconds, dt) => {
+        const turning = { turnSpeed: 0 };
+        const angles = [3];
+        for (let t = 0; t < seconds; t += dt) angles.push(steer(turning, angles.at(-1), target, 0.3, dt));
+        return angles;
+    };
 
-        expect(angleBetween(turned, -3)).toBeCloseTo(0, 10);
-        expect(turned).toBeGreaterThan(3);
+    it("turns the short way round and arrives", () => {
+        const angles = turnFrom3(-3, 2, 1 / 60);
+
+        expect(angles[1]).toBeGreaterThan(3);
+        expect(angleBetween(angles.at(-1), -3)).toBeCloseTo(0, 3);
+    });
+
+    it.each([1 / 120, 1 / 20, 0.1])("never swings past the target, at %f s a frame", (dt) => {
+        for (const angle of turnFrom3(1, 3, dt)) expect(angle).toBeGreaterThan(1 - 1e-3);
     });
 });

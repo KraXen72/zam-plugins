@@ -2,7 +2,7 @@
 // starting hand, confirm the dwarves' places, pick a card's option, answer an attack, discard,
 // play or cancel a picked play, break free, join, or play again.
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
-import { DWARVES, KIND_NAME, defenceKind } from "../rules.js";
+import { DWARVES, KIND_NAME, defenceKind, hasDefence } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";
@@ -39,6 +39,7 @@ function trayModel() {
 /** One entry per hit of the attack waiting for an answer: who is hit, by what, how hard. */
 function hitsOf(st, blocks, mine) {
     const P = st.pending;
+    const canBlock = mine && st.hands[P.defender].some((id) => hasDefence(id, P.defender));
     return P.hits.map((h, i) => {
         const by = P.by ? P.by[i] : undefined;
         return {
@@ -49,7 +50,7 @@ function hitsOf(st, blocks, mine) {
             blocked: blocks.includes(i),
             kind: P.k || null,
             by,
-            mine,
+            canBlock,
             defence: defenceKind(P.defender),
         };
     });
@@ -228,8 +229,8 @@ export function PlayAgain(props) {
 }
 
 /**
- * The attack waiting for an answer: a dark slip per hit. The defender taps a hit to block it
- * (and again to answer), or answers with the buttons below.
+ * The attack waiting for an answer: a dark slip per hit. A defender with a card to block with
+ * taps a hit to block it (and again to answer), or answers with the buttons below.
  */
 function Hits(props) {
     return (
@@ -240,12 +241,12 @@ function Hits(props) {
                         <button
                             type="button"
                             class="paper dark hit"
-                            classList={{ blocked: h().blocked }}
+                            classList={{ blocked: h().blocked, blockable: h().canBlock }}
                             ref={torn("tb", 3, 70 + n)}
                             style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
-                            disabled={!h().mine}
+                            disabled={!h().canBlock}
                             aria-pressed={h().blocked}
-                            title={h().mine ? (h().blocked ? "Blocked. Tap again to confirm." : h().name + " takes " + h().dmg + ". Tap to block.") : h().name + " takes " + h().dmg}
+                            title={h().canBlock ? (h().blocked ? "Blocked. Tap again to confirm." : h().name + " takes " + h().dmg + ". Tap to block.") : h().name + " takes " + h().dmg}
                             onClick={() => tapHit(h().i)}
                         >
                             <span class="name">{h().name}</span>
@@ -268,6 +269,12 @@ function Hits(props) {
                                     </Show>
                                 </span>
                             </Show>
+                            <Show when={h().canBlock}>
+                                <span class="btn block call">
+                                    <Icon name={h().defence} />
+                                    Block
+                                </span>
+                            </Show>
                             <span class="stamp">
                                 <Icon name={h().defence} />
                                 Blocked
@@ -284,14 +291,24 @@ function Hits(props) {
                         </button>
                         <button type="button" class="btn block" onClick={answerAttack}>
                             <Icon name={props.hits[0].defence} />
-                            Block
+                            Confirm block
                         </button>
                     </Show>
                     <Show when={!props.anyBlocked}>
-                        <button type="button" class="btn danger" onClick={answerAttack}>
-                            <Icon name="drop" />
-                            Take the hits
-                        </button>
+                        {/* red only when there is no choice, so it never looks like the only answer */}
+                        <Show
+                            when={props.hits[0].canBlock}
+                            fallback={
+                                <button type="button" class="btn danger" onClick={answerAttack}>
+                                    <Icon name="drop" />
+                                    Take the hits
+                                </button>
+                            }
+                        >
+                            <button type="button" class="btn" title="Take the hits and keep your cards" onClick={answerAttack}>
+                                Don't block
+                            </button>
+                        </Show>
                     </Show>
                 </div>
             </Show>

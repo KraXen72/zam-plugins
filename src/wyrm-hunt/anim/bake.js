@@ -29,6 +29,32 @@ export function keys(t, list) {
 }
 
 /**
+ * Averages each key of a track with its neighbours (a quarter of each, half of itself), which
+ * takes out the jolts of a single frame, where a key eases in sharply or a limb's bend flips
+ * over. `size` numbers make a key; 4 is a quaternion. The first and last keys stay, or, in a
+ * `loop`, meet each other.
+ */
+function smoothTrack(track, size, loop) {
+    const before = track.slice();
+    const last = track.length / size - 1;
+    for (let k = 0; k <= last; k++) {
+        if (!loop && (k === 0 || k === last)) continue;
+        const previous = k === 0 ? last - 1 : k - 1;
+        const next = k === last ? 1 : k + 1;
+        for (const [key, share] of [[previous, 0.25], [next, 0.25]]) {
+            let dot = 0;
+            for (let c = 0; c < size; c++) dot += before[key * size + c] * before[k * size + c];
+            // a quaternion and its negative are the same rotation: average the nearer one
+            const sign = size === 4 && dot < 0 ? -1 : 1;
+            for (let c = 0; c < size; c++) track[k * size + c] += share * (sign * before[key * size + c] - before[k * size + c]);
+        }
+        if (size !== 4) continue;
+        const length = Math.hypot(...track.slice(k * size, k * size + size));
+        for (let c = 0; c < size; c++) track[k * size + c] /= length;
+    }
+}
+
+/**
  * Bakes clip definition `def` ({ name, duration, loop, airborne, speed, pose(t, rig) }) on `dragon`
  * (from buildDragon, standing at the origin). A looping clip runs once unrecorded first, so
  * its springs have settled and the end meets the start. Leaves the dragon in its rest pose.
@@ -55,6 +81,8 @@ export function bakeClip(dragon, def) {
     if (def.loop) pass(false);
     pass(true);
     rig.reset();
+    for (const track of values) smoothTrack(track, 4, def.loop);
+    smoothTrack(rootPos, 3, def.loop);
     const tracks = rig.bones.map((bone, i) => new THREE.QuaternionKeyframeTrack(bone.name + ".quaternion", times, values[i]));
     tracks.push(new THREE.VectorKeyframeTrack("Root.position", times, rootPos));
     const clip = new THREE.AnimationClip(def.name, def.duration, tracks);

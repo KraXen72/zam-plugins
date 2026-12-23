@@ -6,12 +6,17 @@
 // (dragon-states.js), so clips change and crossfade as they do in the game.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { loadModels, buildDragon } from "../board/models.js";
+import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
+import { Blender } from "./blend.js";
 import { checkClip } from "./check.js";
 import { BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
 import { DragonRig } from "./rig.js";
+import { FALL_RANGE } from "./dwarf-clips.js";
+import { pack, recordClip } from "./recording.js";
+import { makeFall } from "./falls.js";
+import { reloadClip } from "./reload.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -89,8 +94,8 @@ const VIEWS = {
 /** Renders the scene from `view`: a name in VIEWS, or a camera spot `{ eye, at }`. */
 function render(view, width, height) {
     renderer.setSize(width, height);
-    // the post stands between the camera and the dragon in the head-on view
-    post.visible = view !== "head";
+    // the post stands between the camera and the dragon in the head-on view, and only the dragon needs it
+    post.visible = view !== "head" && dragon.model.visible;
     const v = typeof view === "string" ? VIEWS[view] : view;
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.05, 50);
     camera.position.fromArray(v.eye);
@@ -128,6 +133,125 @@ function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260,
     return out.toDataURL("image/png");
 }
 
+/** Dwarf i as the board shows him, built the first time he is asked for. */
+const dwarves = [];
+function dwarf(i) {
+    if (!dwarves[i]) {
+        const built = buildDwarfFigure(models, i, "#b08a3f");
+        const rest = Object.values(built.bones).map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
+        dwarves[i] = { ...built, rest, mixer: new THREE.AnimationMixer(built.root) };
+        scene.add(built.figure);
+    }
+    return dwarves[i];
+}
+
+/** A contact sheet of dwarf i's clips: one row per clip in `names`, each cell labelled with its time. Returns a PNG data URL. */
+function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], at = [0, 0.5, 0] } = {}) {
+    const d = dwarf(i);
+    dragon.model.visible = false;
+    dwarves.forEach((other) => (other.figure.visible = other === d));
+    const out = document.createElement("canvas");
+    out.width = size * frames;
+    out.height = size * names.length;
+    const g = out.getContext("2d");
+    g.font = "bold 13px sans-serif";
+    names.forEach((name, row) => {
+        const find = (n) => models.barbarian.animations.find((c) => c.name === n);
+        const clip = name === "Reload" ? reloadClip(d, find(DWARF_IDLE[i])) : find(name);
+        if (!clip) throw new Error("no dwarf clip " + name);
+        d.mixer.stopAllAction();
+        const action = d.mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.reset().play();
+        for (let col = 0; col < frames; col++) {
+            const t = (clip.duration * col) / Math.max(1, frames - 1);
+            action.time = 0;
+            action.paused = false;
+            d.mixer.setTime(0);
+            action.time = t;
+            d.mixer.update(0);
+            g.drawImage(render({ eye, at }, size, size), col * size, row * size);
+            g.fillStyle = "#fff";
+            g.fillText(name + " " + t.toFixed(2), col * size + 5, row * size + 15);
+        }
+    });
+    dragon.model.visible = true;
+    return out.toDataURL("image/png");
+}
+
+/**
+ * Makes dwarf i's death (see falls.js). Returns its recording, packed for dwarf-falls.json, and a
+ * contact sheet of it from the side, the front and above; `lowest` is how far below the ground
+ * any vertex sank, and `reach` how far from the middle of his hex he and his things came to lie.
+ */
+function fallSheet(i, { frames = 12, size = 240 } = {}) {
+    const d = dwarf(i);
+    dragon.model.visible = false;
+    dwarves.forEach((other) => (other.figure.visible = other === d));
+    d.mixer.stopAllAction();
+    const { times, lands, frames: bones } = makeFall(d, models.barbarian.animations, i);
+
+    const show = (k) => {
+        for (const [name, { q, p }] of Object.entries(bones)) {
+            d.bones[name].quaternion.fromArray(q[k]);
+            if (p) d.bones[name].position.fromArray(p[k]);
+        }
+        d.root.updateMatrixWorld(true);
+    };
+    const lowestAndReach = () => {
+        let lowest = Infinity;
+        let reach = 0;
+        const point = new THREE.Vector3();
+        d.root.traverse((mesh) => {
+            if (!mesh.isMesh) return;
+            for (let v = 0; v < mesh.geometry.attributes.position.count; v++) {
+                if (mesh.isSkinnedMesh) mesh.getVertexPosition(v, point);
+                else point.fromBufferAttribute(mesh.geometry.attributes.position, v);
+                point.applyMatrix4(mesh.matrixWorld);
+                lowest = Math.min(lowest, point.y);
+                reach = Math.max(reach, Math.hypot(point.x, point.z));
+            }
+        });
+        return { lowest, reach };
+    };
+
+    const views = [{ eye: [2.9, 0.9, -0.5], at: [0, 0.4, -0.5] }, { eye: [0.9, 1.3, 2.4], at: [0, 0.3, -0.5] }, { eye: [0.01, 3.4, -0.5], at: [0, 0, -0.5] }];
+    const out = document.createElement("canvas");
+    out.width = size * frames;
+    out.height = size * views.length;
+    const g = out.getContext("2d");
+    g.font = "bold 13px sans-serif";
+    d.base.visible = false;
+    for (let col = 0; col < frames; col++) {
+        const k = Math.round(((times.length - 1) * col) / (frames - 1));
+        show(k);
+        views.forEach((view, row) => {
+            g.drawImage(render(view, size, size), col * size, row * size);
+            g.fillStyle = "#fff";
+            g.fillText("t=" + times[k].toFixed(2), col * size + 5, row * size + 15);
+        });
+    }
+    const sunk = times.map((t, k) => (show(k), { t, lowest: lowestAndReach().lowest }));
+    const { reach } = lowestAndReach();
+    dragon.model.visible = true;
+
+    const packed = {};
+    for (const [name, { q, p }] of Object.entries(bones)) {
+        const still = q.every((value) => value.every((x, c) => Math.abs(x - q[0][c]) < 1e-5));
+        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }) };
+    }
+    return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
+}
+
+/** Records the dragon's clips and the Archer's reload for clips.json (see recording.js). */
+function record() {
+    const archer = dwarf(0);
+    archer.mixer.stopAllAction();
+    const idle = models.barbarian.animations.find((c) => c.name === DWARF_IDLE[0]);
+    const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
+    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)) };
+}
+
 /** The live viewer (see the top of this file). */
 function startViewer() {
     document.body.style.cssText = "margin:0;overflow:hidden;background:#100f0f;font:15px system-ui,sans-serif;color:#cecdc3";
@@ -155,13 +279,14 @@ function startViewer() {
     }
     let current = actions.idle;
     current.play();
+    const blender = new Blender(current);
     const states = dragonStates((to, from) => {
         const next = actions[to];
         next.reset();
         // a bite from the rear skips its wind-up, and a breath from the inhale its draw, as on the board
         next.time = CLIP_START_AFTER[from + ">" + to] || 0;
         next.play();
-        current.crossFadeTo(next, 0.2, false);
+        blender.fadeTo(next, 0.2);
         current = next;
         label.textContent = to;
     });
@@ -213,11 +338,13 @@ function startViewer() {
 
     const clock = new THREE.Clock();
     renderer.setAnimationLoop(() => {
-        mixer.update(clock.getDelta() * speed);
+        const dt = clock.getDelta() * speed;
+        blender.update(dt);
+        mixer.update(dt);
         renderer.render(scene, camera);
     });
 }
 
-window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, render, DragonRig, check: (name) => checkClip(dragon, mixer, clips[name]) };
+window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name) => checkClip(dragon, mixer, clips[name]) };
 if (new URLSearchParams(location.search).has("view")) startViewer();
 window.harnessReady = true;

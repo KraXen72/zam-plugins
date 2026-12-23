@@ -16,12 +16,12 @@ import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
-import { loadModels, DWARF_HEIGHT, DWARF_IDLE } from "./board/models.js";
+import { boltMesh, loadModels, DWARF_HEIGHT } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
-import { boltMesh, dwarfMethods } from "./board/dwarves.js";
+import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
@@ -90,6 +90,8 @@ function usablePowerPreference(allowEmulated) {
  * @param {object} options
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
  * @param {() => void} [options.onArt] called once every card picture is baked
+ * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
+ * @param {(panned: boolean) => void} [options.onPan] called when the player slides the view off the board's centre, and when it is back
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
  * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
@@ -127,6 +129,9 @@ class Board {
         this.lastIdle = 0;
         // where the last fit put the camera; a camera found elsewhere is the player's
         this.fittedAt = null;
+        // whether the view is sliding back to the board's centre, and whether it is away from it
+        this.recentring = false;
+        this.panned = false;
 
         // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
@@ -162,6 +167,7 @@ class Board {
         this.bolts = [];
         this.pops = [];
         this.sparks = [];
+        this.shake = null;
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -337,8 +343,12 @@ class Board {
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
-            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
-            if (view.dragon.left > 0) D.fall = 0;
+            // it falls when the killing blow lands (see dragonFallsWith), or lies there already
+            if (view.dragon.left > 0) {
+                D.fall = 0;
+                D.fallAt = null;
+            } else if (first) D.fall = FALL_TIME;
+            else if (!D.fall && D.fallAt === null) D.fallAt = Math.max(this.time, D.blowAt);
             fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
         }
         setHidden(D.label, !view.dragon);
@@ -356,24 +366,19 @@ class Board {
             const to = hexCentre(v.pos[0], v.pos[1]);
             this.setGhost(d, !!v.ghost);
             if (!d.pos || first || v.ghost) d.figure.position.copy(to);
-            else if (!d.pos.equals(to)) {
-                d.move = { from: d.figure.position.clone(), to, t: 0 };
-                this.playDwarf(i, "Walking_A", { loop: true });
-            }
+            else if (!d.pos.equals(to)) this.moveDwarf(i, to);
             d.pos = to;
             const info = this.options.dwarves[i];
             fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
             if (!v.alive && !d.dead) {
+                // he falls when the blow lands (see playEffects), or lies there already
                 d.dead = true;
-                if (first) {
-                    this.holdDeath(i);
-                    this.lieDown(i, true);
-                }
+                if (first) this.fellDwarf(i, true);
             }
             if (v.alive && d.dead) {
                 d.dead = false;
                 this.standUp(d);
-                this.playDwarf(i, DWARF_IDLE[i], { loop: true });
+                this.idleDwarf(i);
             }
             const target = view.targetDwarves.includes(i) && !picked.includes(i);
             d.ring.visible = target || reachDwarves.includes(i);
@@ -402,6 +407,7 @@ class Board {
         this.timers.length = 0;
         this.pendingAttack = null;
         this.clearEffects();
+        this.shake = null;
         this.fire.stop();
         for (const b of this.bolts) this.scene.remove(b.holder);
         this.bolts = [];
@@ -429,7 +435,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.timers.length > 0 || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.timers.length > 0 || !!this.shake || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -439,9 +445,11 @@ class Board {
         this.pacer.sample(gap);
         if (!this.width) return;
         // the camera is stepped at every refresh, so input shows on the very next one
-        const zoomed = this.stepZoom(Math.min(gap / 1000, 0.1));
+        const cameraStep = Math.min(gap / 1000, 0.1);
+        const zoomed = this.stepZoom(cameraStep);
+        const recentred = this.stepRecentre(cameraStep);
         this.controls.update();
-        const moved = this.cameraChanged || zoomed;
+        const moved = this.cameraChanged || zoomed || recentred;
         const full = moved || this.cameraMoving || this.isAnimating();
         if (!full && this.pacer.waits(now - this.lastFrame)) return;
         this.cameraChanged = false;
@@ -449,6 +457,7 @@ class Board {
         if (this.artDone) this.adjustResolution(gap, !full && this.pacer.divisor > 1);
         if (moved) {
             this.limitPan();
+            this.reportPan();
             this.keepCameraClear();
             this.fitFog();
         }
@@ -467,8 +476,11 @@ class Board {
         this.animateBolts(dt);
         this.animateSparks(dt);
         if (this.windTime) this.windTime.value = this.time;
+        const shake = this.stepShake(dt);
+        if (shake) this.camera.position.add(shake);
         this.composer.render(dt);
         this.placeLabels();
+        if (shake) this.camera.position.sub(shake);
     }
 
     placeLabels() {

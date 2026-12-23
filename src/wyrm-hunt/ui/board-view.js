@@ -7,12 +7,14 @@ import {
     ALL_HEXES,
     totalWounds,
 } from "../rules.js";
+import { Sfx } from "../sfx.js";
 import { create as createFlatBoard } from "../board2d.js";
 import { create as createBoard3d } from "../board3d.js";
 import { $ } from "./dom.js";
-import { refreshView, showLobbyNote } from "../view/store.js";
+import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { curGame, refresh } from "./screens.js";
+import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
 
@@ -51,7 +53,8 @@ export function startBoard() {
         showProgress(0.95, "Setting the board");
         return nextPaint();
     };
-    createBoard($("stage"), { dwarves, onArt, onModel, beforeBuild })
+    const onCue = (name, v) => Sfx.play(name, { v });
+    createBoard($("stage"), { dwarves, onArt, onCue, onModel, onPan: setViewPanned, beforeBuild, canShake: shakeEnabled })
         .then((b) => {
             ui.board3d = b;
             ui.board3d.setTheme(

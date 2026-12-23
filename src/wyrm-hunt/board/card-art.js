@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { DWARF_IDLE, DWARF_PARTS, addHorns, addNetRoll, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
+import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
 
 export const cardArtMethods = {
@@ -52,7 +52,7 @@ export const cardArtMethods = {
                 addHorns(bones);
                 tuckBeard(root.getObjectByName("Barbarian_Head"));
             }
-            if (i === 2) addNetRoll(bones);
+            if (i === 2) addWornNet(bones);
             const mixer = new THREE.AnimationMixer(root);
             mixer.clipAction(clips[clip]).play();
             mixer.setTime(t * clips[clip].duration);
@@ -121,7 +121,7 @@ export const cardArtMethods = {
             step: [() => [dwarf(1, "Walking_A", 0.3)], [0.6, 0.25, 1]],
             march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1]],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.28)], [0.6, -0.05, 1]],
-            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Chop", 0.45, 0.9, -0.3)], [0.3, 0.2, 1]],
+            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Slice", 0.38, 0.9, -0.3)], [0.3, 0.2, 1]],
             crossbow: [() => [dwarf(0, "2H_Ranged_Aiming", 0.5)], [0.45, 0.1, 1]],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1]],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.2, 0.05, 1]],

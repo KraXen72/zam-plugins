@@ -2,10 +2,13 @@
 import { Sfx } from "../sfx.js";
 import { sound } from "../audio.js";
 import { showTurnBand } from "../view/store.js";
-import { ENDING_DELAY } from "./ending.js";
+import { endingDelay } from "./ending.js";
 import { seatOf } from "./room.js";
 import { curGame } from "./screens.js";
 import { FX_SOUND, me, ui } from "./state.js";
+
+/** The effects whose sounds the 3D board plays itself, as each blow lands. */
+const BOARD_CUES = new Set(["fire", "net", "hit", "wound", "dead", "block", "fury"]);
 
 export function playFx(fx, winner) {
     const list = fx || [];
@@ -17,14 +20,14 @@ export function playFx(fx, winner) {
     const reason = g && g.state ? g.state.reason : undefined;
     const turn = list.find((f) => f.t === "turn");
     if (turn && g && !won) turnSplash(g, turn.side);
-    if (won) ui.endingAt = performance.now() + ENDING_DELAY;
-    const start = () => {
-        playSounds(list.filter((f) => !moves.includes(f)));
+    if (won) ui.endingAt = performance.now() + endingDelay(winner);
+    const start = (boardCues = false) => {
+        playSounds(list.filter((f) => !moves.includes(f) && !(boardCues && BOARD_CUES.has(f.t))));
         if (!won) return;
         const mine = seatOf(curGame() || { players: [] }, me);
         Sfx.later(250, mine === -1 || winner === mine ? "win" : "lose");
         // the closing scene starts now, so the result waits for it (see scheduleEnding)
-        ui.endingAt = performance.now() + ENDING_DELAY;
+        ui.endingAt = performance.now() + endingDelay(winner);
     };
     if (ui.board3d) ui.board3d.play(fx, winner === -1 ? undefined : winner, reason, start);
     else start();
