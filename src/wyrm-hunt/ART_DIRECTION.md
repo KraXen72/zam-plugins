@@ -9,7 +9,7 @@ How the game should look, move and feel, agreed with KraXen72 (December 2026).
 - More realistic and gritty than now, but painted and stylised: no photo textures, nothing uncanny.
 - Worn gear, muted and darker colours, dirt. Not colourful little figures that move over squares.
 - Fantasy violence for players of 13 and up: a little blood, no gore.
-- The game stays fast in the browser, on phones too. No rain.
+- The game stays fast in the browser, on phones too.
 
 ## Rules
 
@@ -34,6 +34,15 @@ The rules stay as close as possible to the board game about a dragon and three d
 - A valley, fully reworked: harsh, worn by weather and old fights. A ruined dwarf city may become a second map later.
 - The hexes are low-key: a slightly glowing overlay on the ground marks them.
 - The miniature bases stay. They show that these are the player's units.
+
+## The world takes part
+
+- Low-key wind, embers and dust. No rain, because it would hide the board.
+- The valley shows who is winning. When the dragon is ahead, the world burns more and more. When the dwarves are ahead, light breaks through the dark clouds as a sign of hope.
+- The fight happens in the eye of a storm: thunder and lightning at the edges, stronger as the game goes on.
+- None of it covers the board or tells more than the panels do. Each effect can be switched off by itself.
+
+The last two effects are a proposal that KraXen72 has yet to judge in the game.
 
 ## Cards and interface
 
