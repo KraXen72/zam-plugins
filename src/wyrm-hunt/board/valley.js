@@ -30,7 +30,37 @@ export const valleyMethods = {
         const fill = new THREE.DirectionalLight("#9ec3ff", 0.9);
         fill.position.set(6, 7, 8);
         this.scene.add(fill);
+        this.lightFigures();
         this.addLensflare(sun.position);
+    },
+
+    /**
+     * A soft light on the figures alone, from the front and above, where the player looks from:
+     * the sun stands behind them, and without it their faces are dark. Only their materials take
+     * light from the scene's environment; the valley's Lambert ones do not.
+     */
+    lightFigures() {
+        const sky = new THREE.Mesh(
+            new THREE.SphereGeometry(10, 32, 16),
+            new THREE.ShaderMaterial({
+                side: THREE.BackSide,
+                vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+                fragmentShader: `varying vec3 vDirection;
+void main() {
+    float facing = max(0.0, dot(normalize(vDirection), normalize(vec3(-0.35, 0.75, 1.0))));
+    vec3 light = mix(vec3(0.16, 0.18, 0.24), vec3(2.6, 2.3, 1.95), facing * facing);
+    gl_FragColor = vec4(light, 1.0);
+}`,
+            }),
+        );
+        const room = new THREE.Scene();
+        room.add(sky);
+        const generator = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = generator.fromScene(room).texture;
+        this.scene.environmentIntensity = 0.38;
+        generator.dispose();
+        sky.geometry.dispose();
+        sky.material.dispose();
     },
 
     /** A lens flare where the sun sits in the sky; it shows when the camera looks towards it. */

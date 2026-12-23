@@ -137,6 +137,14 @@ export const playMethods = {
         else this.throwDwarf(i);
     },
 
+    /** Whether the moves so far have played out: nobody is on his way, striking or reeling. A dragon that waits for the answer to its attack counts as done. */
+    hasPlayedOut() {
+        const D = this.dragon;
+        const waiting = D.act && (D.act.kind === "rear" || D.act.kind === "inhale");
+        if (this.timers.length || this.dragonWaiting() || (D.act && !waiting) || D.cast || D.states.current === "hurt") return false;
+        return !this.dwarves.some((d) => d.move || d.knock || d.shake || d.lunge || d.duck);
+    },
+
     /** The dwarves of `attack` turn to the dragon and get ready while it decides whether to guard: they draw back their weapons, and the Archer takes aim. */
     dwarvesReady(attack) {
         for (const i of attack.by) {

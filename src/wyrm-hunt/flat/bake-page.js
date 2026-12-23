@@ -178,6 +178,8 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, frontLig
     const names = Object.keys(poses);
     const sheet = newCanvas(cell * FACINGS.length, cell * names.length);
     const context = sheet.getContext("2d");
+    // the figures' own front light is stronger here (see lightFigures)
+    board.scene.environment = null;
     const renderer = makeFigureRenderer(board, cell * OVERSAMPLING);
     const camera = makeCamera(board, halfSize, halfSize, lift);
     const lights = lightFigures(board, frontLight);

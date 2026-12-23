@@ -357,6 +357,14 @@ export const dragonMethods = {
         }
     },
 
+    /** Begins `act` (null for none). One it interrupts still lands its blow: a bitten dwarf is let go, or falls. */
+    startAct(act) {
+        const D = this.dragon;
+        const interrupted = D.act;
+        D.act = act;
+        for (const e of interrupted?.events || []) if (e.blow && !e.done) e.run();
+    },
+
     /** How long an act lasts: as long as its clip. A rearing or inhaling dragon holds its pose until the defender answers (or gives up after 30 s). */
     actLength(act) {
         const clip = { fire: "breathe", roar: "roar", guard: "guard", bite: act.blocked ? "biteBlocked" : "bite" }[act.kind];
@@ -486,7 +494,7 @@ export const dragonMethods = {
     dragonGuard(from) {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, from);
-        D.act = { kind: "guard", t: 0, from: from.clone() };
+        this.startAct({ kind: "guard", t: 0, from: from.clone() });
         D.states.send("guard");
     },
 
@@ -534,7 +542,7 @@ export const dragonMethods = {
     dragonRear(target) {
         // it turns to the dwarf it means to bite while the dwarves decide whether to block
         this.faceDwarf(target);
-        this.dragon.act = { kind: "rear", t: 0, target };
+        this.startAct({ kind: "rear", t: 0, target });
         this.dragon.states.send("rear");
     },
 
@@ -601,10 +609,10 @@ export const dragonMethods = {
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
-            events.push({ at: BITE_RELEASE, run: () => this.strikeDwarf(target, dies) });
+            events.push({ at: BITE_RELEASE, blow: true, run: () => this.strikeDwarf(target, dies) });
         }
         this.faceDwarf(target);
-        D.act = { kind: "bite", t, blocked, events, target };
+        this.startAct({ kind: "bite", t, blocked, events, target });
         D.states.send(blocked ? "biteBlocked" : "bite");
         return (blocked ? BITE_CONTACT : BITE_RELEASE) - t;
     },
@@ -634,7 +642,7 @@ export const dragonMethods = {
         const D = this.dragon;
         D.targetYaw = yawTowards(D.figure.position, this.fireTarget(dir));
         const events = [...this.stompDust(BREATHE_STOMPS), { at: BREATHE_FROM_INHALE, run: () => D.states.send("inhale") }];
-        D.act = { kind: "inhale", t: 0, embers: BREATHE_FROM_INHALE, dir, events };
+        this.startAct({ kind: "inhale", t: 0, embers: BREATHE_FROM_INHALE, dir, events });
         D.states.send("breathe");
     },
 
@@ -695,7 +703,7 @@ export const dragonMethods = {
         // Otherwise it stomps its wrists down first. The act runs on the clip's clock.
         const skip = D.act && D.act.kind === "inhale" ? Math.min(D.act.t, BREATHE_FROM_INHALE) : 0;
         const start = BREATHE_FIRE - skip;
-        D.act = { kind: "fire", t: skip, dir, events: this.stompDust(BREATHE_STOMPS, skip) };
+        this.startAct({ kind: "fire", t: skip, dir, events: this.stompDust(BREATHE_STOMPS, skip) });
         // where along the burst each dwarf stands, 0 at the dragon and 1 at the burst's end
         const reach = far.clone().sub(D.figure.position).setY(0);
         const length = reach.length();
@@ -778,7 +786,7 @@ export const dragonMethods = {
                 this.shakeCamera(0.022, ROAR_END - ROAR_START - 0.2);
             },
         };
-        this.dragon.act = { kind: "roar", t: 0, events: [outcry, ...this.stompDust(ROAR_STOMPS)] };
+        this.startAct({ kind: "roar", t: 0, events: [outcry, ...this.stompDust(ROAR_STOMPS)] });
         this.dragon.states.send("roar");
         return ROAR_END;
     },
@@ -861,7 +869,7 @@ export const dragonMethods = {
         const D = this.dragon;
         const from = D.figure.position.clone();
         const away = from.lengthSq() > 0.01 ? from.clone().setY(0).normalize() : new THREE.Vector3(0, 0, -1);
-        D.act = null;
+        this.startAct(null);
         D.exit = { t: D.states.current === "roar" ? TAKEOFF_FROM_ROAR : 0, from, away };
         D.states.send("leave");
         D.targetYaw = Math.atan2(away.x, away.z);

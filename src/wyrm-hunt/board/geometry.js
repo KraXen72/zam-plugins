@@ -81,7 +81,7 @@ export function strideAt(u, ease) {
     return { travelled: top * (u - ease / 2), speed };
 }
 
-/** How many seconds the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
+/** How many seconds the flat board's dragon takes to glide `distance` on its base, like a miniature pushed across the board. */
 export function glideTime(distance) {
     return 0.55 * Math.max(1, distance / 1.7);
 }
