@@ -1,0 +1,213 @@
+// The part of look.mjs that runs in the built widget's page, on the board that `?perf` exposes as
+// window.wyrmBoard. It has no three.js of its own: what it needs, it makes with the constructors
+// of the board's own objects.
+
+const DWARVES = ["Archer", "Warden", "Netter"];
+
+/** A moment long after anything the game has started, in seconds of the board's clock: every picture shows the wind and the glow of the hexes at it. */
+const MOMENT = 1000;
+
+/**
+ * Stops the board at the same moment every time: whatever is still going on is over, the figures
+ * have turned to each other, and they breathe in step with a clock of their own. It then stands
+ * still at its full resolution, until something draws it again.
+ */
+function settle(board) {
+    const { renderer, composer, resolution, dragon, dwarves } = board;
+    renderer.setAnimationLoop(null);
+    // a slow frame must not lower the resolution of a picture
+    board.adjustResolution = () => {};
+    renderer.setPixelRatio(resolution.max);
+    board.resize();
+    board.useFxaa();
+
+    board.timers.length = 0;
+    board.time = MOMENT;
+    for (const { mixer } of [dragon, ...dwarves]) mixer.setTime(0);
+    let now = 1e7;
+    board.lastFrame = board.lastTick = board.lastIdle = now;
+    const draw = composer.render;
+    composer.render = () => {};
+    const step = () => {
+        now += 1000 / 60;
+        board.cameraChanged = true;
+        board.loop(now);
+    };
+    for (let i = 0; i < 180; i++) step();
+    composer.render = draw;
+    step();
+}
+
+/** Where the point `height` above the middle of `figure`'s base shows on the canvas, in its pixels. */
+function onCanvas({ camera, canvas }, figure, height) {
+    const at = figure.position.clone();
+    at.y += height;
+    at.project(camera);
+    return [((at.x + 1) / 2) * canvas.width, ((1 - at.y) / 2) * canvas.height];
+}
+
+const newCanvas = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
+
+/**
+ * Each dwarf from his front, side and back, through the game's own camera, light and effects.
+ * `real` has the nine in a row as the screen shows them, `large` a row per dwarf, enlarged.
+ */
+function turns(board) {
+    const { canvas, camera, dwarves, composer } = board;
+    const [, foot] = onCanvas(board, dwarves[1].figure, 0);
+    const [, crown] = onCanvas(board, dwarves[1].figure, 1);
+    const size = Math.round((foot - crown) * 3.4);
+    const real = newCanvas(size * 9, size);
+    [0, Math.PI / 2, Math.PI].forEach((turn, k) => {
+        for (const { figure, root } of dwarves) {
+            // "front" looks at the camera
+            const { x, z } = figure.position;
+            root.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z) - turn;
+            figure.resting = false;
+            root.updateMatrixWorld(true);
+        }
+        composer.render(0);
+        dwarves.forEach(({ figure }, i) => {
+            const [x, y] = onCanvas(board, figure, 0.55);
+            real.getContext("2d").drawImage(canvas, x - size / 2, y - size / 2, size, size, (i * 3 + k) * size, 0, size, size);
+        });
+    });
+    const zoom = 3;
+    const large = newCanvas(size * 3 * zoom, size * 3 * zoom);
+    const g = large.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    for (let n = 0; n < 9; n++) g.drawImage(real, n * size, 0, size, size, (n % 3) * size * zoom, Math.floor(n / 3) * size * zoom, size * zoom, size * zoom);
+    return { real: real.toDataURL("image/png"), large: large.toDataURL("image/png") };
+}
+
+/** The draws and triangles of one frame of the board as it stands, the passes of its effects included. */
+function frameCost({ renderer, composer }) {
+    const { info } = renderer;
+    info.autoReset = false;
+    info.reset();
+    composer.render(0);
+    const { calls, triangles } = info.render;
+    info.autoReset = true;
+    return { triangles, draws: calls };
+}
+
+/* ---- how the figures stand out from the ground ---------------------------------------------------- */
+
+/** The marks of figureMask: a figure's number from 1 (the dwarves, then the dragon), its base, or neither. */
+const [GROUND, BASE] = [0, 5];
+/** How far from a figure the ground around it counts, in units of the board. */
+const AROUND = 0.35;
+
+/** The canvas's pixels now, as RGBA bytes. */
+function readPixels(canvas) {
+    const copy = newCanvas(canvas.width, canvas.height).getContext("2d", { willReadFrequently: true });
+    copy.drawImage(canvas, 0, 0);
+    return copy.getImageData(0, 0, canvas.width, canvas.height).data;
+}
+
+/** Which figure shows at each pixel of the canvas (see GROUND and BASE). Leaves the board's picture replaced. */
+function figureMask(board) {
+    const { scene, renderer, camera, canvas, dragon, dwarves } = board;
+    const Material = dragon.figure.getObjectByName("pick").material.constructor;
+    const undo = [];
+    const set = (object, key, value) => {
+        const before = object[key];
+        undo.push(() => (object[key] = before));
+        object[key] = value;
+    };
+    // pure red, green and blue come through every step of the drawing unchanged
+    const paint = ([r, g, b]) => {
+        const material = new Material({ fog: false, toneMapped: false });
+        material.color.setRGB(r, g, b);
+        return material;
+    };
+    const figures = [...dwarves, dragon];
+    const colours = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]].map(paint);
+    const baseColour = paint([1, 1, 1]);
+    const shown = new Set(figures.map(({ figure }) => figure));
+    for (const object of scene.children) if (!shown.has(object)) set(object, "visible", false);
+    figures.forEach(({ figure, root, model }, i) => {
+        const body = new Set();
+        (root || model).traverse((o) => body.add(o));
+        figure.traverse((o) => {
+            if (!o.isMesh) return;
+            // its shadow and the marks round its base lie on the ground
+            if (o.name === "pick" || o.name === "contact-shadow" || (o.material.transparent && o.parent === figure)) set(o, "visible", false);
+            else set(o, "material", body.has(o) ? colours[i] : baseColour);
+        });
+    });
+    set(scene, "background", null);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(scene, camera);
+    const pixels = readPixels(canvas);
+    for (const restore of undo.reverse()) restore();
+
+    const marks = new Uint8Array(canvas.width * canvas.height);
+    const markOf = { 0b100: 1, 0b010: 2, 0b001: 3, 0b110: 4, 0b111: BASE };
+    for (let p = 0; p < marks.length; p++) {
+        const [r, g, b] = [pixels[p * 4] > 127, pixels[p * 4 + 1] > 127, pixels[p * 4 + 2] > 127];
+        marks[p] = markOf[(r << 2) | (g << 1) | b] ?? GROUND;
+    }
+    return marks;
+}
+
+/**
+ * How bright each figure is on the screen next to the ground around it: the average luma of both,
+ * from 0 to 100, and the difference. The bases count to neither.
+ */
+function luma(board) {
+    const { canvas, composer, dragon, dwarves } = board;
+    composer.render(0);
+    const picture = readPixels(canvas);
+    const marks = figureMask(board);
+    composer.render(0);
+
+    const { width, height } = canvas;
+    const [x0] = onCanvas(board, dwarves[1].figure, 0);
+    const beside = { position: dwarves[1].figure.position.clone() };
+    beside.position.x += AROUND;
+    const reach = Math.round(Math.abs(onCanvas(board, beside, 0)[0] - x0));
+    const lumaAt = (p) => (0.2126 * picture[p * 4] + 0.7152 * picture[p * 4 + 1] + 0.0722 * picture[p * 4 + 2]) / 2.55;
+
+    return Object.fromEntries(
+        [...DWARVES, "Dragon"].map((name, i) => {
+            const mine = figurePixels(marks, i + 1, width, height);
+            const near = widen(mine, width, height, reach);
+            const sums = { figure: [0, 0], ground: [0, 0] };
+            for (let p = 0; p < marks.length; p++) {
+                const sum = mine[p] ? sums.figure : near[p] && marks[p] === GROUND ? sums.ground : null;
+                if (!sum) continue;
+                sum[0] += lumaAt(p);
+                sum[1]++;
+            }
+            const [figure, ground] = [sums.figure, sums.ground].map(([total, count]) => +(total / count).toFixed(1));
+            return [name, { figure, ground, difference: +(figure - ground).toFixed(1) }];
+        }),
+    );
+}
+
+const figurePixels = (marks, mark) => marks.map((m) => (m === mark ? 1 : 0));
+
+/** The pixels at most `reach` across and `reach` down from one that is set: first along the rows, then along the columns. */
+function widen(set, width, height, reach) {
+    const along = (from, count, length, step, stride) => {
+        const to = new Uint8Array(from.length);
+        for (let line = 0; line < count; line++) {
+            let last = -Infinity;
+            const at = (k) => line * stride + k * step;
+            for (let k = 0; k < length + reach; k++) {
+                if (k < length && from[at(k)]) last = k;
+                // the pixel `reach` back has seen everything up to `reach` ahead of it
+                const back = k - reach;
+                if (back >= 0 && last >= back - reach) to[at(back)] = 1;
+            }
+        }
+        return to;
+    };
+    const rows = along(set, height, width, 1, width);
+    return along(rows, width, height, width, 1);
+}
+
+window.look = { settle, turns, frameCost, luma };

@@ -22,6 +22,7 @@
     "film:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs",
     "reel:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs reel",
     "shots:wyrm-hunt": "node src/wyrm-hunt/shots.mjs",
+    "look:wyrm-hunt": "node src/wyrm-hunt/look.mjs",
     "flat:wyrm-hunt": "node src/wyrm-hunt/flat/bake.mjs",
     "handperf:wyrm-hunt": "node src/wyrm-hunt/handperf.mjs",
     "phoneperf:wyrm-hunt": "node src/wyrm-hunt/phoneperf.mjs",
