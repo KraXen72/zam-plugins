@@ -129,17 +129,22 @@ export const idle = {
     },
 };
 
-/** How long a cycle of the walk takes (a step with each foot), and how fast it carries the dragon over the ground (units a second). */
-const WALK_CYCLE = 1;
-export const WALK_SPEED = 1.12;
+/** How long a cycle of the walk takes (a step with each foot and each wrist), and how fast it carries the dragon over the ground (units a second). */
+const WALK_CYCLE = 0.92;
+export const WALK_SPEED = 0.8;
 /** The part of the cycle each foot spends on the ground. */
 const WALK_DUTY = 0.62;
-/** When in the cycle each hind foot is halfway through its time on the ground. */
-const WALK_PHASE = { L: 0, R: 0.5 };
-/** How the dragon stands up to walk, from its watching pose: far enough for the wrists of its folded wings to clear the ground. */
-const WALK_RISE = { lift: 0.08, pitch: 0.09 };
-/** How far forward of the stance's spots the feet tread, to stand under the body once the wrists let go of the ground. */
-const WALK_FEET = 0.1;
+/** When in the cycle each foot is halfway through its time on the ground: a hind foot, then the wrist on the same side, then the other two, as four-legged animals walk. */
+const WALK_PHASE = { hindL: 0, wristL: 0.25, hindR: 0.5, wristR: 0.75 };
+/** How far ahead of the stance's spots the hind feet tread, to stay within the legs' reach at the back of a step. */
+const WALK_FEET = V(0, 0, 0.07);
+/**
+ * Which way the elbow on side `s` points while the wrist steps: out to the side, where the
+ * stance has it. The stance's own direction (foldedElbow) runs almost along the line from the
+ * shoulder to the wrist, so a stepping wrist would swing the elbow round the shoulder and pull
+ * the arm through the folded skin.
+ */
+const WALK_ELBOW = (s) => V(s, 0.05, -0.2);
 /** The tail's path on the move: carried behind the hips, off the ground, as a counterweight. */
 const WALK_TAIL = [V(0, 0.46, -0.95), V(0, 0.4, -1.35), V(0, 0.4, -1.75), V(0, 0.48, -2.2)];
 
@@ -156,35 +161,46 @@ function walkFoot(phase, stride, height) {
 }
 
 /**
- * One frame of walking on the hind legs with steps `stride` long. The wings stay folded just as
- * they are while it watches its prey: they are posed first, on a body that stands still, and the
- * shoulders carry them from there. Stepping on the wrists would drag each fold past the shoulder
- * and push its skin through the arm. The body sinks and leans onto the foot that takes its weight, and the head
- * stays steady and low, fixed on what lies ahead. `trail` (0..1) carries the tail behind.
+ * One frame of walking on all fours with steps `stride` long, the folded wings for front legs:
+ * each shoulder sinks as its wrist takes the weight and reaches forward with the wrist that
+ * swings, the hips roll over the hind feet, and the head stays steady and low, fixed on what
+ * lies ahead. `trail` (0..1) carries the tail behind.
  */
 function walkPose(t, rig, stride, trail) {
     const phase = t / WALK_CYCLE;
     const cycle = phase * Math.PI * 2;
-    // which foot carries the weight: -1 its right .. 1 its left
-    const weight = Math.cos(cycle);
-    // the body is lowest just after a foot comes down, and highest as the other passes it
-    const dip = Math.cos(2 * (cycle + 0.9));
-    stand(rig, { lift: PROWL.lift, pitch: PROWL.pitch });
-    rig.body({ lift: WALK_RISE.lift - 0.022 * dip, pitch: WALK_RISE.pitch - 0.02 * dip, side: 0.035 * weight, roll: 0.05 * weight, yaw: 0.06 * Math.sin(cycle) });
+    // which hind foot, and which wrist, carries the weight: -1 the right .. 1 the left
+    const hips = Math.cos(cycle);
+    const shoulders = Math.sin(cycle);
+    // the chest is lowest as a wrist takes the weight, twice a cycle
+    const dip = -Math.cos(2 * cycle);
+    stand(rig, {
+        lift: PROWL.lift - 0.02 - 0.016 * dip,
+        pitch: PROWL.pitch - 0.05 * trail - 0.02 * dip,
+        roll: 0.05 * shoulders,
+        yaw: 0.05 * shoulders,
+        sway: 0.5 * hips,
+        breath: 0.4,
+        jaw: 0.04,
+        tail: WALK_TAIL,
+        tailWeight: trail,
+    });
     // the shoulders swing against the hips
-    rig.back({ yaw: -0.09 * Math.sin(cycle), roll: -0.03 * weight });
-    rig.neckTo(STANCE_SKULL.clone().add(V(-0.035 * weight, PROWL.neck[1] - 0.02 + 0.022 * dip, PROWL.neck[2] + 0.04 + 0.025 * Math.sin(2 * cycle))), { rise: 0.45 + PROWL.rise, arrive: 0.2 });
-    rig.head({ pitch: STANCE_HEAD_PITCH + PROWL.head, roll: 0.025 * weight });
-    rig.tailAlong(WALK_TAIL, trail);
-    for (const side of ["L", "R"]) {
-        const { at, lifted } = walkFoot(phase - WALK_PHASE[side] + WALK_DUTY / 2, stride, 0.1);
+    rig.back({ yaw: -0.1 * hips, roll: 0.04 * shoulders });
+    rig.neckTo(STANCE_SKULL.clone().add(V(-0.04 * shoulders, PROWL.neck[1] + 0.02 * dip, PROWL.neck[2] + 0.05)), { rise: 0.45 + PROWL.rise, arrive: 0.2 });
+    rig.head({ pitch: STANCE_HEAD_PITCH + PROWL.head, roll: 0.025 * shoulders });
+    for (const [side, s] of SIDES) {
+        const foot = (name, height) => walkFoot(phase - WALK_PHASE[name + side] + WALK_DUTY / 2, stride, height);
+        const hind = foot("hind", 0.1);
         // the toes hang as the foot swings
-        rig.step(side, HIND_FORWARD.clone().add(at).add(V(0, 0, WALK_FEET)), 0.35 * lifted);
+        rig.step(side, HIND_FORWARD.clone().add(WALK_FEET).add(hind.at), 0.35 * hind.lifted);
+        const wrist = foot("wrist", 0.13);
+        rig.wingFoot(side, STANCE_WRIST(s).add(wrist.at).add(V(s * 0.03 * wrist.lifted, 0, 0)), 1, WALK_ELBOW(s));
     }
-    rig.tail({ sway: -0.12 * Math.sin(cycle), wave: cycle, waveSize: 0.1 + 0.1 * trail });
+    rig.tail({ sway: -0.12 * shoulders, wave: cycle, waveSize: 0.1 + 0.1 * trail });
 }
 
-/** Stalking to another hex on its hind legs, low to the ground. The board moves the dragon as fast as its feet pass over the ground (WALK_SPEED at the clip's own pace). */
+/** Stalking to another hex on all fours, low to the ground. The board moves the dragon as fast as its feet pass over the ground (WALK_SPEED at the clip's own pace). */
 export const walk = { name: "walk", duration: WALK_CYCLE, loop: true, speed: WALK_SPEED, pose: (t, rig) => walkPose(t, rig, WALK_SPEED * WALK_CYCLE * WALK_DUTY, 1) };
 
 /** Stepping round on the spot, to face something. */

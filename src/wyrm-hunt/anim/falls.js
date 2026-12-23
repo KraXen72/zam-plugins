@@ -12,7 +12,7 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  * seconds) and what he holds flies out of his hands. The numbers come from trying many throws
  * and keeping, for each dwarf, one that ends beside the middle of his hex, where another dwarf
  * can step. By dwarf: the Archer lands flat on his back, the Warden is spun round onto
- * his face, over his shield, and the Netter sprawls across his net roll.
+ * his face, over his shield, and the Netter sprawls across his net.
  */
 const FALLS = [
     {

@@ -134,6 +134,7 @@ const PAGES = [
             <>To see what a card does, hold a finger on it, right-click it or press I.</>,
             <>On a keyboard, use Tab and Enter for cards and buttons, the arrow keys on the board, and Escape to cancel.</>,
             <>On the 3D board, drag with one finger or the right mouse button to turn the view. Pinch or scroll to zoom.</>,
+            <>To slide the 3D board, drag with two fingers, or with the right mouse button while you hold Shift. The round button above your deck brings it back to the middle.</>,
             <>Practice games are against the computer. They stay on this device.</>,
         ],
     ],

@@ -2052,6 +2052,19 @@ button.lrow.pick[aria-pressed="true"] {
 .pile > * {
     pointer-events: auto;
 }
+/* above the deck, clear of the tab on its top edge; taken out of the flow, so the deck stays put */
+.pile .recentre {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 18px);
+    animation: recentre-in 0.25s var(--ease-settle);
+}
+@keyframes recentre-in {
+    from {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+}
 .hand-count {
     display: flex;
     align-items: center;
@@ -2201,13 +2214,21 @@ button.lrow.pick[aria-pressed="true"] {
 .game .tray {
     position: absolute;
     left: 50%;
-    bottom: calc(var(--cw) * 1.4 + 52px);
+    /* clears a hovered card, which reaches 1.82 card widths above the hand's own 14px: it is
+       1.4 tall, grows by 1.14 and rises by 0.22 (view/handLayout.js) */
+    bottom: calc(var(--cw) * 1.82 + 22px);
     translate: -50% 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 12px;
     pointer-events: none;
+}
+/* while the player picks a hex in a narrow window, the tray stands lower, to cover no hex
+   (freeArea in board/layout.js), and in front of a hovered card */
+.game .tray.aiming {
+    bottom: calc(var(--cw) * 1.4 + 52px);
+    z-index: 2;
 }
 /* while a picked card shows its options, the tray waits above them: the card stands raised
    (about 1.9 card widths tall) with its option squares on top */
@@ -2378,6 +2399,22 @@ button.lrow.pick[aria-pressed="true"] {
     height: 16px;
     color: #ff9a6a;
 }
+/* the slip itself is the button; this label shows that a tap blocks the hit */
+.hit .call {
+    align-self: stretch;
+    min-height: 32px;
+    margin-top: 2px;
+    padding: 0 8px;
+    font-size: 16px;
+    pointer-events: none;
+}
+.hit .call .icon {
+    width: 18px;
+    height: 18px;
+}
+.hit:hover .call {
+    filter: brightness(1.15);
+}
 /* blocked: a blue ink stamp across the slip */
 .hit .stamp {
     position: absolute;
@@ -2412,7 +2449,8 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 .hit.blocked .portrait,
-.hit.blocked .by {
+.hit.blocked .by,
+.hit.blocked .call {
     filter: grayscale(0.8) opacity(0.45);
 }
 /* Fury is a rare extra: a small chip just right of the action orbs, which it adds to */
@@ -3039,6 +3077,10 @@ button.lrow.pick[aria-pressed="true"] {
 }
 
 @media (min-width: 641px) and (max-height: 480px) {
+    /* the Block label takes the place of the attack's name, so the slip fits above the hand */
+    .hit.blockable .by {
+        display: none;
+    }
     /* Leave the confirmation buttons on screen in a short window or landscape phone. */
     .game {
         --wound-zoom: 1.15;

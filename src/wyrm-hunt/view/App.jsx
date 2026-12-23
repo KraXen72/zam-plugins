@@ -8,7 +8,7 @@ import { curGame } from "../ui/screens.js";
 import { me, ui, view } from "../ui/state.js";
 import { picks } from "../ui/turn.js";
 import { Deck, Hand, HandCount } from "./Hand.jsx";
-import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, TopBar } from "./Hud.jsx";
+import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, RecentreButton, TopBar } from "./Hud.jsx";
 import { Lobby } from "./Lobby.jsx";
 import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
@@ -81,6 +81,7 @@ function Game() {
             <Tray />
             <Hand />
             <div class="pile">
+                <RecentreButton />
                 <HandCount />
                 <Deck />
             </div>

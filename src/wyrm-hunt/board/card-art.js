@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { DWARF_IDLE, DWARF_PARTS, addHorns, addNetRoll, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
+import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
 
 export const cardArtMethods = {
@@ -52,7 +52,7 @@ export const cardArtMethods = {
                 addHorns(bones);
                 tuckBeard(root.getObjectByName("Barbarian_Head"));
             }
-            if (i === 2) addNetRoll(bones);
+            if (i === 2) addWornNet(bones);
             const mixer = new THREE.AnimationMixer(root);
             mixer.clipAction(clips[clip]).play();
             mixer.setTime(t * clips[clip].duration);

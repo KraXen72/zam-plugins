@@ -308,10 +308,11 @@ export class DragonRig {
      * The wyvern stance: the folded wing becomes a front leg. The wrist claw is planted at
      * `at` (model frame) with the elbow bent high like a bat's, and the fingers fold back over
      * the flank, so the membrane lies along the body like a cloak. `weight` blends from the
-     * current wing pose (0, e.g. spread for flight) to the full stance (1).
+     * current wing pose (0, e.g. spread for flight) to the full stance (1). `elbow` points the
+     * elbow another way than the stance does.
      */
-    wingFoot(side, at, weight = 1) {
-        this.placeWing(side, at, { fingers: (i) => this.foldedFinger(side, i), edge: this.foldedEdge(side), weight });
+    wingFoot(side, at, weight = 1, elbow = this.foldedElbow(side)) {
+        this.placeWing(side, at, { fingers: (i) => this.foldedFinger(side, i), edge: this.foldedEdge(side), elbow, weight });
     }
 
     /**

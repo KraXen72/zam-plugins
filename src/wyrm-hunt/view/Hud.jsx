@@ -11,11 +11,11 @@ import { nameOf } from "../ui/members.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
-import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
+import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { choosingArea, incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
-import { costHovered, toggleRules, watch } from "./store.js";
+import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
 
 /** The open game, read again on every redraw. */
 const game = () => {
@@ -25,6 +25,19 @@ const game = () => {
 
 /** Three dots in a column, for the phone's tool menu. */
 const MORE_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="19" r="2.2" fill="currentColor"/></svg>';
+
+/** A ring with a dot in the middle and four ticks, as on the button of a map that returns to your place. */
+const RECENTRE_ICON =
+    '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></g><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>';
+
+/** Slides the 3D board back to the middle; it shows only while the player has slid the view away. */
+export function RecentreButton() {
+    return (
+        <Show when={viewPanned()}>
+            <Token svg={RECENTRE_ICON} title="Recenter the view" class="recentre" onClick={() => ui.board3d.recentre()} />
+        </Show>
+    );
+}
 
 export function TopBar() {
     const model = createMemo(

@@ -7,6 +7,8 @@ import { fitBoard } from "./layout.js";
 
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
 const PAN_LIMIT = 2.6;
+// a slide shorter than this, in world units, does not count as moved: a pinch always slides a little
+const PAN_NOTICED = 0.25;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 
@@ -24,7 +26,7 @@ export const cameraMethods = {
      * Right-drag (or one finger, or two fingers on a touchpad) turns the camera around the
      * board centre; the wheel (or a pinch) zooms. Two fingers on a touch screen also slide the
      * view across the board, within PAN_LIMIT of its centre, for action at the edge of a phone
-     * screen. Left clicks and taps stay free for picking hexes.
+     * screen; so does a right-drag with Shift held. Left clicks and taps stay free for picking hexes.
      */
     addControls() {
         const c = new OrbitControls(this.camera, this.canvas);
@@ -38,7 +40,11 @@ export const cameraMethods = {
         c.maxPolarAngle = 1.2;
         c.target.set(0, 0, 0);
         this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-        c.addEventListener("start", () => (this.cameraMoving = true));
+        c.addEventListener("start", () => {
+            this.cameraMoving = true;
+            // the player's own drag takes over from a slide back to the middle
+            this.recentring = false;
+        });
         c.addEventListener("end", () => (this.cameraMoving = false));
         // the orbit controls also move the camera from their own input events, between frames
         c.addEventListener("change", () => (this.cameraChanged = true));
@@ -117,6 +123,33 @@ export const cameraMethods = {
         const back = new THREE.Vector3(target.x, 0, target.z).multiplyScalar(Math.min(1, PAN_LIMIT / offset)).sub(target);
         target.add(back);
         this.camera.position.add(back);
+    },
+
+    /** Slides the view back to the board's centre, from the same angle and as close as before. */
+    recentre() {
+        this.recentring = true;
+    },
+
+    /** Moves the view a share of the way back to the board's centre. Returns whether it moved. */
+    stepRecentre(dt) {
+        if (!this.recentring) return false;
+        const target = this.controls.target;
+        const step = target.clone().multiplyScalar(-(1 - Math.exp(-dt * 10)));
+        if (target.length() < 0.01) {
+            step.copy(target).negate();
+            this.recentring = false;
+        }
+        target.add(step);
+        this.camera.position.add(step);
+        return true;
+    },
+
+    /** Tells the interface when the view leaves the board's centre and when it is back. */
+    reportPan() {
+        const panned = this.controls.target.length() > PAN_NOTICED;
+        if (panned === this.panned) return;
+        this.panned = panned;
+        this.options.onPan?.(panned);
     },
 
     /** Lifts the camera over any rock, tree or mountain between it and the board centre. */

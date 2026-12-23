@@ -400,7 +400,7 @@ export const dragonMethods = {
         const netter = this.dwarves[2];
         const on = this.isNetOn();
         // the net is on the dragon now, no longer on the Netter's back
-        if (netter.netRoll) netter.netRoll.visible = !on;
+        if (netter.wornNet) netter.wornNet.visible = !on;
 
         if (on && !net.visible) {
             net.visible = true;

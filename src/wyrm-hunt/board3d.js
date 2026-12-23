@@ -91,6 +91,7 @@ function usablePowerPreference(allowEmulated) {
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
  * @param {() => void} [options.onArt] called once every card picture is baked
  * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
+ * @param {(panned: boolean) => void} [options.onPan] called when the player slides the view off the board's centre, and when it is back
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
  * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
@@ -128,6 +129,9 @@ class Board {
         this.lastIdle = 0;
         // where the last fit put the camera; a camera found elsewhere is the player's
         this.fittedAt = null;
+        // whether the view is sliding back to the board's centre, and whether it is away from it
+        this.recentring = false;
+        this.panned = false;
 
         // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
@@ -441,9 +445,11 @@ class Board {
         this.pacer.sample(gap);
         if (!this.width) return;
         // the camera is stepped at every refresh, so input shows on the very next one
-        const zoomed = this.stepZoom(Math.min(gap / 1000, 0.1));
+        const cameraStep = Math.min(gap / 1000, 0.1);
+        const zoomed = this.stepZoom(cameraStep);
+        const recentred = this.stepRecentre(cameraStep);
         this.controls.update();
-        const moved = this.cameraChanged || zoomed;
+        const moved = this.cameraChanged || zoomed || recentred;
         const full = moved || this.cameraMoving || this.isAnimating();
         if (!full && this.pacer.waits(now - this.lastFrame)) return;
         this.cameraChanged = false;
@@ -451,6 +457,7 @@ class Board {
         if (this.artDone) this.adjustResolution(gap, !full && this.pacer.divisor > 1);
         if (moved) {
             this.limitPan();
+            this.reportPan();
             this.keepCameraClear();
             this.fitFog();
         }

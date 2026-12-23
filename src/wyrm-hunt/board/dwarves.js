@@ -2,7 +2,7 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, LOADED_BOLT, boltMesh, buildDwarfFigure } from "./models.js";
+import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
@@ -183,8 +183,8 @@ export const dwarfMethods = {
                 ring,
                 pulse,
                 pulseT: -1,
-                // the Netter's net, rolled up on his back
-                netRoll: d.root.getObjectByName("net-roll"),
+                // the net on the Netter's back
+                wornNet: d.root.getObjectByName(WORN_NET),
                 // board time until which a crossfade between two clips runs
                 fadeUntil: 0,
                 preview,
