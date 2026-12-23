@@ -11,7 +11,8 @@
 //     JOLTS=n films nothing and lists each scene's n hardest jolts instead (see film-page.js),
 //     PAGES=n films that many scenes of a reel at once with the software renderer (default 3),
 //     SOFTWARE=1 films with the software renderer even where Windows' browser could use the graphics card,
-//     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare.
+//     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare,
+//     WYRM_GPU=1 films on the graphics card (see ../browser.mjs).
 //
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
 import { build } from "esbuild";
@@ -19,8 +20,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
-import { cachedModels, chromiumPath } from "./run.mjs";
+import { launchBrowser } from "../browser.mjs";
+import { cachedModels } from "./run.mjs";
 import { sourceHash } from "./source-hash.mjs";
 import { hasWindowsBrowser, openInWindows } from "./windows-browser.mjs";
 
@@ -98,7 +99,7 @@ async function film(page, name, view, path, caption = false) {
 
 /**
  * Opens the film page at `file`, once the board on it stands: from WSL in Windows' browser, on the
- * graphics card, else `count` times in Playwright's Chromium with a software renderer.
+ * graphics card, else `count` times in Playwright's Chromium (see ../browser.mjs).
  * Returns the pages, whose `call(name, ...args)` runs window[name], and a function that closes them.
  */
 async function openPages(file, count) {
@@ -111,7 +112,7 @@ async function openPages(file, count) {
             console.error(error.message + "; filming with the software renderer instead");
         }
     }
-    const browser = await chromium.launch({ executablePath: chromiumPath(), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+    const browser = await launchBrowser();
     const open = async () => {
         const page = await browser.newPage({ viewport: { width, height } });
         page.on("pageerror", (e) => console.error("page error:", e.message));
