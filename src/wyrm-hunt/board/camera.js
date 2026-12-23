@@ -128,6 +128,8 @@ export const cameraMethods = {
     /** Slides the view back to the board's centre, from the same angle and as close as before. */
     recentre() {
         this.recentring = true;
+        // what is left of the player's slide (see dampingFactor) would push the view off again
+        this.controls._panOffset.set(0, 0, 0);
     },
 
     /** Moves the view a share of the way back to the board's centre. Returns whether it moved. */
