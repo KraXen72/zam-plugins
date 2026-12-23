@@ -18,13 +18,12 @@
             "path": "plugins/com.zam.emoji-stealer"
         },
         {
-            "id": "com.zam.example-theme",
-            "name": "Example Theme",
-            "version": "1.0.1",
-            "description": "An example theme: pick a colour scheme, and see how a plugin ships its own CSS. Copy it to make your own.",
+            "id": "com.zam.blue-pings",
+            "name": "Blue Pings",
+            "version": "1.0.0",
+            "description": "Messages that widgets and bots tag as blue pings get their own blue badge instead of the red mention badge.",
             "author": "az4521",
-            "path": "plugins/com.zam.example-theme",
-            "category": "theme"
+            "path": "plugins/com.zam.blue-pings"
         },
         {
             "id": "com.zam.dpdfnet",
@@ -45,7 +44,7 @@
         {
             "id": "org.zam.community.profile-decorations",
             "name": "Profile Decorations",
-            "version": "1.11.12",
+            "version": "1.11.18",
             "description": "Profile flair in Settings → Account — an avatar decoration, an animated profile effect, top/bottom profile frames, and a nameplate, from your own images or SVGs or stock picks like Christmas lights and snowfall — and renders them on avatars, profile cards, and member and DM rows.",
             "author": "Anonymous",
             "path": "plugins/org.zam.community.profile-decorations"
@@ -108,12 +107,12 @@
         {
             "id": "com.zam.eight-ball",
             "name": "8-Ball",
-            "version": "1.9.1",
+            "version": "1.9.7",
             "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.eight-ball/widget.html",
-            "sha256": "c4ef9030d382f93eea5fe97caa21599f98c83eff8a91c9d9f838a718bfde8405",
-            "size": 299167,
+            "sha256": "235c660271b7cbc728dd6f32af57051df3e17a70a8c121cc7760144d788c63da",
+            "size": 306461,
             "icon": {
                 "path": "widgets/com.zam.eight-ball/icon.png",
                 "sha256": "e60fc9ee31df57a130de3283e121fc9539b377d89998df0b0ba13c24afc4916c",
@@ -123,12 +122,12 @@
         {
             "id": "com.zam.four-in-a-row",
             "name": "Four in a Row",
-            "version": "1.7.1",
+            "version": "1.7.2",
             "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.four-in-a-row/widget.html",
-            "sha256": "e0cbb4daa54a0b58aed7e463d7314938e374f499268948a6632949d5f77d9a33",
-            "size": 236181,
+            "sha256": "7b84b47d24f6fa079f17ee4d4afad7ff7ffa846b85d25ef0163ed2a4aded99da",
+            "size": 236379,
             "icon": {
                 "path": "widgets/com.zam.four-in-a-row/icon.png",
                 "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
@@ -138,12 +137,12 @@
         {
             "id": "com.zam.last-card",
             "name": "Last Card",
-            "version": "1.2.1",
+            "version": "1.2.2",
             "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
             "author": "Zam",
             "path": "widgets/com.zam.last-card/widget.html",
-            "sha256": "00bb21c7e5d7a7e9a64b6bef699253847a1f181eae639e811acff49b3e7b210a",
-            "size": 204815,
+            "sha256": "80121a920a27996a607c52e546cc24011f02ea83cf82d37dd22c43f58134d38a",
+            "size": 205033,
             "icon": {
                 "path": "widgets/com.zam.last-card/icon.png",
                 "sha256": "fbc73269aa89e20fda539c73815d42b4e52c1d3b6b01f5ebcbe9817123f16f02",
@@ -153,12 +152,12 @@
         {
             "id": "com.zam.mahjong",
             "name": "Mahjong",
-            "version": "1.2.1",
+            "version": "1.2.2",
             "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
             "author": "Zam",
             "path": "widgets/com.zam.mahjong/widget.html",
-            "sha256": "fd4ba724b37998c77fcfa379195f549ed27e5709a58cbbae61d55ad6b069a98c",
-            "size": 376419,
+            "sha256": "5ce60df07588be7b0e66b508ddd877b013d1e30a9124623d4abfaaf05adae890",
+            "size": 376611,
             "icon": {
                 "path": "widgets/com.zam.mahjong/icon.png",
                 "sha256": "a17db1b74ac02d205288e5720eecfbcbb0e087db24e17d1adca7740c85d8ea0f",
@@ -168,12 +167,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.7.1",
+            "version": "1.7.2",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "50010ba4cc0da0cb877b2757bd5299214d68e4876ca4da0eecff8690edb2ddf9",
-            "size": 260959,
+            "sha256": "242f3940c6043a576c4647bb19ffa397959830717e00e3150212b52cc75d4375",
+            "size": 261157,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
@@ -198,12 +197,12 @@
         {
             "id": "com.zam.triad-clash",
             "name": "Triad Clash",
-            "version": "1.6.2",
+            "version": "1.6.3",
             "description": "An elemental card duel for two players in the room: Fire beats Ice, Ice beats Water, Water beats Fire. Bank three to win, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.triad-clash/widget.html",
-            "sha256": "291198b73a5ffada37368526c83d284f73fefa84601f04cbc781cf28273f82c9",
-            "size": 353121,
+            "sha256": "54352127c0b3f81ad47cf69f8d33661709487dc18c2eb971867c5efc8f664800",
+            "size": 353369,
             "icon": {
                 "path": "widgets/com.zam.triad-clash/icon.png",
                 "sha256": "ec445258ad8f08c44b5bdde817ec7c6f69a8a2ad43390953873be952a205d620",
@@ -213,16 +212,78 @@
         {
             "id": "com.zam.wyrm-hunt",
             "name": "Wyrm Hunt",
-            "version": "1.15.1",
-            "description": "Asymmetric hex card game for two players in the room: one dragon against three dwarves on a 3D board, with practice games against the computer and an invite card you can post to the chat.",
+            "version": "1.18.0",
+            "description": "Two-player card game on a hex board: one player is the dragon, the other leads three dwarves. Play against someone in the room or practise against the computer.",
             "author": "Zam",
             "path": "widgets/com.zam.wyrm-hunt/widget.html",
-            "sha256": "c4b1d6564ba47b8ce556a55b13a6bb6ed6792d6ede8f1daa6e5e8d19515aa857",
-            "size": 2226685,
+            "sha256": "ae952f8e670c21701d019cdb6c8381a6bb89f033c911a35ca49ad49733aad135",
+            "size": 4201565,
             "icon": {
                 "path": "widgets/com.zam.wyrm-hunt/icon.png",
                 "sha256": "4bb091777f9f8519481c0a02d6f5b8b827d0fdebb18075ea07dc67500da396d0",
                 "size": 91504
+            }
+        }
+    ],
+    "themes": [
+        {
+            "id": "com.zam.forest",
+            "name": "Forest",
+            "version": "1.0.0",
+            "description": "Dark green backgrounds with a leafy green accent.",
+            "author": "az4521",
+            "path": "themes/com.zam.forest/theme.json",
+            "sha256": "a88af89276ddaf295552279a052e8102ac125327fc78a3add0231ff9f0b529fa",
+            "size": 321,
+            "base": "dark",
+            "colors": {
+                "accent": "#4fbf7f",
+                "background": "#16211b",
+                "backgroundSecondary": "#101a15",
+                "backgroundTertiary": "#0b120e",
+                "backgroundHover": "#1d2c24",
+                "backgroundSelected": "#25382d",
+                "divider": "#2f4538"
+            }
+        },
+        {
+            "id": "com.zam.midnight",
+            "name": "Midnight",
+            "version": "1.0.0",
+            "description": "A deep blue night theme with indigo accents.",
+            "author": "az4521",
+            "path": "themes/com.zam.midnight/theme.json",
+            "sha256": "50524b74446146643b60fcef8d0b4003177acfacdabc47586c82e5bf70e5c7cb",
+            "size": 323,
+            "base": "dark",
+            "colors": {
+                "accent": "#7c8cff",
+                "background": "#0f1220",
+                "backgroundSecondary": "#0b0e1a",
+                "backgroundTertiary": "#070914",
+                "backgroundHover": "#171b30",
+                "backgroundSelected": "#1e2340",
+                "divider": "#262b47"
+            }
+        },
+        {
+            "id": "com.zam.rose",
+            "name": "Rose",
+            "version": "1.0.0",
+            "description": "Dark plum backgrounds with a pink accent and rounder corners.",
+            "author": "az4521",
+            "path": "themes/com.zam.rose/theme.json",
+            "sha256": "3e5cbd168dab2658e6dd178c4776e7c48d85fee87948b5800e68b569dd5a3f5e",
+            "size": 402,
+            "base": "dark",
+            "colors": {
+                "accent": "#ff6b9a",
+                "background": "#261a20",
+                "backgroundSecondary": "#1e1419",
+                "backgroundTertiary": "#150d11",
+                "backgroundHover": "#31222a",
+                "backgroundSelected": "#3b2a33",
+                "divider": "#4a3540"
             }
         }
     ]

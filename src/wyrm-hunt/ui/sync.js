@@ -5,9 +5,10 @@ import { draw } from "./board-view.js";
 import { markGamesRead, refreshView, showLobbyNote } from "../view/store.js";
 import { revealDue } from "./moves.js";
 import { ingestRedaction } from "./redact.js";
+import { sendWaiting } from "./outbox.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
-import { ui, view } from "./state.js";
+import { games, ui, view } from "./state.js";
 
 export function applyTheme(name) {
     document.documentElement.setAttribute(
@@ -43,6 +44,7 @@ export function readWholeGame(gid) {
         })
         .then(() => {
             wholeReads.delete(gid);
+            if (games.has(gid)) sendWaiting(games.get(gid));
             if (bar) bar.set(null);
             if (view.gid === gid) refresh();
             refreshView();
@@ -87,11 +89,12 @@ export async function loadRoom() {
     }
     // the host answers once its search of the room is over, so only now may an empty list say there are no games
     if (failed.has("quick") && failed.has("history"))
-        showLobbyNote("Could not load the games in this room.", true);
+        showLobbyNote("The games in this room couldn't be loaded. Close the game and open it again.", true);
     markGamesRead();
     refreshView();
     const reds = await redsRead;
     reds.slice().sort(byTs).forEach(ingestRedaction);
     revealDue();
+    games.forEach(sendWaiting);
     refreshView();
 }

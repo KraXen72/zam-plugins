@@ -6,7 +6,8 @@ import { worldHex } from "./board-view.js";
 import { flash } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { curGame, refresh } from "./screens.js";
-import { ui } from "./state.js";
+import { seatOf } from "./room.js";
+import { me, ui } from "./state.js";
 import { picks, turnSend, turnState } from "./turn.js";
 
 /** Sends `event` to the turn machine, then shows its message and sends a finished play. */
@@ -20,19 +21,25 @@ function pick(event) {
     return true;
 }
 
-export function clearSel() {
-    turnSend("cancel");
+/** Puts back the picked card and its targets, or the picked blocks. */
+export function cancelPick() {
+    if (turnState() === "blocking") {
+        if (picks().blocks.length) dropBlocks();
+        return;
+    }
+    if (turnSend("cancel")) refresh();
 }
 
 export function cardClick(id) {
     const g = curGame();
     if (!g || !g.state || g.state.winner !== -1) return;
     const state = turnState();
-    if (state === "hands") return flash("Keep your hand or draw a new one first.");
-    if (state === "placing") return flash("Place the dwarves first.");
+    if (state === "hands") return flash("First decide whether to keep your hand.");
+    if (state === "placing") return flash("First place your dwarves on the board.");
     if (state === "blocking") return blockWith(id);
-    if (state === "watching" && g.state.phase === "hands") return flash("The dragon is looking at its hand.");
-    if (state === "watching" && g.state.phase === "setup") return flash("The dwarves are taking position.");
+    if (state === "watching" && g.state.phase === "hands") return flash("The dragon is still choosing its starting hand.");
+    if (state === "watching" && g.state.phase === "setup") return flash("The dwarves are still being placed.");
+    if (state === "watching") return flash(seatOf(g, me) === -1 ? "You are only watching this game." : "It's not your turn.");
     if (state === "discarding") {
         const had = picks().discard.length;
         pick({ type: "card", id });
@@ -41,7 +48,9 @@ export function cardClick(id) {
         return;
     }
     const before = picks().card;
-    if (!pick({ type: "card", id })) return;
+    // the second tap on a waiting card plays it: the move makes its own sound
+    const plays = before === id && picks().byCardTap;
+    if (!pick({ type: "card", id }) || plays) return;
     if (picks().card === id && before !== id) sound("pick", { v: 0.8 });
     else if (before === id) sound("unpick", { v: 0.6 });
 }
@@ -76,7 +85,7 @@ export function dropBlocks() {
  */
 function blockWith(id) {
     const ctx = picks();
-    if (!hasDefence(id, ctx.slot)) return flash("Only " + KIND_NAME[defenceKind(ctx.slot)] + "s can block.");
+    if (!hasDefence(id, ctx.slot)) return flash("This card can't block. Only a " + KIND_NAME[defenceKind(ctx.slot)] + " can.");
     if (blockCards(ctx.st.hands[ctx.slot], ctx.slot, ctx.blocks.length).includes(id)) return answerAttack();
     const open = ctx.st.pending.hits.findIndex((_, i) => !ctx.blocks.includes(i));
     if (open !== -1) tapHit(open);

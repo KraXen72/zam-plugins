@@ -83,9 +83,11 @@ export function unseal(sealed, keyText) {
 }
 // Matrix notifies a user named in m.mentions. Events that should not notify anyone say so
 // with an empty m.mentions.
-export function addMention(content, userId, body) {
+// `blue` marks a turn notice: Zam counts it as a blue ping; other clients ignore the key.
+export function addMention(content, userId, body, blue) {
     if (userId && userId !== me) {
         content["m.mentions"] = { user_ids: [userId] };
+        if (blue) content["moe.crafty.matrix.blue_ping"] = true;
         if (body) content.body = body;
     } else content["m.mentions"] = {};
     return content;

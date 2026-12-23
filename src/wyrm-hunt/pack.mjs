@@ -130,6 +130,11 @@ export async function packScript(code) {
         const queued = [];
         const keep = (e) => queued.push(e);
         addEventListener("message", keep);
+        // unpacking blocks the page, so let it paint the loading screen first; a hidden page never paints
+        await new Promise((done) => {
+            requestAnimationFrame(() => setTimeout(done));
+            setTimeout(done, 100);
+        });
         const decodeText = ${decodeText};
         const bytes = decodeText(document.getElementById("packed-script").textContent, ${packed.length});
         const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));

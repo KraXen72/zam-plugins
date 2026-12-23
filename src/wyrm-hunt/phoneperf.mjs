@@ -2,32 +2,47 @@
 // phone's Brave over its devtools socket, with no extra dependency: it runs on
 // Windows' node against the adb-forwarded port.
 //
-// One-time setup (from WSL, with the phone plugged in):
+// Phone run, from WSL with the phone plugged in, unlocked and charging. Build the
+// widget first (node src/wyrm-hunt/build.mjs), then from the repo's root:
 //
-//   adb forward tcp:9222 localabstract:chrome_devtools_remote   (the phone's adb)
-//   python -m http.server 8790 --bind 127.0.0.1 --directory <this repo>   (on Windows)
-//   adb reverse tcp:8790 tcp:8790                               (the phone's adb)
+//   1. python3 -m http.server 8790 --bind 127.0.0.1
+//   2. adb.exe reverse tcp:8790 tcp:8790
+//   3. adb.exe forward tcp:9222 localabstract:chrome_devtools_remote
+//   4. adb.exe shell "am start -a android.intent.action.VIEW \
+//        -d 'http://127.0.0.1:8790/widgets/com.zam.wyrm-hunt/widget.html?theme=dark&perf' com.brave.browser"
+//   5. node.exe src/wyrm-hunt/phoneperf.mjs idle camera action
+//   6. close the tab, then adb.exe forward --remove tcp:9222, adb.exe reverse --remove tcp:8790
+//      and stop the server
 //
-// then open http://127.0.0.1:8790/widgets/com.zam.wyrm-hunt/widget.html?theme=dark&perf
-// in the phone's Brave (the harness reloads it itself).
+// To compare two builds, serve a folder holding each build's widget.html and set
+// WIDGET to its path on the server.
 //
-//   node phoneperf.mjs                     the hand wheel, practising as the dragon
-//   node phoneperf.mjs camera-dwarves       the named cases
-//   PORT=8791 node phoneperf.mjs            another server port
+// Cases (default: idle camera action): idle, camera, camera-dwarves, action
+// (bites, fire, a flight, a blow on the dragon), wheel, wheel-dwarves.
+//
+// Settings, as environment variables (to node.exe they pass through WSLENV, e.g.
+// WSLENV=PORT:CDP PORT=8791 node.exe ...):
+//   PORT, CDP      the server's port and the devtools address
+//   WIDGET         the widget's path on the server
+//   EMULATE=1      without a phone: a 412x915 touch screen at 2.625 in a desktop
+//                  browser started with --remote-debugging-port. THROTTLE=4 slows its
+//                  CPU. Its frame times are the desktop GPU's, not a phone's.
+//   REFRESH=1      prints the drawn frames' gaps too
+//   ALLOC=1        samples the JavaScript heap: bytes allocated per drawn frame
+//   PROFILE=1      prints the functions with the most own time
+//   BOARD=0        stops the 3D board, to tell its cost from the interface's
 //
 // Like handperf.mjs, each case stages a practice game, plays a fixed burst of
-// erratic touch input and reports the frames the page took and the main
-// thread's work. Unlike it, the rendering here is the phone's own, so the frame
-// gaps are the real ones.
+// input and reports the frames the page took, what the board drew in them
+// (GPU-independent counts) and the main thread's work.
 //
 // The page is reloaded before each case with the jig's seeded random numbers,
 // so every run deals the same hand.
 
 const PORT = process.env.PORT || "8790";
 const CDP = process.env.CDP || "http://127.0.0.1:9222";
-
-// a frame slower than this missed at least one 60 Hz refresh (the phone may run at 120)
-const DROPPED_MS = 1000 / 60 + 4;
+const WIDGET = process.env.WIDGET || "widgets/com.zam.wyrm-hunt/widget.html";
+const URL_PATH = `${PORT}/${WIDGET}`;
 
 const CASES = {
     wheel: { side: "dragon", play: playWheel },
@@ -35,6 +50,7 @@ const CASES = {
     camera: { side: "dragon", play: playCamera },
     "camera-dwarves": { side: "dwarves", play: playCamera },
     idle: { side: "dragon", play: (page) => sleep(page, 6000) },
+    action: { side: "dragon", play: playAction },
 };
 
 const sleep = (page, ms) => page.eval(`new Promise(r => setTimeout(r, ${ms}))`, true);
@@ -45,8 +61,10 @@ const sleep = (page, ms) => page.eval(`new Promise(r => setTimeout(r, ${ms}))`, 
 class Page {
     static async open() {
         const targets = await (await fetch(`${CDP}/json/list`)).json();
-        const target = targets.find((t) => t.type === "page" && t.url.includes(`${PORT}/widgets/com.zam.wyrm-hunt`));
-        if (!target) throw new Error(`no widget tab on port ${PORT}: open it in the phone's browser first`);
+        let target = targets.find((t) => t.type === "page" && t.url.includes(URL_PATH));
+        // a desktop browser lets the harness open its own tab
+        if (!target && process.env.EMULATE) target = await (await fetch(`${CDP}/json/new?http://127.0.0.1:${URL_PATH}?theme=dark%26perf`, { method: "PUT" })).json();
+        if (!target) throw new Error(`no widget tab at ${URL_PATH}: open it in the phone's browser first`);
         const ws = new WebSocket(target.webSocketDebuggerUrl);
         await new Promise((resolve, reject) => {
             ws.onopen = resolve;
@@ -55,6 +73,8 @@ class Page {
         const page = new Page(ws);
         await page.send("Page.enable");
         await page.send("Runtime.enable");
+        // once per session: a script added again would run twice on the next load
+        await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INIT });
         return page;
     }
 
@@ -194,9 +214,58 @@ async function playCamera(page) {
     }
 }
 
+/** Puts the practice game's pieces next to each other, then plays bites, fire, a flight and a blow on the dragon. */
+async function playAction(page) {
+    await page.eval(`(() => {
+        const w = window.wyrm;
+        const g = w.curGame();
+        // the computer must not move while the case plays
+        clearTimeout(g.botTimer);
+        g.botTimer = 0;
+        const state = structuredClone(g.state);
+        g.state = state;
+        Object.assign(state, { phase: "play", turn: 1, actionsUsed: 0, actionsMax: 2, dragonFirstDone: true, pending: null, needDiscard: 0, fx: [] });
+        state.dragon.pos = [0, 0];
+        [[-2, 2], [0, 1], [2, -2]].forEach((pos, i) => (state.dwarves[i].pos = pos));
+        w.refresh();
+    })()`);
+    await sleep(page, 2000);
+    await resetRecords(page);
+    const play = (effects) => page.eval(`window.wyrmBoard.play(${JSON.stringify(effects)}, undefined, undefined, () => {})`);
+    // a bite that lands, and one that meets a shield
+    await play([{ t: "attack", k: "bite", targets: [1], by: [] }]);
+    await sleep(page, 900);
+    await play([{ t: "hit", target: 1, dmg: 2 }]);
+    await sleep(page, 2500);
+    await play([{ t: "attack", k: "bite", targets: [1], by: [] }]);
+    await sleep(page, 900);
+    await play([{ t: "block", target: 1 }]);
+    await sleep(page, 2500);
+    // fire along the line to the Warden
+    await play([{ t: "attack", k: "fire", targets: [1], by: [] }, { t: "fire", dir: 5 }]);
+    await sleep(page, 1800);
+    await play([{ t: "block", target: 1 }]);
+    await sleep(page, 3000);
+    // the dwarves strike and the dragon is wounded
+    await play([{ t: "attack", k: "strike", targets: [-1], by: [1] }]);
+    await sleep(page, 700);
+    await play([{ t: "wound", area: 0 }]);
+    await sleep(page, 1800);
+    // a flight across the valley
+    await page.eval(`(() => {
+        const b = window.wyrmBoard;
+        const view = structuredClone(b.view);
+        view.dragon.pos = [-2, 0];
+        b.play([{ t: "dragon", fly: true }], undefined, undefined, () => {});
+        b.update(view);
+    })()`);
+    await sleep(page, 4000);
+}
+
 /* ---- measuring --------------------------------------------------------------- */
 
-// set before the page loads: the seeded random numbers, the frame and long-frame recorders
+// set before the page loads: the seeded random numbers, the frame and long-frame recorders,
+// and counters of what WebGL draws
 const INIT = `
 (() => {
     let x = 0x2f6b1d;
@@ -204,9 +273,43 @@ const INIT = `
     Math.random = next;
     crypto.getRandomValues = (a) => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(next() * 256); return a; };
     window.__frames = [];
+    window.__drawn = [];
     window.__long = [];
     window.__record = false;
-    const tick = (t) => { if (window.__record) window.__frames.push(t); requestAnimationFrame(tick); };
+    const count = (window.__gl = { draws: 0, triangles: 0, passes: 0, pixels: 0 });
+    let fresh = true;
+    let seen = 0;
+    const gl = WebGL2RenderingContext.prototype;
+    const bind = gl.bindFramebuffer;
+    gl.bindFramebuffer = function (...args) { fresh = true; return bind.apply(this, args); };
+    for (const [name, vertices, instances] of [["drawArrays", 2], ["drawElements", 1], ["drawArraysInstanced", 2, 3], ["drawElementsInstanced", 1, 4]]) {
+        const draw = gl[name];
+        gl[name] = function (...args) {
+            if (window.__record) {
+                count.draws++;
+                if (args[0] === this.TRIANGLES) count.triangles += (args[vertices] / 3) * (instances ? args[instances] : 1);
+                // a pass: the first draw into a framebuffer since it was bound; its pixels are the viewport's
+                if (fresh) {
+                    fresh = false;
+                    count.passes++;
+                    const view = this.getParameter(this.VIEWPORT);
+                    count.pixels += view[2] * view[3];
+                }
+            }
+            return draw.apply(this, args);
+        };
+    }
+    let last = 0;
+    const tick = (t) => {
+        if (window.__record) {
+            window.__frames.push(t);
+            // the board drew since the last refresh
+            if (count.draws !== seen) window.__drawn.push(last);
+            seen = count.draws;
+        }
+        last = t;
+        requestAnimationFrame(tick);
+    };
     requestAnimationFrame(tick);
     try {
         new PerformanceObserver((list) => {
@@ -220,9 +323,25 @@ const INIT = `
 
 const metric = (list, name) => list.metrics.find((m) => m.name === name).value;
 
+const resetRecords = (page) => page.eval("window.__frames.length = window.__drawn.length = window.__long.length = 0; Object.assign(window.__gl, { draws: 0, triangles: 0, passes: 0, pixels: 0 })");
+
+/** The gaps between timestamps, sorted, and a function for their percentiles. */
+function spread(times) {
+    const gaps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
+    return { gaps, at: (p) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * p))] ?? NaN };
+}
+
+/** The bytes of a sampled heap profile's tree. */
+const allocated = (node) => node.selfSize + node.children.reduce((n, child) => n + allocated(child), 0);
+
 async function measure(page, name, scene) {
+    if (process.env.EMULATE) {
+        await page.send("Emulation.setDeviceMetricsOverride", { width: 412, height: 915, deviceScaleFactor: 2.625, mobile: true });
+        await page.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+        await page.send("Page.bringToFront");
+    }
+    await page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     // a fresh load with the seeded random numbers, then a practice game as the case's side
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INIT });
     await page.send("Page.reload");
     await page.waitFor("window.wyrmBoard && window.wyrmBoard.artDone", 120000);
     if (scene.side === "dwarves") await page.tapText("The Dwarves");
@@ -231,40 +350,55 @@ async function measure(page, name, scene) {
     await sleep(page, 2500);
     // BOARD=0 stops the 3D board, to tell its cost from the interface's
     if (process.env.BOARD === "0") await page.eval("window.wyrmBoard.setActive(false)");
+    if (process.env.THROTTLE) await page.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
 
     await page.send("Performance.enable");
-    const before = await page.send("Performance.getMetrics");
+    let before = null;
     let profile = null;
+    let heap = null;
     if (process.env.PROFILE) {
         await page.send("Profiler.enable");
         await page.send("Profiler.setSamplingInterval", { interval: 200 });
         await page.send("Profiler.start");
     }
-    await page.eval("window.__frames.length = 0; window.__long.length = 0; window.__record = true");
+    if (process.env.ALLOC) await page.send("HeapProfiler.startSampling", { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    await resetRecords(page);
+    before = await page.send("Performance.getMetrics");
+    await page.eval("window.__record = true");
     await scene.play(page);
     await page.eval("window.__record = false");
-    if (process.env.PROFILE) profile = (await page.send("Profiler.stop")).profile;
     const after = await page.send("Performance.getMetrics");
-    const { frames, long } = await page.eval("({ frames: window.__frames, long: window.__long })");
+    if (process.env.ALLOC) heap = (await page.send("HeapProfiler.stopSampling")).profile;
+    if (process.env.PROFILE) profile = (await page.send("Profiler.stop")).profile;
+    const { frames, drawn, long, counts, ratio } = await page.eval(
+        "({ frames: window.__frames, drawn: window.__drawn, long: window.__long, counts: window.__gl, ratio: document.querySelector('.board3d').width / document.querySelector('.board3d').clientWidth })",
+    );
 
-    const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
+    const refreshes = spread(frames);
+    // a gap of more than one and a half of the fastest tenth missed a refresh
+    const refresh = refreshes.at(0.1);
+    const dropped = refreshes.gaps.filter((g) => g > refresh * 1.5).length;
+    const board = spread(drawn);
     const ms = (m) => ((metric(after, m) - metric(before, m)) * 1000).toFixed(0);
-    const at = (p) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * p))];
-    const dropped = gaps.filter((g) => g > DROPPED_MS).length;
     // the phone's Chromium reports the short field names; newer ones the detailed ones
     const blocking = long.reduce((n, l) => n + (l.blockingDuration ?? l.blocking), 0);
     const scripts = long.reduce((n, l) => n + (l.scripts ? l.scripts.reduce((s, e) => s + e.duration, 0) : l.script || 0), 0);
     const styles = long.reduce((n, l) => n + (l.styleAndLayoutStart ? l.duration - l.styleAndLayoutStart : l.style || 0), 0);
     const renders = long.reduce((n, l) => n + (l.renderStart ? l.duration - (l.styleAndLayoutStart || l.renderStart) : l.render || 0), 0);
-    const fastest = gaps[0];
+    const each = (n, digits = 0) => (n / Math.max(1, drawn.length)).toFixed(digits);
     console.log(
         [
-            `${name}: ${gaps.length} frames, ${dropped} slower than ${DROPPED_MS.toFixed(1)} ms`,
-            `  frame ms: fastest ${fastest.toFixed(1)} (the screen's refresh), median ${at(0.5).toFixed(1)}, 95th ${at(0.95).toFixed(1)}, worst ${gaps[gaps.length - 1].toFixed(1)}`,
-            `  main thread ms: script ${ms("ScriptDuration")}, style ${ms("RecalcStyleDuration")}, layout ${ms("LayoutDuration")}, all tasks ${ms("TaskDuration")}`,
+            `${name}: ${refreshes.gaps.length} refreshes, board drew ${drawn.length} frames at resolution ${ratio.toFixed(2)}`,
+            `  refresh ms: fastest tenth ${refresh.toFixed(1)}, median ${refreshes.at(0.5).toFixed(1)}, 95th ${refreshes.at(0.95).toFixed(1)}, worst ${refreshes.at(1).toFixed(1)}, ${dropped} dropped`,
+            process.env.REFRESH && `  drawn frame ms: median ${board.at(0.5).toFixed(1)}, 95th ${board.at(0.95).toFixed(1)}, worst ${board.at(1).toFixed(1)}`,
+            `  per drawn frame: ${each(counts.draws)} draw calls, ${each(counts.triangles / 1000, 1)}k triangles, ${each(counts.passes, 1)} passes, ${each(counts.pixels / 1e6, 2)}M pixels`,
+            `  main thread ms: script ${ms("ScriptDuration")} (${each(ms("ScriptDuration"), 2)} per drawn frame), style ${ms("RecalcStyleDuration")}, layout ${ms("LayoutDuration")}, all tasks ${ms("TaskDuration")}`,
             `  layouts ${metric(after, "LayoutCount") - metric(before, "LayoutCount")}, style recalcs ${metric(after, "RecalcStyleCount") - metric(before, "RecalcStyleCount")}`,
             `  long frames ${long.length}, blocking ${blocking.toFixed(0)} ms (script ${scripts.toFixed(0)}, style+layout ${styles.toFixed(0)}, render ${renders.toFixed(0)})`,
-        ].join("\n"),
+            heap && `  allocated ${each(allocated(heap.head) / 1024, 1)} KB per drawn frame`,
+        ]
+            .filter(Boolean)
+            .join("\n"),
     );
     if (profile) console.log(topFunctions(profile));
 }
@@ -286,7 +420,7 @@ const wanted = process.argv.slice(2);
 for (const name of wanted) if (!CASES[name]) throw new Error("no case " + name + "; cases: " + Object.keys(CASES).join(", "));
 const page = await Page.open();
 try {
-    for (const name of wanted.length ? wanted : ["wheel"]) await measure(page, name, CASES[name]);
+    for (const name of wanted.length ? wanted : ["idle", "camera", "action"]) await measure(page, name, CASES[name]);
 } finally {
     page.ws.close();
 }

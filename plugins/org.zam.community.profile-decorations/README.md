@@ -14,7 +14,10 @@ the plugin renders them on your avatar, profile card, and rows.
 | Nameplate            | Background behind your rows in the member list and DM list, and behind the bottom-left account panel (image or looping WebM) |
 
 Every profile card also gets a **Profile decorations** dropdown (like the
-sessions field) previewing that user's equipped flair.
+sessions field) previewing that user's equipped flair. Each piece has a
+download button (↓) that saves the original file, and on someone else's card
+a **Use** button that copies it into your own decorations (replacing one you
+already have asks first).
 
 Outside the profile card, animated avatar decorations and video nameplates
 rest on their first frame and play only while you hover that row or message.

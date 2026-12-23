@@ -70,6 +70,37 @@ describe("Resolution", () => {
         expect(res.ratio).toBe(2);
     });
 
+    it("keeps a 120 Hz screen's resolution when idle frames are capped to every other refresh", () => {
+        const res = new Resolution(2);
+        play(res, () => 8.3, 80);
+
+        for (let i = 0; i < 400; i++) res.sample(16.7, true);
+        play(res, () => 8.3, 400);
+
+        expect(res.ratio).toBe(2);
+    });
+
+    it("does not rise again on capped frames, which have twice the time", () => {
+        const res = new Resolution(2);
+        play(res, oneTwentyHz(1.8), 80);
+
+        for (let i = 0; i < 2000; i++) res.sample(8.3, true);
+
+        expect(res.ratio).toBe(1.7);
+    });
+
+    it("steps down on full-rate frames that miss refreshes between capped ones", () => {
+        const res = new Resolution(2);
+        play(res, () => 8.3, 80);
+
+        for (let i = 0; i < 80; i++) {
+            res.sample(16.7, true);
+            res.sample(i % 3 === 2 ? 16.7 : 8.3);
+        }
+
+        expect(res.ratio).toBe(1.7);
+    });
+
     it("ignores pauses such as a hidden tab", () => {
         const res = new Resolution(2);
         play(res, () => 500, 200);

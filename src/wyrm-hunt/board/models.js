@@ -4,17 +4,23 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { modelBytes } from "wyrm-assets";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
-export async function loadModels() {
+/** Loads every model. `onModel(loaded, total)` is called after each one. */
+export async function loadModels(onModel) {
+    const names = ["dragon", "barbarian", "knight", "rogue", "scenery"];
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const parse = async (name) => loader.parseAsync(await gunzip(await modelBytes(name)), "");
-    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(
-        ["dragon", "barbarian", "knight", "rogue", "scenery"].map(parse),
-    );
+    let loaded = 0;
+    const load = async (name) => {
+        const model = await loader.parseAsync(await gunzip(await modelBytes(name)), "");
+        loaded++;
+        onModel?.(loaded, names.length);
+        return model;
+    };
+    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(names.map(load));
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);
@@ -235,6 +241,140 @@ export function assembleDwarf(m, parts) {
 }
 
 /**
+ * Draws a dwarf's parts in as few meshes as it can: the skinned parts that share a material,
+ * and the rigid parts riding a bone (horns, helmet, cape), become one skinned mesh, on one
+ * skeleton. Twenty-odd draws and bone textures a frame become a handful. What the game moves
+ * or hides by itself stays apart: the weapons in the hand slots and the net roll.
+ */
+function mergeParts(root) {
+    const skinned = [];
+    const rigid = [];
+    root.traverse((o) => {
+        if (o.isSkinnedMesh) skinned.push(o);
+        else if (o.isMesh && o.parent.isBone && !o.parent.name.startsWith("handslot")) rigid.push(o);
+    });
+    mergeSkinned(root, skinned, rigid, (material) => {
+        // a material of their own: one shared with the loose weapons would make three.js
+        // look its shader up again on every draw
+        if (!skinnedMaterials.has(material)) skinnedMaterials.set(material, material.clone());
+        return skinnedMaterials.get(material);
+    });
+}
+
+const skinnedMaterials = new Map();
+
+/**
+ * Draws the dragon as two meshes, its body and its glowing eyes, on one skeleton. The body's
+ * parts differ only in colour, which moves into the vertices.
+ */
+export function mergeDragon(root) {
+    const skinned = [];
+    root.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        skinned.push(o);
+    });
+    let body = null;
+    mergeSkinned(root, skinned, [], (material, geometry) => {
+        if (material.name === "Yellow") return material;
+        const { r, g, b } = material.color;
+        const colours = new Float32Array(geometry.attributes.position.count * 3);
+        for (let i = 0; i < colours.length; i += 3) colours.set([r, g, b], i);
+        geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+        if (!body) {
+            body = material.clone();
+            body.name = "Body";
+            body.color.set("#ffffff");
+            body.vertexColors = true;
+        }
+        return body;
+    });
+}
+
+/**
+ * Replaces the meshes `skinned` and `rigid` (each a child of a bone) under `root` with one
+ * skinned mesh per material that `materialFor(material, geometry)` returns.
+ */
+function mergeSkinned(root, skinned, rigid, materialFor) {
+    // the skeletons of the merged meshes; a part joins one whose bind pose matches its own
+    const skeletons = [];
+    const groups = new Map();
+    const add = (mesh, skeleton, geometry) => {
+        const material = materialFor(mesh.material, geometry);
+        const key = material.uuid + " " + skeleton.uuid;
+        if (!groups.has(key)) groups.set(key, { material, skeleton, geometries: [], receiveShadow: mesh.receiveShadow });
+        groups.get(key).geometries.push(geometry);
+        mesh.removeFromParent();
+    };
+    for (const mesh of skinned) {
+        let skeleton = null;
+        let transform = null;
+        for (const candidate of skeletons) if ((transform = bindTransform(mesh, (skeleton = candidate)))) break;
+        if (!transform) {
+            skeleton = new THREE.Skeleton(mesh.skeleton.bones, mesh.skeleton.boneInverses);
+            skeletons.push(skeleton);
+            transform = mesh.bindMatrix;
+        }
+        const geometry = floatGeometry(mesh.geometry).applyMatrix4(transform);
+        const { skinIndex, skinWeight } = mesh.geometry.attributes;
+        const indices = new Uint16Array(skinIndex.count * 4);
+        const weights = new Float32Array(skinIndex.count * 4);
+        for (let i = 0; i < skinIndex.count; i++)
+            for (let c = 0; c < 4; c++) {
+                weights[i * 4 + c] = skinWeight.getComponent(i, c);
+                indices[i * 4 + c] = Math.max(0, skeleton.bones.indexOf(mesh.skeleton.bones[skinIndex.getComponent(i, c)]));
+            }
+        geometry.setAttribute("skinIndex", new THREE.BufferAttribute(indices, 4));
+        geometry.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
+        add(mesh, skeleton, geometry);
+    }
+    for (const mesh of rigid) {
+        const skeleton = skeletons.find((s) => s.bones.includes(mesh.parent));
+        if (!skeleton) continue;
+        const bone = skeleton.bones.indexOf(mesh.parent);
+        mesh.updateMatrix();
+        const geometry = floatGeometry(mesh.geometry).applyMatrix4(skeleton.boneInverses[bone].clone().invert().multiply(mesh.matrix));
+        const count = geometry.attributes.position.count;
+        const indices = new Uint16Array(count * 4);
+        const weights = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+            indices[i * 4] = bone;
+            weights[i * 4] = 1;
+        }
+        geometry.setAttribute("skinIndex", new THREE.BufferAttribute(indices, 4));
+        geometry.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
+        add(mesh, skeleton, geometry);
+    }
+    for (const { material, skeleton, geometries, receiveShadow } of groups.values()) {
+        const mesh = new THREE.SkinnedMesh(mergeGeometries(geometries), material);
+        mesh.receiveShadow = receiveShadow;
+        root.add(mesh);
+        mesh.bind(skeleton, new THREE.Matrix4());
+    }
+}
+
+/**
+ * The matrix that takes `mesh`'s vertices into the bind space of `skeleton`, or null when no
+ * one matrix does for all of its bones.
+ */
+function bindTransform(mesh, skeleton) {
+    let transform = null;
+    const expected = new THREE.Matrix4();
+    const actual = new THREE.Matrix4();
+    for (let j = 0; j < mesh.skeleton.bones.length; j++) {
+        const k = skeleton.bones.indexOf(mesh.skeleton.bones[j]);
+        if (k === -1) return null;
+        actual.multiplyMatrices(mesh.skeleton.boneInverses[j], mesh.bindMatrix);
+        if (!transform) {
+            transform = skeleton.boneInverses[k].clone().invert().multiply(actual);
+            continue;
+        }
+        expected.multiplyMatrices(skeleton.boneInverses[k], transform);
+        if (expected.elements.some((value, n) => Math.abs(value - actual.elements[n]) > 1e-3)) return null;
+    }
+    return transform;
+}
+
+/**
  * Builds dwarf `i` as the board shows it: the assembled parts, the Warden's horns and tucked
  * beard, the Netter's net roll, scaled to DWARF_HEIGHT and standing on its miniature base.
  */
@@ -246,6 +386,7 @@ export function buildDwarfFigure(m, i, colour) {
     }
     if (i === 2) addNetRoll(bones);
     const box = new THREE.Box3().setFromObject(root, true);
+    mergeParts(root);
     const k = DWARF_HEIGHT / (box.max.y - box.min.y);
     root.scale.setScalar(k);
     // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
@@ -556,6 +697,7 @@ function contactShadow(radius) {
         new THREE.PlaneGeometry(radius * 2, radius * 2),
         new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
     );
+    blob.name = "contact-shadow";
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.006;
     blob.renderOrder = 1;

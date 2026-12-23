@@ -3,20 +3,19 @@
 // play or cancel a picked play, break free, join, or play again.
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind } from "../rules.js";
-import { sound } from "../audio.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
-import { answerAttack, cardOptions, clearSel, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
+import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
-import { curGame, refresh } from "../ui/screens.js";
-import { me } from "../ui/state.js";
-import { PICKING, picks, turnState } from "../ui/turn.js";
+import { curGame } from "../ui/screens.js";
+import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
+import { picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { chosenSide, endFlash, ending, flashed, watch } from "./store.js";
+import { endFlash, ending, flashed, watch } from "./store.js";
 
-const DWARF_SEAL = ["archer", "warden", "netter"];
-const DWARF_LETTER = ["A", "W", "N"];
+// the states in which the player picks hexes or figures on the board
+const AIMING = new Set(["placing", "target", "confirm"]);
 
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
@@ -30,7 +29,7 @@ function trayModel() {
     const m = { state, st, sel, slot };
     m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled;
-    m.breakFree = PICKING.has(state) && slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2;
+    m.breakFree = state === "ready" && slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2;
     m.canRedraw = !!st && slot !== -1 && !st.redrawn[slot];
     m.choosing = cardOptions().length > 0;
     if (st && st.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : [], state === "blocking");
@@ -59,7 +58,7 @@ function hitsOf(st, blocks, mine) {
 export function Tray() {
     const model = createMemo(trayModel, undefined, { equals: false });
     return (
-        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().state === "placing" }}>
+        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().state === "placing", aiming: AIMING.has(model().state) }}>
             <Notice />
             <Prompt />
             <Switch>
@@ -85,7 +84,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().choosing}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                     </div>
@@ -108,7 +107,7 @@ export function Tray() {
                 </Match>
                 <Match when={model().state === "target" || model().state === "confirm" || model().state === "option"}>
                     <div class="buttons">
-                        <button type="button" class="btn" onClick={cancelPlan}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
                         <Show when={model().state === "confirm"}>
@@ -121,7 +120,7 @@ export function Tray() {
             </Switch>
             <Show when={model().breakFree}>
                 <div class="buttons">
-                    <button type="button" class="btn primary" title="Uses your whole turn" onClick={() => sendAct({ t: "breakfree" })}>
+                    <button type="button" class="btn primary" title="This takes your whole turn" onClick={() => sendAct({ t: "breakfree" })}>
                         <Orb />
                         <Orb />
                         <Icon name="breakfree" />
@@ -131,9 +130,7 @@ export function Tray() {
             </Show>
             <Show when={model().join}>
                 <div class="buttons">
-                    <button type="button" class="btn primary" onClick={joinOpenGame}>
-                        Join this game
-                    </button>
+                    <JoinButton />
                 </div>
             </Show>
             <Show when={model().rematch && !ending()}>
@@ -186,32 +183,47 @@ function Prompt() {
     );
 }
 
-function cancelPlan() {
-    clearSel();
-    refresh();
-}
-
 /** The advanced rule: the whole starting hand for four new cards, once. */
 function RedrawButton() {
     return (
-        <button type="button" class="btn" title="Shuffle your hand back into the deck and draw four new cards (once)" onClick={() => sendAct({ t: "redraw" })}>
+        <button type="button" class="btn" title="Shuffle your cards back into the deck and draw four new ones. You can do this once." onClick={() => sendAct({ t: "redraw" })}>
             New hand
         </button>
     );
 }
 
-/** Another game with the same players. */
+/** Takes the open seat. It says so until the room has the message, which can take a while. */
+function JoinButton() {
+    const [joining, setJoining] = createSignal(false);
+    const join = async () => {
+        setJoining(true);
+        await joinOpenGame();
+        setJoining(false);
+    };
+    return (
+        <button type="button" class="btn primary" disabled={joining()} onClick={join}>
+            {joining() ? "Joining..." : "Join this game"}
+        </button>
+    );
+}
+
+/** Another game with the same players, on the same sides or swapped. */
 export function PlayAgain(props) {
     const [busy, setBusy] = createSignal(false);
-    const go = async () => {
+    const go = async (swap) => {
         setBusy(true);
-        await rematch(chosenSide());
+        await rematch(swap);
         setBusy(false);
     };
     return (
-        <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={go}>
-            Play again
-        </button>
+        <>
+            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(false)}>
+                Play again
+            </button>
+            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(true)}>
+                Swap sides
+            </button>
+        </>
     );
 }
 

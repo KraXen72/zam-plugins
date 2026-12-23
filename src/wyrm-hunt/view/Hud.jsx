@@ -1,6 +1,6 @@
 // The game screen's standing pieces: the top bar, the status ribbon, the hunt timer, the two
-// ledgers, the log and the action orbs.
-import { createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js";
+// ledgers and the action orbs.
+import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { ZamWidget } from "../widget-api.js";
 import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, canFury, cardIds, totalWounds } from "../rules.js";
 import { sound } from "../audio.js";
@@ -11,9 +11,9 @@ import { nameOf } from "../ui/members.js";
 import { sendAct } from "../ui/moves.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
-import { CAP_REDACT, me, view } from "../ui/state.js";
+import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, view } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
-import { choosingArea, incomingWounds } from "./model.js";
+import { choosingArea, incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, watch } from "./store.js";
 
@@ -39,10 +39,14 @@ export function TopBar() {
                     who: g.players[s] ? (s === slot ? "You" : nameOf(g.players[s])) : "Open seat",
                     cards: st ? st.hands[s].length : null,
                     active: !!st && st.winner === -1 && actorOf(st) === s,
+                    mine: s === slot,
+                    sending: s === slot ? sendingNote(g) : "",
                 })),
                 canResign: !finished && slot !== -1,
-                resignTitle: view.resignArmed ? "Tap again to resign" : g.players[1] ? "Resign" : "Cancel",
-                canDelete: slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
+                // resigning a game nobody has joined cancels it
+                resignLabel: view.resignArmed ? (g.players[1] ? "Tap again to resign" : "Tap again to cancel") : g.players[1] ? "Resign" : "Cancel game",
+                canDelete: finished && slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
+                deleteLabel: view.deleteArmed ? "Tap again to delete" + (g.local ? "" : " for both players") : g.local ? "Delete" : "Delete for both",
                 resignArmed: view.resignArmed,
                 deleteArmed: view.deleteArmed,
             };
@@ -64,33 +68,62 @@ export function TopBar() {
         <header class="topbar">
             <Token icon="back" title="Back to the games" onClick={closeGame} />
             <div class="players">
-                <For each={model().players}>
-                    {(p) => (
-                        <div class={"paper player-tag" + (p.active ? " active" : " idle")} ref={torn("b", 3, 40 + p.side)} title={p.active ? "Their turn" : undefined}>
-                            <Wax kind={p.side ? "woad" : ""} icon={p.side ? "dwarf" : "dragon"} />
-                            <span class="who">{p.who}</span>
-                            <Show when={p.cards !== null}>
-                                <span class="cards" title={p.cards + " cards in hand"}>
+                {/* Index keeps the tags' elements, so a tag flashes only when its turn starts */}
+                <Index each={model().players}>
+                    {(p, side) => (
+                        <div
+                            class="paper player-tag"
+                            classList={{ active: p().active, idle: !p().active, mine: p().mine }}
+                            ref={torn("b", 3, 40 + side)}
+                            title={p().active ? (p().mine ? "Your turn" : "Their turn") : undefined}
+                        >
+                            <Wax kind={side ? "woad" : ""} icon={side ? "dwarf" : "dragon"} />
+                            <span class="who">{p().who}</span>
+                            <Show when={p().sending}>
+                                <span class="sending" title={p().sending}>
+                                    <Icon name="wait" />
+                                </span>
+                            </Show>
+                            <Show when={p().cards !== null}>
+                                <span class="cards" title={p().cards + " cards in hand"}>
                                     <Icon name="hand" />
-                                    <span class="num">{p.cards}</span>
+                                    <span class="num">{p().cards}</span>
                                 </span>
                             </Show>
                         </div>
                     )}
-                </For>
+                </Index>
             </div>
             <div class="tools" classList={{ open: menuOpen() }} ref={tools}>
                 <Token svg={MORE_ICON} title="More" class="more" onClick={() => setMenuOpen(!menuOpen())} />
                 <div class="tool-list">
-                <Token icon="rules" title="Rules" onClick={toggleRules} />
-                <MusicToggle />
-                <SoundToggle />
-                <Show when={model().canResign}>
-                    <Token icon="resign" title={model().resignTitle} class={model().resignArmed ? "armed" : ""} onClick={resign} />
-                </Show>
-                <Show when={model().canDelete}>
-                    <Token icon="delete" title={model().deleteArmed ? "Tap again to delete" : "Delete this game"} class={model().deleteArmed ? "armed" : ""} onClick={deleteGame} />
-                </Show>
+                    <Token
+                        icon="rules"
+                        title="Rules"
+                        label="Rules"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            toggleRules();
+                        }}
+                    />
+                    <MusicToggle />
+                    <SoundToggle />
+                    <Show when={model().canResign}>
+                        <Token
+                            icon="resign"
+                            title={model().resignLabel}
+                            label={model().resignLabel}
+                            class={model().resignArmed ? "armed" : ""}
+                            onClick={() => {
+                                // the menu stays open on the first tap, which only arms
+                                if (view.resignArmed) setMenuOpen(false);
+                                resign();
+                            }}
+                        />
+                    </Show>
+                    <Show when={model().canDelete}>
+                        <Token icon="delete" title={model().deleteLabel} label={model().deleteLabel} class={model().deleteArmed ? "armed" : ""} onClick={deleteGame} />
+                    </Show>
                 </div>
             </div>
         </header>
@@ -117,7 +150,7 @@ export function HuntTimer() {
         <Show when={left() !== null}>
             <div
                 class={"fuse" + (left() <= 8 ? " low" : "")}
-                title="Dwarf cards left in deck and hand. When they run out, the dragon wins."
+                title="The cards the dwarves have left, in their deck and hand. When they run out, the dragon wins."
                 style={{ "--left": String(left() / DWARF_DECK_SIZE) }}
             >
                 <Wax class="end" kind="woad" icon="wait" />
@@ -137,7 +170,7 @@ export function HuntTimer() {
 
 const AREA_ICON = ["armor", "flight", "fire", "move"];
 /** What a full wound area takes from the dragon. */
-const AREA_LOSS = ["", "it can no longer fly", "it can no longer breathe fire", "it can no longer move"];
+const AREA_LOSS = ["", "the dragon can't fly", "the dragon can't breathe fire", "the dragon can't move"];
 
 /**
  * A row of blood-drop spaces. Wounds fill them; the `coming` wounds of an attack being picked
@@ -189,7 +222,7 @@ export function DragonLedger() {
                         lost: a > 0 && w >= A.cap,
                         losing: coming > 0 && w < A.cap && w + coming >= A.cap,
                         pick: choosing && a > 0 && w < A.cap,
-                        title: a === 0 ? "Armour: the first " + A.cap + " wounds land here" : A.name + ": " + w + " of " + A.cap + " wounds. When full, " + AREA_LOSS[a] + ".",
+                        title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, " + AREA_LOSS[a] + ".",
                     };
                 }),
             };
@@ -202,7 +235,7 @@ export function DragonLedger() {
             <div class="ledger-head">
                 <Wax icon="dragon" />
                 <h3 class="ledger-title">Dragon</h3>
-                <span class="tally" title="Wounds left to slay the dragon">
+                <span class="tally" title="Wounds left until the dragon dies">
                     <span class="num">{model().left}</span>
                     <span class="slot wound" />
                 </span>
@@ -226,7 +259,7 @@ export function DragonLedger() {
                 )}
             </Index>
             <Show when={model().netted}>
-                <div class="lrow netted" title="Netted: the dragon can't move or fly until it breaks free">
+                <div class="lrow netted" title="The dragon is caught in a net. It can't move or fly until it breaks free.">
                     <Icon name="net" />
                     <span class="name">Netted</span>
                     <span class="slots">
@@ -238,9 +271,6 @@ export function DragonLedger() {
         </aside>
     );
 }
-
-const DWARF_SEAL = ["archer", "warden", "netter"];
-const DWARF_LETTER = ["A", "W", "N"];
 
 export function DwarfLedger() {
     const model = createMemo(
@@ -275,7 +305,7 @@ export function DwarfLedger() {
                         <span class="name">
                             {d().name}
                             <Show when={d().i === 1}>
-                                <span class={"fury-chip" + (model().fury === "used" ? " used" : "")} title={model().fury === "used" ? "Fury used" : "Fury: once a game, the Warden takes a wound for a third action"}>
+                                <span class={"fury-chip" + (model().fury === "used" ? " used" : "")} title={model().fury === "used" ? "Fury used" : "Fury: once per game, the Warden can take a wound to give the dwarves a third action"}>
                                     <Icon name="fury" />
                                 </span>
                             </Show>
@@ -285,24 +315,6 @@ export function DwarfLedger() {
                 )}
             </Index>
         </aside>
-    );
-}
-
-/** The last three moves. Their numbers are set in the figures' font: the log's own draws a 1 like an i. */
-export function Log() {
-    const lines = () => (game().log || []).slice(-3);
-    return (
-        <Show when={lines().length}>
-            <ol class="log">
-                <For each={lines()}>
-                    {(line) => (
-                        <li>
-                            <For each={line.split(/(\d+)/)}>{(part, i) => (i() % 2 ? <span class="num">{part}</span> : part)}</For>
-                        </li>
-                    )}
-                </For>
-            </ol>
-        </Show>
     );
 }
 
@@ -351,7 +363,7 @@ export function FuryButton() {
     };
     return (
         <Show when={show()}>
-            <button type="button" class="btn fury" title="The Warden loses 1 health; the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
+            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
                 <Orb state="plus" />
                 Fury
             </button>

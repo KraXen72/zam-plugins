@@ -3,6 +3,7 @@ import { createEffect, createMemo, For, onCleanup, onMount, Show } from "solid-j
 import { CARDS, HAND_MAX, KIND_NAME, blockCards, hasDefence, optName, playOptions } from "../rules.js";
 import { Sfx } from "../sfx.js";
 import { draw } from "../ui/board-view.js";
+import { $ } from "../ui/dom.js";
 import { cardClick, cardOptions, setOpt } from "../ui/choices.js";
 import { sound } from "../audio.js";
 import { sendAct } from "../ui/moves.js";
@@ -11,6 +12,7 @@ import { seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
+import { optionText } from "./cardText.js";
 import { handMeasured, layoutHand, measureHand, setupWheelSwipe } from "./handLayout.js";
 import { Icon, Orb, Wax, cardEdge } from "./parts.jsx";
 import { showCardDetail, showCost, watch } from "./store.js";
@@ -24,7 +26,7 @@ function handModel() {
     const g = curGame();
     const st = g && g.state;
     const slot = g ? seatOf(g, me) : -1;
-    if (!st || slot === -1) return { ids: [], note: slot === -1 ? "Watching: hands are only shown to their players." : "Hands are dealt once both players have joined." };
+    if (!st || slot === -1) return { ids: [], note: slot === -1 ? "You are watching. Only the players can see their cards." : "You get your cards once both players have joined." };
     const ids = st.hands[slot];
     const sel = picks();
     const state = turnState();
@@ -34,12 +36,13 @@ function handModel() {
     const look = new Map();
     for (const id of ids) {
         const unplayable = picking && playOptions(st, slot, id).length === 0;
+        const text = CARDS[id].opts.map((o) => optName(o) + ": " + optionText(o)).join("\n");
         look.set(id, {
             sel: sel.card === id,
             discard: state === "discarding" && sel.discard.includes(id),
             dim: unplayable || (state === "blocking" && !hasDefence(id, slot)),
             spend: spend.includes(id),
-            title: unplayable ? unplayableReason(st, slot, id) : CARDS[id].opts.map(optName).join(" or "),
+            title: unplayable ? unplayableReason(st, id) + "\n\n" + text : text,
             lost: CARDS[id].opts.map((o) => lostReason(st, o.k)),
             costly: picking && !unplayable && !isReaction(id),
             choices: sel.card === id ? cardOptions() : [],
@@ -113,17 +116,14 @@ export function Card(props) {
     };
     const look = () => props.look || {};
     const hold = holdToShow(props.id);
+    let press;
     return (
-        // a div, so the option buttons can sit inside it
+        // the card's button and the option buttons sit side by side: buttons cannot nest
         <div
-            role="button"
-            tabindex="0"
             ref={props.still ? undefined : arrive}
             data-id={props.id}
             class={"card " + (card.side ? "dwarves" : "dragon")}
             classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend }}
-            aria-pressed={!!look().sel}
-            title={look().title}
             onPointerEnter={props.onHover}
             onPointerLeave={props.onLeave}
             onPointerDown={hold.down}
@@ -131,60 +131,82 @@ export function Card(props) {
             onClick={(e) => {
                 if (hold.swallowClick(e)) return;
                 cardClick(props.id);
+                // a click without a pointer came from the keyboard
+                if (e.detail === 0) followPick(press);
             }}
             onKeyDown={(e) => {
-                if (e.key !== "Enter" && e.key !== " ") return;
-                e.preventDefault();
-                cardClick(props.id);
+                // a held key must not play the card it just picked
+                if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+                else if (e.key.toLowerCase() === "i" && !e.ctrlKey && !e.metaKey && !e.altKey) showCardDetail(props.id);
             }}
         >
-            <span class="stock" style={{ "--torn": cardEdge(props.id) }} />
-            <span class="face">
-                <span class="art">
-                    <Show when={art()} fallback={<Icon name={card.opts[0].k} />}>
-                        <img src={art()} alt="" />
-                    </Show>
-                </span>
-                <span class={"text" + (card.opts.length === 1 ? " single" : "")}>
-                    <For each={card.opts}>
-                        {(o, i) => (
-                            <>
-                                <Show when={i() > 0}>
-                                    <span class="or">or</span>
-                                </Show>
-                                <span class={"opt" + (look().lost && look().lost[i()] ? " lost" : "")} title={look().lost && look().lost[i()] ? look().lost[i()].text : undefined}>
-                                    <Wax kind={card.side ? "woad" : ""} icon={o.k} />
-                                    <span class="name">{KIND_NAME[o.k]}</span>
-                                    <Show when={o.n}>
-                                        <span class="val num">{o.n}</span>
+            <button type="button" class="card-press" ref={press} aria-pressed={!!look().sel} title={look().title}>
+                <span class="stock" style={{ "--torn": cardEdge(props.id) }} />
+                <span class="face">
+                    <span class="art">
+                        <Show when={art()} fallback={<Icon name={card.opts[0].k} />}>
+                            <img src={art()} alt="" />
+                        </Show>
+                    </span>
+                    <span class={"text" + (card.opts.length === 1 ? " single" : "")}>
+                        <For each={card.opts}>
+                            {(o, i) => (
+                                <>
+                                    <Show when={i() > 0}>
+                                        <span class="or">or</span>
                                     </Show>
-                                </span>
-                            </>
-                        )}
-                    </For>
+                                    <span class={"opt" + (look().lost && look().lost[i()] ? " lost" : "")} title={look().lost && look().lost[i()] ? look().lost[i()].text : undefined}>
+                                        <Wax kind={card.side ? "woad" : ""} icon={o.k} />
+                                        <span class="name">{KIND_NAME[o.k]}</span>
+                                        <Show when={o.n}>
+                                            <span class="val num">{o.n}</span>
+                                        </Show>
+                                    </span>
+                                </>
+                            )}
+                        </For>
+                    </span>
                 </span>
-            </span>
-            <Orb state={"cost" + (free ? " free" : "")} title={free ? "Free: blocks an attack without using an action" : "Costs one action"} />
+                <Orb state={"cost" + (free ? " free" : "")} title={free ? "Blocking costs no action" : "Costs one action"} />
+            </button>
             <Show when={look().choices && look().choices.length}>
                 <span class="choices">
-                    <For each={look().choices}>{(oi) => <Choice option={card.opts[oi]} side={card.side} onPick={() => setOpt(oi)} />}</For>
+                    <For each={look().choices}>
+                        {(oi) => (
+                            <Choice
+                                option={card.opts[oi]}
+                                side={card.side}
+                                onPick={(byKeyboard) => {
+                                    setOpt(oi);
+                                    if (byKeyboard) followPick(press);
+                                }}
+                            />
+                        )}
+                    </For>
                 </span>
             </Show>
         </div>
     );
 }
 
+/** After a pick by keyboard, the focus goes where the next key is needed: the board for a target, else the card. */
+function followPick(press) {
+    if (turnState() === "target") $("stage").focus();
+    else press.focus();
+}
+
 const HOLD_MS = 450;
 const HOLD_SLOP = 10; // px a finger may drift before the hold counts as a swipe
 
 /**
- * A finger held still on a card opens its details. Touch only: a mouse has hover and the
- * rules page. The tap that ends a hold does not also pick the card.
+ * Opens a card's details: a finger held still on it, or a right-click. The tap that ends a
+ * hold does not also pick the card.
  */
 function holdToShow(id) {
     let timer = 0;
     let start = null;
     let held = false;
+    let touch = false;
     // the wheel may capture the pointer while it turns, so the drift is watched on the window
     const move = (e) => {
         if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > HOLD_SLOP) cancel();
@@ -199,7 +221,8 @@ function holdToShow(id) {
     return {
         down(e) {
             held = false;
-            if (e.pointerType !== "touch") return;
+            touch = e.pointerType === "touch";
+            if (!touch) return;
             cancel();
             start = [e.clientX, e.clientY];
             window.addEventListener("pointermove", move);
@@ -212,7 +235,9 @@ function holdToShow(id) {
             }, HOLD_MS);
         },
         contextMenu(e) {
-            if (start || held) e.preventDefault();
+            e.preventDefault();
+            // a held finger raises this too, and has its own timer
+            if (!touch) showCardDetail(id);
         },
         swallowClick(e) {
             if (!held) return false;
@@ -236,7 +261,7 @@ function Choice(props) {
                 // the tap chooses the option; it must not reach the card, which would put it back
                 e.stopPropagation();
                 sound("lock", { v: 0.7, rate: 1.15 });
-                props.onPick();
+                props.onPick(e.detail === 0);
             }}
         >
             <Wax kind={props.side ? "woad" : ""} icon={o.k} />
@@ -326,7 +351,7 @@ export function HandCount() {
     return (
         <Show when={model()}>
             {(m) => (
-                <span class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} title={"Cards in your hand, of the " + HAND_MAX + " you may keep at the end of an action"}>
+                <span class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} title={"Cards in your hand. You can keep " + HAND_MAX + " at the end of an action."}>
                     <Icon name="hand" />
                     <span class="num">
                         {m().held}/{HAND_MAX}

@@ -7,12 +7,34 @@ import {
     ALL_HEXES,
     totalWounds,
 } from "../rules.js";
+import { create as createFlatBoard } from "../board2d.js";
 import { create as createBoard3d } from "../board3d.js";
 import { $ } from "./dom.js";
-import { refreshView } from "../view/store.js";
+import { refreshView, showLobbyNote } from "../view/store.js";
+import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { curGame, refresh } from "./screens.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
-import { cardReach, picks, targetsNow, turnState } from "./turn.js";
+import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
+
+/**
+ * The 3D board, or the flat one where the 3D one cannot run or would crawl. `?board=flat` or
+ * `?board=3d` in the page's address chooses, whatever the device.
+ */
+async function createBoard(stage, options) {
+    const wanted = new URLSearchParams(location.search).get("board");
+    if (wanted !== "flat") {
+        try {
+            return await createBoard3d(stage, { ...options, allowEmulated: wanted === "3d" });
+        } catch (e) {
+            console.info("Wyrm Hunt: showing the flat board:", e.message);
+            // a board that failed halfway has left its canvas
+            stage.replaceChildren();
+        }
+    }
+    const board = await createFlatBoard(stage, options);
+    if (wanted !== "flat") showLobbyNote("Your browser can't draw the 3D board, so you see a flat one. To get the 3D board, turn on graphics acceleration in the browser's settings.");
+    return board;
+}
 
 let board3dGame = null;
 export function startBoard() {
@@ -23,7 +45,13 @@ export function startBoard() {
     }));
     // the card pictures finish baking after the board appears; redraw the cards with them
     const onArt = refreshView;
-    createBoard3d($("stage"), { dwarves, onArt })
+    const onModel = (loaded, total) => showProgress(0.4 + 0.4 * (loaded / total), "Waking the dragon");
+    // building the board blocks the page for a moment: show the step before it starts
+    const beforeBuild = () => {
+        showProgress(0.95, "Setting the board");
+        return nextPaint();
+    };
+    createBoard($("stage"), { dwarves, onArt, onModel, beforeBuild })
         .then((b) => {
             ui.board3d = b;
             ui.board3d.setTheme(
@@ -38,12 +66,107 @@ export function startBoard() {
             // a frame of the valley stays behind the lobby, then the loop rests until a game opens
             // (unless a game has opened in the meantime)
             else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(!!view.gid)));
+            // the board's first frame is behind the loading screen by then
+            nextPaint().then(finishLoading);
         })
         .catch((e) => {
-            console.warn("Wyrm Hunt: no 3D board", e);
-            $("stage").classList.add("no-3d");
+            console.warn("Wyrm Hunt: no board", e);
+            $("stage").classList.add("no-board");
+            finishLoading();
         });
 }
+/* ---- the keyboard's cursor on the board: view.hover, moved between the hexes that take a pick ---- */
+
+/** Lets the board take the keyboard focus while it has something to pick. */
+export function syncBoardKeys() {
+    const stage = $("stage");
+    if (ui.board3d && pickableHexes().size) {
+        stage.setAttribute("tabindex", "0");
+        stage.setAttribute("role", "application");
+        return;
+    }
+    if (!stage.hasAttribute("tabindex")) return;
+    if (document.activeElement === stage) {
+        // the pick is over: on to Play, or back to the hand
+        const next =
+            (turnState() === "confirm" && document.querySelector(".tray .btn.primary")) ||
+            document.querySelector(".hand .card-press[aria-pressed=true]") ||
+            document.querySelector(".hand .card-press");
+        if (next) next.focus();
+        else stage.blur();
+    }
+    stage.removeAttribute("tabindex");
+    stage.removeAttribute("role");
+}
+
+const pickableCells = () => {
+    const keys = pickableHexes();
+    return ALL_HEXES.filter(([q, r]) => keys.has(hk(q, r)));
+};
+
+/** The hex the cursor is on, when it takes a pick. */
+export function cursorHex() {
+    return pickableCells().find(([q, r]) => hk(q, r) === view.hover) || null;
+}
+
+/** Puts the cursor on a hex that takes a pick: where it is, else the one nearest to it on screen. */
+export function placeCursor() {
+    const cells = pickableCells();
+    if (!cells.length) return;
+    const last = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || [0, 0];
+    const [x, y] = ui.board3d.screenOf(last[0], last[1]);
+    const distance = ([q, r]) => {
+        const at = ui.board3d.screenOf(q, r);
+        return Math.hypot(at[0] - x, at[1] - y);
+    };
+    setCursor(cells.reduce((a, b) => (distance(b) < distance(a) ? b : a)));
+}
+
+/** Moves the cursor to the nearest pickable hex in screen direction (dx, dy), as the camera shows the board. */
+export function stepCursor(dx, dy) {
+    const from = cursorHex();
+    if (!from) return placeCursor();
+    const [x, y] = ui.board3d.screenOf(from[0], from[1]);
+    let best = null;
+    let least = Infinity;
+    for (const cell of pickableCells()) {
+        const at = ui.board3d.screenOf(cell[0], cell[1]);
+        const along = (at[0] - x) * dx + (at[1] - y) * dy;
+        if (along < 1) continue;
+        // a hex straight ahead wins over a nearer one far to the side
+        const score = along + 2 * Math.abs((at[0] - x) * dy - (at[1] - y) * dx);
+        if (score < least) [best, least] = [cell, score];
+    }
+    if (best) setCursor(best);
+}
+
+let announcer = null;
+/** Highlights hex (q, r) and reads it out. */
+function setCursor([q, r]) {
+    view.hover = hk(q, r);
+    draw();
+    if (!announcer) {
+        announcer = document.createElement("div");
+        announcer.className = "sr-only";
+        announcer.setAttribute("aria-live", "polite");
+        document.body.append(announcer);
+    }
+    announcer.textContent = "Hex " + q + ", " + r + ": " + occupantOf(q, r);
+}
+
+/** What stands on hex (q, r), in words. */
+function occupantOf(q, r) {
+    const st = curGame().state;
+    const at = (p) => p && p[0] === q && p[1] === r;
+    if (turnState() === "placing") {
+        const placed = picks().place.findIndex(at);
+        if (placed !== -1) return DWARVES[placed].name;
+    }
+    if (at(st.dragon.pos)) return "the dragon";
+    const i = turnState() === "placing" ? -1 : st.dwarves.findIndex((d) => d.alive && at(d.pos));
+    return i === -1 ? "empty" : DWARVES[i].name;
+}
+
 /** The on-board hex under a pointer, or null. */
 export function worldHex(clientX, clientY) {
     const h = ui.board3d ? ui.board3d.hexAt(clientX, clientY) : null;

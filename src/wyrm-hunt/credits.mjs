@@ -37,8 +37,8 @@ export const ASSETS = {
         author: "na3ee1",
         url: "https://poly.pizza/m/WIOTISRjeX",
         license: "CC-BY-3.0",
-        changes: "recoloured and reposed",
-        files: ["https://static.poly.pizza/7523af18-fbad-4f98-a1e4-e88a8dacd4ff.glb"],
+        changes: "compressed, recoloured and reposed",
+        files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.webp"],
     },
     icons: {
         use: "Icons",
@@ -65,7 +65,7 @@ export const ASSETS = {
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**"],
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "flat/{dwarf*,card-*}.webp"],
     },
     hexagons: {
         use: "Valley tiles and scenery",
@@ -73,7 +73,7 @@ export const ASSETS = {
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**"],
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**", "flat/{valley,card-*}.webp"],
     },
     kenney: {
         use: "UI sounds",
@@ -81,7 +81,7 @@ export const ASSETS = {
         author: "Kenney",
         url: "https://kenney.nl",
         license: "CC0-1.0",
-        files: ["sounds/{hover,pick,unpick,lock,draw,click,pop,tick,stamp,book-open,book-close,page,spend}.mp3"],
+        files: ["sounds/{hover,pick,unpick,lock,draw,click,tick,stamp,book-open,book-close,page}.mp3"],
     },
     "music-menu": {
         use: "Lobby music",

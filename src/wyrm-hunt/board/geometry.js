@@ -67,15 +67,23 @@ export function smooth(t) {
     return x * x * (3 - 2 * x);
 }
 
+/** How many seconds the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
+export function glideTime(distance) {
+    return 0.55 * Math.max(1, distance / 1.7);
+}
+
 /** Turns `obj` about Y so its +Z axis points from `from` towards `to`. */
 export function yawTowards(from, to) {
     return Math.atan2(to.x - from.x, to.z - from.z);
 }
 
+/** The shortest turn from one angle to another: between -PI and PI, whole turns left out. */
+export function angleBetween(from, to) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
 export function turnAngle(current, target, step) {
-    let d = target - current;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    return current + d * Math.min(1, step);
+    return current + angleBetween(current, target) * Math.min(1, step);
 }
 
 /** Rotates a bone about a world axis. */

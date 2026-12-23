@@ -23,7 +23,11 @@ export const DRAGON_HAND = ["bite 2/move 2", "fire 2", "flight", "move 1/guard",
 export const DWARF_HAND = ["strike 1/step 1", "crossbow 1/march 1", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
 // The dragon in the middle with the Warden next to it, so Bite and Strike can be played.
 export const PIECES = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [2, -2]] };
-export const LOG = ["Computer played Step 1.", "Computer played Crossbow 1: dragon wounded (Armor).", "You drew two cards."];
+export const LOG = [
+    { n: 1, sender: "@computer:practice", side: DWARVES, text: "played Step 1." },
+    { n: 2, sender: "@computer:practice", side: DWARVES, text: "played Crossbow 1: dragon wounded (Armour).", passes: DRAGON },
+    { n: 3, sender: "@you:local", side: DRAGON, text: "drew two cards." },
+];
 
 /** The ids of the cards with these specs, each id used once. */
 export function cardIds(specs) {
@@ -104,11 +108,13 @@ export async function serveWidget() {
  * it (see stage); a scene with `lobby` stays in the lobby, one with `fresh` shows the game as it starts. Returns the page and its browser context.
  */
 export async function openScene(browser, url, scene, name = "page") {
+    // Chromium here emulates WebGL, which the game itself would pass over for its flat board
+    const board = process.env.BOARD_KIND || "3d";
     const context = await browser.newContext(scene.device);
     await context.addInitScript(seedRandom);
     const page = await context.newPage();
     page.on("pageerror", (e) => console.error(name + ": " + e.message));
-    await page.goto(url + "?theme=dark&perf");
+    await page.goto(url + "?theme=dark&perf&board=" + board);
     await page.waitForFunction(() => window.wyrmBoard && window.wyrmBoard.artDone, null, { timeout: 240000 });
 
     // a lobby scene shows the screen before any game

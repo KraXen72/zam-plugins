@@ -11,6 +11,7 @@ import {
     applyAct,
 } from "../rules.js";
 import { ZamGames } from "../zam-games.js";
+import { compareWithRoom, playEarly } from "./early.js";
 import { nameOf } from "./members.js";
 import {
     deleted,
@@ -23,6 +24,7 @@ import {
     newEventGame,
     seenEvents,
     SIDE_NAME,
+    view,
 } from "./state.js";
 import { loadRoom } from "./sync.js";
 
@@ -39,6 +41,18 @@ export function seatOf(g, user) {
 function seedOf(g, user) {
     return user === g.creator ? g.creatorSeed : g.joinSeed;
 }
+/**
+ * Gives the seat to a player who joined. Several can join at about the same time, and devices
+ * may hear of them in a different order, so the creator decides: the start names the join it
+ * accepted. Until then the oldest join has the seat for now.
+ */
+function seatJoiner(g) {
+    if (g.state) return;
+    const join = g.acceptedJoin ? g.joins.find((j) => j.id === g.acceptedJoin) : g.joins[0];
+    g.join = join || null;
+    g.joinSeed = join ? join.seed : null;
+    if (!g.invited) g.players[g.players[0] === g.creator ? 1 : 0] = join ? join.sender : null;
+}
 function maybeDeal(g) {
     if (
         g.state ||
@@ -51,72 +65,145 @@ function maybeDeal(g) {
     g.state = initialState(
         dealSeed(seedOf(g, g.players[0]), seedOf(g, g.players[1])),
     );
-    flushBuffer(g);
 }
-export function pushLog(g, text) {
-    g.log = (g.log || []).concat([text]).slice(-8);
+/** Adds the game's latest move to its log; `watched` when it arrived live in the open game. */
+export function pushLog(g, move, watched) {
+    g.log = g.log.concat({
+        n: g.n,
+        side: seatOf(g, move.sender),
+        watched: !!watched,
+        ...move,
+    });
 }
+/** What a move did, without the mover's name, and the side whose turn it starts if it ends one. */
 export function describeMove(sender, act, fx) {
-    const who = nameOf(sender);
     let s;
-    if (act.t === "draw") s = who + " drew two cards";
-    else if (act.t === "discard") s = who + " discarded to the hand limit";
+    if (act.t === "draw") s = "drew two cards";
+    else if (act.t === "discard") s = "discarded to the hand limit";
     else if (act.t === "respond")
         s =
-            who +
-            (act.block && act.block.length
-                ? " blocked " + act.block.length + " hit(s)"
-                : " took the hits");
-    else if (act.t === "breakfree") s = who + " broke free of the net";
-    else if (act.t === "fury") s = who + " called up the Warden's fury";
-    else if (act.t === "place") s = who + " placed the dwarves";
-    else if (act.t === "keep") s = who + " kept the starting hand";
-    else if (act.t === "redraw") s = who + " exchanged the starting hand";
+            act.block && act.block.length
+                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits")
+                : "took the hits";
+    else if (act.t === "breakfree") s = "broke free of the net";
+    else if (act.t === "fury") s = "used the Warden's Fury";
+    else if (act.t === "place") s = "placed the dwarves";
+    else if (act.t === "keep") s = "kept the starting hand";
+    else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
-    else s = who + " played " + optName(CARDS[act.card].opts[act.opt]);
+    else s = "played " + optName(CARDS[act.card].opts[act.opt]);
     const bits = [];
     for (const f of fx || []) {
         if (f.t === "hit")
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
-            bits.push(DWARVES[f.target].name + " is slain");
+            bits.push(DWARVES[f.target].name + " dies");
         else if (f.t === "wound")
-            bits.push("dragon wounded (" + AREAS[f.area].name + ")");
-        else if (f.t === "block") bits.push("hit blocked");
-        else if (f.t === "net") bits.push("dragon netted");
+            bits.push("the dragon is wounded (" + AREAS[f.area].name + ")");
+        else if (f.t === "block") bits.push("the hit is blocked");
+        else if (f.t === "net") bits.push("the dragon is netted");
     }
-    return bits.length ? s + ": " + bits.join(", ") + "." : s + ".";
+    const turn = (fx || []).find((f) => f.t === "turn");
+    return {
+        sender,
+        text: bits.length ? s + ": " + bits.join(", ") + "." : s + ".",
+        passes: turn ? turn.side : undefined,
+    };
 }
-/** Applies one move event of the game. Returns whether it was taken. */
-function applyRoomMove(g, c, sender, ts, live) {
-    const actor = actorOf(g.state);
-    if (g.players[actor] !== sender) return false;
-    const st = applyAct(g.state, c.act);
+/** Plays move `n` on the game; `live` when it has just arrived from the other player. Returns whether the rules allow it. */
+function applyMove(g, { n, sender, act, ts, live }) {
+    if (g.players[actorOf(g.state)] !== sender) return false;
+    const st = applyAct(g.state, act);
     if (!st) return false;
     g.state = st;
-    g.n = c.n;
+    g.n = n;
     g.ts = Math.max(g.ts, ts);
-    g.last = {
-        n: c.n,
-        sender,
-        act: c.act,
-        fx: st.fx,
-        live: !!live,
-        shown: false,
-    };
-    pushLog(g, describeMove(sender, c.act, st.fx));
+    g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
+    pushLog(g, describeMove(sender, act, st.fx), live && view.gid === g.gid);
     return true;
 }
+/** Shows the player's own move at once, before the room has it. Returns whether the rules allow it. */
+export function playOwnMove(g, act) {
+    return playEarly(g, { sender: me, act, live: false }, applyMove);
+}
+/**
+ * Takes a move that the other player's device sent straight to this one. Returns whether the
+ * board has changed.
+ */
+export function takeDirectMove(g, sender, { n, act }) {
+    const isFromOpponent = sender !== me && seatOf(g, me) !== -1 && seatOf(g, sender) !== -1;
+    if (!isFromOpponent || !Number.isInteger(n) || n <= g.n || typeof act !== "object" || act === null) return false;
+    g.direct.set(n, act);
+    return playDirectMoves(g);
+}
+/** Plays the moves from the other player's device whose turn has come. Returns whether there were any. */
+function playDirectMoves(g) {
+    const before = g.n;
+    while (g.state && g.direct.has(g.n + 1)) {
+        const act = g.direct.get(g.n + 1);
+        g.direct.delete(g.n + 1);
+        if (!playEarly(g, { sender: g.players[1 - seatOf(g, me)], act, live: true }, applyMove)) break;
+    }
+    for (const n of Array.from(g.direct.keys())) if (n <= g.n) g.direct.delete(n);
+    return g.n > before;
+}
+const byAge = (a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/**
+ * Holds a move until its turn comes. Several events can claim one move number, and only the
+ * rules can tell which is the move, so all of them are kept, oldest first.
+ */
+function bufferMove(g, move) {
+    const { n } = move;
+    const claims = g.buffer.get(n);
+    if (!claims) g.buffer.set(n, [move]);
+    else (claims.push(move), claims.sort(byAge));
+}
 function flushBuffer(g) {
-    let next;
-    while (g.state && (next = g.buffer.get(g.n + 1))) {
+    let claims;
+    while (g.state && (claims = g.buffer.get(g.n + 1))) {
         g.buffer.delete(g.n + 1);
-        if (!applyRoomMove(g, next.c, next.sender, next.ts, next.live)) break;
+        if (!claims.some((move) => applyMove(g, move))) break;
     }
     for (const k of Array.from(g.buffer.keys()))
         if (k <= g.n) g.buffer.delete(k);
 }
+/**
+ * Deals and plays as far as the events taken so far allow. A resignation is laid over the
+ * result afterwards, so it never stops the moves before it, however late they arrive: one
+ * sent before the deal cancels the game, and a win by the rules stands over any other.
+ */
+function settle(g) {
+    if (g.resignedBy !== -1 && g.state && !g.cancelled)
+        g.state = Object.assign({}, g.state, { winner: -1 });
+    g.resignedBy = -1;
+    g.cancelled = false;
+    seatJoiner(g);
+    maybeDeal(g);
+    flushBuffer(g);
+    playDirectMoves(g);
+    const resign = g.resigns.find((r) => seatOf(g, r.sender) !== -1);
+    if (resign) {
+        const slot = seatOf(g, resign.sender);
+        if (!g.state || resign.ts < g.dealTs) {
+            g.cancelled = true;
+            g.resignedBy = slot;
+        } else if (g.state.winner === -1) {
+            g.resignedBy = slot;
+            g.state = Object.assign({}, g.state, { winner: 1 - slot });
+        }
+    }
+    // which of two rematches counts depends on which of them has been played
+    if (g.rematchOf) mergeRematches(g.rematchOf);
+}
+/** Whether this player joined the game, but the creator accepted somebody else. */
+export function lostSeat(g) {
+    return !!g.state && seatOf(g, me) === -1 && g.joins.some((j) => j.sender === me);
+}
 let reloadTimer = 0;
+function reloadSoon() {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
+}
 /** Takes one room event into the games map. Returns the game it changed. */
 export function ingest(ev, live) {
     if (!ev || ev.type !== EVENT_TYPE) return null;
@@ -154,9 +241,19 @@ export function ingest(ev, live) {
             seedHash: c.seed_hash,
             sealed: typeof c.sealed === "string" ? c.sealed : null,
             creatorSeed: null,
+            joins: [],
+            join: null,
+            acceptedJoin: null,
             joinSeed: null,
+            invited: typeof c.opponent === "string" && c.opponent !== sender,
+            dealTs: 0,
             state: null,
             buffer: new Map(),
+            early: [],
+            outbox: [],
+            direct: new Map(),
+            wasCorrected: false,
+            resigns: [],
             n: 0,
             last: null,
             log: [],
@@ -167,8 +264,7 @@ export function ingest(ev, live) {
             ts,
         };
         g.players[c.side] = sender;
-        if (typeof c.opponent === "string" && c.opponent !== sender)
-            g.players[1 - c.side] = c.opponent;
+        if (g.invited) g.players[1 - c.side] = c.opponent;
         games.set(gid, g);
         if (g.rematchOf) mergeRematches(g.rematchOf);
         return g;
@@ -176,20 +272,17 @@ export function ingest(ev, live) {
     if (!g) return null;
     if (c.kind === "join") {
         if (
-            g.joinSeed ||
+            g.state ||
             sender === g.creator ||
+            (g.invited && seatOf(g, sender) === -1) ||
             typeof c.seed !== "string" ||
             !HEX32.test(c.seed)
         )
             return null;
-        if (g.players.indexOf(sender) === -1) {
-            const free = g.players.indexOf(null);
-            if (free === -1) return null;
-            g.players[free] = sender;
-        }
-        g.joinSeed = c.seed;
+        g.joins.push({ sender, seed: c.seed, ts, id });
+        g.joins.sort(byAge);
         g.ts = Math.max(g.ts, ts);
-        maybeDeal(g);
+        settle(g);
         return g;
     }
     if (c.kind === "start") {
@@ -202,38 +295,43 @@ export function ingest(ev, live) {
         )
             return null;
         g.creatorSeed = c.seed;
-        maybeDeal(g);
+        g.acceptedJoin = typeof c.join === "string" ? c.join : null;
+        g.dealTs = ts;
+        settle(g);
         return g;
     }
+    // until the deal anyone may turn out to be the player who joined, and settle decides
+    const outsider = (g.state || g.invited) && seatOf(g, sender) === -1;
     if (c.kind === "resign") {
-        if (g.cancelled || (g.state && g.state.winner !== -1)) return null;
-        const slot = seatOf(g, sender);
-        if (slot === -1) return null;
-        g.resignedBy = slot;
-        if (!g.state) g.cancelled = true;
-        else g.state = Object.assign({}, g.state, { winner: 1 - slot });
+        if (outsider) return null;
+        g.resigns.push({ sender, ts, id });
+        g.resigns.sort(byAge);
         g.ts = Math.max(g.ts, ts);
+        settle(g);
         return g;
     }
     if (c.kind === "move") {
         if (
-            !g.state ||
+            outsider ||
             !Number.isInteger(c.n) ||
             typeof c.act !== "object" ||
             c.act === null
         )
             return null;
-        if (c.n <= g.n) return null;
-        if (c.n > g.n + 1) {
-            if (!g.buffer.has(c.n))
-                g.buffer.set(c.n, { c, sender, ts, live: !!live });
-            clearTimeout(reloadTimer);
-            reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
-            return null;
+        const move = { n: c.n, sender, act: c.act, ts, id, live: !!live };
+        if (move.n <= g.n) {
+            const outcome = compareWithRoom(g, move);
+            if (outcome === null) return null;
+            if (outcome === "recorded") return g;
+            g.wasCorrected = true;
         }
-        if (!applyRoomMove(g, c, sender, ts, live)) return null;
-        flushBuffer(g);
-        return g;
+        const before = g.n;
+        bufferMove(g, move);
+        settle(g);
+        if (g.n > before) return g;
+        // something before this move is missing: an earlier move, or the deal itself
+        if (g.state ? c.n > g.n + 1 : live) reloadSoon();
+        return null;
     }
     return null;
 }
@@ -276,9 +374,9 @@ export function resultText(g) {
     else if (st.winner === 0)
         base =
             st.reason === "time"
-                ? "The dragon wins: the dwarves ran out of time."
+                ? "The dragon wins. The dwarves have run out of cards."
                 : "The dragon wins.";
-    else base = "The dwarves slay the dragon.";
+    else base = "The dwarves killed the dragon.";
     if (slot === -1 || g.cancelled) return base;
     return (st.winner === slot ? "You win. " : "You lose. ") + base;
 }

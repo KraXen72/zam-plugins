@@ -1,0 +1,16 @@
+{
+    "name": "Forest",
+    "version": "1.0.0",
+    "description": "Dark green backgrounds with a leafy green accent.",
+    "author": "az4521",
+    "base": "dark",
+    "colors": {
+        "accent": "#4fbf7f",
+        "background": "#16211b",
+        "backgroundSecondary": "#101a15",
+        "backgroundTertiary": "#0b120e",
+        "backgroundHover": "#1d2c24",
+        "backgroundSelected": "#25382d",
+        "divider": "#2f4538"
+    }
+}

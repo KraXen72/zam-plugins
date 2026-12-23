@@ -1,0 +1,339 @@
+// The flat board: what the game shows when the browser has no working WebGL for the 3D board.
+// It draws pictures of the 3D board's own valley and figures (baked by flat/bake.mjs) on plain
+// 2D canvases, from one fixed camera, so it needs no graphics card.
+//
+// It answers the same calls as the 3D board (board3d.js), so the rest of the game does not
+// know which of the two it has.
+//
+// The parts live in flat/: camera.js (the camera and the pictures' layout), pictures.js, and the
+// board's methods by topic in figures.js, play.js and draw.js.
+
+import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
+import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { fitBoard } from "./board/layout.js";
+import { project, unproject, VALLEY } from "./flat/camera.js";
+import { drawMethods, isMirrored } from "./flat/draw.js";
+import { DRAGON, figureMethods, HURT_TIME, newState } from "./flat/figures.js";
+import { PICTURES } from "./flat/pictures.js";
+import { playMethods } from "./flat/play.js";
+
+const DRAGON_TAG_HEIGHT = 1.9;
+const DRAGON_TAG_SHIFT = 0.75;
+const DWARF_TAG_HEIGHT = 1.35;
+
+/** The pixels of the two canvases together cost the processor time, so very fine screens get at most this many each. */
+const MOST_PIXELS = 3_500_000;
+/** ms between frames while nothing moves but breathing figures and pulsing hexes. */
+const IDLE_FRAME = 50;
+
+/**
+ * Creates the board inside `stage` and resolves once its pictures are loaded.
+ *
+ * @param {HTMLElement} stage element to fill; the board adds its canvases and a label layer to it
+ * @param {{dwarves: {name: string, letter: string, colour: string}[], onModel?: (loaded: number, total: number) => void}} options
+ */
+export async function create(stage, options) {
+    const names = Object.keys(PICTURES).filter((name) => !name.startsWith("card-"));
+    let loaded = 0;
+    const load = async (name) => {
+        const image = new Image();
+        image.src = PICTURES[name];
+        await image.decode();
+        loaded++;
+        options.onModel?.(loaded, names.length);
+        return [name, image];
+    };
+    const images = Object.fromEntries(await Promise.all(names.map(load)));
+    return new FlatBoard(stage, options, images);
+}
+
+class FlatBoard {
+    constructor(stage, options, images) {
+        this.stage = stage;
+        this.options = options;
+        this.images = images;
+        this.view = null;
+        this.time = 0;
+        this.lastTick = performance.now();
+        this.lastDrawn = 0;
+        this.active = false;
+        this.changed = true;
+        // the card pictures come ready-made
+        this.artDone = true;
+        // effects still to come, and the ones showing now
+        this.timers = [];
+        this.effects = [];
+        this.pops = [];
+        this.pendingAttack = null;
+        this.landsAt = 0;
+        this.nettedAt = 0;
+        this.nextFly = false;
+
+        // the valley never changes, so it has a canvas of its own under the figures'
+        this.valley = this.addCanvas();
+        this.canvas = this.addCanvas();
+        this.labels = document.createElement("div");
+        this.labels.className = "board3d-labels";
+        stage.appendChild(this.labels);
+
+        const figure = (number, label) => ({ number, label, visible: false, ...newState() });
+        this.dragon = figure(DRAGON, makeLabel(this.labels, "dragon"));
+        this.dwarves = options.dwarves.map((info, i) => figure(i, makeLabel(this.labels, "dwarf", info)));
+        this.hint = { el: document.createElement("div"), at: null };
+        this.hint.el.className = "board-hint";
+        this.hint.el.hidden = true;
+        this.labels.appendChild(this.hint.el);
+
+        this.loop = this.loop.bind(this);
+        this.resize();
+        this.setActive(true);
+    }
+
+    addCanvas() {
+        const canvas = document.createElement("canvas");
+        canvas.className = "board3d";
+        this.stage.appendChild(canvas);
+        return canvas;
+    }
+
+    /** Runs or stops the frames. The lobby covers the board, so it stops there. */
+    setActive(active) {
+        if (active === this.active) return;
+        this.active = active;
+        if (!active) {
+            cancelAnimationFrame(this.frame);
+            this.resetEnding();
+            return;
+        }
+        this.lastTick = performance.now();
+        this.changed = true;
+        this.frame = requestAnimationFrame(this.loop);
+    }
+
+    /** The pictures show one light, so the theme changes nothing. */
+    setTheme() {}
+
+    /** The picture for a card option or a side ("side0", "side1"). */
+    cardArt(kind) {
+        return PICTURES["card-" + kind] || null;
+    }
+
+    /* ---- where things are on screen ------------------------------------------------------------ */
+
+    /** Fits the board between what covers the screen, and draws the valley for the new size. */
+    resize() {
+        const w = this.stage.clientWidth;
+        const h = this.stage.clientHeight;
+        this.width = w;
+        this.height = h;
+        this.rect = this.stage.getBoundingClientRect();
+        if (!w || !h) return;
+
+        const { unit, y } = fitBoard(w, h, (x, z, unit) => {
+            const at = project(x, 0, z);
+            return { x: at.x * unit, y: at.y * unit };
+        });
+        Object.assign(this, { unit, originX: w / 2, originY: y });
+
+        this.ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / (w * h)));
+        for (const canvas of [this.valley, this.canvas]) {
+            canvas.width = Math.round(w * this.ratio);
+            canvas.height = Math.round(h * this.ratio);
+            canvas.style.width = w + "px";
+            canvas.style.height = h + "px";
+        }
+        this.drawValley();
+        this.changed = true;
+    }
+
+    drawValley() {
+        const { width, height, ratio, unit } = this;
+        const c = this.valley.getContext("2d", { alpha: false });
+        c.setTransform(ratio, 0, 0, ratio, 0, 0);
+        c.imageSmoothingQuality = "high";
+        // past the picture's edge, the haze in its corner goes on
+        c.drawImage(this.images.valley, 0, 0, 1, 1, 0, 0, width, height);
+        const halfWidth = VALLEY.halfWidth * unit;
+        const halfHeight = VALLEY.halfHeight * unit;
+        c.drawImage(this.images.valley, this.originX - halfWidth, this.originY - halfHeight, 2 * halfWidth, 2 * halfHeight);
+
+        // darker towards the screen's corners, like the 3D board
+        c.setTransform(ratio * width, 0, 0, ratio * height, 0, 0);
+        const shade = c.createRadialGradient(0.5, 0.5, 0.3, 0.5, 0.5, 0.75);
+        shade.addColorStop(0, "rgba(0, 0, 0, 0)");
+        shade.addColorStop(0.5, "rgba(0, 0, 0, 0.22)");
+        shade.addColorStop(1, "rgba(0, 0, 0, 0.62)");
+        c.fillStyle = shade;
+        c.fillRect(0, 0, 1, 1);
+    }
+
+    /** The point of the board (x, height, z) in the stage's pixels, and the pixels of one unit there. */
+    toScreen(x, height, z) {
+        const at = project(x, height, z);
+        return { x: this.originX + at.x * this.unit, y: this.originY + at.y * this.unit, unit: at.scale * this.unit };
+    }
+
+    /** Where the centre of hex (q, r) shows on screen, in client coordinates. */
+    screenOf(q, r) {
+        const { x, z } = hexCentre(q, r);
+        const at = this.toScreen(x, 0, z);
+        return [this.rect.left + at.x, this.rect.top + at.y];
+    }
+
+    /**
+     * The board hex under a pointer, or null. A figure stands in front of the hexes behind it,
+     * but the ground wins when it shows a target hex, unless the figure is a target itself.
+     */
+    hexAt(clientX, clientY) {
+        const x = clientX - this.rect.left;
+        const y = clientY - this.rect.top;
+        const ground = unproject((x - this.originX) / this.unit, (y - this.originY) / this.unit);
+        const q = ground.x / 1.5;
+        const groundHex = hexRound(q, ground.z / SQRT3 - q / 2);
+        const onGround = hexDistance(groundHex[0], groundHex[1]) <= BOARD_RADIUS ? groundHex : null;
+
+        const front = this.figures()
+            .filter((figure) => {
+                const isDragon = figure === this.dragon;
+                const foot = this.toScreen(figure.at.x, 0, figure.at.z);
+                const halfWidth = (isDragon ? 0.85 : 0.45) * foot.unit;
+                const head = this.toScreen(figure.at.x, isDragon ? 1.5 : 1.15, figure.at.z);
+                return Math.abs(x - foot.x) <= halfWidth && y <= foot.y + halfWidth * 0.7 && y >= head.y;
+            })
+            .pop();
+        if (!front || !this.view) return onGround;
+        const isTarget = this.view.targetDwarves.includes(front.number);
+        const groundIsTarget = onGround && this.view.targetHexes.some((h) => h[0] === onGround[0] && h[1] === onGround[1]);
+        return groundIsTarget && !isTarget ? onGround : front.hex;
+    }
+
+    /* ---- what the game shows --------------------------------------------------------------------- */
+
+    /** Shows a game state; takes what the 3D board's update() takes. */
+    update(view) {
+        const first = !this.view || view.snap;
+        const threats = view.threats || [];
+        this.view = view;
+        this.changed = true;
+
+        const D = this.dragon;
+        D.visible = !!view.dragon;
+        if (view.dragon) {
+            const { left } = view.dragon;
+            this.placeFigure(D, view.dragon.pos, { atOnce: first, fly: this.nextFly, taken: takenHexes(view, DRAGON) });
+            this.nextFly = false;
+            this.setDown(D, left <= 0, first, 0.9);
+            fillLabel(D.label, { text: String(left), title: left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
+        }
+        setHidden(D.label, !view.dragon);
+
+        view.dwarves.forEach((v, i) => {
+            const d = this.dwarves[i];
+            d.visible = !!v.pos;
+            setHidden(d.label, !v.pos || !v.alive);
+            if (!v.pos) {
+                d.at = d.hex = null;
+                return;
+            }
+            this.placeFigure(d, v.pos, { atOnce: first || v.ghost, taken: takenHexes(view, i) });
+            this.setDown(d, !v.alive, first, 0.6);
+            const info = this.options.dwarves[i];
+            fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
+        });
+    }
+
+    /** Shows a bobbing arrow with a word over hex `at`, or hides it when `at` is null. */
+    showHint(at, text) {
+        this.hint.at = at ? hexCentre(at[0], at[1]) : null;
+        setHidden(this.hint.el, !at);
+        if (at && this.hint.el.textContent !== text) this.hint.el.textContent = text;
+        this.changed = true;
+    }
+
+    /** Rings the dwarves of `list` for a moment, for "pick one of these". */
+    pulseDwarves(list) {
+        for (const i of list) this.addEffect("ring", 0.7, { figure: this.dwarves[i] });
+    }
+
+    addEffect(kind, length, details) {
+        this.effects.push({ kind, length, start: this.time, ...details });
+        this.changed = true;
+    }
+
+    /** Drops whatever the last game left on the board, so the next update() shows its game as it stands. */
+    resetEnding() {
+        this.view = null;
+        this.timers = [];
+        this.effects = [];
+        this.pendingAttack = null;
+        this.landsAt = 0;
+        this.nettedAt = 0;
+        this.nextFly = false;
+        for (const p of this.pops) p.el.remove();
+        this.pops = [];
+        for (const figure of [this.dragon, ...this.dwarves]) Object.assign(figure, newState());
+    }
+
+    /** Runs `fn` after `seconds` of the board's clock, which stops while the board does. */
+    later(seconds, fn) {
+        this.timers.push({ at: this.time + seconds, fn });
+        this.timers.sort((a, b) => a.at - b.at);
+    }
+
+    /* ---- frames ---------------------------------------------------------------------------------- */
+
+    loop(now) {
+        this.frame = requestAnimationFrame(this.loop);
+        // a page that was hidden goes on from where it stopped
+        this.time += Math.min((now - this.lastTick) / 1000, 0.1);
+        this.lastTick = now;
+        while (this.timers.length && this.timers[0].at <= this.time) this.timers.shift().fn();
+        if (!this.view || !this.width) return;
+
+        this.effects = this.effects.filter((e) => this.time < e.start + e.length);
+        const isBusy = (f) => f.move || f.lunge || f.act || this.time < f.hurtAt + HURT_TIME || f.cheerAt;
+        const moving = this.effects.length > 0 || this.timers.length > 0 || this.figures().some(isBusy);
+        if (!this.changed && !moving && now - this.lastDrawn < IDLE_FRAME) return;
+        this.changed = false;
+        this.lastDrawn = now;
+        for (const figure of this.figures()) this.moveFigure(figure);
+        this.draw();
+        this.placeLabels();
+    }
+
+    placeLabels() {
+        for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
+        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT, this.dragonTagShift());
+        for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
+        this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
+    }
+
+    /** Puts a label over the point `at`, up at `height` and `shift` to the right. */
+    placeLabel(label, at, height, shift = 0) {
+        if (label.hidden || !at) return;
+        const spot = this.toScreen(at.x + shift, height + (at.y || 0), at.z);
+        const transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
+        // compared with what was set: the browser rewrites the style's text
+        if (label.placedAt === transform) return;
+        label.placedAt = transform;
+        label.style.transform = transform;
+    }
+
+    /** How far the dragon's tag stands aside: its neck fills the tag's place when it looks up the board. */
+    dragonTagShift() {
+        if (!this.dragon.at) return 0;
+        const angle = this.angleOf(this.dragon);
+        const looksUp = Math.abs(angle) > Math.PI / 2;
+        if (!looksUp) return 0;
+        return isMirrored(angle) ? -DRAGON_TAG_SHIFT : DRAGON_TAG_SHIFT;
+    }
+}
+
+/** The hexes that figures other than number `moving` stand on in a view. Nobody walks around the fallen. */
+function takenHexes(view, moving) {
+    const dwarves = view.dwarves.filter((dwarf, i) => i !== moving && dwarf.alive && dwarf.pos).map((dwarf) => dwarf.pos);
+    return moving === DRAGON || !view.dragon ? dwarves : [...dwarves, view.dragon.pos];
+}
+
+// The board's methods are split by topic into the flat/ modules and copied onto the class.
+Object.assign(FlatBoard.prototype, figureMethods, playMethods, drawMethods);

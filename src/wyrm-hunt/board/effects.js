@@ -14,10 +14,24 @@ export const effectMethods = {
         this.labels.appendChild(el);
         const pop = { el, figure, height };
         this.pops.push(pop);
-        setTimeout(() => {
+        this.later(1.4, () => {
             el.remove();
             this.pops.splice(this.pops.indexOf(pop), 1);
-        }, 1400);
+        });
+    },
+
+    /** Removes the floating words and particle bursts still showing. */
+    clearEffects() {
+        for (const p of this.pops) p.el.remove();
+        this.pops = [];
+        for (const s of this.sparks) this.removeSparks(s);
+        this.sparks = [];
+    },
+
+    removeSparks(s) {
+        this.scene.remove(s.points);
+        s.points.geometry.dispose();
+        s.points.material.dispose();
     },
 
     /**
@@ -54,9 +68,7 @@ export const effectMethods = {
             s.points.geometry.attributes.position.needsUpdate = true;
             s.points.material.opacity = Math.max(0, 1 - s.t / s.life) * (s.dust ? 0.7 : 1);
             if (s.t > s.life) {
-                this.scene.remove(s.points);
-                s.points.geometry.dispose();
-                s.points.material.dispose();
+                this.removeSparks(s);
                 this.sparks.splice(k, 1);
             }
         }

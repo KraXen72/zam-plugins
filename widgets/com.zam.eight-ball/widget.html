@@ -9,7 +9,7 @@
                 "format": 1,
                 "id": "com.zam.eight-ball",
                 "name": "8-Ball",
-                "version": "1.9.1",
+                "version": "1.9.7",
                 "description": "Turn-based 8-ball pool for two players in the room, with an invite card you can post to the chat.",
                 "author": "Zam",
                 "capabilities": [
@@ -776,6 +776,7 @@
                 <p class="empty" id="done-empty">No finished games.</p>
             </div>
             <div class="section">
+                <details id="dbg"><summary>Debug</summary><pre id="dbg-out" style="font-size:10px;white-space:pre-wrap;user-select:all"></pre></details>
                 <button class="btn" id="board-toggle" type="button" aria-expanded="false">
                     Show leaderboard
                 </button>
@@ -2594,7 +2595,17 @@
             // event id -> gid of each "new", and the games a player deleted.
             const gameEvents = new Map();
             const newEventGame = new Map();
-            const deleted = new Set();
+            // Remembered on this device too: after the widget is reopened Zam can serve a
+            // deleted game's events again before the redactions, which brought the game back.
+            const deletedNow = new Set();
+            const deletedKey = (gid) => "eightball.deleted." + me + "." + gid;
+            const deleted = {
+                has: (gid) => deletedNow.has(gid) || storeGet(deletedKey(gid)) === "1",
+                add: (gid) => {
+                    deletedNow.add(gid);
+                    storeSet(deletedKey(gid), "1");
+                },
+            };
             function recordEvent(gid, id, sender, kind) {
                 if (!id) return;
                 let list = gameEvents.get(gid);
@@ -2700,7 +2711,52 @@
             // The shot being sent, so a failed send whose event reached the room anyway
             // (a slow send, a lost reply) is not rolled back.
             let inFlight = null;
+            // v2 games whose genesis was read from the room, and the checks under way
+            // or lately failed (gid -> time), so a phantom is not re-read every round.
+            const genesisOk = new Set();
+            const genesisChecks = new Map();
+            function verifyGenesis(gid) {
+                const t = genesisChecks.get(gid);
+                if (t === true || (typeof t === "number" && Date.now() - t < 60000)) return;
+                genesisChecks.set(gid, true);
+                (async () => {
+                    let evs = [];
+                    try {
+                        evs = await ZamGames.readGame(gid);
+                    } catch (_) {
+                        /* treated as not found */
+                    }
+                    const gen = evs.find((e) => e && e.event_id === gid);
+                    const gc = gen && gen.content;
+                    if (gc && gc.v === 1 && gc.kind === "new" && !deleted.has(gid)) {
+                        genesisOk.add(gid);
+                        genesisChecks.delete(gid);
+                        evs.forEach((e) => ingest(e, false));
+                        renderLobby();
+                    } else {
+                        genesisChecks.set(gid, Date.now());
+                    }
+                })();
+            }
+            // Debug trail for the lobby's debug box: what became of each event.
+            let why = "";
+            const trail = [];
             function ingest(ev, live) {
+                why = "";
+                const r = ingestCore(ev, live);
+                if (ev && ev.type === EVENT_TYPE) {
+                    const c = ev.content || {};
+                    trail.push(
+                        (ev.event_id || "?").slice(-6) +
+                            " game " + String(ZamGames.gameIdOf(ev) || "?").slice(-6) +
+                            " " + (c.kind || "?") + " v" + c.v + " n" + c.n +
+                            " " + (r ? "ok" : "dropped " + why),
+                    );
+                    if (trail.length > 400) trail.shift();
+                }
+                return r;
+            }
+            function ingestCore(ev, live) {
                 if (!ev || ev.type !== EVENT_TYPE) return null;
                 // Every event of this type feeds the DAG, so later links see its heads.
                 ZamGames.note(ev);
@@ -2714,6 +2770,24 @@
                     });
                 }
                 if (c.v !== 1) return null;
+                {
+                    // A game exists only while its "new" event does. Shots, resigns and
+                    // the like that survive a deleted game (the other player's, the ones
+                    // a failed redaction left) must not bring it back: until the genesis
+                    // is read from the room, they wait unseen.
+                    const gid0 = ZamGames.gameIdOf(ev);
+                    if (
+                        gid0 &&
+                        c.kind !== "new" &&
+                        ZamGames.isV2Id(gid0) &&
+                        !games.has(gid0) &&
+                        !genesisOk.has(gid0)
+                    ) {
+                        if (!deleted.has(gid0)) verifyGenesis(gid0);
+                        why = "waiting for genesis";
+                        return null;
+                    }
+                }
                 // The game id: a v2 genesis is named by its own event id, later v2 events
                 // by m.relates_to, v1 events by content.game (ZamGames.gameIdOf reads all three).
                 const gid = ZamGames.gameIdOf(ev);
@@ -2779,8 +2853,12 @@
                         !validSnap(c.to) ||
                         !c.shot ||
                         !Array.isArray(c.players)
-                    )
+                    ) {
+                        why =
+                            "bad shot: " +
+                            ["n", Number.isInteger(c.n), "from", !!validSnap(c.from), "to", !!validSnap(c.to), "shot", !!c.shot, "players", Array.isArray(c.players)].join(" ");
                         return null;
+                    }
                     if (!g) {
                         g = {
                             gid: gid,
@@ -2798,11 +2876,17 @@
                         if (!g.players[0]) return null;
                         games.set(gid, g);
                     }
-                    if (c.n <= g.n || g.snap.winner !== -1) return null;
+                    if (c.n <= g.n || g.snap.winner !== -1) {
+                        why = c.n <= g.n ? "stale n " + c.n + " <= " + g.n : "game already over";
+                        return null;
+                    }
                     const slot = c.n === g.n + 1 ? g.snap.turn : c.from.turn;
                     // The shooter must hold the slot whose turn it is (or take the
                     // empty second seat).
-                    if (g.players[slot] && g.players[slot] !== sender) return null;
+                    if (g.players[slot] && g.players[slot] !== sender) {
+                        why = "wrong shooter for slot " + slot;
+                        return null;
+                    }
                     if (!g.players[slot]) {
                         if (slot !== 1 || sender === g.players[0]) return null;
                         g.players[1] = sender;
@@ -2920,6 +3004,21 @@
                 )
                     .map((r) => games.get(r.gid))
                     .filter(Boolean);
+                {
+                    const out = $("dbg-out");
+                    if (out)
+                        out.textContent =
+                            list
+                                .map(
+                                    (g) =>
+                                        String(g.gid).slice(-6) + " n=" + g.n + " winner=" + g.snap.winner +
+                                        " turn=" + g.snap.turn + " cancelled=" + !!g.snap.cancelled +
+                                        " merged=" + (g.merged || "-") + " ts=" + new Date(g.ts).toISOString() +
+                                        " players=" + g.players.join(","),
+                                )
+                                .join("\n") +
+                            "\n\n" + trail.slice(-120).join("\n");
+                }
                 fillList($("my-games"), $("my-empty"), mine);
                 fillList($("open-games"), $("open-empty"), open);
                 fillList($("live-games"), $("live-empty"), live, true);
@@ -3888,7 +3987,7 @@
                     const mySlot = slotOf(g, me);
                     const other = g.players[1 - mySlot];
                     if (to.winner !== -1)
-                        addMention(content, other, "8-Ball: " + to.msg);
+                        addMention(content, other, "8-Ball: " + to.msg, true);
                     else if (to.turn !== mySlot)
                         addMention(
                             content,
@@ -3896,6 +3995,7 @@
                             nameOf(me) +
                                 " took their shot. Your turn at 8-Ball." +
                                 (to.inHand ? " You have ball in hand." : ""),
+                            true,
                         );
                     else addMention(content, null);
                 }
@@ -4179,9 +4279,11 @@
             // mentioned" push rule, which matches any event type. Events that should
             // not notify anyone say so with an empty m.mentions. `body` gives other
             // clients' notifications some text to show.
-            function addMention(content, userId, body) {
+            // `blue` marks a turn notice: Zam counts it as a blue ping; other clients ignore the key.
+            function addMention(content, userId, body, blue) {
                 if (userId && userId !== me) {
                     content["m.mentions"] = { user_ids: [userId] };
+                    if (blue) content["moe.crafty.matrix.blue_ping"] = true;
                     if (body) content.body = body;
                 } else content["m.mentions"] = {};
                 return content;
@@ -5565,7 +5667,7 @@
                 });
                 const title =
                     segs.length > 1
-                        ? nm[0] + " vs " + nm[1] + " · shots " + segs[0].rec.n + "–" + segs[segs.length - 1].rec.n
+                        ? nm[0] + " vs " + nm[1] + "  · shots " + segs[0].rec.n + "–" + segs[segs.length - 1].rec.n
                         : capOf(segs[0].rec);
 
                 return (
@@ -5987,6 +6089,44 @@
                     }
                 }
             });
+
+            // ---- Catch-up ------------------------------------------------------------------------
+            // A move can be missed (a dropped live event, a busy room pushing it out of the
+            // first read). A device that never saw it keeps an old game and then sends a shot
+            // number the others already have, which they discard: the move "reverts". So the
+            // open game is re-read from its relations, and the lobby from the newest events,
+            // now and then and whenever the widget is shown again.
+            let syncing = false;
+            async function catchUp() {
+                if (syncing || document.hidden || !ZamWidget.hasCapability(CAP_SEND)) return;
+                syncing = true;
+                try {
+                    const gid = view.gid;
+                    const before = gid && games.get(gid) ? games.get(gid).n : 0;
+                    if (gid && ZamGames.isV2Id(gid)) {
+                        const evs = await ZamGames.readGame(gid);
+                        evs.forEach((ev) => ingest(ev, false));
+                    }
+                    const recent = await ZamWidget.readEvents(EVENT_TYPE, 100);
+                    recent
+                        .slice()
+                        .sort((a, b) => (Number(a.origin_server_ts) || 0) - (Number(b.origin_server_ts) || 0))
+                        .forEach((ev) => ingest(ev, false));
+                    const g = gid ? games.get(gid) : null;
+                    if (view.gid === gid && g && g.n !== before && !view.anim && !view.busy) {
+                        renderGameUi();
+                        draw();
+                    }
+                    renderLobby();
+                } catch (_) {
+                    /* the next round tries again */
+                } finally {
+                    syncing = false;
+                }
+            }
+            setInterval(catchUp, 15000);
+            document.addEventListener("visibilitychange", catchUp);
+            window.addEventListener("focus", catchUp);
 
             renderLobby();
             const startLaunch = parseLaunch(new URLSearchParams(location.search).get("launch"));

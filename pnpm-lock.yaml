@@ -184,10 +184,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      playwright-core:
-        specifier: ^1.66.0
-        version: 1.66.0
     devDependencies:
       '@babel/core':
         specifier: 7.29.19
@@ -246,6 +242,9 @@ importers:
       onnxruntime-web:
         specifier: 1.30.0
         version: 1.30.0
+      playwright-core:
+        specifier: ^1.66.0
+        version: 1.66.0
       postprocessing:
         specifier: 6.39.6
         version: 6.39.6(three@0.187.0)

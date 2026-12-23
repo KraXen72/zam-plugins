@@ -4,9 +4,11 @@ import { ZamGames } from "../zam-games.js";
 import { sound } from "../audio.js";
 import { startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
+import { movesSince } from "../ui/log.js";
+import { storeGet } from "../ui/dom.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
-import { openGame } from "../ui/screens.js";
-import { games, me, ui } from "../ui/state.js";
+import { openGame, seenKey } from "../ui/screens.js";
+import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
 import { Avatar, Icon, MusicToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
@@ -14,18 +16,14 @@ const SIDES = [
     {
         side: 0,
         name: "The Dragon",
-        blurb: "Trapped in the valley. Burn, bite and fly until the hunters break.",
+        blurb: "You are trapped in the valley. Kill all three dwarves, or survive until they run out of cards.",
         roster: () => ["bite", "fire", "flight", "guard"].map((k) => <Wax icon={k} />),
     },
     {
         side: 1,
         name: "The Dwarves",
-        blurb: "Archer, Warden and Netter. Pin the beast down and bleed it dry.",
-        roster: () => [
-            <Wax kind="archer">A</Wax>,
-            <Wax kind="warden">W</Wax>,
-            <Wax kind="netter">N</Wax>,
-        ],
+        blurb: "You lead the Archer, the Warden and the Netter. Kill the dragon before you run out of cards.",
+        roster: () => DWARF_SEAL.map((kind, i) => <Wax kind={kind}>{DWARF_LETTER[i]}</Wax>),
     },
 ];
 
@@ -84,7 +82,7 @@ export function Lobby() {
         <section class="lobby" ref={(el) => (ui.lobbyEl = el)}>
             <header class="paper burnt title-banner" ref={torn("tblr", 6, 3)}>
                 <h1>Wyrm Hunt</h1>
-                <p>A dragon against three dwarves, for two players</p>
+                <p>A two-player card game: one dragon against three dwarves</p>
             </header>
             <div class="side-pick" role="radiogroup" aria-label="Play as">
                 <For each={SIDES}>{(s) => <SideCard {...s} />}</For>
@@ -97,6 +95,13 @@ export function Lobby() {
                     <button type="button" class="btn primary big" title="A game against the computer on this device only" onClick={() => startPractice(chosenSide(), chosenLevel())}>
                         Practice
                     </button>
+                    <Show when={lists().mine.find((g) => g.local)}>
+                        {(game) => (
+                            <button type="button" class="btn big" title="Go on with your practice game" onClick={() => openGame(game().gid)}>
+                                Continue
+                            </button>
+                        )}
+                    </Show>
                     <span class="seg" role="radiogroup" aria-label="Computer strength" title="How well the computer plays in practice games">
                         <For each={["easy", "medium", "hard"]}>
                             {(level) => (
@@ -107,28 +112,36 @@ export function Lobby() {
                             )}
                         </For>
                     </span>
-                    <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
-                        Challenge the room
-                    </button>
-                    <label class="check">
-                        <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite
-                    </label>
-                    <span class="spacer" />
-                    <button type="button" class="btn" aria-expanded={boardOpen()} onClick={() => setBoardOpen(!boardOpen())}>
-                        Leaderboard
-                    </button>
-                    <button type="button" class="btn" onClick={toggleRules}>
-                        <Icon name="rules" />
-                        Rules
-                    </button>
-                    <MusicToggle />
-                    <SoundToggle />
+                    <Show when={HOSTED}>
+                        <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
+                            {starting() ? "Creating the game..." : "Challenge the room"}
+                        </button>
+                        <label class="check">
+                            <input type="checkbox" checked={wantInvite()} onChange={(e) => setWantInvite(e.currentTarget.checked)} /> Post an invite
+                        </label>
+                    </Show>
+                    {/* grouped, so these never wrap one at a time */}
+                    <span class="tail">
+                        <Show when={HOSTED}>
+                            <button type="button" class="btn" aria-expanded={boardOpen()} onClick={() => setBoardOpen(!boardOpen())}>
+                                Leaderboard
+                            </button>
+                        </Show>
+                        <button type="button" class="btn" onClick={toggleRules}>
+                            <Icon name="rules" />
+                            Rules
+                        </button>
+                        <MusicToggle />
+                        <SoundToggle />
+                    </span>
                 </div>
                 <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
-                    <GameList title="Live now" idle="No games are being played right now." games={lists().live} live />
-                    <GameList title="Open challenges" idle="Nobody is waiting for a player." games={lists().open} />
+                    <Show when={HOSTED}>
+                        <GameList title="Live now" idle="No games are being played right now." games={lists().live} live />
+                        <GameList title="Open challenges" idle="Nobody is waiting for a player." games={lists().open} />
+                    </Show>
                     <GameList title="Finished" idle="No finished games." games={lists().done} />
                 </div>
                 <Show when={boardOpen()}>
@@ -174,7 +187,7 @@ function GameList(props) {
     return (
         <section>
             <h2>{props.title}</h2>
-            <Show when={props.games.length} fallback={<p class="entry-empty">{gamesLoaded() ? props.idle : "Looking for games..."}</p>}>
+            <Show when={props.games.length} fallback={<p class="entry-empty">{gamesLoaded() || !HOSTED ? props.idle : "Looking for games..."}</p>}>
                 <ul>
                     <For each={props.games}>{(g) => <GameEntry game={g} live={props.live} />}</For>
                 </ul>
@@ -195,7 +208,9 @@ function GameEntry(props) {
                 ? (g.players[0] ? nameOf(g.players[0]) : "Open seat") + " vs " + (g.players[1] ? nameOf(g.players[1]) : "Open seat")
                 : (slot === 0 ? "Dragon" : "Dwarves") + ", " + (other ? "vs " + nameOf(other) : "waiting for an opponent");
         const status = props.live ? { text: "Watch", go: false, done: false } : gameStatus(g);
-        return { vs, status, face: slot === -1 ? g.players[0] || g.players[1] : other };
+        const seen = !g.local && slot !== -1 && !isDone(g) ? storeGet(seenKey(g.gid)) : null;
+        const fresh = seen !== null && movesSince(g.log, Number(seen), slot).length > 0;
+        return { vs, status, fresh, face: slot === -1 ? g.players[0] || g.players[1] : other };
     };
     return (
         <li>
@@ -204,6 +219,9 @@ function GameEntry(props) {
                     <Avatar user={info().face} />
                 </Show>
                 <span class="what">{info().vs}</span>
+                <Show when={info().fresh}>
+                    <span class="tag new">New moves</span>
+                </Show>
                 <span class={"tag" + (info().status.go ? " go" : "")}>{info().status.text}</span>
             </button>
         </li>

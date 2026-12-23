@@ -1,8 +1,9 @@
 // Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music and
 // sound switches, avatars, and the torn edges of paper.
-import { createMemo, createSignal } from "solid-js";
+import { children, createEffect, createMemo, createSignal, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { musicEnabled, setMusicEnabled } from "../audio.js";
+import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
 import { avatarOf } from "../ui/members.js";
 
@@ -22,9 +23,17 @@ export function Icon(props) {
 export function Wax(props) {
     return (
         <span class={"wax" + (props.kind ? " " + props.kind : "") + (props.class ? " " + props.class : "")} title={props.title}>
-            {props.icon ? <Icon name={props.icon} /> : <b>{props.children}</b>}
+            {props.icon ? <Icon name={props.icon} /> : <Letters>{props.children}</Letters>}
         </span>
     );
+}
+
+/** The letters or number of a seal, in its middle. */
+function Letters(props) {
+    let el;
+    const text = children(() => props.children);
+    createEffect(() => writeCentred(el, text.toArray().join("")));
+    return <b ref={el} />;
 }
 
 /** An ember orb: one action. `state` is "", "spent", "free", "plus", "next" or "pulse". */
@@ -32,11 +41,14 @@ export function Orb(props) {
     return <span class={"orb" + (props.state ? " " + props.state : "")} title={props.title} />;
 }
 
-/** A round paper token holding one icon (back, rules, resign...). */
+/** A round paper token holding one icon (back, rules, resign...). Its `label` shows in the phone's menu and while it is armed. */
 export function Token(props) {
     return (
         <button type="button" class={"token-btn" + (props.class ? " " + props.class : "")} title={props.title} aria-label={props.title} onClick={props.onClick}>
             {props.svg ? <span class="icon" aria-hidden="true" innerHTML={props.svg} /> : <Icon name={props.icon} />}
+            <Show when={props.label}>
+                <span class="label">{props.label}</span>
+            </Show>
         </button>
     );
 }
@@ -50,6 +62,7 @@ export function MusicToggle() {
         <Token
             svg={MUSIC_ICON}
             title={musicOn() ? "Music on" : "Music off"}
+            label={musicOn() ? "Music on" : "Music off"}
             class={musicOn() ? "" : "off"}
             onClick={() => {
                 setMusicEnabled(!musicOn());
@@ -64,6 +77,7 @@ export function SoundToggle() {
         <Token
             svg={SOUND_ICON}
             title={soundOn() ? "Sound on" : "Sound off"}
+            label={soundOn() ? "Sound on" : "Sound off"}
             class={soundOn() ? "" : "off"}
             onClick={() => {
                 Sfx.setMuted(soundOn());

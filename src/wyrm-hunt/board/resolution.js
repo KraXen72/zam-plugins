@@ -43,9 +43,13 @@ export class Resolution {
         this.smooth = 0;
     }
 
-    /** Records one frame's length; returns the new pixel ratio when it should change, otherwise null. */
-    sample(ms) {
-        if (ms > PAUSE_MS) return null;
+    /**
+     * Records one frame's length; returns the new pixel ratio when it should change, otherwise
+     * null. A `capped` frame (idle motion on a fast screen, drawn every other refresh) says
+     * nothing about what the board can hold at the screen's full rate, so it is not judged.
+     */
+    sample(ms, capped = false) {
+        if (capped || ms > PAUSE_MS) return null;
         this.frames.push(ms);
         if (this.frames.length < BATCH) return null;
 
