@@ -4,7 +4,8 @@
 // reads them back.
 import * as THREE from "three";
 
-const FPS = 30;
+/** The frames a second that a recording's keys lie on. */
+export const FPS = 30;
 const SMALLEST = 32767;
 
 /** How far a thinned-out track may stray from the one it came from: a rotation in radians, anything else in its own unit. */

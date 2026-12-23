@@ -6,7 +6,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { modelBytes } from "wyrm-assets";
+import { dwarfClips, modelBytes } from "wyrm-assets";
+import { readClip } from "../anim/recording.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
 /** Loads every model. `onModel(loaded, total)` is called after each one. */
@@ -15,24 +16,20 @@ export async function loadModels(onModel) {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let loaded = 0;
     const load = async (name) => {
-        const model = await loader.parseAsync(await gunzip(await modelBytes(name)), "");
+        const model = await loader.parseAsync(await modelBytes(name), "");
         loaded++;
         onModel?.(loaded, names.length);
         return model;
     };
     const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(names.map(load));
+    // the build keeps the clips apart from the model they came in, because they take less room that way
+    barbarian.animations = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
     const pieces = {};
     for (const node of scenery.scene.children) pieces[node.name] = node;
     mossify(scenery.scene);
     simplifyMaterials(scenery.scene);
     weather(scenery.scene);
     return { dragon, barbarian, knight, rogue, pieces };
-}
-
-/** The build gzips each model (see model-source.mjs); the browser's own DecompressionStream unpacks it. */
-function gunzip(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-    return new Response(stream).arrayBuffer();
 }
 
 /**

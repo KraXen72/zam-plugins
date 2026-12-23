@@ -5,16 +5,24 @@
 //   pnpm flat:wyrm-hunt dragon dwarves   only these (valley, dragon, dwarves, cards)
 //
 // The widget must be built first, and again afterwards to take in the new pictures. Labelled
-// copies of the figures' sheets go to _artifacts/flat/, to look them over.
+// copies of the figures' sheets go to _artifacts/flat/, to look them over, with the pictures as
+// PNGs in _artifacts/flat/lossless/, to compare the AVIFs with.
 import { build } from "esbuild";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { DESKTOP, DRAGON, DRAGON_HAND, launch, openScene, root, serveWidget } from "../jig.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const previewDir = join(root, "_artifacts", "flat");
 const GROUPS = ["valley", "dragon", "dwarves", "cards"];
+
+/** The AVIF quality (1 to 100) of a picture. The figures' sharp edges and small faces need the most. */
+function qualityOf(name) {
+    if (name === "valley") return 45;
+    return name.startsWith("card-") ? 57 : 60;
+}
 
 /** Takes the pictures in the widget's page (see bake-page.js). */
 async function takePictures(groups) {
@@ -32,19 +40,28 @@ async function takePictures(groups) {
     }
 }
 
-function writePictures(folder, extension, pictures) {
+const bytesOf = (dataUrl) => Buffer.from(dataUrl.split(",")[1], "base64");
+
+function writePngs(folder, pictures) {
     mkdirSync(folder, { recursive: true });
+    for (const [name, dataUrl] of Object.entries(pictures)) writeFileSync(join(folder, `${name}.png`), bytesOf(dataUrl));
+    console.log(folder);
+}
+
+/** Writes the pictures for the widget. AVIF needs about two thirds of WebP's bytes here for the same likeness. */
+async function writeAvifs(folder, pictures) {
     for (const [name, dataUrl] of Object.entries(pictures)) {
-        const bytes = Buffer.from(dataUrl.split(",")[1], "base64");
-        const file = join(folder, `${name}.${extension}`);
-        writeFileSync(file, bytes);
-        console.log(`${file}: ${(bytes.length / 1024).toFixed(1)} KB`);
+        const file = join(folder, `${name}.avif`);
+        // full colour detail: halving it blurs the figures' small red and gold parts
+        const { size } = await sharp(bytesOf(dataUrl)).avif({ quality: qualityOf(name), effort: 6, chromaSubsampling: "4:4:4" }).toFile(file);
+        console.log(`${file}: ${(size / 1024).toFixed(1)} KB`);
     }
 }
 
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!GROUPS.includes(name)) throw new Error(`no pictures named ${name}; there are ${GROUPS.join(", ")}`);
 const { pictures, previews, cutOff } = await takePictures(wanted.length ? wanted : GROUPS);
-writePictures(previewDir, "png", previews);
+writePngs(previewDir, previews);
+writePngs(join(previewDir, "lossless"), pictures);
 if (cutOff.length) throw new Error(`these poses are cut off by their cell's edge; change the sheet's halfSize or lift in camera.js:\n  ${cutOff.join("\n  ")}`);
-writePictures(here, "webp", pictures);
+await writeAvifs(here, pictures);

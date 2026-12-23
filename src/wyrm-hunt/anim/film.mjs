@@ -18,9 +18,8 @@ import { build } from "esbuild";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { inlineModelSource } from "../model-source.mjs";
 import { cachedModels, chromiumPath } from "./run.mjs";
 import { sourceHash } from "./source-hash.mjs";
 import { hasWindowsBrowser, openInWindows } from "./windows-browser.mjs";
@@ -36,6 +35,8 @@ const BATCH = 10;
 
 async function writePage() {
     const models = cachedModels(source);
+    // the filmed checkout's own, which gives its board the models the way it reads them
+    const { inlineModelSource } = await import(pathToFileURL(join(source, "model-source.mjs")));
     const result = await build({
         entryPoints: [join(here, "film-page.js")],
         bundle: true,

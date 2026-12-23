@@ -1,8 +1,10 @@
-// Packs the widget's script into the page as compactly as plain HTML text allows: gzipped,
-// then written as 7-bit text, with a small loader that unpacks and runs it.
+// Packs the widget's script and files into the page as compactly as plain HTML text allows:
+// compressed (see lzma.mjs), then written as 7-bit text, with a small loader that unpacks the
+// files and runs the script.
 
 import { transformSync } from "esbuild";
 import { gzipAsync } from "@gfx/zopfli";
+import { decodeLzma, encodeLzma } from "./lzma.mjs";
 
 /**
  * Gzips as small as the gzip format allows. Zopfli searches far longer than zlib's level 9
@@ -113,8 +115,35 @@ export function decodeText(text, length) {
 }
 
 /**
- * The script, gzipped and inlined as text (see encodeText), with a small loader that unpacks
- * it with the browser's DecompressionStream and runs it.
+ * The CRC-32 of some bytes, as gzip and PNG have it. LZMA itself does not notice damaged data.
+ *
+ * The widget's loader embeds this function's source, so it uses nothing from outside its body.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {number}
+ */
+export function checksum(bytes) {
+    const table = Int32Array.from({ length: 256 }, (_, value) => {
+        for (let i = 0; i < 8; i++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+        return value;
+    });
+    let sum = -1;
+    for (const byte of bytes) sum = (sum >>> 8) ^ table[(sum ^ byte) & 0xff];
+    return ~sum >>> 0;
+}
+
+/** The name the script goes by among the compressed files. */
+const SCRIPT = "script";
+
+/** The length of each file, by name. */
+const lengthsOf = (files) => Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, bytes.length]));
+
+/**
+ * The script and the files it needs, inlined as text (see encodeText), with a small loader that
+ * unpacks them. The script finds the files in window.packedFiles, by name (see packed-files.js).
+ *
+ * The text holds one LZMA stream with the script and `files.compressed` in a row, and then
+ * `files.stored` as they are: pictures and sounds, which are compressed already.
  *
  * Unpacking finishes after the iframe's load event, and Zam sends its first widget API
  * request (`capabilities`) on that event. The loader keeps every message that arrives while
@@ -122,10 +151,15 @@ export function decodeText(text, length) {
  * Without this, Zam's request times out and the widget gets no capabilities.
  *
  * @param {string} code
- * @returns {Promise<string>} HTML for the page's body
+ * @param {{ compressed?: Record<string, Uint8Array>, stored?: Record<string, Uint8Array> }} [files]
+ * @returns {string} HTML for the page's body
  */
-export async function packScript(code) {
-    const packed = await gzipSmallest(Buffer.from(code));
+export function packScript(code, { compressed = {}, stored = {} } = {}) {
+    const inStream = { [SCRIPT]: Buffer.from(code), ...compressed };
+    const contents = Buffer.concat(Object.values(inStream));
+    const stream = encodeLzma(contents);
+    const packed = Buffer.concat([stream, ...Object.values(stored)]);
+
     const loader = `(async () => {
         const queued = [];
         const keep = (e) => queued.push(e);
@@ -136,10 +170,24 @@ export async function packScript(code) {
             setTimeout(done, 100);
         });
         const decodeText = ${decodeText};
-        const bytes = decodeText(document.getElementById("packed-script").textContent, ${packed.length});
-        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+        const checksum = ${checksum};
+        const decodeLzma = ${decodeLzma};
+        const text = document.getElementById("packed-script");
+        const packed = decodeText(text.textContent, ${packed.length});
+        text.remove();
+        if (checksum(packed) !== ${checksum(packed)}) throw new Error("the widget's packed data is damaged");
+
+        const files = {};
+        const cut = (bytes, at, lengths) => {
+            for (const name in lengths) files[name] = bytes.slice(at, (at += lengths[name]));
+        };
+        cut(decodeLzma(packed, ${contents.length}), 0, ${JSON.stringify(lengthsOf(inStream))});
+        cut(packed, ${stream.length}, ${JSON.stringify(lengthsOf(stored))});
+        window.packedFiles = files;
+
         const script = document.createElement("script");
-        script.textContent = await new Response(stream).text();
+        script.textContent = new TextDecoder().decode(files.${SCRIPT});
+        delete files.${SCRIPT};
         document.body.appendChild(script);
         removeEventListener("message", keep);
         for (const e of queued) dispatchEvent(new MessageEvent("message", { data: e.data, origin: e.origin, source: e.source, ports: [...e.ports] }));

@@ -17,8 +17,8 @@ import stamp from "./sounds/stamp.mp3";
 import bookOpen from "./sounds/book-open.mp3";
 import bookClose from "./sounds/book-close.mp3";
 import page from "./sounds/page.mp3";
-import menuMusic from "./sounds/music-menu.mp3";
-import gameMusic from "./sounds/music-game.mp3";
+import menuMusic from "./sounds/music-menu.webm";
+import gameMusic from "./sounds/music-game.webm";
 
 const SOUNDS = { hover, pick, unpick, lock, draw, click, tick, stamp, bookOpen, bookClose, page };
 const MUSIC = { menu: menuMusic, game: gameMusic };
@@ -103,8 +103,8 @@ export function sound(name, { v = 1, rate = 1, gap = 40 } = {}) {
 }
 
 /**
- * The part of a decoded loop between its first and last audible sample. MP3 encoders pad
- * the start and end with silence, which would leave a gap at every repeat.
+ * The part of a decoded loop between its first and last audible sample. Encoders pad the
+ * start and end with silence, which would leave a gap at every repeat.
  */
 function audibleRange(buffer) {
     const data = buffer.getChannelData(0);

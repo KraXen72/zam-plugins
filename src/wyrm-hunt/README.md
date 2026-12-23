@@ -30,7 +30,17 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
-The dragon model is in `models/`. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt, then gzip, which the browser unpacks with `DecompressionStream`). Later builds reuse that cache until `build.mjs` changes.
+The dragon model is in `models/`. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt). Later builds reuse that cache until `build.mjs` changes.
+
+## How the widget is packed
+
+A widget is a single HTML file, so its size is what players download. The build makes it small in three steps:
+
+1. **Each asset gets the format that suits it.** Pictures are AVIF and music is Opus. The animations are stored as recordings, whose numbers are arranged so that they compress well (`anim/pack-recording.js`).
+2. **Everything that is not compressed yet goes into one LZMA stream:** the script, the styles, the models and the animations (`lzma.mjs`). Pictures and sounds follow it unchanged.
+3. **The result becomes text that holds 7 bits in each byte**, where base64 holds 6 (`encodeText` in `pack.mjs`).
+
+A small loader in the page undoes steps 2 and 3 while the loading screen shows, and then runs the script. The script gets the unpacked files from `packed-files.js`. Nothing is unpacked during play.
 
 ## Files
 
@@ -51,7 +61,8 @@ The dragon model is in `models/`. The first build downloads the other models int
 | `models/` | The dragon model, with its source and licence. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
-| `build.mjs` | Downloads, trims and compresses the models (with `pack.mjs` and `model-source.mjs`), then bundles everything into the widget. |
+| `build.mjs` | Downloads, trims and compresses the models (with `model-source.mjs`), then bundles everything into the widget. |
+| `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `jig.mjs`, `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |
 | `design/` | Design mockups. They are not part of the widget. |
 | `credits.mjs` | Every third-party asset, library and font in the widget, with its licence. |

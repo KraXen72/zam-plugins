@@ -38,7 +38,7 @@ export const ASSETS = {
         url: "https://poly.pizza/m/WIOTISRjeX",
         license: "CC-BY-3.0",
         changes: "compressed, recoloured and reposed",
-        files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.webp"],
+        files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.avif"],
     },
     icons: {
         use: "Icons",
@@ -65,7 +65,7 @@ export const ASSETS = {
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "flat/{dwarf*,card-*}.webp"],
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "flat/{dwarf*,card-*}.avif"],
     },
     hexagons: {
         use: "Valley tiles and scenery",
@@ -73,7 +73,7 @@ export const ASSETS = {
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**", "flat/{valley,card-*}.webp"],
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**", "flat/{valley,card-*}.avif"],
     },
     kenney: {
         use: "UI sounds",
@@ -89,7 +89,7 @@ export const ASSETS = {
         author: "RandomMind",
         url: "https://opengameart.org/users/randommind",
         license: "CC0-1.0",
-        files: ["sounds/music-menu.mp3"],
+        files: ["sounds/music-menu.webm"],
     },
     "music-game": {
         use: "Game music",
@@ -97,7 +97,7 @@ export const ASSETS = {
         author: "RandomMind",
         url: "https://opengameart.org/users/randommind",
         license: "CC0-1.0",
-        files: ["sounds/music-game.mp3"],
+        files: ["sounds/music-game.webm"],
     },
 };
 

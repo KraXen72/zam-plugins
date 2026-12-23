@@ -6,7 +6,6 @@ import { cellSize, DISTANCE, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, T
 const OVERSAMPLING = 4;
 /** The colour the valley fades into, so its picture has no hard edge on a tall or wide screen. */
 const HAZE = "#1c2a38";
-const FIGURE_QUALITY = 0.86;
 /** How bright the light in front of the figures is. The dragon is dark, and the dwarves wear pale steel. */
 const FRONT_LIGHT = { dragon: 2.9, dwarf: 1.1 };
 
@@ -20,7 +19,7 @@ const GROUPS = {
 
 
 /**
- * Takes the pictures of the named groups. Returns each as a WebP data URL, by file name; each
+ * Takes the pictures of the named groups. Returns each as a PNG data URL, by file name; each
  * figure's sheet on grass with its poses labelled, to look over; and the poses that are cut off
  * by their cell's edge.
  */
@@ -111,7 +110,7 @@ function bakeValley(board, { pictures }) {
     renderer.shadowMap.needsUpdate = true;
     composer.render(0.016);
 
-    pictures.valley = shrink(renderer.domElement, width, height).toDataURL("image/webp", 0.72);
+    pictures.valley = shrink(renderer.domElement, width, height).toDataURL("image/png");
 
     // the figures' pictures need a clear ground and no haze
     Object.assign(scene, { background, fog });
@@ -207,7 +206,7 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, frontLig
     });
     renderer.dispose();
 
-    result.pictures[sheetName] = sheet.toDataURL("image/webp", FIGURE_QUALITY);
+    result.pictures[sheetName] = sheet.toDataURL("image/png");
     result.previews[sheetName] = previewOf(sheet, cell, names);
 }
 
@@ -272,6 +271,6 @@ async function bakeCards(board, { pictures }) {
         const scale = Math.min(1, widest / image.width);
         const canvas = newCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
         drawSmooth(image, canvas);
-        pictures["card-" + kind] = canvas.toDataURL("image/webp", 0.75);
+        pictures["card-" + kind] = canvas.toDataURL("image/png");
     }
 }
