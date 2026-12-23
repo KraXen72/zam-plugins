@@ -195,5 +195,18 @@ window.record = (count, fps, caption = false) => {
 
 await document.fonts.load("700 40px Almendra");
 window.board = board;
-window.scenes = Object.fromEntries(Object.entries(SCENES).map(([name, s]) => [name, { views: Object.keys(s.views), title: s.title, length: s.length, reel: s.reel === false ? null : s.reel || Object.keys(s.views)[0] }]));
+window.listScenes = () => Object.fromEntries(Object.entries(SCENES).map(([name, s]) => [name, { views: Object.keys(s.views), title: s.title, length: s.length, reel: s.reel === false ? null : s.reel || Object.keys(s.views)[0] }]));
 window.filmReady = true;
+
+/** In a browser on Windows, runs the calls that film.mjs hands out (see windows-browser.mjs) until there are no more. */
+async function runCalls() {
+    for (;;) {
+        const call = await (await fetch("/next")).json();
+        if (!call) return window.close();
+        const result = await Promise.resolve()
+            .then(() => window[call.name](...call.args))
+            .then((value) => ({ value }), (error) => ({ error: error.stack || String(error) }));
+        await fetch("/result", { method: "POST", body: JSON.stringify(result) });
+    }
+}
+if (new URLSearchParams(location.search).has("calls")) runCalls();

@@ -134,14 +134,14 @@ export const SCENES = {
     },
     crossbow: {
         title: "Crossbow shot and reload",
-        reel: "dwarf",
+        reel: "archer",
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [0, 2] }, { pos: [-2, 1] }, { pos: [1, 0] }] },
         moves: [
             { at: 0.4, fx: [{ t: "attack", k: "crossbow", by: [0], targets: [-1] }] },
             { at: 2.0, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
         ],
         length: 6.6,
-        views: { side: { eye: [6.2, 2.0, 1.8], at: [0, 0.7, 1.5] }, dwarf: { eye: [2.3, 1.3, 5.2], at: [0, 0.6, 3.3] } },
+        views: { side: { eye: [6.2, 2.0, 1.8], at: [0, 0.7, 1.5] }, dwarf: { eye: [2.3, 1.3, 5.2], at: [0, 0.6, 3.3] }, archer: { eye: [2.1, 1.25, 1.75], at: [-0.1, 0.5, 3.2] } },
     },
     net: {
         title: "The net, and breaking free",
@@ -202,7 +202,7 @@ export const SCENES = {
         game: FACE_OFF,
         moves: [{ at: 0.4, fx: [], winner: DRAGON, reason: "time" }],
         length: 7,
-        views: { front: { eye: [2.6, 2.4, 7.6], at: [0, 1.4, 0] } },
+        views: { front: { eye: [1.2, 2.2, 5.9], at: [0, 1.5, 0] } },
     },
     game: {
         title: "A turn from the game's camera",
