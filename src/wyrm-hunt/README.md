@@ -66,6 +66,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `jig.mjs`, `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |
 | `design/` | Design mockups. They are not part of the widget. |
+| `ART_DIRECTION.md` | How the game should look and move. |
 | `credits.mjs` | Every third-party asset, library and font in the widget, with its licence. |
 | `attribution.mjs` | Checks the widget's files against `credits.mjs` and generates the credits. |
 
