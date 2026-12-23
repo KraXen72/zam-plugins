@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
+import { Blender } from "./blend.js";
 import { checkClip } from "./check.js";
 import { BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
@@ -266,13 +267,14 @@ function startViewer() {
     }
     let current = actions.idle;
     current.play();
+    const blender = new Blender(current);
     const states = dragonStates((to, from) => {
         const next = actions[to];
         next.reset();
         // a bite from the rear skips its wind-up, and a breath from the inhale its draw, as on the board
         next.time = CLIP_START_AFTER[from + ">" + to] || 0;
         next.play();
-        current.crossFadeTo(next, 0.2, false);
+        blender.fadeTo(next, 0.2);
         current = next;
         label.textContent = to;
     });
@@ -324,7 +326,9 @@ function startViewer() {
 
     const clock = new THREE.Clock();
     renderer.setAnimationLoop(() => {
-        mixer.update(clock.getDelta() * speed);
+        const dt = clock.getDelta() * speed;
+        blender.update(dt);
+        mixer.update(dt);
         renderer.render(scene, camera);
     });
 }

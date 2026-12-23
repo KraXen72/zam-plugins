@@ -107,22 +107,57 @@ function step(dt, draw) {
     board.composer.render = render;
 }
 
+/** Plays the next 60th of a second of the open scene, with the moves due in it. */
+function advance(draw) {
+    const { scene, game } = running;
+    while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
+        const move = scene.moves[running.next++];
+        move.change?.(game);
+        board.play(move.fx, move.winner, move.reason, () => {});
+        board.update(viewOf(game, false));
+    }
+    step(1 / 60, draw);
+    running.t += 1 / 60;
+}
+
+/**
+ * Plays the open scene without drawing it and returns its hardest jolts: where a joint's
+ * velocity changes most from one 60th of a second to the next (units a second), as
+ * { figure, bone, t, jolt }, the worst of each figure in each fifth of a second, hardest first.
+ * A blow that lands is a jolt and should be; one at any other time is a pop.
+ */
+window.jolts = () => {
+    const figures = [["dragon", board.dragon], ...board.dwarves.map((d, i) => [DWARVES[i].name, d])];
+    const tracks = figures.flatMap(([figure, { figure: root, bones }]) =>
+        Object.values(bones)
+            .filter((bone) => !/IK|control|handslot/.test(bone.name))
+            .map((bone) => ({ figure, root, bone, at: null, velocity: null })),
+    );
+    const worst = new Map();
+    for (const frames = Math.round(running.scene.length * 60); running.t * 60 < frames; ) {
+        advance(false);
+        for (const { figure } of [board.dragon, ...board.dwarves]) figure.updateMatrixWorld(true);
+        for (const track of tracks) {
+            if (!track.root.visible) continue;
+            const at = new THREE.Vector3().setFromMatrixPosition(track.bone.matrixWorld);
+            const velocity = track.at && at.clone().sub(track.at).multiplyScalar(60);
+            if (velocity && track.velocity) {
+                const jolt = velocity.distanceTo(track.velocity);
+                const key = track.figure + Math.floor(running.t * 5);
+                if (!worst.has(key) || worst.get(key).jolt < jolt) worst.set(key, { figure: track.figure, bone: track.bone.name, t: running.t, jolt });
+            }
+            Object.assign(track, { at, velocity });
+        }
+    }
+    return [...worst.values()].sort((a, b) => b.jolt - a.jolt);
+};
+
 /** Records `count` frames, one every 1/fps seconds, as JPEG data URLs. The board itself always steps at 60 a second. */
 window.record = (count, fps) => {
-    const { scene, game } = running;
     const frames = [];
     const steps = Math.round(60 / fps);
     for (let f = 0; f < count; f++) {
-        for (let k = 0; k < steps; k++) {
-            while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
-                const move = scene.moves[running.next++];
-                move.change?.(game);
-                board.play(move.fx, move.winner, move.reason, () => {});
-                board.update(viewOf(game, false));
-            }
-            step(1 / 60, k === steps - 1);
-            running.t += 1 / 60;
-        }
+        for (let k = 0; k < steps; k++) advance(k === steps - 1);
         frames.push(board.canvas.toDataURL("image/jpeg", 0.92));
     }
     return frames;

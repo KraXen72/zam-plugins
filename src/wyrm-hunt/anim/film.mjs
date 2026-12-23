@@ -6,6 +6,7 @@
 // env FPS=n (default 30), SIZE=WxH (default 800x520), OUT=folder,
 //     PLAIN=1 shows the figures on bare ground, brightly lit: several times quicker,
 //     STRIP=n also writes a contact sheet of n frames a second, FROM=s TO=s limit the strip,
+//     JOLTS=n films nothing and lists each scene's n hardest jolts instead (see film-page.js),
 //     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare.
 //
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
@@ -100,7 +101,13 @@ try {
         if (!scenes[name]) throw new Error("no scene " + name + "; scenes: " + Object.keys(scenes).join(", "));
         return (view ? [view] : scenes[name].views).map((v) => [name, v]);
     });
-    for (const [name, view] of jobs) await film(page, name, view);
+    if (process.env.JOLTS) {
+        for (const name of new Set(jobs.map(([scene]) => scene))) {
+            const jolts = await page.evaluate(([n, w, h]) => (window.openScene(n, w, h), window.jolts()), [name, width, height]);
+            console.log("== " + name);
+            for (const { figure, bone, t, jolt } of jolts.slice(0, Number(process.env.JOLTS))) console.log(`${jolt.toFixed(1)}  ${figure} ${bone}  at ${t.toFixed(2)}s`);
+        }
+    } else for (const [name, view] of jobs) await film(page, name, view);
 } finally {
     await browser.close();
 }

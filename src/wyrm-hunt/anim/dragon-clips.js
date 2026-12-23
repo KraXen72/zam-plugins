@@ -1166,10 +1166,11 @@ const FLY_HEAD_PITCH = -0.15;
  *   sweep   swings the span forward
  *   fan     spreads the fingers: 1 wide .. 0 swept back together
  *   twist   tips the trailing edge down, feathering the wing; negative cups it to brake
+ *   flex    bends the fingers up (towards the back) or, negative, down: the air holds them back, so the tips trail the stroke
  * The elbow points back and the skin's inner edge runs back along the flank. `weight` blends
  * from the current pose (the stance's folded wing), `fingerWeight` the fingers alone.
  */
-function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist = 0 }, weight = 1, fingerWeight = weight) {
+function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist = 0, flex = 0 }, weight = 1, fingerWeight = weight) {
     const shoulder = rig.B["Arm" + side].getWorldPosition(new THREE.Vector3());
     const up = V(-s * Math.sin(stroke), Math.cos(stroke), 0);
     const out = V(s * Math.cos(stroke), Math.sin(stroke), 0).applyAxisAngle(up, -s * sweep);
@@ -1177,7 +1178,7 @@ function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist
     const chord = back.clone().multiplyScalar(Math.cos(twist)).addScaledVector(up, -Math.sin(twist));
     const fingers = (i) => {
         const a = FLY_FAN_SHUT[i] + (FLY_FAN_OPEN[i] - FLY_FAN_SHUT[i]) * fan;
-        return out.clone().multiplyScalar(Math.cos(a)).addScaledVector(chord, Math.sin(a));
+        return out.clone().multiplyScalar(Math.cos(a)).addScaledVector(chord, Math.sin(a)).addScaledVector(up, flex);
     };
     const elbow = out.clone().multiplyScalar(0.5).addScaledVector(back, 0.6).addScaledVector(up, 0.25);
     const edge = shoulder.clone().addScaledVector(out, 0.3).addScaledVector(back, 0.75);
@@ -1199,6 +1200,7 @@ function flyStroke(p) {
         sweep: keys(p, [[0, 0], [0.3, 0.25], [FLY_DOWN, 0.2], [0.66, -0.2], [1, 0]]),
         fan: keys(p, [[FLY_DOWN, 1], [0.62, 0.35], [0.92, 1]]),
         twist: keys(p, [[0, 0], [0.22, -0.15], [FLY_DOWN, 0], [0.62, 0.4], [0.92, 0.05], [1, 0]]),
+        flex: keys(p, [[0, -0.1], [0.24, 0.42], [FLY_DOWN, 0.12], [0.6, -0.4], [0.86, -0.28], [1, -0.1]]),
     };
 }
 
@@ -1346,6 +1348,7 @@ export const takeoff = {
             sweep: keys(t, [[0.64, 0], [0.85, 0.3], [0.93, 0.25], [1.12, -0.2], [TAKEOFF_TIME, 0]]),
             fan: keys(t, [[0.12, 0], [0.3, 0.1], [0.52, 1], [0.93, 1], [1.1, 0.35], [1.28, 1]]),
             twist: keys(t, [[0.12, 0.9], [0.32, 0.8], [0.52, 0], [0.64, 0], [0.8, -0.15], [0.93, 0], [1.1, 0.4], [1.28, 0.05], [TAKEOFF_TIME, 0]]),
+            flex: keys(t, [[0.2, 0], [0.4, -0.3], [0.6, 0], [0.8, 0.45], [0.95, 0.1], [1.12, -0.4], [TAKEOFF_TIME, -0.1]]),
         };
         const open = keys(t, [[0.1, 0], [0.32, 1]]);
         flightCrouch(rig, Math.min(0, lift), forward);
@@ -1423,6 +1426,7 @@ export const land = {
             sweep: keys(t, [[0, 0], [0.22, 0.55], [0.48, 0.65], [LAND_TOUCHDOWN, 0.4]]),
             twist: keys(t, [[0, 0], [0.22, -0.7], [0.48, -0.9], [LAND_TOUCHDOWN, -0.4]]),
             reach: keys(t, [[0.48, 1], [LAND_TOUCHDOWN, 0.9]]),
+            flex: keys(t, [[0, -0.1], [0.3, 0.4], [0.5, 0.3], [LAND_TOUCHDOWN, 0]]),
         };
         // the wrists come down faster and faster, onto the ground at LAND_SLAM
         const fall = Math.min(1, Math.max(0, (t - LAND_TOUCHDOWN) / (LAND_SLAM - LAND_TOUCHDOWN)));

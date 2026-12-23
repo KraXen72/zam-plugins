@@ -163,6 +163,20 @@ export const SCENES = {
         length: 5.4,
         views: { side: SIDE, front: FRONT, dwarf: { eye: [3.4, 1.9, 3.6], at: [0, 0.35, 1.7] } },
     },
+    burnt: {
+        title: "Two dwarves die in the fire",
+        game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [0, 2] }, { pos: [-2, 1] }, { pos: [0, 1] }] },
+        moves: [
+            { at: 0.4, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: [2, 0] }] },
+            {
+                at: 1.8,
+                fx: [{ t: "hit", target: 2, dmg: 3 }, { t: "dead", target: 2 }, { t: "hit", target: 0, dmg: 3 }, { t: "dead", target: 0 }],
+                change: (g) => [0, 2].forEach((i) => Object.assign(g.dwarves[i], { hp: 0, alive: false })),
+            },
+        ],
+        length: 5.6,
+        views: { side: { eye: [6.2, 2.8, 2.6], at: [0, 0.5, 1.4] } },
+    },
     "dragon-dies": {
         title: "The dragon falls and the dwarves cheer",
         game: { dragon: { pos: [0, 0], left: 1 }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1] }, { pos: [-1, 0] }] },
