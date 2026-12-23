@@ -45,7 +45,7 @@ const NET_GONE = 0.7;
 /** At most how far from the dragon a dwarf on the next hex stands (its centre is √3 away, the hex after that twice as far). */
 const NEAR_HEX = 2.5;
 /** About how far ahead of the dragon's centre breatheClose holds its jaws (measured on the clip). */
-const CLOSE_MOUTH_AHEAD = 0.83;
+const CLOSE_MOUTH_AHEAD = 0.76;
 
 /** The cubic curve through keys [[time, value, slope], ...] (slope per unit of time) at time `s`; outside the keys it holds the end values. */
 function curve(s, list) {
@@ -687,7 +687,7 @@ export const dragonMethods = {
      * dwarves in the line: each reacts when the flames reach him (see fireReactions). A dwarf
      * with others behind him dives flat under the fire; the last one in the line raises his guard
      * and the fire parts around him. A dwarf on the next hex who turns the fire aside or takes it
-     * is breathed on from close: the dragon keeps its head low and back (breatheClose) and the
+     * is breathed on from close: the dragon keeps its head back, bowed at him (breatheClose), and the
      * flame strikes him there, on his guard's face or his chest, before it flows on past him
      * (see fireStrikePoint). The dwarves in `dying` fall as it reaches them. Returns the seconds until the fire has reached the last of them.
      */

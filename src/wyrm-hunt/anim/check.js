@@ -253,6 +253,7 @@ export function checkClip(dragon, mixer, clip) {
 /** Pairs of body parts whose surfaces must never cross. */
 const SURFACE_PAIRS = [
     ["wingL", "wingR"],
+    ["head", "neck"],
     ["wingL", "head"],
     ["wingR", "head"],
     ["wingL", "neck"],
