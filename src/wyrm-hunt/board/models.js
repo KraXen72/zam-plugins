@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { dwarfClips, modelBytes } from "wyrm-assets";
 import { readClip } from "../anim/recording.js";
@@ -259,33 +259,6 @@ function mergeParts(root) {
 }
 
 const skinnedMaterials = new Map();
-
-/**
- * Draws the dragon as two meshes, its body and its glowing eyes, on one skeleton. The body's
- * parts differ only in colour, which moves into the vertices.
- */
-export function mergeDragon(root) {
-    const skinned = [];
-    root.traverse((o) => {
-        if (!o.isSkinnedMesh) return;
-        skinned.push(o);
-    });
-    let body = null;
-    mergeSkinned(root, skinned, [], (material, geometry) => {
-        if (material.name === "Yellow") return material;
-        const { r, g, b } = material.color;
-        const colours = new Float32Array(geometry.attributes.position.count * 3);
-        for (let i = 0; i < colours.length; i += 3) colours.set([r, g, b], i);
-        geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-        if (!body) {
-            body = material.clone();
-            body.name = "Body";
-            body.color.set("#ffffff");
-            body.vertexColors = true;
-        }
-        return body;
-    });
-}
 
 /**
  * Replaces the meshes `skinned` and `rigid` (each a child of a bone) under `root` with one
@@ -622,14 +595,14 @@ export const DWARF_HEIGHT = 1.0;
  * and tail curled, so it fits on about one hex. The model faces +Z; its left wing is on +X.
  */
 export function poseDragon(root, bones) {
-    root.traverse((o) => {
-        if (o.isSkinnedMesh) o.skeleton.pose();
-    });
     root.updateWorldMatrix(true, true);
     for (const [side, s] of [
         ["L", 1],
         ["R", -1],
     ]) {
+        // off the ground the hand folds back along the wing's edge (the rig plants it)
+        rotateWorld(bones["Claw" + side], AXIS_X, 0.35);
+        rotateWorld(bones["Claw" + side], AXIS_Y, s * 1.0);
         rotateWorld(bones["Arm" + side], AXIS_Z, s * 1.1);
         rotateWorld(bones["Arm" + side], AXIS_Y, s * 0.6);
     }
@@ -641,23 +614,88 @@ export function poseDragon(root, bones) {
     rotateWorld(bones.Spine008, AXIS_X, 0.21);
 }
 
-export function recolourDragon(root) {
-    const colours = {
-        DarkGreen: "#a3241a",
-        Green: "#5c1711",
-        Red: "#3b0d0a",
-        Yellow: "#ffc94a",
+/** How many scales wide the tiling picture of the hide is, and how often it repeats along half the model's length. */
+const HIDE_SCALES = 9;
+const HIDE_REPEATS = 9;
+
+/**
+ * Covers the dragon's hide in scales: a tiling picture, projected along the three axes of the
+ * bind pose so the model needs no texture coordinates and the scales stay put when it moves.
+ * The alpha of the vertex colours says how strongly the scales show (see models/sculpt.mjs).
+ */
+function scaleHide(shader) {
+    hideTexture ||= scalesTexture();
+    shader.uniforms.hideTex = { value: hideTexture };
+    shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vHidePos;\nvarying vec3 vHideNormal;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHidePos = position;\nvHideNormal = normal;");
+    shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform sampler2D hideTex;\nvarying vec3 vHidePos;\nvarying vec3 vHideNormal;")
+        .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+vec3 hAt = vHidePos * ${HIDE_REPEATS}.0;
+vec3 hAxis = pow(abs(vHideNormal), vec3(4.0));
+hAxis /= hAxis.x + hAxis.y + hAxis.z;
+float hScale = dot(hAxis, vec3(texture2D(hideTex, hAt.zy).r, texture2D(hideTex, hAt.xz).r, texture2D(hideTex, hAt.xy).r));
+diffuseColor.rgb *= mix(1.0, mix(0.5, 1.35, hScale), vColor.a);`,
+        );
+}
+
+let hideTexture = null;
+
+/** A tiling picture of pebbly scales: bright bumps of uneven brightness with dark grooves between them. */
+function scalesTexture() {
+    const size = 256;
+    const random = (x, y, n) => {
+        const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
+        return v - Math.floor(v);
     };
+    const data = new Uint8Array(size * size * 4);
+    for (let j = 0; j < size; j++)
+        for (let i = 0; i < size; i++) {
+            const x = (i / size) * HIDE_SCALES;
+            const y = (j / size) * HIDE_SCALES;
+            // the nearest scale and the next one: they meet where both are equally far
+            let near = 9;
+            let next = 9;
+            let tone = 0;
+            for (let b = Math.floor(y) - 1; b <= Math.floor(y) + 1; b++)
+                for (let a = Math.floor(x) - 1; a <= Math.floor(x) + 1; a++) {
+                    const [u, v] = [(a + HIDE_SCALES) % HIDE_SCALES, (b + HIDE_SCALES) % HIDE_SCALES];
+                    const d = Math.hypot(x - a - 0.5 - 0.7 * (random(u, v, 1) - 0.5), y - b - 0.5 - 0.7 * (random(u, v, 2) - 0.5));
+                    if (d < near) {
+                        next = near;
+                        near = d;
+                        tone = random(u, v, 3);
+                    } else if (d < next) next = d;
+                }
+            const bump = THREE.MathUtils.smoothstep(next - near, 0, 0.35);
+            data.fill(255 * bump * (0.5 + 0.3 * tone + 0.2 * (1 - near)), (j * size + i) * 4, (j * size + i) * 4 + 3);
+            data[(j * size + i) * 4 + 3] = 255;
+        }
+    const texture = new THREE.DataTexture(data, size, size);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+/** How brightly the dragon's eyes glow while it lives: a little, so their colours still show. */
+export const EYE_GLOW = 0.3;
+
+/** Gives the dragon materials of its own: its scaly hide, and eyes that glow. */
+function dressDragon(root) {
     root.traverse((o) => {
         if (!o.isMesh) return;
         o.material = o.material.clone();
-        const c = colours[o.material.name];
-        if (c) o.material.color.set(c);
-        if (o.material.name === "Yellow") {
-            o.material.emissive = new THREE.Color("#ff9a1f");
-            o.material.emissiveIntensity = 1.4;
-        }
-        o.material.roughness = 0.55;
+        if (o.material.name === "Eyes") {
+            o.material.emissive.set("#ff9a1f");
+            o.material.emissiveIntensity = EYE_GLOW;
+        } else o.material.onBeforeCompile = scaleHide;
     });
 }
 
@@ -666,10 +704,9 @@ export const DRAGON_LENGTH = 1.95;
 export const BASE_HEIGHT = 0.09;
 
 // The tips of the upper and lower jaw, in the space of the bones that carry them (Head001 and
-// Jaw002). The bones end well behind the snout, so these come from the mesh: the skinned
-// vertex furthest forward on each jaw (run.mjs mouth measures them again).
-const UPPER_JAW_TIP = new THREE.Vector3(0, 0.0203, 0.0021);
-const LOWER_JAW_TIP = new THREE.Vector3(-0.0009, 0.0164, -0.0019);
+// Jaw002). The bones end well behind the snout, so these come from the sculpt (models/sculpt.mjs).
+const UPPER_JAW_TIP = new THREE.Vector3(0, 18.83, 5.58);
+const LOWER_JAW_TIP = new THREE.Vector3(0, 14.26, 0.49);
 
 /** Where fire leaves the dragon: between the tips of its jaws, in world space, as the jaws are posed now. */
 export function mouthTip(bones, out = new THREE.Vector3()) {
@@ -679,7 +716,7 @@ export function mouthTip(bones, out = new THREE.Vector3()) {
 }
 
 /**
- * The game's dragon: recoloured, smooth-shaded, posed like the miniature and scaled to
+ * The game's dragon: with its hide and eyes, posed like the miniature and scaled to
  * DRAGON_LENGTH, standing on the ground at the origin and facing +Z. `model` is the group
  * to move and turn; `root` is the skinned scene inside it; `bones` maps bone names to bones.
  */
@@ -689,15 +726,10 @@ export function buildDragon(m) {
     root.traverse((o) => {
         if (o.isBone) bones[o.name] = o;
     });
-    recolourDragon(root);
-    // smooth shading: weld the faceted low-poly surface and recompute its normals
-    root.traverse((o) => {
-        if (!o.isSkinnedMesh) return;
-        const geo = o.geometry.clone();
-        geo.deleteAttribute("normal");
-        o.geometry = mergeVertices(geo, 1e-4);
-        o.geometry.computeVertexNormals();
-    });
+    dressDragon(root);
+    // both meshes, the hide and the eyes, move with one skeleton
+    const [hide, eyes] = root.getObjectsByProperty("isSkinnedMesh", true);
+    eyes.bind(hide.skeleton, hide.bindMatrix);
     poseDragon(root, bones);
 
     // scale so the body is DRAGON_LENGTH long, and stand it on its base; the bones give

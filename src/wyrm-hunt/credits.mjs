@@ -32,12 +32,12 @@ export const LICENSES = {
  */
 export const ASSETS = {
     dragon: {
-        use: "Dragon",
+        use: "Dragon's skeleton",
         title: "Dragon Rigged",
         author: "na3ee1",
         url: "https://poly.pizza/m/WIOTISRjeX",
         license: "CC-BY-3.0",
-        changes: "compressed, recoloured and reposed",
+        changes: "a new model on its bones, reposed",
         files: ["models/dragon.glb", "flat/{dragon,flight,card-*}.avif"],
     },
     icons: {

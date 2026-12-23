@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_SHIELD, buildDragon, buildNet, mergeDragon, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
+import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
 import { Blender } from "../anim/blend.js";
@@ -110,7 +110,6 @@ export const dragonMethods = {
             actions[name] = action;
         }
         actions.idle.play();
-        mergeDragon(root);
         // a one-shot clip that has played out hands over to the next state (see dragon-states.js)
         mixer.addEventListener("finished", (e) => {
             const D = this.dragon;
@@ -227,7 +226,7 @@ export const dragonMethods = {
         D.fallAt = null;
         D.fadeUntil = 0;
         D.model.position.set(0, 0, 0);
-        for (const mat of D.materials) if (mat.name !== "Yellow") mat.emissive.setRGB(0, 0, 0);
+        for (const mat of D.materials) if (mat.name !== "Eyes") mat.emissive.setRGB(0, 0, 0);
         D.mixer.stopAllAction();
         D.blender.start(D.actions.idle.reset().play());
         D.clip = "idle";
@@ -340,7 +339,7 @@ export const dragonMethods = {
             // a deep red glow, not so bright that the whole dragon turns orange
             const glow = D.hurtRed ? D.hurt * 0.7 : 0;
             for (const mat of D.materials)
-                if (mat.name !== "Yellow")
+                if (mat.name !== "Eyes")
                     mat.emissive.setRGB(glow, glow * 0.05, 0);
             // the blow knocks the whole body back, it rebounds once and settles as D.hurt dies away
             const knock = 0.1 * D.hurt * Math.sin(((t - D.hurtAt) * Math.PI * 2) / 0.5);
@@ -353,7 +352,7 @@ export const dragonMethods = {
         } else if (D.dimmed) {
             // a new game after a fallen dragon: light its eyes again
             D.dimmed = false;
-            for (const mat of D.materials) if (mat.name === "Yellow") mat.emissiveIntensity = 1.4;
+            for (const mat of D.materials) if (mat.name === "Eyes") mat.emissiveIntensity = EYE_GLOW;
         }
     },
 
@@ -511,7 +510,7 @@ export const dragonMethods = {
         const s = D.fall;
         D.dimmed = true;
         for (const mat of D.materials)
-            if (mat.name === "Yellow") mat.emissiveIntensity = 1.4 * (1 - smooth((s - FALL_IMPACT) / 1.1)) + 0.05;
+            if (mat.name === "Eyes") mat.emissiveIntensity = EYE_GLOW * (1 - smooth((s - FALL_IMPACT) / 1.1));
 
         if (before < FALL_IMPACT && s >= FALL_IMPACT) {
             this.cue("thud");

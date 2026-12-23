@@ -21,6 +21,8 @@ const GROUPS = ["valley", "dragon", "dwarves", "cards"];
 /** The AVIF quality (1 to 100) of a picture. The figures' sharp edges and small faces need the most. */
 function qualityOf(name) {
     if (name === "valley") return 45;
+    // the dragon's scales hide the coding's flaws, and would double its pictures' size at 60
+    if (name === "dragon" || name === "flight") return 46;
     return name.startsWith("card-") ? 57 : 60;
 }
 

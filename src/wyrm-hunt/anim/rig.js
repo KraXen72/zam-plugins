@@ -112,6 +112,8 @@ export class DragonRig {
         this.restInRoot = new Map(
             this.bones.map((bone) => [bone, { q: rootQ.clone().multiply(bone.getWorldQuaternion(new THREE.Quaternion())), p: pos(bone).sub(rootP).applyQuaternion(rootQ) }]),
         );
+        // how a hand folds back along the wing: as in the rest pose
+        this.tuckedHand = { L: this.B.ClawL.quaternion.clone(), R: this.B.ClawR.quaternion.clone() };
         this.limbs = {};
         for (const s of ["L", "R"]) {
             this.limbs["wing" + s] = limb(this.B["Arm" + s], this.B["Forearm" + s], this.B["Claw" + s]);
@@ -353,19 +355,24 @@ export class DragonRig {
      * which keeps it on its own side of the body. `weight` blends from the current pose (0)
      * to the placed one (1); on the way the wrist swings out to its own side, so the arms
      * never cross over the back. `fingerWeight` does the same for the fingers, so they can
-     * fold or unfold before the arm moves.
+     * fold or unfold before the arm moves. The hand stands flat with its toes forward, as on the
+     * ground (`tucked` 0), or folds back along the wing (1).
      */
-    placeWing(side, at, { fingers, edge, elbow = this.foldedElbow(side), weight = 1, fingerWeight = weight }) {
+    placeWing(side, at, { fingers, edge, elbow = this.foldedElbow(side), weight = 1, fingerWeight = weight, tucked = 0 }) {
         if (weight <= 0 && fingerWeight <= 0) return;
         const s = side === "L" ? 1 : -1;
         const arm = this.B["Arm" + side];
         const forearm = this.B["Forearm" + side];
         const wrist = this.B["Claw" + side];
         if (weight > 0) {
+            const hand = wrist.getWorldQuaternion(new THREE.Quaternion());
             const goal = pos(wrist).lerp(at, weight);
             goal.x += s * 0.4 * 4 * weight * (1 - weight);
             const bend = pos(forearm).sub(pos(arm)).normalize().lerp(elbow.clone().normalize(), weight);
             solveLimb(this.limbs["wing" + side], goal, bend);
+            // a flat hand's bone has no rotation of its own (see models/sculpt.mjs)
+            const placed = new THREE.Quaternion().slerp(forearm.getWorldQuaternion(new THREE.Quaternion()).multiply(this.tuckedHand[side]), tucked);
+            setWorldQuaternion(wrist, hand.slerp(placed, weight));
         }
         const base = pos(wrist);
         FINGERS.forEach((f, i) => {

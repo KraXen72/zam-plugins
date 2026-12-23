@@ -55,7 +55,7 @@ mkdirSync(cache, { recursive: true });
 const KAYKIT = "https://raw.githubusercontent.com/KayKit-Game-Assets";
 const ADVENTURERS = `${KAYKIT}/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf`;
 const HEXAGONS = `${KAYKIT}/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf`;
-// already compressed (see models/README.md)
+// made by models/sculpt.mjs, already compressed
 const DRAGON = "models/dragon.glb";
 
 /** Dwarf clips the board plays; the Barbarian file carries them for all three dwarves (they share one skeleton). */

@@ -945,12 +945,12 @@ const DEAD_NECK_BONES = ["Spine005", "Spine006", "Spine007", "Spine008", "Spine0
  * ground.
  */
 function deadPinnedWing(rig, weight) {
-    rig.placeWing("L", deadAt(-0.12, 0.12, 0.62), { fingers: (i) => deadFold(rig, "L").setX(0).normalize().add(V(-0.06, -0.12 * (3 - i), 0)), edge: deadAt(-0.15, 0.16, -0.3), elbow: V(-0.15, 0.4, -1), weight });
+    rig.placeWing("L", deadAt(-0.12, 0.12, 0.62), { fingers: (i) => deadFold(rig, "L").setX(0).normalize().add(V(-0.06, -0.12 * (3 - i), 0)), edge: deadAt(-0.15, 0.16, -0.3), elbow: V(-0.15, 0.4, -1), weight, tucked: 1 });
 }
 
 /** Drapes the upper (right) wing loosely over its flank, by `weight`: the elbow on its back behind the shoulder, the forearm lying down over its back to the ground ahead of it, and the hand folded back along the forearm, spread down over its back. */
 function deadDrapedWing(rig, weight) {
-    rig.placeWing("R", deadAt(0.5, 0.13, 0.62), { fingers: (i) => deadFold(rig, "R").add(V(0.06 + 0.05 * (3 - i), 0.05 + 0.05 * (3 - i), 0)), edge: rig.foldedEdge("R"), elbow: V(0.28, 0.21, -0.4), weight });
+    rig.placeWing("R", deadAt(0.5, 0.13, 0.62), { fingers: (i) => deadFold(rig, "R").add(V(0.06 + 0.05 * (3 - i), 0.05 + 0.05 * (3 - i), 0)), edge: rig.foldedEdge("R"), elbow: V(0.28, 0.21, -0.4), weight, tucked: 1 });
 }
 
 /** Back along a wing's forearm, from the wrist towards the elbow: where its folded fingers point, before they fan out. */
@@ -1116,6 +1116,8 @@ export const guard = {
         const lurch = keys(t, [[0, 0], [0.12, 1], [0.22, 1.06], [0.4, 0.8], [0.92, 0.72], [1.15, 0.25], [1.36, -0.05], [1.5, 0]]);
         // the blow lands on the closed wings: it is driven back and braces against it
         const brace = keys(t, [[GUARD_COVERED - 0.02, 0], [GUARD_COVERED + 0.05, 1], [GUARD_COVERED + 0.25, 0.3], [GUARD_COVERED + 0.5, 0]]);
+        // the hands fold back while they are off the ground
+        const lifted = keys(t, [[0.12, 0], [0.24, 1], [1.07, 1], [1.3, 0]]);
         // the head stays tucked until the wings have opened again
         const tuck = keys(t, [[0.1, 0], [0.27, 1], [1.07, 1], [1.32, 0]]);
         stand(rig, {
@@ -1148,7 +1150,7 @@ export const guard = {
             const edge = rig.foldedEdge(side).lerp(V(m + s * 0.3, 0.7, 0.1), cover);
             // the elbows swing from above the shoulders out to the sides
             const elbow = rig.foldedElbow(side).lerp(V(s, 0.25, -0.1), cover);
-            rig.placeWing(side, at, { fingers, edge, elbow });
+            rig.placeWing(side, at, { fingers, edge, elbow, tucked: lifted });
         }
         rig.tail({ sway: 0.1 * cover });
     },
@@ -1193,7 +1195,7 @@ function flightWing(rig, side, s, { stroke, reach = 1, sweep = 0, fan = 1, twist
     };
     const elbow = out.clone().multiplyScalar(0.5).addScaledVector(back, 0.6).addScaledVector(up, 0.25);
     const edge = shoulder.clone().addScaledVector(out, 0.3).addScaledVector(back, 0.75);
-    rig.placeWing(side, shoulder.addScaledVector(out, 1.42 * reach), { fingers, edge, elbow, weight, fingerWeight });
+    rig.placeWing(side, shoulder.addScaledVector(out, 1.42 * reach), { fingers, edge, elbow, weight, fingerWeight, tucked: 1 });
 }
 
 /**

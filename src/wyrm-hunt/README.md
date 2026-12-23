@@ -15,6 +15,7 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm test` | Runs the repo's tests. |
 | `pnpm vitest run src/wyrm-hunt` | Runs only this game's tests. |
 | `pnpm build:wyrm-hunt:web` | Builds the game as a website in `_artifacts/wyrm-hunt-web/`: a small `index.html` and hash-named files that a service worker caches, so returning visitors download only what changed. |
+| `pnpm sculpt:wyrm-hunt` | Makes the dragon's model, `models/dragon.glb`, from `models/sculpt.mjs`. What to run after it is in [models/README.md](models/README.md). |
 | `pnpm anim:wyrm-hunt sheet <clip> [views]` | Renders a contact sheet of a dragon clip to `_artifacts/anim/` (views: `side`, `front`, `head`, `top`; `FRAMES=n SIZE=px` set the grid). |
 | `pnpm anim:wyrm-hunt record` | Records the dragon's clips and the Archer's reload in `anim/clips.json`, which the game plays. Run it after changing `anim/dragon-clips.js`, `anim/reload.js`, `anim/rig.js` or the dragon's model, then build again; a test fails until you do. |
 | `pnpm anim:wyrm-hunt check <clip>` | Lists the clip's faults, worst first: clipping, sinking below the base, sliding feet and jerky joints. |
@@ -58,7 +59,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
 | `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. Its parts live in `flat/`: `figures.js` (standing, moving and posing), `play.js` (what a move shows), `draw.js` and `path.js` (the way around other figures). `camera.js` lists the poses. `bake.mjs` makes the pictures, with `bake-page.js` running in the widget's page. Add `?board=flat` or `?board=3d` to the page's address to choose. |
-| `models/` | The dragon model, with its source and licence. |
+| `models/` | The dragon model and the script that sculpts it. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `model-source.mjs`), then bundles everything into the widget. |
