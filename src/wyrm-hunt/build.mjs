@@ -55,19 +55,23 @@ const DRAGON = "models/dragon.glb";
 /** Dwarf clips the board plays; the Barbarian file carries them for all three dwarves (they share one skeleton). */
 const DWARF_CLIPS = [
     "Idle",
+    "2H_Melee_Idle",
     "Walking_A",
+    "Running_A",
     "1H_Melee_Attack_Chop",
-    "Dualwield_Melee_Attack_Chop",
+    "2H_Melee_Attack_Slice",
+    "Dualwield_Melee_Attack_Slice",
+    "Dodge_Backward",
+    "2H_Ranged_Aiming",
     "2H_Ranged_Shoot",
+    "2H_Ranged_Reload",
     "Throw",
     "Block",
-    "Hit_A",
-    "Death_A",
-    "Death_A_Pose",
-    "Cheer",
-    "2H_Melee_Idle",
-    "2H_Ranged_Aiming",
+    "Block_Hit",
+    "Hit_B",
+    "Jump_Land",
     "Jump_Full_Short",
+    "Cheer",
 ];
 /** Meshes each character file contributes. The board assembles the dwarves from these parts. */
 const CHARACTER_PARTS = {

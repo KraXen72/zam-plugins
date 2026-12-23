@@ -32,8 +32,8 @@ export const FACINGS = [0, degrees(-60), degrees(-120), degrees(-180)];
  * round and round.
  */
 export const DRAGON_SHEET = {
-    halfSize: 1.8,
-    lift: 0.4,
+    halfSize: 2.6,
+    lift: 1.15,
     detail: 140,
     poses: {
         // seen from the side it glances outward, which keeps its head clear of its wing
@@ -45,9 +45,9 @@ export const DRAGON_SHEET = {
         guard: ["guard", 0.6],
         hurt: ["hurt", 0.2],
         roar: ["roar", 1.5],
-        netted: ["idle", [0, 2, 2, 0]],
-        fall0: ["fall", 1.2],
-        fall1: ["fall", 1.6],
+        netted: ["netted", 2.2],
+        fall0: ["fall", 2.5],
+        fall1: ["fall", 2.95],
         fallen: ["fall", 9],
     },
 };
@@ -60,24 +60,24 @@ export const FLIGHT_SHEET = {
     poses: { fly0: ["fly", 0], fly1: ["fly", 0.25], fly2: ["fly", 0.5], fly3: ["fly", 0.75] },
 };
 
-const ATTACKS = ["2H_Ranged_Shoot", "1H_Melee_Attack_Chop", "Dualwield_Melee_Attack_Chop"];
+const ATTACKS = ["2H_Ranged_Shoot", "1H_Melee_Attack_Chop", "Dualwield_Melee_Attack_Slice"];
 const IDLES = ["2H_Melee_Idle", "Idle", "Idle"];
 export const DWARF_SHEET = {
-    halfSize: 1.1,
+    halfSize: 1.35,
     lift: 0.35,
     detail: 140,
     poses: {
         idle: [IDLES, 0.2],
-        walk0: ["Walking_A", 0],
-        walk1: ["Walking_A", 0.27],
-        walk2: ["Walking_A", 0.53],
-        walk3: ["Walking_A", 0.8],
-        raise: [["2H_Ranged_Aiming", ATTACKS[1], ATTACKS[2]], 0.25],
-        strike: [ATTACKS, 0.5],
+        walk0: ["Running_A", 0],
+        walk1: ["Running_A", 0.2],
+        walk2: ["Running_A", 0.4],
+        walk3: ["Running_A", 0.6],
+        raise: [["2H_Ranged_Aiming", ATTACKS[1], ATTACKS[2]], 0.42],
+        strike: [ATTACKS, 0.62],
         guard: ["Block", 0.5],
-        hurt: ["Hit_A", 0.2],
-        fall0: ["Death_A", 0.35],
-        fallen: ["Death_A_Pose", 0],
+        hurt: ["Hit_B", 0.2],
+        fall0: ["Fall", 0.4],
+        fallen: ["Fall", 9],
     },
 };
 

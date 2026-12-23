@@ -67,6 +67,20 @@ export function smooth(t) {
     return x * x * (3 - 2 * x);
 }
 
+/**
+ * How something on its feet covers its way: it gathers speed over the first `ease` (0..0.5) of
+ * the time and slows down over the last. At `u` (0..1) of the time, returns the share of the way
+ * behind it and its speed, as a multiple of the average.
+ */
+export function strideAt(u, ease) {
+    const top = 1 / (1 - ease);
+    const left = 1 - u;
+    const speed = top * Math.min(1, u / ease, left / ease);
+    if (u < ease) return { travelled: (top * u * u) / (2 * ease), speed };
+    if (left < ease) return { travelled: 1 - (top * left * left) / (2 * ease), speed };
+    return { travelled: top * (u - ease / 2), speed };
+}
+
 /** How many seconds the dragon takes to glide `distance` on its base, like a miniature pushed across the board: as long as a dwarf. */
 export function glideTime(distance) {
     return 0.55 * Math.max(1, distance / 1.7);
@@ -82,8 +96,20 @@ export function angleBetween(from, to) {
     return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
-export function turnAngle(current, target, step) {
-    return current + angleBetween(current, target) * Math.min(1, step);
+/**
+ * Turns an angle smoothly towards `target`, the short way round, and returns it: it gathers
+ * speed, and slows down to arrive without swinging past, in about `time` seconds. `turning`
+ * keeps the speed from frame to frame, as its `turnSpeed`.
+ */
+export function steer(turning, current, target, time, dt) {
+    // a critically damped spring, stable at any frame length
+    const stiffness = 2 / time;
+    const x = stiffness * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const off = angleBetween(target, current);
+    const pull = (turning.turnSpeed + stiffness * off) * dt;
+    turning.turnSpeed = (turning.turnSpeed - stiffness * pull) * decay;
+    return current + (off + pull) * decay - off;
 }
 
 /** Rotates a bone about a world axis. */

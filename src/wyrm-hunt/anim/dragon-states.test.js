@@ -33,6 +33,21 @@ describe("dragon states", () => {
         expect(changes).toEqual(["idle>rear", "rear>biteBlocked", "biteBlocked>idle"]);
     });
 
+    it.each(["walk", "turn", "net"])("starts an attack or a flight out of %s", (rest) => {
+        for (const event of ["rear", "takeoff", "guard", "fall"]) {
+            const { states } = track();
+            states.send(rest);
+            expect(states.send(event)).toBe(true);
+        }
+    });
+
+    it("goes on biting when the board asks it to rest", () => {
+        const { states } = track();
+        states.send("bite");
+        for (const rest of ["walk", "turn", "net", "rest"]) expect(states.send(rest)).toBe(false);
+        expect(states.current).toBe("bite");
+    });
+
     it("ignores moves that do not fit, like guarding in the air", () => {
         const { states } = track();
         states.send("takeoff");

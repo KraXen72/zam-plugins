@@ -126,6 +126,8 @@ export class DragonRig {
             q: this.B["Foot" + s].getWorldQuaternion(new THREE.Quaternion()),
             // set by a pose for the frame: where the foot is, relative to its planted spot
             offset: new THREE.Vector3(),
+            // and how far its toes point down
+            droop: 0,
         }));
         // the body's centre line (x)
         this.mid = pos(this.B.Spine001).x;
@@ -146,7 +148,10 @@ export class DragonRig {
         this.root.updateMatrixWorld(true);
         this.plant = 1;
         this.toppled = null;
-        for (const f of this.feet) f.offset.set(0, 0, 0);
+        for (const f of this.feet) {
+            f.offset.set(0, 0, 0);
+            f.droop = 0;
+        }
     }
 
     /**
@@ -443,20 +448,23 @@ export class DragonRig {
         }
     }
 
-    /** Moves hind foot `side` ("L" or "R") this frame by `offset` (model frame) from its planted spot, e.g. to step. */
-    step(side, offset) {
-        this.feet.find((f) => f.side === side).offset.copy(offset);
+    /** Moves hind foot `side` ("L" or "R") this frame by `offset` (model frame) from its planted spot, e.g. to step; `droop` points its toes down (radians). */
+    step(side, offset, droop = 0) {
+        const foot = this.feet.find((f) => f.side === side);
+        foot.offset.copy(offset);
+        foot.droop = droop;
     }
 
     /**
      * Ends a frame: puts both hind feet on their planted spots (two-joint leg IK, feet kept
-     * flat), as far as `plant` says, then tips the dragon over if it is falling (see fallOver).
+     * flat but for their droop), as far as `plant` says, then tips the dragon over if it is falling (see fallOver).
      */
     settle() {
         if (this.plant > 0) {
             for (const f of this.feet) {
                 solveLimb(this.limbs["leg" + f.side], pos(f.foot).lerp(f.at.clone().add(f.offset), this.plant), this.hock);
                 setWorldQuaternion(f.foot, f.q);
+                turn(f.foot, X, f.droop);
             }
         }
         if (!this.toppled) return;

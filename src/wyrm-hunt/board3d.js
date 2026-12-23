@@ -16,7 +16,7 @@ import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
-import { loadModels, DWARF_HEIGHT, DWARF_IDLE } from "./board/models.js";
+import { loadModels, DWARF_HEIGHT } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
@@ -337,8 +337,12 @@ class Board {
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
-            if (view.dragon.left <= 0 && !D.fall) D.fall = first ? FALL_TIME : 0.001;
-            if (view.dragon.left > 0) D.fall = 0;
+            // it falls when the killing blow lands (see dragonFallsWith), or lies there already
+            if (view.dragon.left > 0) {
+                D.fall = 0;
+                D.fallAt = null;
+            } else if (first) D.fall = FALL_TIME;
+            else if (!D.fall && D.fallAt === null) D.fallAt = Math.max(this.time, D.blowAt);
             fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
         }
         setHidden(D.label, !view.dragon);
@@ -356,24 +360,19 @@ class Board {
             const to = hexCentre(v.pos[0], v.pos[1]);
             this.setGhost(d, !!v.ghost);
             if (!d.pos || first || v.ghost) d.figure.position.copy(to);
-            else if (!d.pos.equals(to)) {
-                d.move = { from: d.figure.position.clone(), to, t: 0 };
-                this.playDwarf(i, "Walking_A", { loop: true });
-            }
+            else if (!d.pos.equals(to)) this.moveDwarf(i, to);
             d.pos = to;
             const info = this.options.dwarves[i];
             fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
             if (!v.alive && !d.dead) {
+                // he falls when the blow lands (see playEffects), or lies there already
                 d.dead = true;
-                if (first) {
-                    this.holdDeath(i);
-                    this.lieDown(i, true);
-                }
+                if (first) this.fellDwarf(i, true);
             }
             if (v.alive && d.dead) {
                 d.dead = false;
                 this.standUp(d);
-                this.playDwarf(i, DWARF_IDLE[i], { loop: true });
+                this.idleDwarf(i);
             }
             const target = view.targetDwarves.includes(i) && !picked.includes(i);
             d.ring.visible = target || reachDwarves.includes(i);
