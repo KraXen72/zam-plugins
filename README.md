@@ -63,6 +63,9 @@ then commit the source, `themes/` and `index.json` together. See
     pnpm check           type-check against zam-api/
     pnpm test
     pnpm build:dpdfnet   writes plugins/com.zam.dpdfnet and its index.json entry
+    pnpm build:video-compressor
+                         writes plugins/org.zam.community.video-compressor and
+                         its index.json entry
     pnpm build:teto      puts src/teto-tts into plugins/moe.crafty.teto-tts
                          (never add voicebank files: users get them from
                          the official site)
