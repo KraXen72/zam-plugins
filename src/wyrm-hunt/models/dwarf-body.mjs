@@ -150,8 +150,8 @@ function torsoField(bulk) {
 /** The hips and the legs down into the boots. */
 const legsField = mirrored(union([
     { field: ellipsoid([0, 0.5, 0], [0.25, 0.12, 0.185]), soft: 0 },
-    { field: cone(HIP, KNEE, 0.112, 0.092), soft: 0.04 },
-    { field: cone(KNEE, ANKLE, 0.092, 0.08), soft: 0.03 },
+    { field: cone(HIP, KNEE, 0.11, 0.084), soft: 0.04 },
+    { field: cone(KNEE, ANKLE, 0.084, 0.08), soft: 0.03 },
 ]));
 
 /** A bare head: a heavy brow, a big nose, broad cheeks and a jaw that a beard hides. */
@@ -376,13 +376,15 @@ export class DwarfBody extends Sculpture {
         const random = seededRandom(seed);
         const angles = Array.from({ length: columns }, (_, c) => lerp(from, to, c / (closed ? columns : columns - 1)));
         const rag = angles.map((_, c) => torn * (0.25 + 0.75 * random()) * (c % 2 ? 1 : 0.35));
-        const widest = angles.map((angle) => Math.max(...[top, top - 0.05, 0.52].map((y) => Math.hypot(...surfaceFrom(this.torso, [0, y, 0], [Math.sin(angle), 0, Math.cos(angle)], lift).filter((_, k) => k !== 1)))));
+        const widest = angles.map((angle) => Math.max(...[top, top - 0.05, 0.52].map((y) => Math.hypot(...surfaceFrom(this.torso, [0, y, 0], [Math.sin(angle), 0, Math.cos(angle)], lift + 0.012).filter((_, k) => k !== 1)))));
         const points = Array.from({ length: rows }, (_, r) => {
             const t = r / (rows - 1);
             return angles.map((angle, c) => {
+                // more room in front, where the knees come up
+                const knees = 0.03 * smoothstep(-0.2, 0.6, Math.cos(angle));
                 const fold = folds * t * (Math.sin(angle * 9 + seed) + 0.5 * Math.sin(angle * 17 + seed * 2));
                 const near = surfaceFrom(this.torso, [0, Math.max(0.5, lerp(top, hem, t)), 0], [Math.sin(angle), 0, Math.cos(angle)], lift);
-                const radius = lerp(Math.hypot(near[0], near[2]), widest[c], smoothstep(0, 0.4, t)) + flare * t ** 0.8 + fold;
+                const radius = lerp(Math.hypot(near[0], near[2]), widest[c], smoothstep(0, 0.3, t)) + (flare + knees) * t ** 0.7 + fold;
                 return [Math.sin(angle) * radius, lerp(top, hem, t) + (r === rows - 1 ? rag[c] : 0), Math.cos(angle) * radius];
             });
         });
