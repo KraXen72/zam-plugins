@@ -13,7 +13,7 @@ import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
 import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 import { SUN_AT } from "./palette.js";
-import { NET_SWINGS, NET_TOP } from "./sway.js";
+import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
 
 /**
  * Loads every model: the dragon, the dwarves by dwarf index, the clips all three of them play, and
@@ -242,16 +242,15 @@ function addWornNet(bones) {
     rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
     const geometry = net.build();
-    const { position } = geometry.attributes;
-    const swings = Object.values(NET_SWINGS).map(() => new Float32Array(position.count * 3));
-    for (let v = 0; v < position.count; v++) {
-        // the ropes over his shoulders stay where they are, and it bends below his shoulders rather than at them
-        const below = Math.max(0, NET_TOP.y - position.getY(v)) * smooth(-position.getZ(v) / 0.12);
-        const loose = below * smooth(below / 0.35);
+    const swings = Object.values(NET_SWINGS).map(() => new Float32Array(net.middles.length * 3));
+    // a rope goes along in one piece all round, or it would get thin
+    net.middles.forEach(({ y, z }, v) => {
+        // the ropes over his shoulders stay where they are
+        const loose = netSwing(Math.max(0, NET_TOP.y - y) * smooth(-z / 0.12));
         swings[NET_SWINGS.aside][v * 3] = loose;
         swings[NET_SWINGS.back][v * 3 + 2] = -loose;
         swings[NET_SWINGS.up][v * 3 + 1] = loose;
-    }
+    });
     geometry.morphAttributes.position = swings.map((ways) => new THREE.BufferAttribute(ways, 3));
     geometry.morphTargetsRelative = true;
     const worn = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
@@ -264,17 +263,19 @@ const WORN_ROPE = new THREE.Color("#64533b");
 /** Its weights. */
 const STONE = new THREE.Color("#4f4c47");
 
-/** Collects ropes and stones, each in a colour of its own, for one geometry. */
+/** Collects ropes and stones, each in a colour of its own, for one geometry. `middles` has the middle of the rope or the stone at each vertex. */
 function netGeometry() {
-    const [positions, normals, colours, index] = [[], [], [], []];
+    const [positions, normals, colours, index, middles] = [[], [], [], [], []];
     const random = seededRandom(5);
     const up = new THREE.Vector3(0, 1, 0);
-    const vertex = (p, n, { r, g, b }) => {
+    const vertex = (middle, p, n, { r, g, b }) => {
+        middles.push(middle);
         positions.push(p.x, p.y, p.z);
         normals.push(n.x, n.y, n.z);
         colours.push(r, g, b);
     };
     return {
+        middles,
         /** A twisted rope with three sides through `points`, thicker and darker at its ends, where it is knotted. */
         rope(points, radius) {
             const sides = 3;
@@ -289,7 +290,7 @@ function netGeometry() {
                 for (let k = 0; k < sides; k++) {
                     const angle = ((k + i * 0.5) / sides) * Math.PI * 2;
                     const n = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)).applyQuaternion(turn);
-                    vertex(p.clone().addScaledVector(n, isKnot ? radius * 1.5 : radius), n, colour);
+                    vertex(p, p.clone().addScaledVector(n, isKnot ? radius * 1.5 : radius), n, colour);
                 }
             });
             for (let i = 0; i < last; i++)
@@ -307,7 +308,7 @@ function netGeometry() {
             const squash = new THREE.Vector3(1, 0.8 + 0.4 * random(), 0.75 + 0.2 * random());
             for (let i = 0; i < position.count; i++) {
                 index.push(positions.length / 3);
-                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
+                vertex(centre, new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
             }
         },
         build() {

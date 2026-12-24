@@ -14,12 +14,12 @@ export const NET_TOP = new THREE.Vector3(0, 0.225, -0.325);
  * `forward` and `aside` are how far it swings from where it hangs at rest, in radians: forward from the
  * least to the most, and to either side. `pull` is how quickly it swings back (radians a second),
  * `damping` how soon that dies away (1: without swinging past), `air` how much of his speed holds it
- * back, and `droops` how far it follows the plumb line when he leans.
+ * back, and `droops` how far it follows the plumb line when he leans forward, and when he leans back.
  */
 export const HANGING = {
-    beard: { from: "chest", long: 0.5, forward: [0, 0.42], aside: 0.2, pull: 10, damping: 0.36, air: 0.25, droops: 0.8 },
-    skirt: { from: "hips", long: 0.32, forward: [-0.36, 0.26], aside: 0.28, pull: 12, damping: 0.38, air: 0.3, droops: 0.4 },
-    net: { from: "chest", long: 0.88, forward: [-0.75, 0], aside: 0.3, pull: 8, damping: 0.34, air: 1.2, droops: 0.5 },
+    beard: { from: "chest", long: 0.5, forward: [0, 0.42], aside: 0.2, pull: 10, damping: 0.36, air: 0.25, droops: [0.8, 0.8] },
+    skirt: { from: "hips", long: 0.32, forward: [-0.36, 0.26], aside: 0.28, pull: 12, damping: 0.38, air: 0.3, droops: [0.4, 0.4] },
+    net: { from: "chest", long: 0.88, forward: [-0.65, 0], aside: 0.3, pull: 6.5, damping: 0.28, air: 0.7, droops: [0.5, 1] },
 };
 
 /** By how much of the way it swings the skirt also widens: its hem hangs as far below his belt as it stands out from him. */
@@ -40,10 +40,11 @@ const LIES = 0.15;
 const STANDS = 0.6;
 /** No knot of the net hangs lower than this in the world: the top of his base, and half a stone. */
 const LOWEST = 0.13;
-/** How far behind his shoulders its hem hangs at rest, in the units of the model (see addWornNet in models.js). */
-const HEM_BEHIND = 0.24;
-/** The most of its length by which it is gathered up for that. */
+/** How far below and behind his shoulders its hem hangs at rest, in the units of the model (see addWornNet in models.js), and the most by which it is gathered up to stay above that. */
+const HEM = { below: 0.88, behind: 0.24 };
 const MOST_GATHERED = 0.4;
+/** How far a point of the net goes along when it swings, by how far `below` his shoulders it is: it bends all the way down. */
+export const netSwing = (below) => (below * below) / (below + 0.25);
 /**
  * The beard stays behind his arms and what they hold before his chest: how far its front reaches out from
  * the line it hangs along, together with an arm or a weapon, how far down it reaches, and how far to
@@ -103,7 +104,9 @@ export class Pendulum {
         const long = this.long * size.y;
         pivot.copy(this.at).applyMatrix4(bone.matrixWorld);
         const reach = loose * freedom(1 - 2 * (turned.x * turned.x + turned.z * turned.z));
-        goal.copy(DOWN).applyQuaternion(turned).lerp(DOWN, this.droops * reach).normalize().multiplyScalar(long).add(pivot);
+        // which way his front points up or down says how he leans
+        const droops = this.droops[way.set(0, 0, 1).applyQuaternion(turned).y > 0 ? 1 : 0];
+        goal.copy(DOWN).applyQuaternion(turned).lerp(DOWN, droops * reach).normalize().multiplyScalar(long).add(pivot);
 
         if (!this.isPlaced || pivot.distanceTo(this.pivot) > PUT_ELSEWHERE) {
             this.isPlaced = true;
@@ -187,7 +190,6 @@ export class Sway {
             const hafts = hand.children.filter((held) => held.isMesh && !/Shield/.test(held.name)).map((held) => ({ part: held, front: BEARD_FRONT.weapon, ...lengthOf(held.geometry) }));
             return [{ part: arm, front: BEARD_FRONT.arm, a: new THREE.Vector3(), b: arm.worldToLocal(hand.getWorldPosition(new THREE.Vector3())) }, ...hafts];
         });
-        this.gathered = 0;
         // its hem is drawn aside, which a bone's turn cannot say
         bones.skirt.matrixAutoUpdate = false;
         this.show();
@@ -196,7 +198,6 @@ export class Sway {
     /** Hangs everything still. */
     clear() {
         for (const part of this.all) part.clear();
-        this.gathered = 0;
         this.show();
     }
 
@@ -212,7 +213,7 @@ export class Sway {
         this.skirt.swing(dt, loose);
         this.beard.swing(dt, loose, this.roomForBeard());
         // while it lies on the dragon he does not wear it
-        if (this.net?.visible) this.cloak.swing(dt, loose, this.roomForNet());
+        if (this.net?.visible) this.cloak.swing(dt, loose);
         else this.cloak?.clear();
         this.show(loose);
     }
@@ -238,26 +239,16 @@ export class Sway {
         return room;
     }
 
-    /**
-     * How far forward the net can swing (radians) while its hem stays clear of his base as he leans back or crouches. Where
-     * that still leaves it too low, it is gathered up, by `gathered` of its length.
-     */
-    roomForNet() {
-        const { chest } = this.bones;
-        const [least, most] = HANGING.net.forward;
-        const m = chest.matrixWorld.elements;
-        const long = HANGING.net.long;
-        way.copy(NET_TOP).applyMatrix4(chest.matrixWorld);
-        // his up and his forward in the world, by their height: swung by an angle, the hem hangs `deep` * cos(angle + lean) below his shoulders
-        const deep = long * Math.hypot(m[5], m[9]);
-        const lean = Math.atan2(m[9], m[5]);
-        const clear = way.y - LOWEST - HEM_BEHIND * Math.max(0, m[9]);
-        // from where it would hang lowest it has to swing on by this much to be clear, which begins softly
-        const more = Math.acos(THREE.MathUtils.clamp(clear / deep, -1, 1));
-        const room = THREE.MathUtils.clamp(-(lean + more) * smooth(more / 0.6), least, most);
-        const low = deep * Math.cos(room + lean) - clear;
-        this.gathered = low > 0 && m[5] > 0 ? Math.min(MOST_GATHERED, low / (long * m[5])) : 0;
-        return room;
+    /** By how much of its swing the net has to be gathered up for its hem to stay clear of his base, when he leans back or crouches. */
+    gathered() {
+        const m = this.bones.chest.matrixWorld.elements;
+        if (m[5] <= 0) return 0;
+        // his up and his forward in the world, by their height
+        const swing = netSwing(HEM.below);
+        const below = HEM.below - swing * (1 - Math.cos(this.cloak.forward));
+        const behind = HEM.behind - swing * Math.sin(this.cloak.forward);
+        const height = way.copy(NET_TOP).applyMatrix4(this.bones.chest.matrixWorld).y - below * m[5] - behind * m[9];
+        return THREE.MathUtils.clamp((LOWEST - height) / (swing * m[5]), 0, MOST_GATHERED);
     }
 
     /** Poses it all as it has swung. */
@@ -272,10 +263,11 @@ export class Sway {
         skirt.matrix.set(wider, -aside, 0, x, 0, 1, 0, y, 0, -forward, wider, z, 0, 0, 0, 1);
 
         if (!this.net) return;
+        const gathered = loose && this.cloak.isPlaced ? loose * this.gathered() : 0;
         this.cloak.direction(way);
         const { morphTargetInfluences: shares } = this.net;
         shares[NET_SWINGS.aside] = way.x;
         shares[NET_SWINGS.back] = -way.z;
-        shares[NET_SWINGS.up] = 1 + way.y + this.gathered * loose;
+        shares[NET_SWINGS.up] = 1 + way.y + gathered;
     }
 }

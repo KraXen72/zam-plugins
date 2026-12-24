@@ -361,7 +361,6 @@ export const dwarfMethods = {
             this.standUp(d);
             d.reaction.clear();
             d.stance.clear();
-            d.sway.clear();
             d.layers.clear();
             const idle = d.actions[DWARF_IDLE[i]];
             // keeps the dwarf's own phase of breathing
@@ -703,7 +702,7 @@ export const dwarfMethods = {
         this.followDragon(d, dt);
         d.reaction.pose(this.time, d.stance.at(this.time, ...this.stanceOf(d)));
         // his death has everything lie as it fell
-        d.sway.swing(dt, d.lie ? 1 - smooth(d.lie.t / 0.4) : 1);
+        d.sway.swing(dt, d.lie ? 1 - smooth(d.lie.t / 0.6) : 1);
         if (d.preview.figure.visible) d.preview.mixer.update(dt);
         this.animatePulse(d, dt);
     },
@@ -949,6 +948,7 @@ export const dwarfMethods = {
         d.base.position.y = 0;
         d.root.position.set(0, BASE_TOP, 0);
         d.root.rotation.x = d.root.rotation.z = 0;
+        d.sway.clear();
     },
 
     /**
