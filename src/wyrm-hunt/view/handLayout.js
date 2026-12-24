@@ -1,8 +1,9 @@
 // Where the cards of the hand sit. On a wide screen they lie on a shallow arc; on a phone, a
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
+import { meaningOf } from "../ui/drag.js";
 import { ui } from "../ui/state.js";
-import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, speedOf, takeOver } from "./handMotion.js";
+import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full view.
@@ -18,8 +19,9 @@ const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
 // The sizes the layout works from. Reading one makes the browser lay out the page first,
 // which on every hover or swipe step costs whole frames, so they are read only when the cards
-// change or the window resizes (see measureHand). `deck` is the place of a card that lies on the deck.
-const size = { card: 0, hand: 0, screen: 0, phone: false, deck: null };
+// change or the window resizes (see measureHand). `deck` is the place of a card that lies on the
+// deck, and `middle` and `bottom` say where on the screen the hand stands when it is not lowered.
+const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, phone: false, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
 
 /** Reads the sizes again. */
@@ -27,21 +29,34 @@ function measureHand(hand) {
     const card = hand.querySelector(":scope > .card");
     size.card = card ? card.offsetWidth : 0;
     size.hand = hand.clientWidth;
+    const box = hand.getBoundingClientRect();
+    size.middle = box.left + box.width / 2;
+    size.bottom = box.bottom - sunk;
     size.screen = window.innerHeight;
     size.phone = window.matchMedia("(max-width: 640px)").matches;
-    size.deck = deckPlace(hand);
+    size.deck = deckPlace();
 }
 
 /** The place of a card that lies on the deck, as large as the deck is; without one, below the hand. Counted from where the hand stands when it is not lowered. */
-function deckPlace(hand) {
+function deckPlace() {
     const deck = document.querySelector(".deck");
     const height = size.card * CARD_HEIGHT;
     if (!deck || !deck.offsetWidth) return { x: 0, y: height * 1.2, turn: 0, size: 1, height: 0, flip: 1, show: 1 };
-    const h = hand.getBoundingClientRect();
     const d = deck.getBoundingClientRect();
     const scale = d.width / size.card;
     // a card stands on the middle of its lower edge
-    return { x: d.left + d.width / 2 - (h.left + h.width / 2), y: d.top + d.height / 2 + (scale * height) / 2 - (h.bottom - sunk), turn: 0.1, size: scale, height: 0, flip: 1, show: 1 };
+    return { x: d.left + d.width / 2 - size.middle, y: d.top + d.height / 2 + (scale * height) / 2 - size.bottom, turn: 0.1, size: scale, height: 0, flip: 1, show: 1 };
+}
+
+/** The width of a card, in px. */
+export const cardWidth = () => size.card;
+
+/** Where the middle of a card's upper edge shows on the screen now, as [x, y]. */
+export function cardTop(card) {
+    const { x, y, turn, lean, size: scale } = placeOf(card);
+    const height = size.card * CARD_HEIGHT * scale;
+    // a card turns about the middle of its lower edge
+    return [size.middle + x + Math.sin(turn + lean) * height, size.bottom + sunk + y - Math.cos(turn + lean) * height];
 }
 
 /**
@@ -127,6 +142,16 @@ export function clearHand(leaving) {
 /** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
 function wheelMode(n) {
     return size.phone && n * size.card * WHEEL_STEP > size.hand;
+}
+
+/** Whether a sideways swipe turns the hand. */
+export const isWheel = (hand) => wheelMode(cardsOf(hand).length);
+
+/** Lets go of the wheel where it is: the pointer that would turn it drags a card instead. */
+export function releaseWheel() {
+    wheel.drag = null;
+    wheel.dragged = false;
+    followFinger(false);
 }
 
 /** Lays the cards out on a shallow arc. The hovered card rises outward and nudges its neighbours aside. */
@@ -231,14 +256,14 @@ export function setupWheelSwipe(hand) {
     const down = (e) => {
         const n = cardsOf(hand).length;
         if (!n || !wheelMode(n)) return;
-        wheel.drag = { x: e.clientX, offset: wheel.offset, step: size.card * WHEEL_STEP };
+        wheel.drag = { x: e.clientX, y: e.clientY, offset: wheel.offset, step: size.card * WHEEL_STEP };
         wheel.dragged = false;
     };
     const move = (e) => {
         const d = wheel.drag;
         if (!d) return;
         const dx = e.clientX - d.x;
-        if (!wheel.dragged && Math.abs(dx) < 8) return;
+        if (!wheel.dragged && meaningOf(dx, e.clientY - d.y, true) !== "turn") return;
         followFinger(true);
         wheel.dragged = true;
         wheel.offset = d.offset - dx / d.step;

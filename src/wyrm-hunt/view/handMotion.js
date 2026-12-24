@@ -33,6 +33,7 @@ let calmQuery = null;
 let isCalm = false; // prefers-reduced-motion: no lean, no overshoot, no stagger
 let followsFinger = false;
 let onStep = null;
+let followed = null; // the card someone follows, and what to call as it moves (see followCard)
 
 /** The rate a card settles with: thrown at speed v, it comes to rest about v / rate further on. */
 export const SETTLE_RATE = SETTLE.rate;
@@ -212,6 +213,14 @@ export function followFinger(on) {
     followsFinger = on;
 }
 
+/** Calls `onMove()` whenever `card` has moved, until another card or null is followed. */
+export function followCard(card, onMove) {
+    followed = card && { card, onMove };
+}
+
+/** Where a card is now, on its way or not: see PARTS, and `lean`, by which it is turned too. */
+export const placeOf = (card) => poses.get(card).now;
+
 /** How fast a card moves sideways, in px per second. */
 export const speedOf = (card) => poses.get(card)?.speed.x || 0;
 
@@ -335,4 +344,5 @@ function write(card, pose) {
     set(near.style, written.near, "opacity", (1 - 0.75 * height).toFixed(2));
     set(far.style, written.far, "opacity", height.toFixed(2));
     set(far.style, written.far, "transform", `translateY(${(height * 1.3).toFixed(2)}em) scale(${(1 + height * 0.05).toFixed(3)})`);
+    if (followed?.card === card) followed.onMove();
 }

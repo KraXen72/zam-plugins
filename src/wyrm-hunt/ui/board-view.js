@@ -14,6 +14,7 @@ import { $ } from "./dom.js";
 import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { curGame, refresh } from "./screens.js";
+import { dropTargets } from "./drag.js";
 import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
@@ -170,6 +171,13 @@ function occupantOf(q, r) {
     return i === -1 ? "empty" : DWARVES[i].name;
 }
 
+/** Lights hex `h` ([q, r], or null for none) as the one under the pointer. */
+export function hoverHex(h) {
+    const key = h ? hk(h[0], h[1]) : -1;
+    if (key === view.hover) return;
+    view.hover = key;
+    draw();
+}
 /** The on-board hex under a pointer, or null. */
 export function worldHex(clientX, clientY) {
     const h = ui.board3d ? ui.board3d.hexAt(clientX, clientY) : null;
@@ -198,8 +206,8 @@ export function draw() {
         });
         return;
     }
-    const T = targetsNow();
     const sel = picks();
+    const T = ui.dragged === -1 ? targetsNow() : dropTargets(sel);
     // a hovered card, before any is picked, faintly lights what it could reach
     const reach = ui.handHover !== -1 ? cardReach(ui.handHover) : null;
     // while placing, the dwarves stand where the player has put them so far

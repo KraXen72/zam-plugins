@@ -11,6 +11,7 @@ import { seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
+import { setupCardDrag } from "./cardDrag.js";
 import { optionText } from "./cardText.js";
 import { clearHand, dealHand, layoutHand, resizeHand, setupWheelSwipe } from "./handLayout.js";
 import { onCardStep } from "./handMotion.js";
@@ -66,15 +67,20 @@ function wayOut(id) {
 export function Hand() {
     let hand;
     let leaving;
+    let arrow;
+    let drag;
     const model = createMemo(handModel, undefined, { equals: false });
     // after every redraw the cards move to their new places
     createEffect(() => {
         model();
         dealHand(hand, leaving, wayOut);
+        drag?.check();
     });
     onCardStep(cardSound);
     onMount(() => {
         onCleanup(setupWheelSwipe(hand));
+        drag = setupCardDrag(hand, arrow);
+        onCleanup(drag.stop);
         const relayout = () => resizeHand(hand);
         window.addEventListener("resize", relayout);
         onCleanup(() => window.removeEventListener("resize", relayout));
@@ -109,6 +115,10 @@ export function Hand() {
             </div>
             {/* the cards on their way out: only to look at */}
             <div class="leaving" ref={leaving} aria-hidden="true" prop:inert={true} />
+            {/* from a dragged card to the pointer */}
+            <svg class="aim-arrow" ref={arrow} aria-hidden="true">
+                <path />
+            </svg>
         </>
     );
 }

@@ -3,7 +3,7 @@ import { Sfx } from "../sfx.js";
 import { music } from "../audio.js";
 import { refreshView } from "../view/store.js";
 import { draw, resize } from "./board-view.js";
-import { syncTurn } from "./turn.js";
+import { picks, syncTurn } from "./turn.js";
 import { storeGet, storeSet } from "./dom.js";
 import { cancelEnding, scheduleEnding } from "./ending.js";
 import { ZamGames } from "../zam-games.js";
@@ -72,6 +72,8 @@ export function refresh() {
     const g = curGame();
     if (g) markSeen(g);
     syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
+    // a drag ends with its pick
+    if (picks().card !== ui.dragged) ui.dragged = -1;
     scheduleEnding(g);
     refreshView();
     draw();
