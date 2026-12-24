@@ -83,6 +83,14 @@ export function steer(turning, current, target, time, dt) {
     return current + (off + pull) * decay - off;
 }
 
+/** The bone with the most weight on vertex `v` of a skinned mesh. */
+export function strongestBone(mesh, v) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    let best = 0;
+    for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
+    return mesh.skeleton.bones[skinIndex.getComponent(v, best)];
+}
+
 /** Rotates a bone about a world axis. */
 export function rotateWorld(bone, axis, angle) {
     bone.updateWorldMatrix(true, false);

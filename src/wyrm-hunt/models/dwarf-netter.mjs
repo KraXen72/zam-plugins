@@ -1,6 +1,7 @@
 // The Netter: a hunter in furs and rags under a pointed hood, with a long grey beard in braids and
 // two axes. The net on his back is added by the board (addWornNet in ../board/models.js). See README.md.
-import { DwarfBody, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cross, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spread, sub, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, add, allRound, around, battered, beardWeights, blendWeights, chipped, clamp, cross, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, smoothstep, spread, sub, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { longSkirtWeights, trunkWeights } from "./dwarf-skirt.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
@@ -13,7 +14,6 @@ const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#6a665f"), 0.8, MUD)) 
 const COAT = { kind: "cloth", colour: grimy(battered(rgb("#574a3a"), 0.6, MUD)) };
 const BREECHES = { kind: "cloth", colour: toned(COAT.colour, 0.75) };
 const HIDE = { kind: "leather", colour: grimy(battered(rgb("#5c4c3b"), 0.5, MUD)) };
-const HIDE_EDGE = chipped(rgb("#857259"), rgb("#453829"));
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#483c31"), 0.4, MUD) };
 const SOLE = { kind: "leather", colour: rgb("#241d17") };
 const SASH = { kind: "cloth", colour: battered(rgb("#6d3a33"), 0.7, rgb("#3f2a24")) };
@@ -31,6 +31,9 @@ const IRON_EDGE = chipped(rgb("#d2d3d2"), rgb("#5e5a56"));
 const BONE = { kind: "wood", colour: rgb("#a89a80") };
 const WOOD = { kind: "wood", colour: battered(rgb("#5f4a3a"), 0.4, MUD) };
 const CORD = { kind: "leather", colour: battered(rgb("#8a7455"), 0.5, MUD) };
+/** The ropes and the weights of a net, as those of the one he wears. */
+const NET_CORD = { kind: "leather", colour: battered(rgb("#8f7a55"), 0.5, MUD) };
+const PEBBLE = { kind: "wood", colour: battered(rgb("#5c5953"), 0.6, MUD) };
 
 /** His arms, as dirty as the rest of him. */
 const BARE_ARM = { kind: "skin", colour: battered(rgb("#8a6a5a"), 0.8, rgb("#4a3a2f")) };
@@ -47,7 +50,6 @@ const SKIN = {
 
 /* ---- his coat ----------------------------------------------------------------------------------- */
 
-const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
 const onTrunk = trunkOf([[1.215, 0.16, 0.14, 0.165], [1.1, 0.27, 0.212, 0.222], [0.97, 0.304, 0.255, 0.244], [0.84, 0.3, 0.27, 0.235], [0.72, 0.292, 0.274, 0.216], [0.62, 0.284, 0.268, 0.208], [0.56, 0.286, 0.266, 0.21]]);
 const outwards = (p, lift) => add(p, scale(normalize([p[0], 0, p[2]]), lift));
 
@@ -68,14 +70,15 @@ function addSashEnds(dwarf, weights) {
     const turn = 0.62;
     const knot = onTrunk(turn, 0.64, 0.058);
     dwarf.tube([add(knot, [-0.055, 0.012, 0.012]), knot, add(knot, [0.055, -0.014, -0.02])], (t) => lerp(0.03, 0.05, Math.sin(Math.PI * clamp(t, 0.1, 0.9))), SASH, { both: false, sides: 6, blunt: true, squash: [1, 0.8], weights: trunkWeights });
-    for (const [from, low, half, aside] of [[0.02, 0.27, 0.052, 0.04], [-0.05, 0.36, 0.042, -0.05]]) {
+    for (const [from, low, half, aside] of [[0.02, 0.27, 0.052, 0.04], [-0.05, 0.415, 0.042, -0.005]]) {
         const rows = [0, 0.35, 0.7, 1].map((t) => {
             const y = lerp(0.625, low, t);
-            const middle = add(outwards([knot[0] + from + aside * t, y, knot[2]], 0.065 * smoothstep(0, 0.5, t)), [0, 0, -0.01]);
+            // off the hide far enough to stay over the fur at its hem
+            const middle = add(outwards([knot[0] + from + aside * t, y, knot[2]], 0.095 * smoothstep(0, 0.5, t)), [0, 0, -0.01]);
             const wide = half * lerp(0.6, 1.15, t);
             return [-1, -0.3, 0.35, 1].map((s, k) => add(middle, [s * wide * Math.cos(turn), t === 1 ? [0.0, 0.05, -0.02, 0.035][k] : 0, -s * wide * Math.sin(turn) + 0.012 * (k % 2) * t]));
         });
-        dwarf.sheet(rows, { kind: "cloth", colour: (p) => mix(SASH.colour(p), MUD, 0.6 * smoothstep(0.42, 0.28, p[1])) }, { both: false, weights: (p) => weights([knot[0], p[1], knot[2]]) });
+        dwarf.sheet(rows, { kind: "cloth", colour: (p) => mix(SASH.colour(p), MUD, 0.6 * smoothstep(0.42, 0.28, p[1])) }, { both: false, weights });
     }
 }
 
@@ -84,23 +87,45 @@ const furLine = (points) => points.map((p) => ({ p, out: normalize([p[0], 0, p[2
 
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.29];
-    const legs = skirtWeights(top, hem);
-    // in front the legs share it over a wider stretch than a skirt's, or it splits up to the belt as he walks
-    const weights = ([x, y, z]) => legs([x * lerp(1, 0.55, smoothstep(0, 0.2, z)), y, z]);
+    const weights = longSkirtWeights(top, hem, 0.55);
     // a torn coat to his knees, darker with mud at the hem
     const muddy = { kind: "cloth", colour: (p) => mix(COAT.colour(p), MUD, 0.7 * smoothstep(0.42, 0.28, p[1])) };
-    dwarf.addSkirt({ top, hem, columns: 26, rows: 4, paint: muddy, folds: 0.014, torn: 0.09, flare: 0.075, lift: 0.014, seed: 6, weights });
+    const coat = dwarf.addSkirt({ top, hem, columns: 26, rows: 4, paint: muddy, folds: 0.014, torn: 0.09, flare: 0.075, lift: 0.014, seed: 6, weights });
     // a hide over it, open in front, with fur along its hem
     const hide = dwarf.addSkirt({ top, hem: 0.4, from: 0.42, to: 2 * Math.PI - 0.42, columns: 17, rows: 3, paint: HIDE, folds: 0.01, torn: 0.035, flare: 0.07, lift: 0.036, seed: 3, weights });
     dwarf.fur(furLine(hide.at(-1).map((p) => outwards(p, 0.002))), { length: 0.095, width: 0.05, rows: 2, droop: 2.6, seed: 4, paint: FUR, both: false, weights });
-    // a leather flap in front, with a worn edge and iron nails
-    const flap = [[0.585, 0.095, 0.05], [0.46, 0.105, 0.085], [0.37, 0.07, 0.115]].map(([y, half, lift], r) => [-1, 0, 1].map((s) => add(onTrunk(0, 0.57, lift), [s * half, y - 0.57 - (r === 2 && !s ? 0.055 : 0), -0.02 * s * s])));
-    // stiff leather: it follows the legs only half as far as the coat does
-    const between = (p) => blendWeights(rigid("hips"), weights([p[0] * 0.2, p[1], p[2]]), 0.55);
-    dwarf.plate(flap, HIDE, { both: false, rim: HIDE_EDGE, thickness: 0.016, bevel: 0.012, facingFrom: [0, 0.5, 0], weights: between });
-    dwarf.rivets([[-0.07, 0.5], [0.07, 0.5], [-0.065, 0.43], [0.065, 0.43], [0, 0.365]].map(([x, y]) => ({ p: add(onTrunk(0, 0.57, lerp(0.115, 0.066, clamp((y - 0.37) / 0.2))), [x, y - 0.57, -0.008]), n: [0, 0, 1] })), 0.012, IRON, { both: false, weights: between });
+    addSinkers(dwarf, coat, weights);
     addSashEnds(dwarf, weights);
     addCoil(dwarf);
+}
+
+/** The hem of a spare net, tucked under his sash in front: cords that meet in pairs at a stone, no two stones as low as each other. They hang on the skirt `coat`, rows of points. */
+function addSinkers(dwarf, coat, weights) {
+    /** The point `lift` in front of the coat at `x` and height `y`. */
+    const inFront = (x, y, lift) => {
+        const columns = coat[0].length;
+        // the coat's front, from right to left
+        const down = [-2, -1, 0, 1, 2].map((c) => coat.map((row) => row[(c + columns) % columns]));
+        const depths = down.map((line) => {
+            const r = clamp(line.findIndex((p) => p[1] <= y), 1, line.length - 1);
+            return mix(line[r - 1], line[r], clamp((line[r - 1][1] - y) / (line[r - 1][1] - line[r][1])));
+        });
+        const c = clamp(depths.findIndex((p) => p[0] >= x), 1, depths.length - 1);
+        return [x, y, lerp(depths[c - 1][2], depths[c][2], clamp((x - depths[c - 1][0]) / (depths[c][0] - depths[c - 1][0]))) + lift];
+    };
+    const step = 0.07;
+    for (const [i, y] of [0.375, 0.425, 0.355, 0.41].entries()) {
+        // a little to his right, clear of the ends of the sash
+        const x = (i - 2.05) * step;
+        const [low, middle, top] = [-0.036, 0, 0.055].map((up) => inFront(x, y + up, 0.036));
+        // round below and drawn out to where the cords hold it; each swings in one piece
+        dwarf.tube([low, middle, top], (t) => (t ? 0.041 : 0.024), PEBBLE, { both: false, sides: 5, squash: [1, 0.8], up: [0, 0, 1], turn: i, shadows: false, weights: weights(middle) });
+        for (const side of [-0.5, 0.5]) {
+            // two sides of a cord, the third would lie on the coat
+            const ends = [inFront(x + side * step, 0.6, 0.026), mix(top, middle, 0.2)];
+            dwarf.sheet(ends.map((p) => [[-0.013, -0.01], [0, 0.006], [0.013, -0.01]].map(([aside, out]) => add(p, [aside, 0, out]))), NET_CORD, { both: false, shadows: false, weights });
+        }
+    }
 }
 
 /** A coil of spare rope at his right hip. */

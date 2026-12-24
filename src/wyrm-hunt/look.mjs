@@ -9,6 +9,10 @@
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
+//   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands
+//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,dive,run
+//                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
+//                                          WAITS=0,1.5 how many seconds later into the dragon's idle
 //   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
@@ -18,7 +22,7 @@
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
-//     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, the
+//     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, `contacts`, the
 //                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
 //
 // The widget must be built first (pnpm build:wyrm-hunt).
@@ -209,9 +213,53 @@ async function measure(browser, out) {
     saveJson(out, "measure.json", { ...figures, board, luma });
 }
 
+/* ---- where blows land -------------------------------------------------------------------------------- */
+
+/** At a contact the gap, or how far the one is in the other, is at most this. */
+const CLOSE = 0.04;
+/**
+ * How far a contact is off. Weapons, shields and wings are so thin that nothing is ever deep in them, so
+ * there it counts how far a blow has gone past where it touched; only jaws in a dwarf's body and hand in hand go by depth.
+ */
+const offBy = ({ kind, gap, deep, back }) => gap || (kind === "bite" || kind === "high five" ? deep : back);
+const listOf = (text) => text?.split(",").map((part) => part.trim());
+
+async function contacts(browser, out) {
+    const page = await browser.newPage({ viewport: { width: 800, height: 520 } });
+    page.on("pageerror", (e) => console.error("contacts: " + e.message));
+    const file = await writePage(join(here, "look", "contacts-page.js"), join(looks, "contacts-page.html"));
+    await page.goto(pathToFileURL(file).href + "?plain");
+    await page.waitForFunction(() => window.contactsReady, null, { timeout: 240000 });
+
+    const kinds = listOf(process.env.KINDS) || [];
+    const wants = (kind) => !kinds.length || kinds.includes(kind);
+    const options = { sides: (listOf(process.env.SIDES) || [0, 60, 120, 180, -120, -60]).map(Number), waits: (listOf(process.env.WAITS) || [0, 0.44, 1.56, 3.19]).map(Number), pictures: true };
+    const found = await page.evaluate(([k, o]) => window.contacts(k, o), [kinds, options]);
+    const line = (c) => (c.missed ? `${c.label}: never landed` : `${c.label}: ${c.gap ? "gap " + c.gap : `${c.deep} deep, free ${c.back} further back`}${offBy(c) > CLOSE ? "  OFF" : ""}`);
+    for (const contact of found) console.log(line(contact));
+    const dives = {};
+    if (wants("dive"))
+        for (const [i, name] of DWARVES.entries()) {
+            dives[name] = await page.evaluate((i) => window.dive(i, true), i);
+            console.log(`${name} dives: his lowest point is between ${dives[name].low} (${dives[name].lowAt} s) and ${dives[name].high} (${dives[name].highAt} s) above his base`);
+        }
+    const paces = {};
+    if (wants("run"))
+        for (const clip of ["Running_A", "Walking_A"]) {
+            paces[clip] = await page.evaluate((clip) => window.pace(clip), clip);
+            console.log(`${clip}: their feet pass over the ground at ${paces[clip].join(", ")}`);
+        }
+    await page.close();
+
+    const cell = (text, pictures) => `<figure>${pictures.map((src) => `<img src="${src}">`).join("")}<figcaption>${text}</figcaption></figure>`;
+    const cells = [...found.map((c) => cell(line(c), c.picture ? [c.picture] : [])), ...Object.entries(dives).map(([name, d]) => cell(`${name} dives`, d.pictures))];
+    save(out, "contacts.html", `<!doctype html><meta charset="utf-8"><style>body{background:#222;color:#eee;font:15px sans-serif}figure{display:inline-block;margin:4px}</style>${cells.join("\n")}\n`);
+    saveJson(out, "contacts.json", { contacts: found.map(({ picture, ...rest }) => rest), dives: Object.fromEntries(Object.entries(dives).map(([name, { pictures, ...rest }]) => [name, rest])), paces });
+}
+
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, game, hexes, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, cards, lobby, measure, smoke };
 const [first, ...rest] = process.argv.slice(2);
 const known = [...Object.keys(COMMANDS), "counts", "compare"];
 const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);

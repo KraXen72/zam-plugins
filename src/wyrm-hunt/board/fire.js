@@ -37,6 +37,10 @@ export function fireReactions(blocked) {
     return blocked.map((b, i) => (!b ? "hit" : i < blocked.length - 1 ? "duck" : "deflect"));
 }
 
+/** How high the flames pass over a dwarf lying flat, and how far from his middle they rise to that and come down again (metres). */
+const OVER_FLAT = 0.6;
+const FLAT_REACH = [0.55, 1.1];
+
 /** How long a burst burns, in seconds. */
 const BURST_TIME = 1.3;
 /** How near the mouth a guard's face must be (metres along the ground) for the flame to strike it square and splash, instead of parting around the dwarf as it comes. */
@@ -160,11 +164,16 @@ export class FireBurst {
             const along = age * 1.05;
             let lateral = sx * spread;
             let rise = 0;
+            let least = 0;
             // a guard right in front of the mouth that the particle has reached, and how far past its face it would have run
             let splash = null;
             for (const b of this.blockers) {
-                // the flame goes straight over a dwarf lying flat
-                if (b.duck) continue;
+                if (b.duck) {
+                    // a dwarf lying flat it leaves untouched
+                    const near = 1 - THREE.MathUtils.smoothstep(Math.abs(along - b.at) * this.len, ...FLAT_REACH);
+                    least = Math.max(least, near * (OVER_FLAT + 0.2 * Math.abs(sy)));
+                    continue;
+                }
                 if (b.close) {
                     // nothing gets past a guard this close
                     const past = (along - b.face) * this.len;
@@ -188,7 +197,7 @@ export class FireBurst {
                 continue;
             }
             p.addScaledVector(side, lateral);
-            p.y += sy * spread * 0.6 - age * 0.25 + rise;
+            p.y = Math.max(least, p.y + sy * spread * 0.6 - age * 0.25 + rise);
             p.toArray(this.pos, i * 3);
             this.paint(i, age);
         }

@@ -35,6 +35,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | --- | --- |
 | `dwarf-body.mjs` | The body (`DwarfBody`): torso, head, beard, hands, legs, boots, skirt, shoulder armour and weapons, with their bone weights, and the export. |
 | `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
+| `dwarf-skirt.mjs` | How the skirts of the Warden and the Netter follow their legs. |
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
 | `dwarf-archer.mjs` | The Archer: open helmet with a bristle crest, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
 | `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |
@@ -81,6 +82,10 @@ The command fails when his soles are not at 0, his top is above 1.9, he has more
 pnpm sculpt-dwarf:wyrm-hunt warden && pnpm build:wyrm-hunt
 pnpm look:wyrm-hunt dwarves measure
 pnpm anim:wyrm-hunt dwarf Running_A,1H_Melee_Attack_Chop,Hit_B 1
+pnpm anim:wyrm-hunt record && pnpm build:wyrm-hunt
+pnpm look:wyrm-hunt contacts
 ```
+
+The last two lines fit the fights to him again: how far he leaps in follows his weapon by itself, and `contacts` says what else no longer meets.
 
 To try a change of the body itself, sculpt `body-plain` into a file and set `WYRM_DWARF=<that file>` for the build and for the tools: it dresses all three dwarves in it. Changing the body changes every dwarf, so sculpt all of them again afterwards.
