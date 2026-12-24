@@ -263,6 +263,8 @@ const reaction = new Reaction(dragon.model, dragon.bones, DRAGON_BODY);
  * What a blow of `kind` from `degrees` (0 in front, 90 from the dragon's left) does to clip
  * `name`, or, without a `kind`, the clip by itself: how far the layer turns a bone at most (degrees)
  * and moves a standing foot, and what checkClip finds while the body springs back, as { fault: value }.
+ * "wingR arm through wingR fore" is no fault of a blow: it is a fold of skin, two triangles, at the
+ * right elbow, which touches itself in the idle and the walk as well.
  */
 function blowFaults(name, kind, degrees) {
     const { at, blows } = STRUCK_CLIPS[name];
@@ -391,6 +393,6 @@ function startViewer() {
     });
 }
 
-window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name, options) => checkClip(dragon, mixer, clips[name], options), struck: Object.entries(STRUCK_CLIPS).map(([name, { blows, within }]) => ({ name, within, kinds: Object.keys(blows) })), blowFaults, reaction };
+window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name, options) => checkClip(dragon, mixer, clips[name], options), struck: Object.entries(STRUCK_CLIPS).map(([name, { blows, within }]) => ({ name, within, kinds: Object.keys(blows) })), blowFaults };
 if (new URLSearchParams(location.search).has("view")) startViewer();
 window.harnessReady = true;
