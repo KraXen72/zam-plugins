@@ -116,11 +116,11 @@ export const drawMethods = {
 
         const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
 
-        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.45, depth: 0.32 });
+        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.43, depth: 0.32 });
         for (const h of view.targetHexes) {
             if (isPicked(h)) continue;
             if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.05, edge: 1, depth: 0.7 });
-            else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.88, depth: 0.32 + 0.14 * pulse });
+            else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.95, depth: 0.32 + 0.14 * pulse });
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });
         for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
