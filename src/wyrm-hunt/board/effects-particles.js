@@ -36,7 +36,7 @@ export const PARTICLES = {
     stone: { shape: STONE, colours: [VALLEY.stoneColour, VALLEY.mudLight, VALLEY.rockLight], size: [0.018, 0.04], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
     blood: { shape: DROP, colours: ["#7a100b", "#5c0a07", "#96190f"], size: [0.01, 0.024], grows: 1, life: [0.6, 1.4], gravity: 9.8, drag: 0.4, bounces: 0, spin: 0, alpha: 1 },
     // the colour of horn, or nobody would see them before the red hide
-    scale: { shape: SCALE, colours: ["#dcc196", "#aa8860", "#ead9b6"], size: [0.055, 0.096], grows: 1, life: [0.9, 1.6], gravity: 7.5, drag: 1.4, bounces: 0.3, spin: 15, alpha: 1 },
+    scale: { shape: SCALE, colours: ["#dcc196", "#aa8860", "#dccaa6"], size: [0.055, 0.096], grows: 1, life: [0.9, 1.6], gravity: 7.5, drag: 1.4, bounces: 0.3, spin: 15, alpha: 1 },
     scrap: { shape: SCRAP, colours: ["#7d5540", "#5a3d2e", "#96705a"], size: [0.04, 0.085], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
 };
 for (const kind of Object.values(PARTICLES)) kind.colours = kind.colours.map((colour) => new THREE.Color(colour).toArray());
