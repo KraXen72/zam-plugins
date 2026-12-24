@@ -2,9 +2,8 @@ import { render } from "solid-js/web";
 import { ZamWidget } from "./widget-api.js";
 import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
-import { hk } from "./rules.js";
 import { sound, music } from "./audio.js";
-import { cursorHex, draw, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
+import { cursorHex, draw, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
 import { picks, turnState } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
@@ -101,11 +100,7 @@ stage.addEventListener("pointermove", (e) => {
     const g = curGame();
     const picking = ["placing", "target", "confirm"].includes(turnState());
     const h = g && g.state && picking ? worldHex(e.clientX, e.clientY) : null;
-    const key = h ? hk(h[0], h[1]) : -1;
-    if (key !== view.hover) {
-        view.hover = key;
-        draw();
-    }
+    hoverHex(h);
     // a style write, even of the same value, can restyle the page; this runs on every pointer move
     const cursor = h ? "pointer" : "default";
     if (stage.style.cursor !== cursor) stage.style.cursor = cursor;

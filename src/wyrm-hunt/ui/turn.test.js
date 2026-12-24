@@ -1,51 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CARDS, DIRS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, rng, sha256, wireAct } from "../rules.js";
+import { CARDS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
+import { game, pickingState, tapsFor } from "./turn-fixture.js";
 import { picks, syncTurn, targetsNow, turnSend, turnState } from "./turn.js";
-
-const game = (st, gid = "g") => ({ gid, state: st });
-
-/** A game after `moves` random legal moves from seed `seed`, stopped early when the game ends. */
-function playedState(seed, moves) {
-    const random = rng(sha256(seed + ":moves").slice(0, 32));
-    let st = initialState(sha256(seed));
-    for (let i = 0; i < moves && st.winner === -1; i++) {
-        const acts = legalActions(st);
-        const a = acts[random() % acts.length];
-        st = applyAct(st, a.t === "play" ? wireAct(a) : a);
-    }
-    return st;
-}
-/** The first state from seed `seed`, after at least `moves` moves, in which the player to move picks a play. */
-function pickingState(seed, moves) {
-    for (let n = moves; n < moves + 60; n++) {
-        const st = playedState(seed, n);
-        if (st.winner === -1 && st.phase === "play" && !st.pending && !st.needDiscard) return st;
-    }
-    throw new Error("no state to pick a play in");
-}
-
-/** The taps that pick play `o` on the board: its dwarves and hexes in order. */
-function tapsFor(st, o) {
-    const at = (p) => ({ type: "tap", q: p[0], r: p[1] });
-    switch (o.k) {
-        case "move":
-        case "flight":
-            return [at(o.to)];
-        case "fire":
-            return [at([st.dragon.pos[0] + DIRS[o.dir][0], st.dragon.pos[1] + DIRS[o.dir][1]])];
-        case "bite":
-            return [at(st.dwarves[o.target].pos)];
-        case "strike":
-        case "crossbow":
-        case "rally":
-            return o.dwarves.map((i) => at(st.dwarves[i].pos));
-        case "step":
-        case "march":
-            return o.moves.flatMap(([i, q, r]) => [at(st.dwarves[i].pos), at([q, r])]);
-        default:
-            return [];
-    }
-}
 
 describe("turn machine", () => {
     it("follows the rules: hand decision, placing, then the dragon's first move", () => {

@@ -424,8 +424,22 @@ function aimOf(st, o) {
     return t;
 }
 
+/**
+ * What the picked card can still be used as: the picks with each of its options chosen, or the
+ * picks as they are once there is no option to choose. A play that is complete with its option
+ * waits for its target, as after a tap on a card.
+ */
+export function waysOf(ctx) {
+    if (ctx.opt >= 0) return [ctx];
+    return Array.from(new Set(ctx.all.map((o) => o.opt)), (oi) => awaitSecondTap(settle(withOption(ctx, oi))));
+}
+/** Whether a tap on hex (q, r) counts towards the play. */
+export function takesTap(ctx, q, r) {
+    return pickTap(ctx, { q, r }) !== ctx;
+}
+
 /** The hexes and dwarves that take the next pick towards the play's targets. */
-function targetsOf(ctx) {
+export function targetsOf(ctx) {
     const st = ctx.st;
     if (ctx.byCardTap) return aimOf(st, ctx.chosen);
     const t = { hexes: new Set(), dwarves: new Set() };

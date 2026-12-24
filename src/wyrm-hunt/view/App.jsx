@@ -52,13 +52,14 @@ function Game() {
         () => {
             watch();
             const g = curGame();
-            if (!g) return { ended: false, canRematch: false };
+            if (!g) return { ended: false, canRematch: false, isDragging: false };
             const finished = isDone(g) && !g.cancelled;
             const slot = seatOf(g, me);
             return {
                 // the board turns grey once the game is over, unless the player asked to look at it
                 ended: finished && view.boardViewed !== g.gid,
                 canRematch: finished && slot !== -1 && !!g.players[0] && !!g.players[1],
+                isDragging: ui.dragged !== -1,
             };
         },
         undefined,
@@ -69,7 +70,7 @@ function Game() {
         onCleanup(() => document.removeEventListener("keydown", cancelOnEscape));
     });
     return (
-        <section class="game" ref={(el) => (ui.gameEl = el)} classList={{ ended: model().ended }}>
+        <section class="game" ref={(el) => (ui.gameEl = el)} classList={{ ended: model().ended, dragging: model().isDragging }}>
             <TopBar />
             <HuntTimer />
             <div class="ledgers">
