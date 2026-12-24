@@ -1,0 +1,106 @@
+// The storm that stands around the valley: the fight happens in its eye (see weather.js). As the game goes on,
+// darker clouds drift over the edges, and silent lightning lights the cliffs from behind; later one hears its thunder.
+//
+// It has no objects of its own. The valley's materials (valley-material.js) and the sky (light.js) darken and light up
+// by the uniforms `gloom` and `lightning`, and only past the outermost corner of the board: a playable hex
+// or a figure on it never flashes.
+
+import { lerp, smoothstep } from "../models/field.mjs";
+import { chance } from "../models/valley-land.mjs";
+import { SUNLESS } from "./palette.js";
+
+/* ---- when lightning strikes ------------------------------------------------------------------------ */
+
+// Safe for the eyes: single flashes, far apart, each of which comes up once, softly, and fades slowly.
+// The test holds them to it. Never let a flash flicker or start before the last one is long over.
+
+/** There are at least this many seconds from one flash to the next, and up to that many more: while the storm is weak, and at its height. */
+const APART = 6.5;
+const MORE = [15, 6];
+/** How long a flash takes to come up and to fade, in seconds. */
+const RISE = 0.13;
+const FADE = 1.3;
+/** The storm must be this strong before lightning strikes, and before one hears it. */
+const STRIKES_FROM = 0.1;
+const HEARD_FROM = 0.45;
+/** How long after the flash its thunder comes, in seconds: the longer, the farther away and the quieter it is. */
+const THUNDER_AFTER = [1.4, 4.4];
+/** Lightning strikes up to this far to either side of the middle of the high cliffs behind the board, in radians: not at the player's back. */
+const SIDEWAYS = 2.2;
+
+/** The flash of strength 1 that began `t` seconds ago: it rises once and falls once. */
+const flashAfter = (t) => (t < RISE ? smoothstep(0, RISE, t) : Math.max(0, 1 - (t - RISE) / FADE) ** 3);
+
+/** The lightning of a storm, on a clock and with a chance of its own: always the same strikes for the same steps. */
+export class Lightning {
+    constructor(seed = 1201) {
+        this.seed = seed;
+        this.strikes = 0;
+        // how bright the sky flashes now, from 0 to 1, and where from: a direction [x, z] along the ground
+        this.light = 0;
+        this.from = [0, -1];
+        this.turn = 0;
+        this.strength = 0;
+        this.since = 0;
+        this.thunder = { after: 0, volume: 0 };
+    }
+
+    /** A number in [0, 1) for this strike: the `k`-th of several. */
+    lot(k) {
+        return chance(this.strikes, k, this.seed);
+    }
+
+    /** Moves on by `dt` seconds in a storm of strength `storm` (0 to 1). Returns how loud thunder begins now: mostly 0. */
+    step(dt, storm) {
+        this.since += dt;
+        if (storm >= STRIKES_FROM && this.since >= APART + this.lot(0) * lerp(...MORE, storm)) this.strike(storm);
+        this.light = this.strength * flashAfter(this.since);
+        const { after, volume } = this.thunder;
+        if (!volume || this.since < after) return 0;
+        this.thunder.volume = 0;
+        return volume;
+    }
+
+    strike(storm) {
+        this.strikes++;
+        this.since = 0;
+        this.strength = lerp(0.6, 1, storm) * lerp(0.75, 1, this.lot(1));
+        // somewhere else than the last one
+        this.turn = ((this.turn + SIDEWAYS + lerp(0.25, 0.75, this.lot(2)) * 2 * SIDEWAYS) % (2 * SIDEWAYS)) - SIDEWAYS;
+        this.from[0] = Math.sin(this.turn);
+        this.from[1] = -Math.cos(this.turn);
+        const far = this.lot(3);
+        this.thunder.after = lerp(...THUNDER_AFTER, far);
+        this.thunder.volume = storm < HEARD_FROM ? 0 : lerp(0.35, 1, smoothstep(HEARD_FROM, 1, storm)) * lerp(1, 0.55, far);
+    }
+
+    /** No thunder comes any more from a flash of the past. */
+    hush() {
+        this.thunder.volume = 0;
+    }
+}
+
+/* ---- what the storm does to the valley --------------------------------------------------------------- */
+
+/** How far from the middle of the board its outermost corners are, and how much farther out the storm has its full strength. */
+const EYE = Math.sqrt(19) + 0.1;
+const EYE_EDGE = 2.4;
+
+/** For shaders, after WIND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is. */
+export const STORM = /* glsl */ `
+uniform float gloom;
+uniform vec3 lightning;
+/** How far the place \`at\` lies in the storm: 0 on all of the board, 1 well outside. */
+float stormAt( vec2 at ) { return smoothstep( 0.0, 1.0, ( length( at ) - ${EYE.toFixed(3)} ) / ${EYE_EDGE.toFixed(1)} ); }
+/** How much of its light the clouds of the storm leave the place. They drive over it with the wind. */
+vec3 gloomAt( vec2 at, float outside ) {
+	vec2 p = at - downwind * 0.55 * windTime;
+	float clouds = 0.5 + 0.5 * sin( p.x * 0.7 + 1.4 * sin( p.y * 0.55 + 0.04 * windTime ) ) * sin( p.y * 0.8 - 0.8 * sin( p.x * 0.45 + 2.0 ) );
+	return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * outside * ( 0.4 + 0.6 * clouds ) );
+}
+/** How strongly the lightning lights the place: most of all the side where it strikes. */
+float flashAt( vec2 at, float outside ) {
+	float near = 0.5 + 0.5 * dot( normalize( at ), lightning.xy );
+	return lightning.z * outside * mix( 0.1, 1.0, near * near * near );
+}
+`;

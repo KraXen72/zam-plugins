@@ -14,6 +14,10 @@ export const SKYLIGHT = "#a9c3e6";
 export const FIRE = "#ff7029";
 /** The sun where the clouds break. */
 export const SUNBEAM = "#f8f0dc";
+/** Lightning behind the clouds. */
+export const LIGHTNING = "#c6dcff";
+/** What is left of the red, green and blue light under the darkest clouds of the storm. */
+export const SUNLESS = [0.28, 0.35, 0.44];
 
 /** What the valley is made of (see valley-material.js). Muted, so that the figures and their bases have the strongest colours. */
 export const VALLEY = {

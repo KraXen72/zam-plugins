@@ -24,8 +24,8 @@ function settle(board) {
 
     board.timers.length = 0;
     board.time = MOMENT;
-    // games from before the weather have none
-    if (board.weather) board.weather.time = MOMENT;
+    // games from before the weather have none; lightning would strike in some pictures and not in others
+    if (board.weather) Object.assign(board.weather, { time: MOMENT, flash: board.weather.flash ?? 0 });
     for (const { mixer } of [dragon, ...dwarves]) mixer.setTime(0);
     let now = 1e7;
     board.lastFrame = board.lastTick = board.lastIdle = now;
@@ -49,9 +49,9 @@ function onCanvas({ camera, canvas }, figure, height) {
     return [((at.x + 1) / 2) * canvas.width, ((1 - at.y) / 2) * canvas.height];
 }
 
-/** Shows the world of a game that stands at `tide` and `progress` (see board/tide.js), at the same moment as settle(). */
-function world(board, tide, progress) {
-    board.setWorld?.(tide, progress);
+/** Shows the world of a game that stands at `tide` and `progress` (see board/tide.js), at the same moment as settle(), with lightning as bright as `flash` (0 to 1). */
+function world(board, tide, progress, flash = 0) {
+    board.setWorld?.(tide, progress, flash);
     settle(board);
 }
 

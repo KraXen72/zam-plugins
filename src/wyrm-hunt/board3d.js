@@ -159,8 +159,8 @@ class Board {
         this.obstacles = [];
         this.addControls();
         this.addLights();
-        this.addSky();
         this.addWind();
+        this.addSky();
         this.addValley(m);
         this.addBoardHexes();
         this.addDragon(m);
