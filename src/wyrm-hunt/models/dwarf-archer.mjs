@@ -9,24 +9,25 @@ const MUD = rgb("#3b3024");
 const VERDIGRIS = rgb("#4d5c4a");
 const RUST = rgb("#6b3a20");
 
-/** Smeared with soot and earth where nobody can reach to rub it. */
-const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.8 * smoothstep(0.5, 0.82, patches([p[2], p[1], p[0]], 0.05)));
-const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#d2b48c"), 0.75, VERDIGRIS)) };
-const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#a48565"), 0.6, RUST)) };
+/** Smeared with soot and earth, in patches large enough to show from the game's camera. */
+const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.8 * smoothstep(0.55, 0.8, patches([p[2], p[1], p[0]], 0.075)));
+const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#d9b885"), 0.75, VERDIGRIS)) };
+const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#aa8154"), 0.6, RUST)) };
 const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
 const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
 const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
-const MAIL = { kind: "mail", colour: battered(rgb("#b0a99e"), 0.8, rgb("#7a5b43")) };
-const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#9b7759"), 0.6, MUD)) };
+const MAIL = { kind: "mail", colour: battered(rgb("#a69c8e"), 0.8, rgb("#745540")) };
+const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#8c573c"), 0.6, MUD)) };
 /** His gloves, boots and belts. */
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };
-const LEATHER_EDGE = chipped(rgb("#a08468"), rgb("#4d3a2b"));
+const LEATHER_EDGE = chipped(rgb("#a37c62"), rgb("#4d3a2b"));
 const SOLE = { kind: "leather", colour: rgb("#2a211a") };
 const BREECHES = { kind: "cloth", colour: battered(rgb("#4b3b2d"), 0.6, MUD) };
+const TUNIC = { kind: "cloth", colour: battered(rgb("#776a58"), 0.8, MUD) };
 const HAIR = { kind: "hair", colour: rgb("#59402f") };
 const HAIR_DARK = { kind: "hair", colour: rgb("#483224") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#6c5140") };
-const WOOD = { kind: "wood", colour: battered(rgb("#6e5b4a"), 0.4, MUD) };
+const WOOD = { kind: "wood", colour: battered(rgb("#665750"), 0.4, MUD) };
 const DARKNESS = { kind: "leather", colour: rgb("#0b0908") };
 
 /** Weathered, with soot round the eyes, on the nose and on the cheeks. */
@@ -96,22 +97,23 @@ function addCoat(dwarf) {
     dwarf.block(add(pouch, add([0, 0.03, 0], scale([Math.sin(turn), 0, Math.cos(turn)], 0.012))), [0.066, 0.038, 0.036], DARK_LEATHER, { both: false, right, bevel: 0.01, rim: LEATHER_EDGE, weights: rigid("hips") });
 }
 
-/** Mail to above the knees with a leather hem, and leather straps shod with bronze that hang over it. */
+/** Mail to above the knees, a torn tunic that hangs out under it, and leather straps shod with bronze over it. */
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.3];
     const columns = 24;
     // in front the legs share it over a wider stretch than a skirt's, or it splits up to the belt as he walks
     const legs = skirtWeights(top, hem);
     const weights = ([x, y, z]) => legs([x * lerp(1, 0.55, smoothstep(0, 0.2, z)), y, z]);
-    const mail = dwarf.addSkirt({ top, hem, columns, rows: 4, paint: MAIL, folds: 0.009, torn: 0.075, flare: 0.055, lift: 0.02, seed: 6, weights });
+    const mail = dwarf.addSkirt({ top, hem, columns, rows: 4, paint: MAIL, folds: 0.009, torn: 0.03, flare: 0.055, lift: 0.02, weights });
     const outwards = (p, lift) => add(p, scale(normalize([p[0], 0, p[2]]), lift));
     const last = mail.length - 1;
+    const rag = seededRandom(17);
     dwarf.tonedSheet(
         [
-            { row: mail[last].map((p, c) => outwards(mix(p, mail[last - 1][c], 0.32), 0.008)), colour: toned(DARK_LEATHER.colour, 0.8) },
-            { row: mail[last].map((p) => outwards(add(p, [0, -0.006, 0]), 0.01)), colour: DARK_LEATHER.colour },
+            { row: mail[last].map((p, c) => outwards(mix(p, mail[last - 1][c], 0.3), -0.014)), colour: toned(TUNIC.colour, 0.6) },
+            { row: mail[last].map(([x, , z], c) => outwards([x, 0.235 + (c % 2 ? 0.08 : 0.03) * rag() + (c % 7 === 3 ? 0.03 : 0), z], -0.004)), colour: (p) => mix(TUNIC.colour(p), MUD, 0.3) },
         ],
-        "leather",
+        "cloth",
         { closed: true, both: false, crease: 1.2, weights },
     );
     /** The point on the mail at `column`, which may lie between two, and height `y`, `lift` above it. */
@@ -171,12 +173,14 @@ function addArms(dwarf) {
     // mail down into the bracers; the torso under the coat is left out
     const sleeve = cone([0.1, 1.105, 0], [0.8, 1.105, 0], 0.125, 0.125);
     dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.19 - p[0], p[0] - 0.495), { min: [0.17, 0.9, -0.2], max: [0.6, 1.3, 0.2], cell: 0.013, triangles: 130, paint: () => MAIL, both: true });
-    dwarf.addPauldrons({ paint: LEATHER, rim: LEATHER_EDGE, layers: 1, size: [0.165, 0.15, 0.165], centre: [0.235, 1.09, 0], from: 0.2, to: 0.78, spreadOut: 1.5, columns: 5 });
-    dwarf.addPauldrons({ paint: BRONZE, rim: BRONZE_EDGE, layers: 2, size: [0.165, 0.165, 0.18], centre: [0.222, 1.1, 0], from: -0.62, to: 0.62, spreadOut: 1.55, columns: 6, thickness: 0.02, crease: 0.75 });
+    // all three plates swing as one, or they gape beside his neck when the arm goes back
+    const shoulder = { weights: [["chest", 0.45], ["upperarm.l", 0.55]] };
+    dwarf.addPauldrons({ paint: LEATHER, rim: LEATHER_EDGE, layers: 1, size: [0.165, 0.15, 0.165], centre: [0.235, 1.09, 0], from: 0.2, to: 0.78, spreadOut: 1.5, columns: 5, ...shoulder });
+    dwarf.addPauldrons({ paint: BRONZE, rim: BRONZE_EDGE, layers: 2, size: [0.165, 0.165, 0.18], centre: [0.222, 1.1, 0], from: -0.62, to: 0.62, spreadOut: 1.55, columns: 6, thickness: 0.02, crease: 0.75, ...shoulder });
     const [elbow, wrist] = [joint["lowerarm.l"], joint["wrist.l"]];
     const cuff = { zero: [0, 1, 0] };
     dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.08, 0.96], lift: (r) => lerp(0.032, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
-    // a bronze splint along the outside of the forearm, held by straps
+    // a bronze splint along the outside of the forearm
     dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.034 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.75 });
     // his left hand holds nothing, so both fists are closed
     const [open, held] = [dwarf.hand, cone(add(GRIP, [0, 0, -0.07]), add(GRIP, [-0.008, 0.002, 0.082]), 0.034, 0.038)];
@@ -279,13 +283,13 @@ function buildCrossbow(bow) {
     const side = { ...single, right: [0, 0, -1] };
     /** `outline`, points [z, y] going round from the butt along the underside, for slab's frame. */
     const profile = (outline) => outline.map(([z, y, ...rest]) => [-z, y, ...rest]).reverse();
-    // the stock: slim over his forearm, deep where the lock sits
-    bow.slab(profile([[-0.21, 0.098], [-0.1, 0.118], [0.05, 0.108], [0.16, 0.086], [0.34, 0.09], [0.42, 0.112], [0.78, 0.122], [0.79, DECK], [-0.16, DECK], [-0.2, 0.19]]), 0.034, WOOD, { ...side, bevel: 0.012, rim: toned(WOOD.colour, 1.6) });
+    // the stock: thin over his forearm, which comes close to it when he raises the bow, and deep where the lock sits
+    bow.slab(profile([[-0.21, 0.162], [-0.1, 0.147], [0.05, 0.112], [0.16, 0.086], [0.34, 0.09], [0.42, 0.112], [0.78, 0.122], [0.79, DECK], [-0.16, DECK], [-0.2, 0.19]]), 0.034, WOOD, { ...side, bevel: 0.012, rim: toned(WOOD.colour, 1.4) });
     // a groove for the bolt, the nut that holds the string, and bronze on both sides of the lock
     bow.sheet([[-0.008, 0.77], [-0.008, 0.24]].map(([, z]) => [[0.011, DECK + 0.002, z], [-0.011, DECK + 0.002, z]]), DARKNESS, { ...single, shadows: false });
     bow.tube([[-0.024, DECK, 0.2], [0.024, DECK, 0.2]], () => 0.022, IRON, { ...single, sides: 6, blunt: true });
     bow.slab(profile([[0.13, 0.1], [0.2, 0.094], [0.33, 0.1], [0.37, 0.13], [0.33, 0.158], [0.15, 0.158]]), 0.042, BRONZE, { ...side, bevel: 0.01, rim: BRONZE_EDGE });
-    bow.slab(profile([[-0.207, 0.09], [-0.175, 0.094], [-0.175, 0.192], [-0.215, 0.2]]), 0.038, BRONZE, { ...side, bevel: 0.01, rim: BRONZE_EDGE });
+    bow.slab(profile([[-0.207, 0.158], [-0.175, 0.152], [-0.175, 0.192], [-0.215, 0.2]]), 0.036, DARK_BRONZE, { ...side, bevel: 0.008, rim: toned(DARK_BRONZE.colour, 1.2) });
     // the grip and the long trigger
     bow.tube([[0, 0.12, 0.118], [0, 0.03, 0.108], [0, -0.05, 0.098], [0, -0.105, 0.086]], () => 0.027, LEATHER, { ...single, blunt: true, up: [0, 0, 1] });
     bow.tube([[0, -0.098, 0.088], [0, -0.125, 0.082]], () => 0.034, BRONZE, { ...single, blunt: true, up: [0, 0, 1] });
