@@ -110,12 +110,13 @@ vec3 chanceOf( float turn ) { return fract( sin( vec3( 12.9898, 78.233, 37.719 )
  * `seen` is the corner as the camera sees it, and IN_PLACE in the fragment shader, which then asks it for `vPlace`.
  */
 export const SET_PLACE = "vPlace = transpose( mat3( viewMatrix ) ) * seen.xyz + cameraPosition;";
+export const IN_PLACE = "varying vec3 vPlace;\n" + LAND + CLEAR;
+
 /** Draws the corner `seen` where it is, but over what stands up to `by` before it, or ground and trees would cut fire and smoke off along straight lines. */
 export const drawOver = (by) => /* glsl */ `
 gl_Position = projectionMatrix * seen;
 vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ${by.toFixed(1)} / length( seen.xyz ) ), 1.0 );
 gl_Position.z = nearer.z / nearer.w * gl_Position.w;`;
-export const IN_PLACE = "varying vec3 vPlace;\n" + LAND + CLEAR;
 
 /** For shaders: `noise(p)`, smooth and from 0 to 1. */
 export const NOISE = /* glsl */ `

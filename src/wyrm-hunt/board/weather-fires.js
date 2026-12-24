@@ -46,7 +46,7 @@ function nearestOn(wood, x, y, z) {
     return [wood.getX(nearest), wood.getY(nearest), wood.getZ(nearest)];
 }
 
-/** Where the flames stand, as [x, y, z, catches]: one in each thorn bush, and three up each tree, on its trunk and branches. `heightAt(x, z)` is how high the land lies. */
+/** Where the flames stand, as [x, y, z, catches]: one in each thorn bush, and three up each tree, on its trunk and branches. `heightAt(x, z)` is how high the land lies, and `wood` the corners of the trees. */
 function flamePlaces(heightAt, wood) {
     return FIRES.flatMap(({ x, z, tall, catches }, n) => {
         const foot = heightAt(x, z);
@@ -143,7 +143,7 @@ varying vec3 vPlace;
 void main() {
 	bool far = lot.y > ${(NEAR_SMOKE / SMOKES).toFixed(4)};
 	float tall = far ? 6.5 : mix( 2.2, 3.2, lot.z );
-	float wide = far ? 1.7 : mix( 1.3, 2.0, lot.x );
+	float wide = far ? 1.7 : mix( 0.9, 1.4, lot.x );
 	float up = 0.5 + 0.5 * position.y;
 	vOn = vec2( position.x, up );
 	vSeed = lot.xz * 53.0;
@@ -151,13 +151,15 @@ void main() {
 	vec2 drift = 0.45 * downwind + 0.35 * normalize( place.xz );
 	vec3 at = place.xyz + vec3( drift.x * up * up, up, drift.y * up * up ) * tall;
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
-	// as wide as if it went straight up its way, or it would fold where it bends towards the camera
-	vec2 across = ( viewMatrix * vec4( drift.x, 1.0, drift.y, 0.0 ) ).xy;
-	across = normalize( vec2( across.y, - across.x ) + 0.0001 );
+	// where it rises towards the camera it would show as a thin bar: there it gets some height on the screen
+	vec2 way = ( viewMatrix * vec4( drift.x, 1.0, drift.y, 0.0 ) ).xy;
+	vec2 rising = normalize( way + vec2( 0.0, 0.001 ) );
+	seen.xy += rising * tall * up * max( 0.0, 0.75 - length( way ) );
+	vec2 across = vec2( rising.y, - rising.x );
 	vThick = smoothstep( place.w, place.w + 0.35, burning );
 	seen.xy += across * position.x * wide * ( 0.35 + 0.9 * up );
 	${SET_PLACE}
-	${drawOver(1.6)}
+	${drawOver(1.0)}
 }`,
         fragmentShader: `
 uniform float windTime;
