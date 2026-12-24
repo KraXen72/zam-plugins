@@ -1115,7 +1115,7 @@ export const dwarfMethods = {
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             // where its head struck
-            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), 0.5);
+            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), 0.7);
             return false;
         });
     },

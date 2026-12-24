@@ -2,6 +2,7 @@
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { AXIS_Y, BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./geometry.js";
 
 /** How far the middle of a hex is from its edges. */
@@ -156,7 +157,8 @@ export const hexMethods = {
     },
 
     animateHexes(dt) {
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+        // for less motion a target holds still at its brightest
+        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.time * 4);
         this.hexes.material.uniforms.pulse.value = pulse;
         const step = 1 - Math.exp(-dt / FADE);
         for (const { reach, target, hover, picked, glow } of this.tiles.values()) {
