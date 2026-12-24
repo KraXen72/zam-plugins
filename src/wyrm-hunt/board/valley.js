@@ -1,144 +1,14 @@
-// Board methods for the valley around the board: the tiles, rocks and trees, the lights and the sky
+// Board methods for the valley around the board: the tiles, rocks and trees
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
-import { Lensflare, LensflareElement } from "three/examples/jsm/objects/Lensflare.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BOARD_RADIUS, hexCentre, hexDistance, hexNoise, SQRT3, VALLEY_RADIUS } from "./geometry.js";
 import { floatGeometry } from "./models.js";
+import { EARTH } from "./palette.js";
 
 export const valleyMethods = {
-    addLights() {
-        this.hemi = new THREE.HemisphereLight("#cfdcff", "#4a3b2a", 1.4);
-        this.scene.add(this.hemi);
-        // a low evening sun from behind the valley: long shadows, warm rims on the figures
-        const sun = new THREE.DirectionalLight("#ffd29a", 3.0);
-        sun.position.set(-7, 9, -9);
-        sun.castShadow = true;
-        sun.shadow.mapSize.set(2048, 2048);
-        sun.shadow.camera.left = -10;
-        sun.shadow.camera.right = 10;
-        sun.shadow.camera.top = 10;
-        sun.shadow.camera.bottom = -10;
-        sun.shadow.camera.far = 40;
-        sun.shadow.bias = -0.0006;
-        sun.shadow.normalBias = 0.02;
-        sun.shadow.radius = 3;
-        this.sun = sun;
-        this.scene.add(sun);
-        const fill = new THREE.DirectionalLight("#9ec3ff", 0.9);
-        fill.position.set(6, 7, 8);
-        this.scene.add(fill);
-        this.lightFigures();
-        this.addLensflare(sun.position);
-    },
-
-    /**
-     * A soft light on the figures alone, from the front and above, where the player looks from:
-     * the sun stands behind them, and without it their faces are dark. Only their materials take
-     * light from the scene's environment; the valley's Lambert ones do not.
-     */
-    lightFigures() {
-        const sky = new THREE.Mesh(
-            new THREE.SphereGeometry(10, 32, 16),
-            new THREE.ShaderMaterial({
-                side: THREE.BackSide,
-                vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-                fragmentShader: `varying vec3 vDirection;
-void main() {
-    float facing = max(0.0, dot(normalize(vDirection), normalize(vec3(-0.35, 0.75, 1.0))));
-    vec3 light = mix(vec3(0.16, 0.18, 0.24), vec3(2.6, 2.3, 1.95), facing * facing);
-    gl_FragColor = vec4(light, 1.0);
-}`,
-            }),
-        );
-        const room = new THREE.Scene();
-        room.add(sky);
-        const generator = new THREE.PMREMGenerator(this.renderer);
-        this.scene.environment = generator.fromScene(room).texture;
-        this.scene.environmentIntensity = 0.38;
-        generator.dispose();
-        sky.geometry.dispose();
-        sky.material.dispose();
-    },
-
-    /** A lens flare where the sun sits in the sky; it shows when the camera looks towards it. */
-    addLensflare(sunDir) {
-        const glow = (inner, outer, size) => {
-            const c = document.createElement("canvas");
-            c.width = c.height = size;
-            const g = c.getContext("2d");
-            const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-            grad.addColorStop(0, inner);
-            grad.addColorStop(0.25, outer);
-            grad.addColorStop(1, "rgba(0,0,0,0)");
-            g.fillStyle = grad;
-            g.fillRect(0, 0, size, size);
-            const tex = new THREE.CanvasTexture(c);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            return tex;
-        };
-        const flare = new Lensflare();
-        flare.addElement(new LensflareElement(glow("rgba(255,250,230,1)", "rgba(255,190,110,0.6)", 256), 420, 0, new THREE.Color("#ffd9a0")));
-        const ring = glow("rgba(255,220,160,0.35)", "rgba(255,170,90,0.12)", 64);
-        flare.addElement(new LensflareElement(ring, 60, 0.6));
-        flare.addElement(new LensflareElement(ring, 90, 0.75));
-        flare.addElement(new LensflareElement(ring, 140, 0.95));
-        const holder = new THREE.Object3D();
-        holder.position.copy(sunDir).setY(sunDir.y * 0.35).normalize().multiplyScalar(80);
-        holder.add(flare);
-        this.scene.add(holder);
-    },
-
-    /**
-     * A dome around the valley: blue overhead, paler at the horizon, fading to black below
-     * it. It moves with the camera, so the camera never reaches its edge.
-     */
-    addSky() {
-        const material = new THREE.ShaderMaterial({
-            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } },
-            vertexShader: `
-                varying vec3 vDirection;
-                void main() {
-                    vDirection = position;
-                    // at the far plane, so it passes only where nothing stands before it
-                    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
-                }`,
-            fragmentShader: `
-                uniform vec3 top;
-                uniform vec3 horizon;
-                varying vec3 vDirection;
-                void main() {
-                    float up = normalize(vDirection).y;
-                    vec3 above = mix(horizon, top, pow(max(up, 0.0), 0.6));
-                    gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -up)), 1.0);
-                }`,
-            side: THREE.BackSide,
-            depthWrite: false,
-        });
-        this.sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), material);
-        this.sky.frustumCulled = false;
-        // drawn after the valley, so only the pixels that show sky are shaded
-        this.sky.renderOrder = 2;
-        this.sky.onBeforeRender = (renderer, scene, camera) => {
-            this.sky.position.copy(camera.position);
-            this.sky.updateMatrixWorld();
-        };
-        this.scene.add(this.sky);
-    },
-
-    setTheme(dark) {
-        this.dark = dark;
-        const { top, horizon } = this.sky.material.uniforms;
-        top.value.set(dark ? "#1b3152" : "#5b8fc9");
-        horizon.value.set(dark ? "#4a6684" : "#c9d6dc");
-        // the far valley fades into the sky at the horizon
-        this.scene.fog = new THREE.Fog(horizon.value, 16, 34);
-        this.fitFog();
-        this.hemi.intensity = dark ? 1.3 : 1.8;
-    },
-
     /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
     addValley(m) {
         this.pieces = [];
@@ -309,7 +179,7 @@ transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
     addUnderground() {
         const ground = new THREE.Mesh(
             new THREE.CircleGeometry((VALLEY_RADIUS + 1) * SQRT3, 48),
-            new THREE.MeshBasicMaterial({ color: "#1f2414" }),
+            new THREE.MeshBasicMaterial({ color: EARTH }),
         );
         ground.rotation.x = -Math.PI / 2;
         ground.position.y = -0.15;

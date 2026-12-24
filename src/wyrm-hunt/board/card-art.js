@@ -4,6 +4,20 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
+import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
+
+/** How bright the light on the dragon is, next to the light on the dwarves: its dark red needs more to stand out. */
+const DRAGON_LIGHT = 1.9;
+/** How bright the light on the place behind the figures is, next to the light on the dwarves. */
+const BACKDROP_LIGHT = 0.28;
+
+/** Draws the scene with its lights `strength` times as bright, except the glow of fire. */
+function renderLit(r, scene, cam, strength) {
+    const lights = scene.children.filter((o) => o.isLight && !o.isPointLight);
+    for (const light of lights) light.intensity *= strength;
+    r.render(scene, cam);
+    for (const light of lights) light.intensity /= strength;
+}
 
 export const cardArtMethods = {
     /** Bakes the remaining pictures one at a time between frames, then tells the game. */
@@ -36,12 +50,14 @@ export const cardArtMethods = {
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
         const scene = new THREE.Scene();
-        scene.add(new THREE.HemisphereLight("#fff3dd", "#3a2a1a", 1.8));
-        const key = new THREE.DirectionalLight("#ffd9a8", 3.2);
+        scene.add(new THREE.HemisphereLight(MOODS.light.sky, MOODS.light.ground, 1.5));
+        const key = new THREE.DirectionalLight(SUN, 2.8);
         key.position.set(-3, 5, 5);
-        const rim = new THREE.DirectionalLight("#9fc4ff", 2);
+        const rim = new THREE.DirectionalLight(SKYLIGHT, 2.4);
         rim.position.set(4, 3, -5);
-        scene.add(key, rim);
+        // the glow of the dragon's fire: dark in every picture without flames
+        const glow = new THREE.PointLight(FIRE, 0, 4);
+        scene.add(key, rim, glow);
         const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
         const clips = {};
         for (const c of m.barbarian.animations) clips[c.name] = c;
@@ -85,6 +101,9 @@ export const cardArtMethods = {
             geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
             geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
             const material = new THREE.PointsMaterial({ map: fireTexture(), size: 0.75, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+            // the flames light the ground under them and the dragon behind them
+            glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
+            glow.intensity = 14;
             return new THREE.Points(geo, material);
         };
         const breathing = () => {
@@ -132,6 +151,7 @@ export const cardArtMethods = {
         const sideW = Math.min(1200, Math.max(480, Math.ceil(window.innerWidth * dpr * (portrait ? 1 : 0.5))));
         try {
             for (const [kind, [build, dir, extra]] of Object.entries(shots)) {
+                glow.intensity = 0;
                 yield [kind, this.bakeShot(r, scene, cam, m, kind, { build, dir, ...extra }, sideW)];
             }
         } finally {
@@ -172,7 +192,7 @@ export const cardArtMethods = {
         if (close) closeOnMouth(group, cam);
         else if (!side) fitToOutline(r, scene, cam, centre, w, h);
         // first the figures alone, to outline them; then the backdrop behind them
-        r.render(scene, cam);
+        renderLit(r, scene, cam, dragonSide ? DRAGON_LIGHT : 1);
         const figures = document.createElement("canvas");
         figures.width = w;
         figures.height = h;
@@ -181,7 +201,8 @@ export const cardArtMethods = {
         const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
         scene.add(backdrop);
         scene.background = backdrop.userData.sky;
-        r.render(scene, cam);
+        // the figures already have their picture: only what stands behind them gets darker
+        renderLit(r, scene, cam, BACKDROP_LIGHT);
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");
@@ -217,15 +238,7 @@ export const cardArtMethods = {
         c.height = 128;
         const g = c.getContext("2d");
         const grad = g.createLinearGradient(0, 0, 0, 128);
-        if (dragonSide) {
-            grad.addColorStop(0, "#2a0b07");
-            grad.addColorStop(0.55, "#8a2a10");
-            grad.addColorStop(1, "#e08a3a");
-        } else {
-            grad.addColorStop(0, "#0c1622");
-            grad.addColorStop(0.55, "#2c4c62");
-            grad.addColorStop(1, "#a7b9a0");
-        }
+        CARD_SKIES[dragonSide ? "dragon" : "dwarves"].forEach((colour, i) => grad.addColorStop([0, 0.55, 1][i], colour));
         g.fillStyle = grad;
         g.fillRect(0, 0, 4, 128);
         const sky = new THREE.CanvasTexture(c);

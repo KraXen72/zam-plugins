@@ -1,0 +1,37 @@
+// The colours that the board and the card pictures share, so that they look like one place: a cold,
+// overcast late day, with fire as the only warm light.
+//
+// The players' own colours and the glows of the hexes are not here: they mark things for the player
+// and do not belong to the valley.
+
+/** The low sun behind the clouds: pale and nearly white. */
+export const SUN = "#e9e4da";
+/** Where the sun stands from the middle of the board: low behind the valley, to the left. */
+export const SUN_AT = [-8, 7, -10];
+/** Cold light from the open sky: it fills the shadows and draws the outline of the figures. */
+export const SKYLIGHT = "#a9c3e6";
+/** The only strong warm light. */
+export const FIRE = "#ff7029";
+
+/** Wet earth in the gaps of the ground. */
+export const EARTH = "#17150f";
+
+/**
+ * The valley's light in both themes: the same weather, brighter in the light one.
+ *
+ *   zenith, horizon    the sky overhead and at its edge
+ *   mist               what the valley fades into
+ *   sky, ground        the light from above and what the ground gives back of it, `ambient` how much
+ *   sun, fill          the strength of the sun, and of the soft light from the player's side
+ *   dwarves, dragon    the strength of the light on the figures alone
+ */
+export const MOODS = {
+    dark: { zenith: "#1d262f", horizon: "#5d6a75", mist: "#5c6a76", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 0.65, dragon: 1.08 },
+    light: { zenith: "#4d5b69", horizon: "#a3adb4", mist: "#a3aeb7", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 0.8, dragon: 1.4 },
+};
+
+/** The skies behind the card pictures, from top to bottom: smoke behind the dragon, storm clouds behind the dwarves. */
+export const CARD_SKIES = {
+    dragon: ["#110b0a", "#33201b", "#75564a"],
+    dwarves: ["#0d1217", "#2c3843", "#87929a"],
+};

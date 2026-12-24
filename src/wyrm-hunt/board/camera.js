@@ -204,10 +204,11 @@ export const cameraMethods = {
         this.fitFog();
     },
 
-    /** Fog starts just past the board, wherever the camera is; a tall phone screen sits much farther back. */
+    /**
+     * The far valley fades with its distance from the board, wherever the camera is; a tall phone screen
+     * sits much farther back. The board itself never does (see mistInsteadOfFog in light.js).
+     */
     fitFog() {
-        // the first resize can come before setTheme creates the fog
-        if (!this.scene.fog) return;
         const d = this.camera.position.distanceTo(this.controls.target);
         this.scene.fog.near = d;
         this.scene.fog.far = d + 18;

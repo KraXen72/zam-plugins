@@ -1,0 +1,210 @@
+// Board methods for the light of the valley: sky, sun, mist, the figures' own light and the glow of fire
+// (mixed into Board.prototype by board3d.js). The colours are in palette.js.
+
+import * as THREE from "three";
+import { ShaderChunk, ShaderLib } from "three";
+import { FIRE, MOODS, SKYLIGHT, SUN, SUN_AT } from "./palette.js";
+
+/** The direction the sunlight comes from. */
+const SUNWARD = new THREE.Vector3(...SUN_AT).normalize();
+
+/** How far from the board's middle its outermost corners are. */
+const BOARD_EDGE = Math.sqrt(19);
+/** Where the mist begins, past the last corner of the board, and how much farther out it has its full strength. */
+const MIST_FROM = BOARD_EDGE + 0.15;
+const MIST_WIDTH = 3;
+
+/** How bright the fire's light is, and how far it reaches, in units of the board. */
+const FIRE_STRENGTH = 34;
+const FIRE_REACH = 7;
+/** How high above the ground the fire's light is at least: high enough to fall on the heads and backs that the player sees from above. */
+const FIRE_HEIGHT = 1.3;
+/** How much of the figures' own light the fire outshines, so that they take its colour. */
+const FIRE_GLARE = 0.4;
+
+/** The settings of the mist, which every material reads: `amount` from 0 to 1, and the board's clock. */
+const mist = { amount: 1, time: 0 };
+
+/**
+ * Three's fog knows only the distance from the camera, so it would also cover the far half of the
+ * board. Here it counts only outside the board, and a thin layer of mist that drifts low over the
+ * ground joins it there. Nothing on a playable hex is ever in the fog, from wherever the camera looks.
+ */
+function mistInsteadOfFog() {
+    const patch = (name, find, replacement) => {
+        if (!ShaderChunk[name].includes(find)) throw new Error("three's fog shader has changed: update mistInsteadOfFog");
+        ShaderChunk[name] = ShaderChunk[name].replace(find, replacement);
+    };
+    patch("fog_pars_vertex", "varying float vFogDepth;", "varying float vFogDepth;\nvarying vec3 vFogAt;");
+    // the camera only turns and moves, so its transposed rotation leads back to the world
+    patch("fog_vertex", "vFogDepth = - mvPosition.z;", "vFogDepth = - mvPosition.z;\nvFogAt = transpose( mat3( viewMatrix ) ) * mvPosition.xyz + cameraPosition;");
+    patch(
+        "fog_pars_fragment",
+        "varying float vFogDepth;",
+        `varying float vFogDepth;
+varying vec3 vFogAt;
+struct Mist { float amount; float time; };
+uniform Mist mist;`,
+    );
+    patch(
+        "fog_fragment",
+        "gl_FragColor.rgb = mix(",
+        `float mistOut = smoothstep( 0.0, 1.0, ( length( vFogAt.xz ) - ${MIST_FROM.toFixed(3)} ) / ${MIST_WIDTH.toFixed(1)} );
+	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * 0.05, mist.time * 0.02 );
+	float mistDrift = 0.72 + 0.28 * sin( mistAt.x + 1.7 * sin( mistAt.y * 0.8 ) ) * sin( mistAt.y * 1.3 - mistAt.x * 0.4 );
+	float mistLow = 0.62 * mistDrift * exp( - 0.9 * max( vFogAt.y, 0.0 ) );
+	fogFactor = mistOut * mist.amount * max( fogFactor, mistLow );
+	gl_FragColor.rgb = mix(`,
+    );
+    // an object is shared, not copied, so one change reaches every material
+    for (const { uniforms } of Object.values(ShaderLib)) if (uniforms.fogColor) uniforms.mist = { value: mist };
+}
+mistInsteadOfFog();
+
+// The figures' own light is the scene's environment (see lightFigures). Three.js gives that to Lambert
+// materials too; without it the valley, which has only those, stays as dark as its weather, and costs less.
+ShaderLib.lambert.fragmentShader = "#undef USE_ENVMAP\n" + ShaderLib.lambert.fragmentShader;
+
+export const lightMethods = {
+    addLights() {
+        this.hemi = new THREE.HemisphereLight();
+        // weak, but the only light that casts shadows: long ones, soft at the edges
+        const sun = new THREE.DirectionalLight(SUN);
+        sun.position.fromArray(SUN_AT);
+        sun.castShadow = true;
+        // a coarse map: each of its texels blurs the edges
+        sun.shadow.mapSize.set(1024, 1024);
+        sun.shadow.camera.left = -11;
+        sun.shadow.camera.right = 11;
+        sun.shadow.camera.top = 10;
+        sun.shadow.camera.bottom = -10;
+        sun.shadow.camera.far = 40;
+        sun.shadow.bias = -0.0008;
+        sun.shadow.normalBias = 0.04;
+        sun.shadow.radius = 4;
+        this.sun = sun;
+        this.fill = new THREE.DirectionalLight(SKYLIGHT);
+        this.fill.position.set(6, 7, 8);
+        // one light for whatever burns. It is dark while nothing does, not hidden: another number of
+        // lights would make three.js compile every material again.
+        this.fireLight = new THREE.PointLight(FIRE, 0, FIRE_REACH);
+        this.scene.add(this.hemi, sun, this.fill, this.fireLight);
+        this.mist = mist;
+        this.lightFigures();
+    },
+
+    /**
+     * A light on the figures alone, from the front and above, where the player looks from: the sun
+     * stands behind them, and without it their faces are dark. The pale light behind them draws
+     * their outline. They take it from the scene's environment, which Lambert materials do not see:
+     * whatever belongs to the valley has one of those.
+     */
+    lightFigures() {
+        const sky = new THREE.Mesh(
+            new THREE.SphereGeometry(10, 32, 16),
+            new THREE.ShaderMaterial({
+                side: THREE.BackSide,
+                uniforms: { rim: { value: new THREE.Color(SKYLIGHT) }, sunward: { value: SUNWARD } },
+                vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+                fragmentShader: `
+uniform vec3 rim;
+uniform vec3 sunward;
+varying vec3 vDirection;
+void main() {
+    vec3 to = normalize(vDirection);
+    float facing = max(0.0, dot(to, normalize(vec3(-0.35, 0.75, 1.0))));
+    float behind = max(0.0, dot(to, sunward));
+    vec3 light = mix(vec3(0.10, 0.12, 0.16), vec3(2.5, 2.2, 1.75), facing * facing) + rim * 2.4 * pow(behind, 6.0);
+    gl_FragColor = vec4(light, 1.0);
+}`,
+            }),
+        );
+        const room = new THREE.Scene();
+        room.add(sky);
+        const generator = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = generator.fromScene(room).texture;
+        generator.dispose();
+        sky.geometry.dispose();
+        sky.material.dispose();
+    },
+
+    /**
+     * A dome around the valley: heavy grey overhead, paler at the horizon and palest where the sun
+     * hides behind the clouds, fading to black below it. It moves with the camera, so the camera
+     * never reaches its edge.
+     */
+    addSky() {
+        const material = new THREE.ShaderMaterial({
+            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunward: { value: SUNWARD } },
+            vertexShader: `
+                varying vec3 vDirection;
+                void main() {
+                    vDirection = position;
+                    // at the far plane, so it passes only where nothing stands before it
+                    gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
+                }`,
+            fragmentShader: `
+                uniform vec3 top;
+                uniform vec3 horizon;
+                uniform vec3 sunward;
+                varying vec3 vDirection;
+                void main() {
+                    vec3 to = normalize(vDirection);
+                    vec3 above = mix(horizon, top, pow(max(to.y, 0.0), 0.6));
+                    above += horizon * 0.5 * pow(max(dot(to, sunward), 0.0), 8.0);
+                    gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -to.y)), 1.0);
+                }`,
+            side: THREE.BackSide,
+            depthWrite: false,
+        });
+        this.sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), material);
+        this.sky.frustumCulled = false;
+        // drawn after the valley, so only the pixels that show sky are shaded
+        this.sky.renderOrder = 2;
+        this.sky.onBeforeRender = (renderer, scene, camera) => {
+            this.sky.position.copy(camera.position);
+            this.sky.updateMatrixWorld();
+        };
+        this.scene.add(this.sky);
+        // how near and far it reaches depends on the camera (see fitFog)
+        this.scene.fog = new THREE.Fog(0);
+    },
+
+    setTheme(dark) {
+        this.dark = dark;
+        const mood = MOODS[dark ? "dark" : "light"];
+        const { top, horizon } = this.sky.material.uniforms;
+        top.value.set(mood.zenith);
+        horizon.value.set(mood.horizon);
+        this.scene.fog.color.set(mood.mist);
+        this.hemi.color.set(mood.sky);
+        this.hemi.groundColor.set(mood.ground);
+        this.hemi.intensity = mood.ambient;
+        this.sun.intensity = mood.sun;
+        this.fill.intensity = mood.fill;
+        this.figureLight = mood.dwarves;
+        // Dark red is a dark colour: the dragon needs more of the figures' light than the dwarves to stand
+        // out from the ground. Its material cannot hold this light, since the card pictures use it too.
+        this.dragon.model.traverse((o) => {
+            if (!o.isMesh) return;
+            const { dwarves, dragon } = mood;
+            let before = dwarves;
+            o.onBeforeRender = () => {
+                before = this.scene.environmentIntensity;
+                this.scene.environmentIntensity = (before * dragon) / dwarves;
+            };
+            o.onAfterRender = () => (this.scene.environmentIntensity = before);
+        });
+        this.animateLight();
+    },
+
+    /** Lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
+    animateLight() {
+        this.mist.time = this.time;
+        const { position } = this.fireLight;
+        const glow = this.fire.glow(position);
+        position.y = Math.max(position.y, FIRE_HEIGHT);
+        this.fireLight.intensity = FIRE_STRENGTH * glow;
+        this.scene.environmentIntensity = this.figureLight * (1 - FIRE_GLARE * glow);
+    },
+};

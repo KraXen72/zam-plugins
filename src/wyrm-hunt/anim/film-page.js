@@ -39,6 +39,8 @@ function showPlain() {
     scene.background = new THREE.Color("#3a4048");
     scene.fog.near = 1e5;
     scene.fog.far = 1e6;
+    // an older checkout (SOURCE) has none
+    if (board.mist) board.mist.amount = 0;
     const light = new THREE.DirectionalLight("#ffffff", 2);
     light.position.set(5, 6, 6);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: "#5d6b4a" }));

@@ -7,8 +7,8 @@
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
-// texture and burst), and the Board methods by topic in camera.js, valley.js, hexes.js, play.js,
-// card-art.js, dragon.js, dwarves.js and effects.js.
+// texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
+// light.js, valley.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js and effects.js.
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
@@ -25,6 +25,7 @@ import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods, sparkPoints } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { valleyMethods } from "./board/valley.js";
 import { FALL_TIME } from "./anim/dragon-clips.js";
@@ -473,6 +474,7 @@ class Board {
         this.animateDwarves(dt, idleDue);
         this.animateHexes();
         this.fire.tick(dt);
+        this.animateLight();
         this.animateBolts(dt);
         this.animateSparks(dt);
         if (this.windTime) this.windTime.value = this.time;
@@ -527,4 +529,4 @@ class Board {
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.
-Object.assign(Board.prototype, cameraMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);
+Object.assign(Board.prototype, cameraMethods, lightMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);

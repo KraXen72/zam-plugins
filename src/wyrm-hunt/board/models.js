@@ -9,6 +9,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { dwarfClips, modelBytes } from "wyrm-assets";
 import { readClip } from "../anim/recording.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
+import { SUN_AT } from "./palette.js";
 
 /** Loads every model. `onModel(loaded, total)` is called after each one. */
 export async function loadModels(onModel) {
@@ -781,7 +782,10 @@ export function boundsOf(group) {
     return box;
 }
 
-/** A soft dark disc that grounds a figure; it stands in for a cast shadow. */
+/** How much longer than wide a figure's shadow is, in the low sun. */
+const SHADOW_STRETCH = 1.35;
+
+/** A soft dark patch that grounds a figure, drawn out away from the sun; it stands in for a cast shadow. */
 function contactShadow(radius) {
     if (!blobTexture) {
         const c = document.createElement("canvas");
@@ -794,8 +798,10 @@ function contactShadow(radius) {
         g.fillRect(0, 0, 64, 64);
         blobTexture = new THREE.CanvasTexture(c);
     }
+    // across the ground, away from the sun; the plane's own up points away from the camera, along -Z
+    const away = new THREE.Vector2(-SUN_AT[0], SUN_AT[2]).normalize().multiplyScalar(radius * (SHADOW_STRETCH - 1));
     const blob = new THREE.Mesh(
-        new THREE.PlaneGeometry(radius * 2, radius * 2),
+        new THREE.PlaneGeometry(radius * 2 * SHADOW_STRETCH, radius * 2).rotateZ(away.angle()).translate(away.x, away.y, 0),
         new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
     );
     blob.name = "contact-shadow";
@@ -814,7 +820,7 @@ export function miniBase(radius, rim) {
         new THREE.CylinderGeometry(radius, radius * 1.06, 0.09, 40),
         new THREE.MeshStandardMaterial({
             color: "#26221f",
-            roughness: 0.5,
+            roughness: 0.85,
             metalness: 0.2,
         }),
     );
