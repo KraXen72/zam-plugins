@@ -415,6 +415,10 @@ export async function valleyModel() {
         else primitive.setMode(0); // points
         return doc.createMesh(name).addPrimitive(primitive);
     };
+    for (const [name, geometry] of Object.entries(meshes)) {
+        scene.addChild(doc.createNode(name).setMesh(addMesh(name, geometry)));
+        console.log(`${name}: ${geometry.attributes.position.count} vertices${geometry.index ? `, ${geometry.index.count / 3} triangles` : ""}`);
+    }
     // each tree and remain is one mesh, with a node for every place where it stands
     const standing = doc.createNode("remains");
     scene.addChild(standing);
@@ -424,12 +428,6 @@ export async function valleyModel() {
     }
     const trianglesOf = (count) => remains.reduce((sum, { geometry, places }) => sum + (geometry.index.count / 3) * count(places), 0);
     console.log(`remains: ${trianglesOf(() => 1)} triangles, ${trianglesOf((places) => places.length)} with every place`);
-    // small shapes need no finer steps than this, and steps already taken stay as they are
-    await doc.transform(quantize({ quantizeColor: 8, quantizePosition: 10 }));
-    for (const [name, geometry] of Object.entries(meshes)) {
-        scene.addChild(doc.createNode(name).setMesh(addMesh(name, geometry)));
-        console.log(`${name}: ${geometry.attributes.position.count} vertices${geometry.index ? `, ${geometry.index.count / 3} triangles` : ""}`);
-    }
     await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8, quantizePosition: 13 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
     const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
     return io.writeBinary(doc);
