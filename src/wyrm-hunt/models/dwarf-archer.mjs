@@ -9,28 +9,30 @@ const MUD = rgb("#3b3024");
 const VERDIGRIS = rgb("#4d5c4a");
 const RUST = rgb("#6b3a20");
 
-const BRONZE = rubbed({ kind: "steel", colour: battered(rgb("#94693a"), 0.55, VERDIGRIS) });
-const DARK_BRONZE = { kind: "steel", colour: battered(rgb("#6a4a2b"), 0.6, RUST) };
-const BRONZE_EDGE = chipped(rgb("#d9b47c"), rgb("#5b4124"));
-const IRON = { kind: "steel", colour: battered(rgb("#6d6f72"), 0.8, RUST) };
-const IRON_EDGE = chipped(rgb("#c2c4c4"), rgb("#4b4744"));
-const MAIL = { kind: "mail", colour: battered(rgb("#74706a"), 0.8, RUST) };
-const LEATHER = { kind: "leather", colour: battered(rgb("#6b452b"), 0.5, MUD) };
-const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#45301f"), 0.4, MUD) };
-const LEATHER_EDGE = chipped(rgb("#9a6d47"), rgb("#4a3020"));
-const SOLE = { kind: "leather", colour: rgb("#1f1813") };
-const BREECHES = { kind: "cloth", colour: battered(rgb("#4d4336"), 0.6, MUD) };
-const HAIR = { kind: "hair", colour: rgb("#4a2f1e") };
-const HAIR_DARK = { kind: "hair", colour: rgb("#38241a") };
-const HAIR_LIGHT = { kind: "hair", colour: rgb("#6a4830") };
-const WOOD = { kind: "wood", colour: battered(rgb("#5e4029"), 0.3, MUD) };
+/** Smeared with soot and earth where nobody can reach to rub it. */
+const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.85 * smoothstep(0.48, 0.8, patches([p[2], p[1], p[0]], 0.05)));
+const BRONZE = rubbed({ kind: "steel", colour: grimy(battered(rgb("#bd9e76"), 0.6, VERDIGRIS)) });
+const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#a07d5b"), 0.6, RUST)) };
+const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
+const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
+const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
+const MAIL = { kind: "mail", colour: battered(rgb("#bcbbb5"), 0.45, rgb("#806a55")) };
+const LEATHER = { kind: "leather", colour: battered(rgb("#8c674a"), 0.6, MUD) };
+const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#694d3a"), 0.4, MUD) };
+const LEATHER_EDGE = chipped(rgb("#ab8d70"), rgb("#69503b"));
+const SOLE = { kind: "leather", colour: rgb("#2a211a") };
+const BREECHES = { kind: "cloth", colour: battered(rgb("#6f6352"), 0.6, MUD) };
+const HAIR = { kind: "hair", colour: rgb("#6d4b36") };
+const HAIR_DARK = { kind: "hair", colour: rgb("#543928") };
+const HAIR_LIGHT = { kind: "hair", colour: rgb("#7f5f46") };
+const WOOD = { kind: "wood", colour: battered(rgb("#74563f"), 0.4, MUD) };
 const DARKNESS = { kind: "leather", colour: rgb("#0b0908") };
 
 /** Weathered, with soot round the eyes and on the cheeks. */
 const SKIN = {
     kind: "skin",
     colour: (p) => {
-        const flushed = mix(rgb("#8d6049"), rgb("#8a4b38"), 0.6 * smoothstep(0.2, 0.24, p[2]));
+        const flushed = mix(rgb("#9c735e"), rgb("#8f5644"), 0.5 * smoothstep(0.2, 0.24, p[2]));
         const eyes = 1 - smoothstep(0.02, 0.06, Math.hypot(Math.abs(p[0]) - 0.06, (p[1] - 1.434) * 1.4));
         return mix(flushed, rgb("#2b1f18"), clamp(0.55 * smoothstep(0.4, 0.8, patches(p, 0.031)) + 0.7 * eyes));
     },
@@ -120,39 +122,42 @@ function addSkirts(dwarf) {
     const random = seededRandom(5);
     for (let k = 0; k < 12; k++) {
         const middle = k * 2;
-        const low = 0.375 + 0.03 * random() - (k % 6 === 0 ? 0.035 : 0);
+        // one is torn off half way
+        const torn = k === 2;
+        const low = torn ? 0.44 : 0.375 + 0.03 * random() - (k % 6 === 0 ? 0.035 : 0);
         const row = (y, out, point = 0) => [-0.82, 0, 0.82].map((s) => on(middle + s, y - (s ? 0 : point), out + (s ? 0 : 0.006)));
         const swing = { both: false, crease: 0.4, weights: weights(on(middle, 0.47, 0)) };
-        dwarf.tonedSheet([{ row: row(0.6, 0.004), colour: toned(LEATHER.colour, 0.6) }, { row: row(0.5, 0.02), colour: LEATHER.colour }, { row: row(low + 0.05, 0.022), colour: LEATHER.colour }], "leather", swing);
+        dwarf.tonedSheet([{ row: row(0.6, 0.004), colour: toned(LEATHER.colour, 0.6) }, { row: row(0.5, 0.02), colour: LEATHER.colour }, { row: row(low + (torn ? 0 : 0.05), 0.022, torn ? -0.03 : 0), colour: LEATHER.colour }], "leather", swing);
+        if (torn) continue;
         dwarf.tonedSheet([{ row: row(low + 0.07, 0.024), colour: toned(BRONZE.colour, 0.8) }, { row: row(low + 0.012, 0.027), colour: BRONZE.colour }, { row: row(low, 0.024, 0.02), colour: BRONZE_EDGE }], "steel", swing);
     }
 }
 
 /** His spare bolts, at his left hip with the feathers up. */
 function addQuiver(dwarf) {
-    const [mouth, foot] = [[0.365, 0.6, 0.005], [0.405, 0.27, -0.165]];
+    const [mouth, foot] = [[0.375, 0.6, 0.0], [0.425, 0.26, -0.17]];
     const single = { both: false, weights: rigid("hips") };
     const along = normalize(add(mouth, scale(foot, -1)));
     const at = (t) => mix(foot, mouth, t);
-    const radius = (t) => lerp(0.05, 0.068, t);
+    const radius = (t) => lerp(0.054, 0.078, t);
     const up = [1, 0, 0];
     dwarf.tube([at(0), at(0.5), at(1)], radius, LEATHER, { ...single, sides: 8, up, crease: 1.2 , blunt: true });
     for (const [t, wide] of [[0.02, 0.1], [0.62, 0.07], [0.93, 0.1]]) dwarf.tube([at(t - wide / 2), at(t + wide / 2)], () => radius(t) + 0.009, t === 0.62 ? DARK_LEATHER : BRONZE, { ...single, sides: 8, up, blunt: true });
     // the mouth is dark, and the bolts stand in it a little crooked
-    dwarf.tube([at(0.97), at(1.004)], () => 0.06, DARKNESS, { ...single, sides: 8, up, blunt: true });
+    dwarf.tube([at(0.97), at(1.004)], () => 0.07, DARKNESS, { ...single, sides: 8, up, blunt: true });
     const random = seededRandom(8);
     const [aside, ahead] = [normalize([1, 0, 0.1]), normalize([0, 0.3, 1])];
-    for (const [x, z] of [[0, 0], [0.034, 0.012], [-0.03, 0.022], [0.012, -0.036], [-0.024, -0.026], [0.018, 0.04]]) {
+    for (const [x, z] of [[0, 0], [0.04, 0.012], [-0.034, 0.026], [0.014, -0.042], [-0.03, -0.03], [0.02, 0.046]]) {
         const root = add(at(0.96), add(scale(aside, x), scale(ahead, z)));
         const lean = normalize(add(along, [x * 3 + 0.12 * (random() - 0.5), 0, z * 3 + 0.12 * (random() - 0.5)]));
-        const long = 0.15 + 0.045 * random();
+        const long = 0.155 + 0.05 * random();
         const tip = add(root, scale(lean, long));
         dwarf.tube([root, tip], () => 0.009, WOOD, { ...single, sides: 3, blunt: true, up });
         const feather = random() < 0.35 ? rgb("#7a3526") : scale(rgb("#a99f8c"), 0.7 + 0.4 * random());
         for (const turn of [0.4, 2]) {
-            const out = add(scale(aside, Math.cos(turn) * 0.03), scale(ahead, Math.sin(turn) * 0.03));
-            const vane = [[tip, -0.105, 0.3], [tip, -0.075, 1], [tip, -0.005, 0.85]].map(([p, down, wide]) => [-1, 1].map((s) => add(add(p, scale(lean, down)), scale(out, s * wide))));
-            dwarf.sheet(vane, { kind: "hair", colour: (p) => scale(feather, 0.75 + 0.5 * patches(p, 0.02)) }, { ...single, shadows: false });
+            const out = add(scale(aside, Math.cos(turn) * 0.036), scale(ahead, Math.sin(turn) * 0.036));
+            const vane = [[-0.115, 0.15], [-0.07, 1], [0.01, 0.8]].map(([down, wide]) => [-1, 1].map((s) => add(add(tip, scale(lean, down)), scale(out, s * wide))));
+            dwarf.sheet(vane, { kind: "hair", colour: (p) => scale(feather, 0.6 + 0.6 * patches(p, 0.02)) }, { ...single, shadows: false });
         }
     }
 }
@@ -167,7 +172,10 @@ function addArms(dwarf) {
     const cuff = { zero: [0, 1, 0] };
     dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.12, 0.96], lift: (r) => lerp(0.02, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
     // a bronze splint along the outside of the forearm, held by straps
-    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.02, 0.45, 0.9], lift: (r) => 0.04 - 0.012 * r }), BRONZE, { rim: BRONZE_EDGE, thickness: 0.026, crease: 0.35 });
+    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.028 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.35 });
+    // his left hand holds nothing, so both fists are closed
+    const [open, held] = [dwarf.hand, cone(add(GRIP, [0, 0, -0.07]), add(GRIP, [0, 0, 0.07]), 0.032, 0.032)];
+    dwarf.hand = (p) => Math.min(open(p), held(p));
     dwarf.addHands({ paint: DARK_LEATHER, triangles: 170 });
 }
 
@@ -198,7 +206,7 @@ function addFace(dwarf) {
     dwarf.addEyes(rgb("#7d8a86"));
     dwarf.addBeard({ paint: HAIR_DARK, tones: [HAIR, HAIR_DARK, HAIR_LIGHT], end: 0.72, lift: 0.045, width: 0.96, triangles: 200, locks: 7, brows: false, seed: 11 });
     // brows drawn down over his nose
-    dwarf.lock([[0.006, 1.452, 0.2], [0.045, 1.466, 0.196], [0.085, 1.484, 0.175], [0.118, 1.488, 0.146]], 0.024, 0.022, HAIR_DARK, { up: [0, 0, 1], ...onHead });
+    dwarf.lock([[0.004, 1.446, 0.202], [0.042, 1.456, 0.2], [0.084, 1.475, 0.18], [0.12, 1.482, 0.148]], 0.025, 0.024, HAIR_DARK, { up: [0, 0, 1], ...onHead });
     // a braid on each side of the beard, held by bronze
     const beside = [[0.12, 1.21], [0.135, 1.08], [0.115, 0.92]].map(([x, y]) => surfaceFrom(dwarf.beard, [x * 0.8, y, 0.15], [0.3, 0, 1], 0.016));
     dwarf.braid(beside, 0.032, HAIR_LIGHT, { tie: BRONZE, weights: beardWeights });
@@ -216,9 +224,9 @@ function addHelmet(dwarf) {
     dwarf.plate([row(1.545, 0.196, 0.214, 0.214), row(1.485, 0.214, 0.246, 0.226, 0.012)], DARK_BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, thickness: 0.03, crease: 0.4, ...onHead });
     dwarf.rivets(spread(0.5, 2.9, 5).map((a) => ({ p: around(a, 1.517, 0.207, 0.232, 0.222), n: [Math.sin(a), 0, Math.cos(a)] })), 0.011, BRONZE, onHead);
     // a guard down to the tip of his nose
-    dwarf.slab([[-0.02, 1.53], [-0.026, 1.45], [-0.02, 1.405], [0.02, 1.405], [0.026, 1.45], [0.02, 1.53]], 0.01, BRONZE, { origin: [0, 0, 0.252], both: false, bevel: 0.008, rim: BRONZE_EDGE, ...onHead });
+    dwarf.slab([[-0.018, 1.53], [-0.025, 1.46], [-0.016, 1.418], [0.016, 1.418], [0.025, 1.46], [0.018, 1.53]], 0.011, BRONZE, { origin: [0, 0, 0.243], both: false, bevel: 0.007, rim: BRONZE_EDGE, ...onHead });
     // cheeks, open in front, and the neck
-    const cheek = [[1.5, 0.198, 0.21], [1.4, 0.2, 0.212], [1.3, 0.19, 0.222], [1.255, 0.176, 0.225]].map(([y, wide, front], r) => spread([0.86, 0.72, 0.62, 0.74][r], [1.62, 1.6, 1.5, 1.2][r], 4).map((a) => around(a, y, wide, front, 0.2)));
+    const cheek = [[1.5, 0.196, 0.205], [1.4, 0.19, 0.206], [1.31, 0.178, 0.212], [1.25, 0.165, 0.215]].map(([y, wide, front], r) => spread([0.78, 0.66, 0.5, 0.62][r], [1.62, 1.6, 1.5, 1.1][r], 4).map((a) => around(a, y, wide, front, 0.2)));
     dwarf.plate(cheek, BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.3, facingFrom: [0, 1.35, 0], ...onHead });
     const behind = spread(1.55, 2 * Math.PI - 1.55, 8);
     dwarf.plate([[1.5, 0.198, 0.212], [1.4, 0.206, 0.222], [1.32, 0.232, 0.26]].map(([y, wide, back]) => behind.map((a) => around(a, y, wide, 0.2, back))), DARK_BRONZE, { both: false, rim: BRONZE_EDGE, crease: 0.35, ...onHead });
@@ -229,18 +237,18 @@ function addHelmet(dwarf) {
 
     // the crest, from his brow to his neck: a bronze comb with boar's bristles
     const arc = (turn, r) => [0, 1.515 + Math.cos(turn) * r[0], -0.004 + Math.sin(turn) * r[1]];
-    const turns = spread(1.2, -1.72, 9);
+    const turns = spread(1.38, -1.72, 9);
     const comb = [...turns.map((t) => arc(t, [0.2, 0.2])), ...[...turns].reverse().map((t) => arc(t, [0.25, 0.252]))];
-    dwarf.slab(comb.map(([, y, z]) => [-z, y]), 0.026, DARK_BRONZE, { right: [0, 0, -1], both: false, bevel: 0.012, rim: BRONZE_EDGE, ...onHead });
+    dwarf.slab(comb.map(([, y, z]) => [-z, y]), 0.026, DARK_BRONZE, { right: [0, 0, -1], both: false, bevel: 0.012, rim: toned(BRONZE_EDGE, 0.4), ...onHead });
     const random = seededRandom(21);
-    const bristles = { kind: "hair", colour: (p) => mix(rgb("#54261a"), rgb("#8d4a2c"), patches(p, 0.03)) };
+    const bristles = { kind: "hair", colour: (p) => mix(rgb("#4a2f22"), rgb("#80502f"), patches(p, 0.035)) };
     const tufts = 20;
     for (let k = 0; k < tufts; k++) {
         const t = lerp(1.12, -1.7, (k + 0.5 * random()) / (tufts - 1));
-        const long = lerp(0.085, 0.125, smoothstep(1.1, 0.2, t)) * lerp(0.85, 1.1, random());
-        const aside = (random() - 0.5) * 0.03;
-        const [root, middle, tip] = [[0.235, 0], [0.25 + long * 0.5, -0.03], [0.25 + long, -0.13]].map(([r, sweep], i) => add(arc(t + sweep, [r, r]), [aside * i, 0, 0]));
-        dwarf.lock([root, middle, tip], 0.034, 0.036, bristles, { both: false, up: [1, 0, 0], ...onHead });
+        const long = lerp(0.085, 0.125, smoothstep(1.1, 0.2, t)) * lerp(0.75, 1.1, random());
+        const aside = (random() - 0.5) * 0.04;
+        const [root, middle, tip] = [[0.225, 0], [0.25 + long * 0.55, -0.05], [0.25 + long, -0.22]].map(([r, sweep], i) => add(arc(t + sweep, [r, r]), [aside * i, 0, 0]));
+        dwarf.lock([root, middle, tip], 0.052, 0.046, bristles, { both: false, up: [1, 0, 0], ...onHead });
     }
 }
 
