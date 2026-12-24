@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
-import { dedup, mergeDocuments, meshopt, prune, quantize, resample, unpartition, weld } from "@gltf-transform/functions";
+import { dedup, meshopt, prune, quantize, resample, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder } from "meshoptimizer";
 import { minify as swcMinify } from "@swc/core";
 import { transform as transformCss } from "lightningcss";
@@ -41,6 +41,7 @@ import { FPS, pack } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
 import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
+import { valleyModel } from "./models/valley.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -55,7 +56,6 @@ mkdirSync(cache, { recursive: true });
 
 const KAYKIT = "https://raw.githubusercontent.com/KayKit-Game-Assets";
 const ADVENTURERS = `${KAYKIT}/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf`;
-const HEXAGONS = `${KAYKIT}/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf`;
 // made by models/sculpt.mjs, already compressed
 const DRAGON = "models/dragon.glb";
 // made by models/dwarf-body-sculpt.mjs, compressed too; a dwarf without one is put together from the character files
@@ -100,35 +100,6 @@ const CHARACTER_PARTS = {
     Knight: ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body", "Knight_LegLeft", "Knight_LegRight", "Knight_Helmet"],
     Rogue: ["2H_Crossbow"],
 };
-/** Hexagon pack pieces for the valley around the board, by folder. */
-const SCENERY = {
-    "tiles/base": ["hex_grass", "hex_water"],
-    "decoration/nature": [
-        "hills_A",
-        "hills_A_trees",
-        "hills_B_trees",
-        "hills_C",
-        "hills_C_trees",
-        "mountain_A",
-        "mountain_A_grass",
-        "mountain_A_grass_trees",
-        "mountain_B",
-        "mountain_B_grass_trees",
-        "mountain_C",
-        "mountain_C_grass",
-        "rock_single_A",
-        "rock_single_B",
-        "rock_single_C",
-        "rock_single_D",
-        "rock_single_E",
-        "tree_single_A",
-        "tree_single_B",
-        "trees_A_medium",
-        "trees_B_large",
-        "trees_B_small",
-    ],
-};
-
 async function download(url) {
     const name = createHash("sha256").update(url).digest("hex").slice(0, 16) + "-" + url.split("/").pop();
     const path = join(cache, name);
@@ -139,17 +110,6 @@ async function download(url) {
     const bytes = Buffer.from(await res.arrayBuffer());
     writeFileSync(path, bytes);
     return bytes;
-}
-
-/** Reads a .gltf with its .bin and texture from the hexagon pack. */
-async function readHexPiece(io, folder, name) {
-    const base = `${HEXAGONS}/${folder}/`;
-    const json = JSON.parse((await download(base + name + ".gltf")).toString("utf8"));
-    const resources = {};
-    for (const entry of [...(json.buffers || []), ...(json.images || [])]) {
-        if (entry.uri) resources[entry.uri] = new Uint8Array(await download(base + entry.uri));
-    }
-    return io.readJSON({ json, resources });
 }
 
 async function compress(doc) {
@@ -219,33 +179,9 @@ async function recordDwarfClips(io) {
     return Object.fromEntries(doc.getRoot().listAnimations().map(record));
 }
 
-/** One file with every scenery piece as a top-level node named after the piece. */
-async function buildScenery(io) {
-    const doc = await io.readJSON({ json: { asset: { version: "2.0" } }, resources: {} });
-    const scene = doc.createScene("scenery");
-    for (const [folder, names] of Object.entries(SCENERY)) {
-        for (const name of names) {
-            const piece = await readHexPiece(io, folder, name);
-            const map = mergeDocuments(doc, piece);
-            for (const pieceScene of piece.getRoot().listScenes()) {
-                const merged = map.get(pieceScene);
-                const group = doc.createNode(name);
-                for (const child of merged.listChildren()) group.addChild(child);
-                scene.addChild(group);
-                merged.dispose();
-            }
-        }
-    }
-    doc.getRoot().setDefaultScene(scene);
-    await doc.transform(unpartition());
-    return io.writeBinary(await compress(doc));
-}
-
-/** The addresses of the model files the build downloads, for the credits. Textures and buffers come from the same folders. */
+/** The addresses of the model files the build downloads, for the credits. */
 function modelSources() {
-    const characters = Object.keys(CHARACTER_PARTS).map((name) => `${ADVENTURERS}/${name}.glb`);
-    const scenery = Object.entries(SCENERY).flatMap(([folder, names]) => names.map((name) => `${HEXAGONS}/${folder}/${name}.gltf`));
-    return [...characters, ...scenery];
+    return Object.keys(CHARACTER_PARTS).map((name) => `${ADVENTURERS}/${name}.glb`);
 }
 
 /** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file or a model in models/ changes. */
@@ -262,7 +198,7 @@ async function assetModule() {
         barbarian: await buildCharacter(io, "Barbarian"),
         knight: await buildCharacter(io, "Knight"),
         rogue: await buildCharacter(io, "Rogue"),
-        scenery: await buildScenery(io),
+        valley: await valleyModel(),
         dwarfRecording: Buffer.from(JSON.stringify(await recordDwarfClips(io))),
     };
     const packed = {};

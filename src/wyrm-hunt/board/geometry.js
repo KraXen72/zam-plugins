@@ -4,10 +4,8 @@ import * as THREE from "three";
 
 export const SQRT3 = Math.sqrt(3);
 
-/** Radius of the hexes the game is played on; the valley around them reaches this far. */
+/** Radius of the hexes the game is played on. */
 export const BOARD_RADIUS = 2;
-
-export const VALLEY_RADIUS = 7;
 
 export const DRAGON_SIDE = 0;
 

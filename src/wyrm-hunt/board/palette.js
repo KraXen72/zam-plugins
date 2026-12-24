@@ -13,8 +13,17 @@ export const SKYLIGHT = "#a9c3e6";
 /** The only strong warm light. */
 export const FIRE = "#ff7029";
 
-/** Wet earth in the gaps of the ground. */
-export const EARTH = "#17150f";
+/** What the valley is made of (see valley-material.js). Muted, so that the figures and their bases have the strongest colours. */
+export const VALLEY = {
+    mudDark: "#4a4135",
+    mudLight: "#8d7e68",
+    grassDark: "#4a4631",
+    grassLight: "#aa9d78",
+    stoneColour: "#96938c",
+    rockDark: "#42474e",
+    rockLight: "#a3a7ab",
+    waterColour: "#0b1113",
+};
 
 /**
  * The valley's light in both themes: the same weather, brighter in the light one.

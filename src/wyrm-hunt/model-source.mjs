@@ -12,6 +12,9 @@ import { DWARF_MODELS } from "./board/dwarf-model.js";
 /** The dwarves' clips, which travel with the models. */
 const CLIPS = "dwarfRecording";
 
+/** The scripts whose valley the build makes and caches. */
+const VALLEY_SOURCES = ["models/valley.mjs", "models/field.mjs"];
+
 /** Where the model `name` (one of DWARF_MODELS) lies in the game's folder. */
 export const dwarfModelPath = (name) => `models/dwarf-${name.slice("dwarf".length).toLowerCase()}.glb`;
 
@@ -29,11 +32,13 @@ export function dwarfModelFiles(folder) {
 
 /**
  * The name of the file in which the build in `folder` caches its models. It changes with the build
- * script and with every model in models/, so a changed model never shows its old self.
+ * script, with every model in models/ and with the scripts that make the valley, so a changed model never shows its old self.
  */
 export function modelCacheName(folder) {
     const hash = createHash("sha256");
-    for (const file of ["build.mjs", "models/dragon.glb"]) hash.update(readFileSync(join(folder, file)));
+    const sources = ["build.mjs", "models/dragon.glb", ...VALLEY_SOURCES].map((file) => join(folder, file));
+    // film.mjs can show an older game, which had no valley of its own
+    for (const file of sources) if (existsSync(file)) hash.update(readFileSync(file));
     for (const [name, file] of Object.entries(dwarfModelFiles(folder))) hash.update(name).update(readFileSync(file));
     return `assets-${hash.digest("hex").slice(0, 16)}.js`;
 }

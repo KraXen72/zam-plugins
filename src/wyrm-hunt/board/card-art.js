@@ -193,7 +193,7 @@ export const cardArtMethods = {
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
-        const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
+        const backdrop = this.artBackdrop(box, cam, dragonSide, air);
         scene.add(backdrop);
         scene.background = backdrop.userData.sky;
         // the figures already have their picture: only what stands behind them gets darker
@@ -210,24 +210,15 @@ export const cardArtMethods = {
         return out2d.toDataURL("image/jpeg", 0.9);
     },
 
-    /** A ground tile, a mountain and a coloured sky behind a card's figures. */
-    artBackdrop(m, box, cam, dragonSide, air) {
-        const group = new THREE.Group();
+    /** The board's own valley and a coloured sky behind a card's figures. */
+    artBackdrop(box, cam, dragonSide, air) {
+        const group = this.copyValley();
         const size = box.getSize(new THREE.Vector3());
-        const span = Math.max(size.x, size.z, size.y * 0.8);
-        const centre = box.getCenter(new THREE.Vector3());
         // a flying figure soars well above the valley floor
-        const floor = air ? box.min.y - span * 1.4 : box.min.y;
-        const ground = m.pieces.hex_grass.clone();
-        ground.scale.setScalar(span * (air ? 5 : 1.6));
-        ground.position.set(centre.x, floor, centre.z);
-        group.add(ground);
-        // the mountain sits behind the figures, seen from the camera
-        const away = centre.clone().sub(cam.position).setY(0).normalize();
-        const mountain = m.pieces[dragonSide ? "mountain_B" : "mountain_A_grass_trees"].clone();
-        mountain.scale.setScalar(span * 1.3);
-        mountain.position.copy(centre).addScaledVector(away, span * 4.5).setY(floor - span * 0.35);
-        group.add(mountain);
+        group.position.y = air ? box.min.y - Math.max(size.x, size.z) * 1.4 : box.min.y;
+        // whichever way the camera looks, the highest cliffs stand behind the figures
+        const away = box.getCenter(new THREE.Vector3()).sub(cam.position);
+        group.rotation.y = Math.atan2(-away.x, -away.z);
         const c = document.createElement("canvas");
         c.width = 4;
         c.height = 128;

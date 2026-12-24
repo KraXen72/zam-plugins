@@ -11,9 +11,9 @@
 // (see board/valley-material.js):
 //
 //   red    how open it lies to the sky: baked shadows, and lighter worn edges on rock
-//   green  how much dry grass (on rock: moss and earth) grows there
+//   green  how much dry grass grows there
 //   blue   how thickly small stones lie there
-//   alpha  water: 1 in the pool, less in the mud around it
+//   alpha  on the ground water: 1 in the pool, less in the mud around it; on rock loose earth and rubble
 
 import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
@@ -22,7 +22,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
-import { mergeGeometries, mergeVertices, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { clamp, lerp, polygonize, smoothstep } from "./field.mjs";
 
@@ -178,18 +178,26 @@ function columnAt(x, z) {
     return column;
 }
 
-/** The cliffs and the broken rock at their foot as a field (see field.mjs). */
-function rock([x, y, z]) {
-    const { blocks, scree, behind, dip: sunk } = columnAt(x, z);
+/** The solid rock of the cliffs as a field (see field.mjs). */
+function solidRock([x, y, z]) {
+    const { blocks, dip: sunk } = columnAt(x, z);
     const level = y - sunk;
-    let field = behind > -1.1 ? 0.8 * (y - scree) : Infinity;
+    let field = Infinity;
     for (const { crack, layers } of blocks) {
         let block = Infinity;
         for (const { out, top } of layers) block = Math.min(block, Math.max(out, level - top));
         field = Math.min(field, Math.max(block, crack));
     }
-    return Math.min(field, 1);
+    return field;
 }
+
+/** The broken rock and earth that lie in heaps against the foot of the cliffs. */
+function rubble([x, y, z]) {
+    const { scree, behind } = columnAt(x, z);
+    return behind > -1.1 ? 0.8 * (y - scree) : Infinity;
+}
+
+const rock = (p) => Math.min(solidRock(p), rubble(p), 1);
 
 // ---- meshes ----------------------------------------------------------------------------------
 
@@ -262,10 +270,10 @@ function groundPaint(x, z) {
     return [clamp(grass), clamp(Math.max(stones, 0.55 * smoothstep(1.6, 1.2, shore))), clamp(water)];
 }
 
+/** The cliffs with the rubble at their foot, and the high ground behind them. */
 function makeCliffs() {
     const { positions, indices } = polygonize(rock, [-REACH, -0.75, -REACH], [REACH, 6.2, REACH], 0.13);
-    const cliffs = simplify(positions, indices, 11500);
-    return mergeGeometries([plain(cliffs), plain(makeOutland()), ...makeBoulders()]);
+    return mergeGeometries([plain(simplify(positions, indices, 10500)), plain(makeOutland())]);
 }
 
 /** Without an index and with nothing but positions, so that different meshes can be joined. */
@@ -294,7 +302,7 @@ function makeOutland() {
     return geometryOf(positions, indices);
 }
 
-/** Rocks that came down from the cliffs. None stands on the board or hides it. */
+/** Rocks that came down from the cliffs, as one mesh. None stands on the board or hides it. */
 function makeBoulders() {
     const rocks = [];
     for (let n = 0; rocks.length < 74 && n < 4000; n++) {
@@ -319,7 +327,7 @@ function makeBoulders() {
         rock.translate(x, groundHeight(x, z) + size * 0.2, z);
         rocks.push(plain(rock));
     }
-    return rocks;
+    return mergeGeometries(rocks);
 }
 
 // ---- what lies where -------------------------------------------------------------------------
@@ -351,7 +359,7 @@ function openness(bvh, at, n) {
     return 1 - SHADE_DEPTH * clamp((shade / sum) * 1.35);
 }
 
-/** Paints every corner of `geometry`: `paint(position, normal)` gives the green, blue and alpha, `lighter` more or less than the baked shadow. */
+/** Paints every corner of `geometry`: `paint(position, normal)` gives green, blue and alpha as `values`, and how much `lighter` the corner is than its baked shadow. */
 function addPaint(geometry, bvh, paint) {
     const { position, normal } = geometry.attributes;
     const colour = new Float32Array(position.count * 4);
@@ -360,22 +368,28 @@ function addPaint(geometry, bvh, paint) {
         p.fromBufferAttribute(position, v);
         n.fromBufferAttribute(normal, v);
         const { values, lighter = 0 } = paint(p, n);
-        // 1 means flat open ground at 0.8, so that a worn edge can be lighter
-        colour.set([clamp(0.8 * openness(bvh, p, n) + lighter), ...values], v * 4);
+        // 0.8 means flat open ground, so that a worn edge can be lighter; coarse steps pack better
+        colour.set([clamp(0.8 * openness(bvh, p, n) + lighter), ...values].map((value) => Math.round(value * 51) / 51), v * 4);
     }
     geometry.setAttribute("color", new THREE.BufferAttribute(colour, 4));
 }
 
-/** Moss, small stones and worn edges on rock. */
+/** Dry grass, small stones, loose earth and worn edges on rock. */
 function rockPaint({ x, y, z }, n) {
     const { behind } = cliffAt(x, z);
     const flat = smoothstep(0.72, 0.95, n.y);
-    const moss = flat * clamp(0.45 + 0.9 * rough(x, z, 0.6, 141) + 0.12 * (behind - 2.5));
-    const stones = flat * clamp(0.75 - 0.25 * behind + 0.5 * noise(x, z, 1.3, 142));
+    const grass = flat * clamp(0.42 + 0.9 * rough(x, z, 0.6, 141) + 0.1 * clamp(behind - 2.5, 0, 2));
     // an edge that sticks out has less rock behind it than a face
     const sculpted = Math.max(Math.abs(x), Math.abs(z)) < REACH - 0.6 && behind > 0.2;
     const thin = sculpted ? clamp(1 + rock([x - n.x * 0.16, y - n.y * 0.16, z - n.z * 0.16]) / 0.16) : 0.4;
-    return { values: [moss, stones, 0], lighter: 0.2 * thin - 0.05 };
+    const loose = sculpted || behind <= 0.2 ? smoothstep(-0.02, 0.1, solidRock([x, y, z]) - rubble([x, y, z])) : clamp(0.5 + rough(x, z, 0.9, 143));
+    const stones = Math.max(flat, loose) * clamp(0.62 - 0.14 * Math.max(0, behind) + 0.5 * noise(x, z, 1.3, 142));
+    return { values: [grass, stones, loose], lighter: 0.2 * thin - 0.05 };
+}
+
+/** Dry grass on top of a boulder, and worn edges all over it. */
+function boulderPaint({ x, z }, n) {
+    return { values: [0.55 * smoothstep(0.8, 0.98, n.y) * (0.5 + 0.5 * noise(x, z, 1.1, 144)), 0, 0], lighter: 0.05 };
 }
 
 /** Where tufts of dry grass stand: position, and in the colour the height (red), the turn (green) and the shade (blue). */
@@ -409,19 +423,23 @@ function placeTufts(bvh) {
 export async function sculptValley() {
     await MeshoptSimplifier.ready;
     const ground = makeGround();
-    // sharp edges between faces, soft ones over small bends
-    const cliffs = mergeVertices(toCreasedNormals(makeCliffs(), 0.6), 1e-4);
-    const all = mergeGeometries([plain(ground), plain(cliffs)]);
+    const [cliffs, boulders] = [makeCliffs(), makeBoulders()].map((geometry) => {
+        const joined = mergeVertices(geometry, 1e-3);
+        joined.computeVertexNormals();
+        return joined;
+    });
+    const all = mergeGeometries([ground, cliffs, boulders].map(plain));
     all.setIndex(Array.from({ length: all.attributes.position.count }, (_, i) => i));
     const bvh = new MeshBVH(all);
     addPaint(ground, bvh, ({ x, z }) => ({ values: groundPaint(x, z) }));
     addPaint(cliffs, bvh, rockPaint);
-    return { ground, cliffs, tufts: placeTufts(bvh) };
+    addPaint(boulders, bvh, boulderPaint);
+    return { ground, cliffs: mergeGeometries([cliffs, boulders]), tufts: placeTufts(bvh) };
 }
 
 // ---- writing the file ------------------------------------------------------------------------
 
-/** The valley as the bytes of a compressed .glb file. */
+/** The valley as the bytes of a compressed .glb file. The board works out the normals. */
 export async function valleyModel() {
     const meshes = await sculptValley();
     await MeshoptEncoder.ready;
@@ -431,12 +449,11 @@ export async function valleyModel() {
     const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
     for (const [name, { attributes, index }] of Object.entries(meshes)) {
         const primitive = doc.createPrimitive().setAttribute("POSITION", accessor("VEC3", attributes.position.array)).setAttribute("COLOR_0", accessor("VEC4", attributes.color.array));
-        if (attributes.normal) primitive.setAttribute("NORMAL", accessor("VEC3", attributes.normal.array));
         if (index) primitive.setIndices(accessor("SCALAR", new Uint32Array(index.array)));
         else primitive.setMode(0); // points
         scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(primitive)));
     }
-    await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+    await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8, quantizePosition: 13 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
     const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
     return io.writeBinary(doc);
 }

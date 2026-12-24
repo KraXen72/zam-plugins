@@ -1,0 +1,339 @@
+// What the valley is made of: mud, dry grass, small stones, layered rock and dark water. The models
+// (models/valley.mjs) say what lies at each corner; the materials here paint it, with fine detail from
+// one tiling texture that the graphics card draws while the board loads.
+//
+// They are Lambert materials, which do not take the light that is meant for the figures (see lightFigures
+// in light.js). They count on the meshes standing in the scene unmoved, in the board's own units, except
+// that a card picture may lower them.
+
+import * as THREE from "three";
+import { VALLEY } from "./palette.js";
+
+/** World units covered by one repeat of the detail texture, and its pixels across. */
+const TILE = 6;
+/** The same on the faces of the rock. */
+const FACE_TILE = 4.2;
+const DETAIL_SIZE = 1024;
+
+/**
+ * Draws the detail texture. Every channel is a height from 0 to 1 that also says how light the place is:
+ * red the trampled mud, green small stones (0 between them), blue matted dry grass, and alpha a rock face
+ * with its layers and cracks.
+ */
+const DETAIL_SHADER = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+
+/** Three random numbers for a lattice point, the same on opposite edges of a texture with \`period\` cells across. */
+vec3 chance( vec2 cell, vec2 period, float seed ) {
+	uvec3 v = uvec3( ivec3( mod( cell, period ), seed ) ) * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	return vec3( v ) / 4294967295.0;
+}
+float noise( vec2 uv, vec2 period, float seed ) {
+	vec2 p = uv * period;
+	vec2 i = floor( p );
+	vec2 f = p - i;
+	f = f * f * ( 3.0 - 2.0 * f );
+	return mix(
+		mix( chance( i, period, seed ).x, chance( i + vec2( 1, 0 ), period, seed ).x, f.x ),
+		mix( chance( i + vec2( 0, 1 ), period, seed ).x, chance( i + vec2( 1, 1 ), period, seed ).x, f.x ), f.y );
+}
+/** Noise with finer noise on it. */
+float rough( vec2 uv, vec2 period, float seed ) {
+	return 0.5 * noise( uv, period, seed ) + 0.26 * noise( uv, period * 2.0, seed + 1.0 ) + 0.15 * noise( uv, period * 4.0, seed + 2.0 ) + 0.09 * noise( uv, period * 8.0, seed + 3.0 );
+}
+
+/** Stones of different sizes, one in most cells: how high the stone at uv stands. */
+float stones( vec2 uv, float period, float seed ) {
+	vec2 p = uv * period;
+	vec2 i = floor( p );
+	float best = 0.0;
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec3 a = chance( cell, vec2( period ), seed );
+		vec3 b = chance( cell, vec2( period ), seed + 1.0 );
+		vec2 to = p - cell - 0.2 - 0.6 * a.xy;
+		float turn = b.x * 6.2832;
+		to = mat2( cos( turn ), sin( turn ), - sin( turn ), cos( turn ) ) * to;
+		// broken stones: five flat sides
+		float side = 0.0;
+		for ( int k = 0; k < 5; k ++ ) {
+			float at = float( k ) * 1.2566 + 0.7 * fract( b.y * float( 3 + 7 * k ) );
+			side = max( side, dot( to * vec2( 1.0, 1.0 + 0.7 * b.z ), vec2( cos( at ), sin( at ) ) ) );
+		}
+		float size = 0.12 + 0.36 * a.z * a.z;
+		float top = 0.35 + 0.65 * fract( a.z * 17.0 );
+		// it leans: one side is higher
+		float stone = smoothstep( size, size * 0.55, side ) * top * ( 0.86 + 0.5 * dot( to, vec2( cos( turn * 3.0 ), sin( turn * 3.0 ) ) ) );
+		best = max( best, stone );
+	}
+	return best;
+}
+
+/** Blades of grass lying over each other: the lightness of the one on top. */
+float straw( vec2 uv, float period, float seed ) {
+	vec2 p = uv * period;
+	vec2 i = floor( p );
+	float light = 0.0;
+	float over = 0.0;
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) for ( int n = 0; n < 2; n ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec3 a = chance( cell, vec2( period ), seed + float( n ) );
+		vec3 b = chance( cell, vec2( period ), seed + 5.0 + float( n ) );
+		// they lie the way the wind blows, more or less
+		float turn = 0.6 + 2.4 * ( b.x - 0.5 );
+		vec2 along = vec2( cos( turn ), sin( turn ) );
+		vec2 to = p - cell - a.xy;
+		float t = clamp( dot( to, along ) / ( 0.7 + 0.25 * b.y ), - 1.0, 1.0 );
+		to -= along * t * ( 0.7 + 0.25 * b.y ) + vec2( - along.y, along.x ) * 0.07 * t * t;
+		float blade = 1.0 - smoothstep( 0.35, 1.0, length( to ) / ( 0.085 * ( 1.15 - abs( t ) ) ) );
+		if ( blade > 0.05 && b.z >= over ) {
+			over = b.z;
+			light = mix( light, 0.3 + 0.7 * b.z, blade );
+		}
+	}
+	return light;
+}
+
+/** How far uv lies from the cracks between stretched blocks of rock, from 0 in a crack. */
+float cracks( vec2 uv, vec2 period, float seed ) {
+	vec2 p = uv * period;
+	vec2 i = floor( p );
+	float first = 9.0;
+	float second = 9.0;
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec2 to = abs( p - cell - 0.15 - 0.7 * chance( cell, period, seed ).xy );
+		// blocks, not cells of foam
+		float d = max( to.x, to.y ) + 0.3 * min( to.x, to.y );
+		if ( d < first ) { second = first; first = d; } else second = min( second, d );
+	}
+	return second - first;
+}
+
+/** Beds of rock over each other, each broken across in a few places of its own. */
+float layers( vec2 uv ) {
+	const float count = 11.0;
+	// they swell and thin out, and are ragged at the edge
+	float v = uv.y * count + 1.5 * noise( uv, vec2( 2, 5 ), 71.0 ) + 0.5 * noise( uv, vec2( 9, 11 ), 72.0 ) + 0.16 * noise( uv, vec2( 47, 37 ), 73.0 );
+	float bed = floor( v );
+	float in_bed = v - bed;
+	vec3 own = chance( vec2( bed, 0.0 ), vec2( count ), 74.0 );
+	// a bed stands out at its top and hangs back at its foot
+	float seam = smoothstep( 0.0, 0.1 + 0.1 * own.z, in_bed ) * ( 1.0 - 0.6 * smoothstep( 0.93, 1.0, in_bed ) );
+	seam = mix( 1.0, seam, 0.25 + 0.75 * smoothstep( 0.35, 0.65, noise( uv, vec2( 7, 9 ), 79.0 ) ) );
+	float ragged = abs( noise( uv + vec2( 0.0, own.x ), vec2( 13, 5 ), 80.0 ) - 0.5 );
+	float broken = mix( 1.0, smoothstep( 0.0, 0.035, ragged ), 0.7 * step( 0.45, own.y ) );
+	float fine = mix( 1.0, smoothstep( 0.0, 0.05, abs( noise( uv + vec2( 0.0, own.z ), vec2( 41, 17 ), 81.0 ) - 0.5 ) ), 0.35 );
+	return ( 0.35 + 0.5 * own.x + 0.15 * in_bed ) * ( 0.25 + 0.75 * seam ) * ( 0.45 + 0.55 * broken ) * fine;
+}
+
+void main() {
+	vec2 bent = vUv + 0.012 * vec2( noise( vUv, vec2( 9 ), 91.0 ), noise( vUv, vec2( 9 ), 92.0 ) );
+
+	float clods = rough( vUv, vec2( 11 ), 1.0 );
+	float tread = smoothstep( 0.0, 0.5, cracks( bent + 0.02 * noise( vUv, vec2( 31 ), 93.0 ), vec2( 13 ), 11.0 ) ) * smoothstep( 0.3, 0.75, noise( vUv, vec2( 5 ), 94.0 ) );
+	float grit = noise( vUv, vec2( 260 ), 21.0 );
+	// crumbs of earth, kicked loose and trodden flat again
+	float crumbs = max( stones( bent + 0.31, 19.0, 101.0 ), 0.7 * stones( bent + 0.17, 47.0, 111.0 ) );
+	float furrows = abs( noise( bent, vec2( 15, 9 ), 121.0 ) - 0.5 ) * 2.0;
+	float mud = 0.1 + 0.52 * clods + 0.2 * crumbs + 0.16 * sqrt( furrows ) + 0.06 * tread + 0.14 * ( grit - 0.5 );
+
+	float pebbles = max( stones( bent, 26.0, 31.0 ), 0.85 * stones( bent, 61.0, 41.0 ) );
+
+	float grass = max( straw( vUv, 44.0, 51.0 ), 0.8 * straw( vUv, 57.0, 61.0 ) );
+	grass = mix( 0.16, 1.0, grass ) * ( 0.75 + 0.5 * noise( vUv, vec2( 17 ), 65.0 ) );
+
+	float face = 0.2 + 0.55 * layers( vUv ) + 0.3 * ( rough( vUv, vec2( 13, 23 ), 75.0 ) - 0.3 ) + 0.08 * ( grit - 0.5 );
+
+	gl_FragColor = vec4( mud, pebbles, grass, face );
+}`;
+
+/** The detail texture, drawn by `renderer` but usable by every other one. */
+function drawDetail(renderer) {
+    const target = new THREE.WebGLRenderTarget(DETAIL_SIZE, DETAIL_SIZE, { depthBuffer: false });
+    const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.ShaderMaterial({
+            vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }",
+            fragmentShader: DETAIL_SHADER,
+            blending: THREE.NoBlending,
+            depthTest: false,
+        }),
+    );
+    plane.frustumCulled = false;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(plane, new THREE.Camera());
+    const pixels = new Uint8Array(DETAIL_SIZE * DETAIL_SIZE * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, DETAIL_SIZE, DETAIL_SIZE, pixels);
+    renderer.setRenderTarget(before);
+    target.dispose();
+    plane.geometry.dispose();
+    plane.material.dispose();
+
+    const texture = new THREE.DataTexture(pixels, DETAIL_SIZE, DETAIL_SIZE);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    return texture;
+}
+
+/** What the painting of both materials starts with. */
+const PARS = /* glsl */ `
+uniform sampler2D detailMap;
+varying vec3 vAt;
+/** Tilts the normal \`n\` of the surface at \`at\` by the slope of \`height\`, which lies on it in world units (after Mikkelsen). */
+vec3 roughen( vec3 at, vec3 n, float height ) {
+	vec3 across = dFdx( at );
+	vec3 down = dFdy( at );
+	vec3 r1 = cross( down, n );
+	vec3 r2 = cross( n, across );
+	float det = dot( across, r1 );
+	return normalize( abs( det ) * n - sign( det ) * ( dFdx( height ) * r1 + dFdy( height ) * r2 ) );
+}
+`;
+
+/** Mud with grass and stones, and the pool. */
+const PAINT_GROUND = /* glsl */ `
+vec2 uvGround = vAt.xz / ${TILE.toFixed(1)};
+vec4 fine = texture2D( detailMap, uvGround );
+// the same texture, large and turned: no two repeats look alike
+vec4 wide = texture2D( detailMap, vec2( uvGround.y, - uvGround.x ) * 0.23 + 0.37 );
+float open = vColor.r / 0.8;
+
+vec3 paint = mix( mudDark, mudLight, smoothstep( 0.15, 0.85, fine.r + 0.3 * ( wide.r - 0.5 ) ) );
+float high = 0.045 * fine.r;
+
+float grown = smoothstep( 0.0, 0.22, vColor.g + 0.75 * ( wide.r - 0.5 ) + 0.4 * ( fine.b - 0.5 ) - 0.42 );
+paint = mix( paint, mix( grassDark, grassLight, fine.b ) * ( 0.8 + 0.45 * wide.b ), grown );
+high = mix( high, 0.03 + 0.05 * fine.b, grown );
+
+float stone = smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b * ( 1.0 - 0.7 * grown ) );
+paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.g ), stone );
+high += 0.05 * stone * fine.g;
+
+// mud darkens towards the water, and the water shows the sky
+float damp = smoothstep( 0.05, 0.5, vColor.a );
+float water = smoothstep( 0.62, 0.7, vColor.a + 0.12 * ( fine.r - 0.5 ) - 0.1 * stone );
+paint *= 1.0 - 0.45 * damp;
+paint = mix( paint, waterColour, water );
+high *= 1.0 - water;
+diffuseColor.rgb = paint * open;
+`;
+
+const SHINE_GROUND = /* glsl */ `
+#ifdef USE_FOG
+	vec3 toEye = normalize( cameraPosition - vAt );
+	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
+	float glance = pow( 1.0 - clamp( toEye.y + 0.05 * ripple, 0.0, 1.0 ), 3.0 );
+	totalEmissiveRadiance += fogColor * open * water * ( 0.03 + 0.03 * ripple + 0.7 * glance );
+#endif
+`;
+
+/** Rock with layers on its faces, and earth, dry grass and stones where it lies flat or in heaps. */
+const PAINT_ROCK = /* glsl */ `
+vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
+// a face is painted from the side that it looks to; the slopes are taken before that choice, which would break them
+bool sideways = abs( facing.x ) > abs( facing.z );
+vec3 onFace = vAt / ${FACE_TILE.toFixed(1)};
+vec3 slopeX = dFdx( onFace );
+vec3 slopeY = dFdy( onFace );
+vec4 side = sideways ? textureGrad( detailMap, onFace.zy, slopeX.zy, slopeY.zy ) : textureGrad( detailMap, onFace.xy + 0.31, slopeX.xy, slopeY.xy );
+vec4 fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
+// the layers have their own tones
+float bed = texture2D( detailMap, vec2( 0.43, ( vAt.y - 0.07 * vAt.x + 0.05 * vAt.z ) * 0.19 + 0.02 * fine.r ) ).r;
+float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
+float open = vColor.r / 0.8;
+
+vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, side.a ) ) * ( 0.62 + 0.8 * bed );
+float high = 0.07 * side.a;
+vec3 top = mix( rockDark, rockLight, 0.05 + 0.65 * fine.r );
+paint = mix( paint, top, level );
+high = mix( high, 0.05 * fine.r, level );
+// what has come down from the cliffs lies as earth and stones, however steep
+float loose = smoothstep( 0.35, 0.65, vColor.a + 0.35 * ( fine.r - 0.5 ) );
+paint = mix( paint, mix( mudDark, mudLight, smoothstep( 0.15, 0.85, fine.r ) ), loose );
+high = mix( high, 0.045 * fine.r, loose );
+level = max( level, loose );
+// worn edges are lighter than the faces beside them
+paint *= 1.0 + 1.6 * max( 0.0, open - 1.0 );
+
+float grown = level * smoothstep( 0.0, 0.25, vColor.g + 0.5 * ( fine.b - 0.5 ) + 0.5 * ( fine.r - 0.5 ) - 0.4 );
+paint = mix( paint, mix( grassDark, grassLight, fine.b ), grown );
+float stone = level * smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b );
+paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ), stone );
+high += 0.05 * stone * fine.g;
+diffuseColor.rgb = paint * min( open, 1.0 );
+`;
+
+/** A Lambert material that paints itself with \`paint\`, whose \`high\` roughens the surface. */
+function paintedMaterial(detail, paint, shine, parameters) {
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
+    const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
+    material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } });
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
+            .replace("#include <color_fragment>", paint)
+            .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
+            .replace("#include <emissivemap_fragment>", shine);
+    };
+    material.customProgramCacheKey = () => paint;
+    return material;
+}
+
+/**
+ * Has the wind bend an instanced material's tufts and bushes: the more, the higher above the foot of its
+ * instance a point lies. `time` is the board's clock, as a uniform. `more(shader)` changes the shader further.
+ */
+export function windy(material, time, more) {
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.windTime = time;
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime;").replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+vec3 stands = instanceMatrix[3].xyz;
+float gust = windTime * 1.6 + stands.x * 0.9 + stands.z * 0.7;
+float bend = transformed.y * transformed.y;
+// the instances are turned: the wind blows one way over all of them
+transformed += transpose(mat3(instanceMatrix)) * vec3((sin(gust) + 0.4 * sin(gust * 2.3)) * 0.35, 0.0, cos(gust * 0.8) * 0.2) * bend;`,
+        );
+        more?.(shader);
+    };
+    return material;
+}
+
+/** Dry grass: dark at the foot, pale at the tips, and lit from both sides like the ground it stands on. */
+function grassMaterial(time) {
+    const colours = { grassDark: { value: new THREE.Color(VALLEY.grassDark) }, grassLight: { value: new THREE.Color(VALLEY.grassLight) } };
+    return windy(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), time, (shader) => {
+        Object.assign(shader.uniforms, colours);
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vUp;").replace("#include <begin_vertex>", "vUp = position.y;\n#include <begin_vertex>");
+        shader.fragmentShader =
+            "#undef DOUBLE_SIDED\n" +
+            shader.fragmentShader
+                .replace("#include <common>", "#include <common>\nvarying float vUp;\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
+                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp );");
+    });
+}
+
+/**
+ * The materials of the valley's meshes; `time` is the board's clock, as a uniform. The rock is drawn with
+ * flat faces, so its model needs no normals.
+ */
+export function valleyMaterials(renderer, time) {
+    const detail = drawDetail(renderer);
+    return {
+        grass: grassMaterial(time),
+        ground: paintedMaterial(detail, PAINT_GROUND, SHINE_GROUND),
+        cliffs: paintedMaterial(detail, PAINT_ROCK, "", { flatShading: true }),
+    };
+}
