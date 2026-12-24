@@ -66,7 +66,7 @@ function offBoard(x, z) {
 }
 
 /** The pool: its middle, its radii, and how high its water stands. */
-const POOL = { x: 6.75, z: -0.55, rx: 1.25, rz: 1.75, level: -0.2 };
+const POOL = { x: 6.7, z: -0.45, rx: 1.15, rz: 1.65, level: -0.16 };
 
 /** How far (x, z) lies from the middle of the pool, as a share of the way to its shore. */
 const poolward = (x, z) => Math.hypot((x - POOL.x) / POOL.rx, (z - POOL.z) / POOL.rz) + 0.28 * noise(x, z, 0.9, 71) + 0.1 * noise(x, z, 2.7, 72);
@@ -76,12 +76,12 @@ function groundHeight(x, z) {
     const off = offBoard(x, z);
     const level = -0.009 + 0.006 * noise(x, z, 1.4, 1);
     if (off < 0.3) return level;
-    // it drops off the trampled ground a little, then climbs over humps and broken steps
-    const wild = smoothstep(0.3, 2.2, off);
+    // it climbs from the trampled ground over humps and broken steps
+    const wild = smoothstep(0.3, 2.4, off);
     const step = 0.16;
-    const humps = 0.34 * rough(x, z, 0.55, 5);
+    const humps = 0.12 + 0.3 * rough(x, z, 0.55, 5);
     const steps = Math.round(humps / step + 0.35 * noise(x, z, 3.1, 8)) * step;
-    let y = level - 0.1 * smoothstep(0.3, 0.7, off) * (1 - smoothstep(0.8, 1.8, off)) + wild * (lerp(humps, steps, 0.55) + 0.13 * Math.max(0, off - 0.8));
+    let y = level + wild * (Math.max(-0.03, lerp(humps, steps, 0.45)) + 0.13 * Math.max(0, off - 0.8));
     const shore = poolward(x, z);
     if (shore < 1.8) y = lerp(Math.min(y, POOL.level + 0.35 * (shore - 1)), y, smoothstep(1.05, 1.8, shore));
     return y;
@@ -92,18 +92,18 @@ function groundHeight(x, z) {
  * the board, and how high they are. They are low towards the player, so that they hide nothing.
  */
 const CLIFFS = [
-    { foot: 6.1, top: 3.6 },
-    { foot: 6.4, top: 4.3 },
-    { foot: 7.2, top: 3.6 },
-    { foot: 8.6, top: 2.8 },
-    { foot: 7.4, top: 2.7 },
-    { foot: 7.0, top: 2.1 },
+    { foot: 5.3, top: 3.4 },
+    { foot: 5.9, top: 4.2 },
+    { foot: 7.2, top: 3.4 },
+    { foot: 9.1, top: 2.5 },
+    { foot: 7.9, top: 1.9 },
+    { foot: 7.4, top: 1.5 },
+    { foot: 7.1, top: 1.2 },
     { foot: 7.2, top: 1.5 },
-    { foot: 7.0, top: 2.1 },
-    { foot: 6.3, top: 2.9 },
-    { foot: 6.1, top: 3.5 },
-    { foot: 6.9, top: 4.2 },
-    { foot: 6.4, top: 4.6 },
+    { foot: 6.7, top: 2.3 },
+    { foot: 6.0, top: 3.3 },
+    { foot: 6.4, top: 4.2 },
+    { foot: 5.7, top: 4.4 },
 ];
 
 /** How far (x, z) lies behind the foot of the cliffs, and how high they stand there. */
@@ -112,15 +112,17 @@ function cliffAt(x, z) {
     const i = Math.floor(part);
     const [a, b] = [CLIFFS[i], CLIFFS[(i + 1) % CLIFFS.length]];
     const t = smoothstep(0, 1, part - i);
-    return { behind: Math.hypot(x, z) - lerp(a.foot, b.foot, t) + 0.85 * noise(x, z, 0.42, 21) + 0.4 * noise(x, z, 1.1, 22), top: lerp(a.top, b.top, t) };
+    const behind = Math.hypot(x, z) - lerp(a.foot, b.foot, t) + 0.75 * noise(x, z, 0.42, 21) + 0.35 * noise(x, z, 1.1, 22);
+    // wherever they bend, they leave the board and the pool some room
+    return { behind: Math.min(behind, offBoard(x, z) - 0.95, 1.6 * (poolward(x, z) - 1.3) - 1.3), top: lerp(a.top, b.top, t) };
 }
 
 /** The rock breaks into blocks about this wide. */
-const BLOCK_WIDTH = 1.35;
+const BLOCK_WIDTH = 1.9;
 /** The thickness of its layers. */
-const LAYER = 0.46;
+const LAYER = 0.42;
 /** The layers dip a little, all the same way. */
-const dip = (x, z) => 0.1 * x + 0.07 * z + 0.4 * noise(x, z, 0.2, 31);
+const dip = (x, z) => 0.06 * x + 0.04 * z + 0.2 * noise(x, z, 0.16, 31);
 
 /** The blocks near (x, z): how deep the point lies in each (negative outside it), and the number that decides its shape. */
 function blocksAt(x, z) {
@@ -155,21 +157,22 @@ function columnAt(x, z) {
     const { behind, top } = cliffAt(x, z);
     const blocks = blocksAt(x, z).map(({ depth, a, b }) => {
         // each block stands a little farther out or back than its neighbours, and is broken off at its own height
-        const back = 1.15 * chance(a, b, 51);
-        const height = top + 1.1 * (chance(a, b, 52) - 0.55);
+        const back = 0.7 * chance(a, b, 51);
+        const height = top + 1.2 * (chance(a, b, 52) - 0.55);
         const layers = [];
         let set = back;
         for (let j = 0; j * LAYER < height; j++) {
-            // now and then a layer has crumbled away far enough to leave a ledge
-            set += 0.06 + 0.3 * chance(a, b, 60 + j) + (chance(Math.floor(a / 2), Math.floor(b / 2), 80 + j) < 0.33 ? 0.3 + 0.45 * chance(a, b, 100 + j) : 0);
+            // the soft layer between two or three hard ones has crumbled away, which leaves a ledge right along
+            // the cliff: seen from above, the ledges are what shows that the rock lies in layers
+            set += 0.16 * chance(a, b, 60 + j) + (j % 3 === 2 ? 0.45 + 0.5 * chance(a, b, 100 + j) : 0);
             layers.push({ out: set - behind, top: (j + 1) * LAYER });
         }
-        return { crack: 0.03 - depth, layers };
+        return { crack: -0.02 - depth, layers };
     });
     const ground = groundHeight(x, z);
     // broken rock lies against the foot
     const heap = 0.5 + 0.35 * noise(x, z, 0.5, 91);
-    const scree = ground + (heap - 0.02) * smoothstep(-1.1, 0.55, behind) + 0.09 * rough(x, z, 2.2, 92) * smoothstep(-0.9, 0, behind);
+    const scree = ground - 0.02 + (heap * smoothstep(-1.3, 0.9, behind) + 0.09 * rough(x, z, 2.2, 92) * smoothstep(-1.1, 0, behind)) * smoothstep(0.35, 1.7, offBoard(x, z));
     column = { blocks, dip: dip(x, z), scree, behind };
     columns.set(key, column);
     return column;
@@ -191,7 +194,7 @@ function solidRock([x, y, z]) {
 /** The broken rock and earth that lie in heaps against the foot of the cliffs. */
 function rubble([x, y, z]) {
     const { scree, behind } = columnAt(x, z);
-    return behind > -1.1 ? 0.8 * (y - scree) : Infinity;
+    return behind > -1.3 ? 0.8 * (y - scree) : Infinity;
 }
 
 const rock = (p) => Math.min(solidRock(p), rubble(p), 1);
@@ -321,7 +324,7 @@ function makeBoulders() {
         });
         const rock = new ConvexGeometry(points);
         rock.rotateX(0.5 * (chance(n, 5, 131) - 0.5)).rotateZ(0.5 * (chance(n, 6, 131) - 0.5));
-        rock.translate(x, groundHeight(x, z) + size * 0.2, z);
+        rock.translate(x, groundHeight(x, z) + size * 0.02, z);
         rocks.push(plain(rock));
     }
     return mergeGeometries(rocks);
@@ -375,7 +378,7 @@ function addPaint(geometry, bvh, paint) {
 function rockPaint({ x, y, z }, n) {
     const { behind } = cliffAt(x, z);
     const flat = smoothstep(0.72, 0.95, n.y);
-    const grass = flat * clamp(0.42 + 0.9 * rough(x, z, 0.6, 141) + 0.1 * clamp(behind - 2.5, 0, 2));
+    const grass = flat * clamp(0.3 + 0.9 * rough(x, z, 0.6, 141) + 0.1 * clamp(behind - 2.5, 0, 2));
     // an edge that sticks out has less rock behind it than a face
     const sculpted = Math.max(Math.abs(x), Math.abs(z)) < REACH - 0.6 && behind > 0.2;
     const thin = sculpted ? clamp(1 + rock([x - n.x * 0.16, y - n.y * 0.16, z - n.z * 0.16]) / 0.16) : 0.4;

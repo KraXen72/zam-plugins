@@ -15,14 +15,14 @@ export const FIRE = "#ff7029";
 
 /** What the valley is made of (see valley-material.js). Muted, so that the figures and their bases have the strongest colours. */
 export const VALLEY = {
-    mudDark: "#51483b",
+    mudDark: "#594f41",
     mudLight: "#998a73",
     grassDark: "#514d37",
     grassLight: "#b2a581",
-    stoneColour: "#96938c",
-    rockDark: "#42474e",
-    rockLight: "#a3a7ab",
-    waterColour: "#0b1113",
+    stoneColour: "#99938a",
+    rockDark: "#48464a",
+    rockLight: "#a8a39c",
+    waterColour: "#14140f",
 };
 
 /**

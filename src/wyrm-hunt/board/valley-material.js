@@ -73,8 +73,9 @@ float stones( vec2 uv, float period, float seed ) {
 	return best;
 }
 
-/** Blades of grass lying over each other: the lightness of the one on top. */
+/** Blades of grass lying over each other, in every patch more or less one way: the lightness of the one on top. */
 float straw( vec2 uv, float period, float seed ) {
+	float lie = 9.0 * noise( uv, vec2( 7 ), seed + 2.0 );
 	vec2 p = uv * period;
 	vec2 i = floor( p );
 	float light = 0.0;
@@ -83,16 +84,15 @@ float straw( vec2 uv, float period, float seed ) {
 		vec2 cell = i + vec2( x, y );
 		vec3 a = chance( cell, vec2( period ), seed + float( n ) );
 		vec3 b = chance( cell, vec2( period ), seed + 5.0 + float( n ) );
-		// they lie the way the wind blows, more or less
-		float turn = 0.6 + 2.4 * ( b.x - 0.5 );
+		float turn = lie + 1.3 * ( b.x - 0.5 );
 		vec2 along = vec2( cos( turn ), sin( turn ) );
 		vec2 to = p - cell - a.xy;
 		float t = clamp( dot( to, along ) / ( 0.7 + 0.25 * b.y ), - 1.0, 1.0 );
 		to -= along * t * ( 0.7 + 0.25 * b.y ) + vec2( - along.y, along.x ) * 0.07 * t * t;
-		float blade = 1.0 - smoothstep( 0.35, 1.0, length( to ) / ( 0.085 * ( 1.15 - abs( t ) ) ) );
+		float blade = 1.0 - smoothstep( 0.2, 1.0, length( to ) / ( 0.085 * ( 1.15 - abs( t ) ) ) );
 		if ( blade > 0.05 && b.z >= over ) {
 			over = b.z;
-			light = mix( light, 0.3 + 0.7 * b.z, blade );
+			light = mix( light, 0.35 + 0.5 * b.z, blade );
 		}
 	}
 	return light;
@@ -145,7 +145,7 @@ void main() {
 	float pebbles = max( stones( bent, 26.0, 31.0 ), 0.85 * stones( bent, 61.0, 41.0 ) );
 
 	float grass = max( straw( vUv, 44.0, 51.0 ), 0.8 * straw( vUv, 57.0, 61.0 ) );
-	grass = mix( 0.16, 1.0, grass ) * ( 0.75 + 0.5 * noise( vUv, vec2( 17 ), 65.0 ) );
+	grass = mix( 0.22, 1.0, grass ) * ( 0.75 + 0.5 * noise( vUv, vec2( 17 ), 65.0 ) );
 
 	float face = 0.2 + 0.55 * layers( vUv ) + 0.3 * ( rough( vUv, vec2( 13, 23 ), 75.0 ) - 0.3 ) + 0.08 * ( grit - 0.5 );
 
@@ -213,7 +213,7 @@ float high = 0.045 * fine.r;
 
 float grown = smoothstep( 0.0, 0.22, vColor.g + 0.75 * ( wide.r - 0.5 ) + 0.4 * ( fine.b - 0.5 ) - 0.42 );
 paint = mix( paint, mix( grassDark, grassLight, fine.b ) * ( 0.8 + 0.45 * wide.b ), grown );
-high = mix( high, 0.02 + 0.028 * fine.b, grown );
+high = mix( high, 0.025 + 0.018 * fine.b, grown );
 
 float stone = smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b * ( 1.0 - 0.7 * grown ) );
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.g ), stone );
@@ -222,7 +222,7 @@ high += 0.05 * stone * fine.g;
 // mud darkens towards the water, and the water shows the sky
 float damp = smoothstep( 0.05, 0.5, vColor.a );
 float water = smoothstep( 0.62, 0.7, vColor.a + 0.12 * ( fine.r - 0.5 ) - 0.1 * stone );
-paint *= 1.0 - 0.45 * damp;
+paint *= 1.0 - 0.6 * damp;
 paint = mix( paint, waterColour, water );
 high *= 1.0 - water;
 diffuseColor.rgb = paint * open;
@@ -233,28 +233,36 @@ const SHINE_GROUND = /* glsl */ `
 	vec3 toEye = normalize( cameraPosition - vAt );
 	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
 	float glance = pow( 1.0 - clamp( toEye.y + 0.05 * ripple, 0.0, 1.0 ), 3.0 );
-	totalEmissiveRadiance += fogColor * open * water * ( 0.03 + 0.03 * ripple + 0.7 * glance );
+	// the sky lies on it in broken streaks, and gleams in the wet mud
+	float streak = smoothstep( 0.4, 0.62, wide.r + 0.16 * ripple + 0.12 * ( fine.r - 0.5 ) );
+	totalEmissiveRadiance += fogColor * open * ( water * ( 0.03 + 0.13 * streak + 0.6 * glance ) + ( 1.0 - water ) * damp * 0.12 * smoothstep( 0.5, 0.75, fine.r ) );
 #endif
+`;
+
+/** The mist is thinner over the pool, or it would be as pale as the mist itself. */
+const FOG_GROUND = /* glsl */ `
+vec3 clear = gl_FragColor.rgb;
+#include <fog_fragment>
+gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.65 * water );
 `;
 
 /** Rock with layers on its faces, and earth, dry grass and stones where it lies flat or in heaps. */
 const PAINT_ROCK = /* glsl */ `
 vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
-// a face is painted from the side that it looks to; the slopes are taken before that choice, which would break them
-bool sideways = abs( facing.x ) > abs( facing.z );
+// a face is painted from the side that it looks to, and from both where it looks between them
+float sideways = smoothstep( 0.4, 0.6, abs( facing.x ) / ( abs( facing.x ) + abs( facing.z ) + 0.001 ) );
 // the beds of the rock dip, all the same way
 vec3 onFace = ( vAt - vec3( 0.0, 0.2 * vAt.x + 0.14 * vAt.z, 0.0 ) ) / ${FACE_TILE.toFixed(1)};
-vec3 slopeX = dFdx( onFace );
-vec3 slopeY = dFdy( onFace );
-vec4 side = sideways ? textureGrad( detailMap, onFace.zy, slopeX.zy, slopeY.zy ) : textureGrad( detailMap, onFace.xy + 0.31, slopeX.xy, slopeY.xy );
+float face = mix( texture2D( detailMap, onFace.xy + 0.31 ).a, texture2D( detailMap, onFace.zy ).a, sideways );
 vec4 fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
 // the layers have their own tones
-float bed = texture2D( detailMap, vec2( 0.43, ( vAt.y - 0.2 * vAt.x - 0.14 * vAt.z ) * 0.19 + 0.02 * fine.r ) ).r;
+float height = ${FACE_TILE.toFixed(1)} * onFace.y;
+float bed = 0.5 + 0.3 * sin( height * 3.7 + 2.0 * sin( height * 1.3 ) ) + 0.12 * sin( height * 9.1 );
 float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
 float open = vColor.r / 0.8;
 
-vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, side.a ) ) * ( 0.62 + 0.8 * bed );
-float high = 0.07 * side.a;
+vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, face ) ) * ( 0.62 + 0.8 * bed );
+float high = 0.07 * face;
 vec3 top = mix( rockDark, rockLight, 0.05 + 0.65 * fine.r );
 paint = mix( paint, top, level );
 high = mix( high, 0.05 * fine.r, level );
@@ -274,8 +282,8 @@ high += 0.05 * stone * fine.g;
 diffuseColor.rgb = paint * min( open, 1.0 );
 `;
 
-/** A Lambert material that paints itself with \`paint\`, whose \`high\` roughens the surface. */
-function paintedMaterial(detail, paint, shine, parameters) {
+/** A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light `shine`, and fades into the mist with `fog`. */
+function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>" }, parameters) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
@@ -285,7 +293,8 @@ function paintedMaterial(detail, paint, shine, parameters) {
             .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
             .replace("#include <color_fragment>", paint)
             .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
-            .replace("#include <emissivemap_fragment>", shine);
+            .replace("#include <emissivemap_fragment>", shine)
+            .replace("#include <fog_fragment>", fog);
     };
     material.customProgramCacheKey = () => paint;
     return material;
@@ -334,7 +343,7 @@ export function valleyMaterials(renderer, time) {
     const detail = drawDetail(renderer);
     return {
         grass: grassMaterial(time),
-        ground: paintedMaterial(detail, PAINT_GROUND, SHINE_GROUND),
-        cliffs: paintedMaterial(detail, PAINT_ROCK, "", { flatShading: true }),
+        ground: paintedMaterial(detail, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND }),
+        cliffs: paintedMaterial(detail, { paint: PAINT_ROCK }, { flatShading: true }),
     };
 }

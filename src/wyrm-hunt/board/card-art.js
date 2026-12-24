@@ -221,8 +221,11 @@ export const cardArtMethods = {
         const size = box.getSize(new THREE.Vector3());
         // a flying figure soars well above the valley floor
         group.position.y = air ? box.min.y - Math.max(size.x, size.z) * 1.4 : box.min.y;
-        // whichever way the camera looks, the highest cliffs stand behind the figures
-        const away = box.getCenter(new THREE.Vector3()).sub(cam.position);
+        // whichever way the camera looks, the highest cliffs stand behind the figures, and it stands in the
+        // valley itself: for a wide picture the figures step back towards the cliffs
+        const away = box.getCenter(new THREE.Vector3()).sub(cam.position).setY(0);
+        const back = air ? 0 : THREE.MathUtils.clamp(away.length() - 5, 0, 2.2);
+        group.position.addScaledVector(away.normalize(), -back);
         group.rotation.y = Math.atan2(-away.x, -away.z);
         const c = document.createElement("canvas");
         c.width = 4;
