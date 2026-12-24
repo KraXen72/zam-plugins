@@ -371,10 +371,10 @@ export function buildDwarf(m, i) {
     }
     if (i === 2) addWornNet(bones);
     if (i === 0) addBowstring(root.getObjectByName("2H_Crossbow"));
-    const box = new THREE.Box3().setFromObject(root, true);
-    mergeParts(root);
     // the sculpted dwarves share one scale: their helmets rise above DWARF_HEIGHT and do not shrink them
-    root.scale.setScalar(DWARF_HEIGHT / (isSculpted ? CROWN : box.max.y - box.min.y));
+    const height = isSculpted ? CROWN : new THREE.Box3().setFromObject(root, true).getSize(new THREE.Vector3()).y;
+    mergeParts(root);
+    root.scale.setScalar(DWARF_HEIGHT / height);
     return { root, bones };
 }
 

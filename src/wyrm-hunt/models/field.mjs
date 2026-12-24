@@ -1,5 +1,5 @@
 // Sculpting with signed distance fields: soft shapes that melt into each other, and the
-// mesher that turns them into triangles. sculpt.mjs builds the dragon's body with it.
+// mesher that turns them into triangles. sculpt.mjs builds the dragon's body with it, dwarf-body.mjs the dwarves'.
 //
 // A field is a function of a point that is negative inside the body and positive outside,
 // and grows about as fast as the distance to the surface. Points are [x, y, z] arrays.

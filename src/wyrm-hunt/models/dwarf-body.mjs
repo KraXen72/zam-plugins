@@ -25,7 +25,7 @@ const skeleton = JSON.parse(readFileSync(join(here, "dwarf-body-skeleton.json"),
 /** Where each bone begins in the bind pose. */
 export const joint = Object.fromEntries(skeleton.bones.map((b) => [b.name, b.at]));
 
-/** The most triangles a dwarf may have with his weapons. His base takes 240 more of the 7,000 he has on the board. */
+/** The most triangles a dwarf may have with his weapons. On the board he has 7,000 with all that is added there: 240 for his base, and for the Netter his net (see addWornNet in ../board/models.js), which this does not count. */
 export const MOST_TRIANGLES = 6700;
 /** The highest a helmet, crest or horn may reach, so it stays clear of the labels. */
 export const HIGHEST = 1.9;
@@ -411,7 +411,7 @@ export class DwarfBody extends Sculpture {
                     const k = shrink + 0.055 * t - 0.07 * (turn / spreadOut) ** 4;
                     // outwards the dome stays as wide as the arm that comes out of it
                     const round = tilt > 0 ? Math.cos(tilt) ** 0.3 : Math.cos(tilt);
-                    return add(scale(centre, 1), [size[0] * k * Math.sin(tilt) + i * 0.018, size[1] * k * round * Math.cos(turn), size[2] * k * round * Math.sin(turn)].map((x, axis) => (axis === 0 ? x * Math.max(1, this.bulk) : x)));
+                    return add(centre, [size[0] * k * Math.sin(tilt) + i * 0.018, size[1] * k * round * Math.cos(turn), size[2] * k * round * Math.sin(turn)].map((x, axis) => (axis === 0 ? x * Math.max(1, this.bulk) : x)));
                 });
             });
             const arm = lerp(0.5, 0.85, i / Math.max(1, layers - 1));

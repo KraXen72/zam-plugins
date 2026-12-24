@@ -15,7 +15,12 @@ The skeleton comes from [Dragon Rigged](https://poly.pizza/m/WIOTISRjeX) by na3e
 
 ## Dwarves
 
-All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<name>.mjs` (`archer`, `warden` or `netter`) that dresses the body, and the `dwarf-<name>.glb` made from it. As soon as the `.glb` exists, the build puts it in the game, the card pictures and the tools, in place of his old parts. No other file has to change, so several dwarves can be made at the same time. A weapon he does not have yet is the old one, which is too big for him.
+All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<name>.mjs` (`archer`, `warden` or `netter`) that dresses the body, and the `dwarf-<name>.glb` made from it. As soon as the `.glb` exists, the build puts it in the game, the card pictures and the tools, in place of his old parts. For the body, the axes and the shield no other file has to change, so several dwarves can be made at the same time. A weapon he does not have yet is the old one, which is too big for him.
+
+Two things belong to one dwarf but lie in `../board/models.js`:
+
+- **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE`, `STRING_DRAW` and the bolt's holder. Measure them again for a new crossbow, or the string floats beside the bow. They are not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `GRIP_APART`).
+- **The worn net** (Netter) is added by `addWornNet`, in units of the chest bone. It was made for the old, narrower shoulders, and takes 4,400 triangles and 4 draws.
 
 | File | Contents |
 | --- | --- |
@@ -56,7 +61,7 @@ export default function warden() {
 
 ### Rules
 
-The command fails when his soles are not at 0, his top is above 1.9, he has more than 6,700 triangles with his weapons, or a limb is missing that the ragdoll needs (no vertex moves mainly with an upper leg, say). The body without clothes takes about 3,700: torso 850, beard with its locks 820, head 770, hands 520, boots 460, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
+The command fails when his soles are not at 0, his top is above 1.9, he has more than 6,700 triangles with his weapons, or a limb is missing that the ragdoll needs (no vertex moves mainly with an upper leg, say). It does not know what the board adds: the base (240 triangles), the crossbow's string and bolt, and the Netter's net, which count towards the 7,000 triangles and 10 draws a dwarf may have. `pnpm look:wyrm-hunt measure` counts everything. The body without clothes takes about 3,700: torso 850, beard with its locks 820, head 770, hands 520, boots 460, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a pair of braids about as long as the plain dwarf's 470.
 
 ### Trying it out
 
