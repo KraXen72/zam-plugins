@@ -128,7 +128,7 @@ export function reloadClip({ root, bones }, idle) {
 
     /**
      * Bends an arm so its palm reaches `target`, as far as `weight` says; the elbow points out and
-     * down. The fist closes round each of `round`, lines [direction to his thumb, weight] in the world.
+     * down. The arm swings over from the way it hangs as `weight` grows. The fist closes round each of `round`, lines [direction to his thumb, weight] in the world.
      * `loose` says how far the hand has given up the turn it has as he stands and goes straight on from the arm.
      */
     const reach = (side, target, weight, round, loose = 0) => {
@@ -139,6 +139,8 @@ export function reloadClip({ root, bones }, idle) {
         const goal = palm().lerp(target, weight);
         const elbow = new THREE.Vector3(side === "l" ? 0.8 : -0.8, -0.35, -0.65);
         const straight = hand.quaternion.clone().slerp(straightHand[side], loose);
+        const arm = [limbs[side].upper, limbs[side].lower];
+        const hung = arm.map((bone) => bone.quaternion.clone());
         // the palm lies beyond the wrist and turns with the hand, so both are found in small steps
         const wristTo = at(wrist);
         for (let pass = 0; pass < 40; pass++) {
@@ -151,6 +153,11 @@ export function reloadClip({ root, bones }, idle) {
                 setWorldQuaternion(hand, turned.multiply(hand.getWorldQuaternion(new THREE.Quaternion())));
             }
         }
+        if (weight === 1) return;
+        const turned = hand.getWorldQuaternion(new THREE.Quaternion());
+        arm.forEach((bone, k) => bone.quaternion.slerpQuaternions(hung[k], bone.quaternion.clone(), weight));
+        arm[0].updateMatrixWorld(true);
+        setWorldQuaternion(hand, turned);
     };
 
     const frames = Math.round(RELOAD_TIME * FPS);

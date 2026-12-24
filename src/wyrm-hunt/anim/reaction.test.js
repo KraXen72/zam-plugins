@@ -1,6 +1,6 @@
 import { Bone, Group, MathUtils, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { DRAGON_BLOWS, DRAGON_BODY, Reaction, recoil, recoilTime } from "./reaction.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DWARF_BLOWS, DWARF_BODY, Reaction, recoil, recoilTime } from "./reaction.js";
 
 describe("recoil", () => {
     for (const size of [0, 0.5, 1]) {
@@ -32,8 +32,8 @@ describe("recoil", () => {
     });
 });
 
-/** The bones of DRAGON_BODY about where the dragon has them in its stance, on a model that stands at (2, 0, 1), turned by `yaw`. */
-function dragon(yaw = 0) {
+/** A figure with `body`, whose bones `place` puts with add(name, parent, x, y, z), on a model that stands at (2, 0, 1), turned by `yaw`. */
+function figureOf(body, yaw, place) {
     const model = new Group();
     model.position.set(2, 0, 1);
     model.rotation.y = yaw;
@@ -46,26 +46,48 @@ function dragon(yaw = 0) {
         bone.updateMatrixWorld(true);
     };
     model.updateMatrixWorld(true);
-    add("Root", null, 0, 0.2, 0.1);
-    add("Spine001", "Root", 0, 0.55, -0.57);
-    const back = [[0.62, -0.41], [0.7, -0.2], [0.76, 0], [0.82, 0.17], [1.02, 0.2], [1.15, 0.24], [1.24, 0.32], [1.26, 0.44]];
-    back.forEach(([y, z], i) => add("Spine00" + (i + 2), "Spine00" + (i + 1), 0, y, z));
-    add("SkullControl", "Spine009", 0, 1.26, 0.57);
-    for (const [side, s] of [["L", 1], ["R", -1]]) {
-        add("Thigh" + side, "Spine001", s * 0.13, 0.51, -0.33);
-        add("Shin" + side, "Thigh" + side, s * 0.17, 0.3, -0.42);
-        add("Foot" + side, "Shin" + side, s * 0.19, 0.14, -0.32);
-        add("Arm" + side, "Spine004", s * 0.21, 0.86, 0.14);
-        add("Forearm" + side, "Arm" + side, s * 0.72, 0.84, 0.04);
-        add("Claw" + side, "Forearm" + side, s * 0.28, 0.185, 0.55);
-        add("Elbow" + side + "001", "Arm" + side, s * 0.72, 0.84, 0.04);
-        for (const finger of [1, 2, 3, 4]) add(`Finger${finger}${side}001`, "Forearm" + side, s * 0.6, 0.5, -0.1 * finger);
-    }
+    place(add);
     const places = () => Object.fromEntries(Object.entries(bones).map(([name, bone]) => [name, { p: model.worldToLocal(bone.getWorldPosition(new Vector3())), q: bone.getWorldQuaternion(new Quaternion()) }]));
     /** A point in the model's frame, in the world. */
     const at = (x, y, z) => model.localToWorld(new Vector3(x, y, z));
-    return { model, bones, places, at, reaction: new Reaction(model, bones, DRAGON_BODY) };
+    return { model, bones, places, at, reaction: new Reaction(model, bones, body) };
 }
+
+/** The bones of DRAGON_BODY about where the dragon has them in its stance. */
+const dragon = (yaw = 0) =>
+    figureOf(DRAGON_BODY, yaw, (add) => {
+        add("Root", null, 0, 0.2, 0.1);
+        add("Spine001", "Root", 0, 0.55, -0.57);
+        const back = [[0.62, -0.41], [0.7, -0.2], [0.76, 0], [0.82, 0.17], [1.02, 0.2], [1.15, 0.24], [1.24, 0.32], [1.26, 0.44]];
+        back.forEach(([y, z], i) => add("Spine00" + (i + 2), "Spine00" + (i + 1), 0, y, z));
+        add("SkullControl", "Spine009", 0, 1.26, 0.57);
+        for (const [side, s] of [["L", 1], ["R", -1]]) {
+            add("Thigh" + side, "Spine001", s * 0.13, 0.51, -0.33);
+            add("Shin" + side, "Thigh" + side, s * 0.17, 0.3, -0.42);
+            add("Foot" + side, "Shin" + side, s * 0.19, 0.14, -0.32);
+            add("Arm" + side, "Spine004", s * 0.21, 0.86, 0.14);
+            add("Forearm" + side, "Arm" + side, s * 0.72, 0.84, 0.04);
+            add("Claw" + side, "Forearm" + side, s * 0.28, 0.185, 0.55);
+            add("Elbow" + side + "001", "Arm" + side, s * 0.72, 0.84, 0.04);
+            for (const finger of [1, 2, 3, 4]) add(`Finger${finger}${side}001`, "Forearm" + side, s * 0.6, 0.5, -0.1 * finger);
+        }
+    });
+
+/** The bones of DWARF_BODY about where a dwarf has them on the board, his knees `bent` forward by so much. */
+const dwarf = (bent = 0.02) =>
+    figureOf(DWARF_BODY, 0.4, (add) => {
+        add("hips", null, 0, 0.246, 0);
+        add("spine", "hips", 0, 0.36, 0);
+        add("chest", "spine", 0, 0.59, 0);
+        add("head", "chest", 0, 0.75, 0);
+        for (const [side, s] of [["l", 1], ["r", -1]]) {
+            add("upperarm" + side, "chest", s * 0.13, 0.67, 0);
+            add("lowerarm" + side, "upperarm" + side, s * 0.16, 0.54, 0);
+            add("upperleg" + side, "hips", s * 0.1, 0.315, 0);
+            add("lowerleg" + side, "upperleg" + side, s * 0.11, 0.18, bent);
+            add("foot" + side, "lowerleg" + side, s * 0.12, 0.09, 0);
+        }
+    });
 
 const FEET = ["FootL", "FootR", "ClawL", "ClawR"];
 
@@ -116,7 +138,7 @@ describe("DRAGON_BLOWS", () => {
     it("jolt the wings only on the guard", () => {
         const wing = (blow) => farthest(blow, guarding()).Finger1L001.turned;
         expect(wing(guarded)).toBeGreaterThan(5);
-        const { wings, ...plain } = guarded;
+        const { guard, ...plain } = guarded;
         expect(farthest(guarded, guarding()).ClawL.far).toBeGreaterThan(1.3 * farthest(plain, guarding()).ClawL.far);
     });
 
@@ -214,5 +236,71 @@ describe("Reaction", () => {
         play(figure, () => {});
         expect(figure.reaction.isActive(0.65)).toBe(false);
         expect(pose()).toEqual(rest);
+    });
+});
+
+describe("DWARF_BLOWS", () => {
+    const blows = Object.entries(DWARF_BLOWS).map(([name, blow]) => [name, typeof blow === "function" ? blow(3) : blow]);
+
+    for (const [name, blow] of blows)
+        it(`${name}: springs back within 0.25 to 0.6 seconds, turns his body no further than 35 degrees and moves no foot, from any side`, () => {
+            const length = blow.time ?? recoilTime(blow.size);
+            expect(length).toBeGreaterThanOrEqual(0.25);
+            expect(length).toBeLessThanOrEqual(0.6);
+            for (const bent of [0, 0.02, 0.06])
+                for (let k = 0; k < 12; k++) {
+                    const angle = (k * Math.PI) / 6;
+                    const most = farthest(blow, dwarf(bent), [3 * Math.sin(angle), 0.5, 3 * Math.cos(angle)]);
+                    for (const [bone, { turned }] of Object.entries(most)) expect(turned, bone).toBeLessThan(35);
+                    for (const foot of ["footl", "footr"]) expect(most[foot].far, foot).toBeLessThan(0.01);
+                }
+        });
+
+    it("push him less when he guards than when they land", () => {
+        const guarded = farthest(DWARF_BLOWS.guarded, dwarf());
+        for (const open of [DWARF_BLOWS.bitten(1), DWARF_BLOWS.thrown(1)]) {
+            const most = farthest(open, dwarf());
+            expect(guarded.head.far).toBeLessThan(0.75 * most.head.far);
+            expect(guarded.head.turned).toBeLessThan(0.75 * most.head.turned);
+        }
+    });
+
+    it("push him harder the more wounds they deal", () => {
+        for (const blow of [DWARF_BLOWS.bitten, DWARF_BLOWS.thrown]) expect(farthest(blow(2), dwarf()).head.far).toBeGreaterThan(1.1 * farthest(blow(1), dwarf()).head.far);
+    });
+
+    it("bend his knees forward as he lands, straight legs too", () => {
+        for (const bent of [0, 0.02]) {
+            const figure = dwarf(bent);
+            const rest = figure.places();
+            figure.reaction.hit(0, figure.at(0, 0.5, 3), DWARF_BLOWS.lands);
+            figure.reaction.pose(0.07);
+            const now = figure.places();
+            expect(rest.hips.p.y - now.hips.p.y).toBeGreaterThan(0.018);
+            for (const knee of ["lowerlegl", "lowerlegr"]) expect(now[knee].p.z - rest[knee].p.z).toBeGreaterThan(0.018);
+        }
+    });
+});
+
+describe("a stance", () => {
+    it("sinks him into his knees and leans and twists him, his feet where they stand", () => {
+        const figure = dwarf();
+        const rest = figure.places();
+        figure.reaction.pose(0, { dip: 0.04, lean: 0.2, twist: 0.2 });
+        const now = figure.places();
+        expect(rest.hips.p.y - now.hips.p.y).toBeCloseTo(0.04, 3);
+        expect(now.head.p.z).toBeGreaterThan(0.03);
+        expect(now.upperarmr.p.z).toBeGreaterThan(now.upperarml.p.z);
+        for (const foot of ["footl", "footr"]) expect(now[foot].p.distanceTo(rest[foot].p)).toBeLessThan(0.001);
+        figure.reaction.release();
+        expect(figure.places().head.p.distanceTo(rest.head.p)).toBeLessThan(1e-6);
+    });
+
+    it("does not swing round a knee that points aside as it begins to sink", () => {
+        const figure = dwarf();
+        figure.bones.upperlegl.rotation.y = 0.7;
+        const rest = figure.places();
+        figure.reaction.pose(0, { dip: 0.0005, lean: 0, twist: 0 });
+        expect(MathUtils.radToDeg(figure.places().upperlegl.q.angleTo(rest.upperlegl.q))).toBeLessThan(6);
     });
 });

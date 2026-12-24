@@ -10,12 +10,13 @@ import recorded from "./clips.json";
  * brings both axes down. `raise` is when in the clip the weapon is drawn back and `lands` when it
  * strikes, on its way down: past that it would be through the dragon, so the board holds the clip
  * there. As he swings he turns by one of `turns` (radians, to his left), the first of them that
- * brings the weapon to the dragon before the rest of him (see landings.js).
+ * brings the weapon to the dragon before the rest of him (see landings.js). `twist` is how far his back turns
+ * to his right as he draws back, on top of the clip (radians, see stance.js).
  */
 export const DWARF_STRIKES = [
-    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.35, turns: [-0.2, 0, -0.45, 0.25, 0.45, -0.7, 0.7, -0.1, -0.33, 0.12] },
-    { clip: "1H_Melee_Attack_Chop", raise: 0.5, lands: 0.58, turns: [0.6, 0.45, 0.25, 0, -0.25, 0.8, -0.5, -0.7, 0.35, 0.7, 0.12] },
-    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, turns: [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7, 0.12, -0.12, 0.37, -0.37] },
+    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.35, twist: 0.22, turns: [-0.2, 0, -0.45, 0.25, 0.45, -0.7, 0.7, -0.1, -0.33, 0.12] },
+    { clip: "1H_Melee_Attack_Chop", raise: 0.5, lands: 0.58, twist: 0.2, turns: [0.6, 0.45, 0.25, 0, -0.25, 0.8, -0.5, -0.7, 0.35, 0.7, 0.12] },
+    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, twist: 0, turns: [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7, 0.12, -0.12, 0.37, -0.37] },
 ];
 
 /** How long after the dragon starts to guard a blow lands on its wings, in seconds: they are shut and still by then. */
