@@ -8,12 +8,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
-import { Blender } from "./blend.js";
+import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
-import { DRAGON_BLOWS } from "../board/dragon.js";
+import { DRAGON_BLOWS, NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS, GUARD_COVERED } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
-import { DRAGON_BODY, Reaction } from "./reaction.js";
+import { DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
 import { FALL_RANGE } from "./dwarf-clips.js";
 import { pack, recordClip } from "./recording.js";
@@ -248,33 +248,43 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
 /**
  * The clips a blow can land in, with when it does and the heaviest blows that do (see DRAGON_BLOWS).
  * `within` is how far to the side they come from at most, in degrees: the dragon turns to a blow
- * that it guards against and to the dwarf it bites, and wounds come from anywhere.
+ * that it guards against and to the dwarf it bites, and wounds come from anywhere. They also hit
+ * it while it looks to its right or left (`glances`, seconds into the idle), and its neck goes over to
+ * the clip late (see dragonWounded in board/dragon.js).
  */
 const STRUCK_CLIPS = {
-    hurt: { at: 0, within: 180, blows: { weapon: DRAGON_BLOWS.weapon(2), bolt: DRAGON_BLOWS.bolt(3) } },
+    hurt: { at: 0, within: 180, glances: [2.3, 5.2], blows: { weapon: DRAGON_BLOWS.weapon(2), bolt: DRAGON_BLOWS.bolt(3) } },
     guard: { at: GUARD_COVERED, within: 90, blows: { guarded: DRAGON_BLOWS.guarded } },
     biteBlocked: { at: BITE_CONTACT, within: 45, blows: { parried: DRAGON_BLOWS.parried } },
     biteParried: { at: BITE_CONTACT, within: 45, blows: { parried: DRAGON_BLOWS.parried } },
-    fall: { at: 0, within: 180, blows: { weapon: DRAGON_BLOWS.weapon(2) } },
+    fall: { at: 0, within: 180, glances: [2.3, 5.2], blows: { weapon: DRAGON_BLOWS.weapon(2) } },
 };
 const reaction = new Reaction(dragon.model, dragon.bones, DRAGON_BODY);
+const neck = new LateBones(DRAGON_NECK.map((name) => dragon.bones[name]));
 
 /**
  * What a blow of `kind` from `degrees` (0 in front, 90 from the dragon's left) does to clip
- * `name`, or, without a `kind`, the clip by itself: how far the layer turns a bone at most (degrees)
+ * `name`, or, without a `kind`, the clip by itself: how far the reaction turns a bone at most (degrees)
  * and moves a standing foot, and what checkClip finds while the body springs back, as { fault: value }.
+ * `glance` is one of the clip's glances, if it has any.
  * "wingR arm through wingR fore" is no fault of a blow: it is a fold of skin, two triangles, at the
  * right elbow, which touches itself in the idle and the walk as well.
  */
-function blowFaults(name, kind, degrees) {
+function blowFaults(name, kind, degrees, glance) {
     const { at, blows } = STRUCK_CLIPS[name];
     const { size, height } = blows[kind] || { size: 0, height: 0 };
     const angle = (degrees * Math.PI) / 180;
     reaction.clear();
+    neck.clear();
+    if (glance !== undefined) {
+        pose("idle", glance);
+        neck.keep(at, NECK_LATE);
+    }
     reaction.hit(at, new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), size, height);
     const bones = Object.entries(dragon.bones);
     const most = { turn: 0, bone: "", drift: 0, foot: "" };
     const layer = (t) => {
+        neck.pose(t);
         const before = bones.map(([, bone]) => bone.getWorldQuaternion(new THREE.Quaternion()));
         reaction.pose(t);
         bones.forEach(([boneName, bone], i) => {
@@ -285,7 +295,10 @@ function blowFaults(name, kind, degrees) {
             const drift = holds < 1 ? 0 : end.getWorldPosition(new THREE.Vector3()).distanceTo(spot);
             if (drift > most.drift) Object.assign(most, { drift, foot: end.name });
         }
-        return () => reaction.release();
+        return () => {
+            reaction.release();
+            neck.release();
+        };
     };
     const faults = checkClip(dragon, mixer, clips[name], { from: at, to: at + 0.6, layer });
     return { most, faults: Object.fromEntries(faults.map(({ fault, value }) => [fault.replace(/ at .*/, ""), value])) };
@@ -393,6 +406,6 @@ function startViewer() {
     });
 }
 
-window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name, options) => checkClip(dragon, mixer, clips[name], options), struck: Object.entries(STRUCK_CLIPS).map(([name, { blows, within }]) => ({ name, within, kinds: Object.keys(blows) })), blowFaults };
+window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name, options) => checkClip(dragon, mixer, clips[name], options), struck: Object.entries(STRUCK_CLIPS).map(([name, { blows, within, glances = [undefined] }]) => ({ name, within, glances, kinds: Object.keys(blows) })), blowFaults };
 if (new URLSearchParams(location.search).has("view")) startViewer();
 window.harnessReady = true;

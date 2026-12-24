@@ -29,14 +29,17 @@ export function recoil(t, length) {
 /** How long a blow of `size` (0..1) takes to spring back, in seconds. */
 export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TIME[0]) * size;
 
+/** The dragon's neck from the shoulders up, and its head. */
+export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spine009", "SkullControl"];
+
 /**
  * The dragon's body, for Reaction:
  *
  *   shift   the bone that carries the whole body, and how far a blow slides it over the feet
  *   chain   the parts from the hips to the head. Together the bones of a part lean `lean` radians
  *           away from a blow and twist `twist` radians to the side it drives them to; `lag` is how
- *           many seconds a part trails the blow. No bone turns further than all leans and twists
- *           together, so their sum keeps the head within 35 degrees
+ *           many seconds a part trails the blow. A part turns by at most √(lean² + twist²), and
+ *           the head by what its parts add up to: 34 degrees, within the limit of 35
  *   limbs   what stands on the ground: the end of each limb stays where the clip puts it. One
  *           with a `ground` stands only while it is that close to the ground; lifted above it, it
  *           goes with the body. `skin` is the bone that spreads a wing's skin from its elbow
@@ -47,9 +50,9 @@ export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TI
 export const DRAGON_BODY = {
     shift: { bone: "Root", reach: 0.1, low: 1, high: 0.7 },
     chain: [
-        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.18, twist: 0.06, lag: 0, low: 1, high: 0.8 },
-        { bones: ["Spine005", "Spine006", "Spine007", "Spine008", "Spine009"], lean: 0.18, twist: 0.14, lag: 0.02, low: 0.35, high: 1 },
-        { bones: ["SkullControl"], lean: 0.08, twist: 0.16, lag: 0.045, low: 0.3, high: 1 },
+        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.18, twist: 0.06, lag: 0, low: 0.5, high: 0.95 },
+        { bones: DRAGON_NECK.slice(0, -1), lean: 0.18, twist: 0.14, lag: 0.02, low: 0.35, high: 1 },
+        { bones: DRAGON_NECK.slice(-1), lean: 0.08, twist: 0.16, lag: 0.045, low: 0.3, high: 1 },
     ],
     limbs: [
         { bones: ["ThighL", "ShinL", "FootL"] },

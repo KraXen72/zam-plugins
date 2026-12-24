@@ -131,21 +131,23 @@ async function main() {
         } else if (command === "blows") {
             const struck = (await page.evaluate(() => window.harness.struck)).filter(({ name }) => !clip || name === clip);
             const sides = (process.env.SIDES || "0,45,90,135,180,-135,-90,-45").split(",").map(Number);
-            // each clip once without a blow, to compare with
-            const jobs = struck.flatMap(({ name, within, kinds }) => [
-                { name, side: 0 },
-                ...kinds.flatMap((kind) => sides.filter((side) => Math.abs(side) <= within).map((side) => ({ name, kind, side }))),
-            ]);
+            // each clip also once without a blow, to compare with
+            const jobs = struck.flatMap(({ name, within, glances, kinds }) =>
+                glances.flatMap((glance) => [
+                    { name, glance, side: 0 },
+                    ...kinds.flatMap((kind) => sides.filter((side) => Math.abs(side) <= within).map((side) => ({ name, glance, kind, side }))),
+                ]),
+            );
             const waiting = [...jobs];
             const checkNext = async (own) => {
-                for (let job; (job = waiting.shift()); ) Object.assign(job, await own.evaluate(({ name, kind, side }) => window.harness.blowFaults(name, kind, side), job));
+                for (let job; (job = waiting.shift()); ) Object.assign(job, await own.evaluate(({ name, kind, side, glance }) => window.harness.blowFaults(name, kind, side, glance), job));
             };
             await Promise.all([checkNext(page), ...Array.from({ length: BLOWS_AT_ONCE - 1 }, async () => checkNext(await openPage(browser, page.url())))]);
-            const unstruck = Object.fromEntries(jobs.filter((job) => !job.kind).map((job) => [job.name, job.faults]));
-            for (const { name, kind, side, most, faults } of jobs.filter((job) => job.kind)) {
-                console.log(`== ${name} ${kind} ${side}: ${most.bone} turns ${most.turn.toFixed(1)} degrees, ${most.foot || "no foot"} drifts ${most.drift.toFixed(4)}`);
+            for (const { name, kind, side, glance, most, faults } of jobs.filter((job) => job.kind)) {
+                const unstruck = jobs.find((job) => job.name === name && job.glance === glance && !job.kind).faults;
+                console.log(`== ${name} ${kind} ${side}${glance ? `, struck ${glance} s into the idle` : ""}: ${most.bone} turns ${most.turn.toFixed(1)} degrees, ${most.foot || "no foot"} drifts ${most.drift.toFixed(4)}`);
                 for (const [fault, value] of Object.entries(faults)) {
-                    const before = unstruck[name][fault] || 0;
+                    const before = unstruck[fault] || 0;
                     if (/^(clipping|ground)/.test(fault) && value > before) console.log(`   ${fault}  ${before} -> ${value}`);
                 }
             }

@@ -8,13 +8,13 @@ import { fireReactions } from "./fire.js";
 import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
-import { Blender } from "../anim/blend.js";
+import { Blender, LateBones } from "../anim/blend.js";
 import {
     BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
     FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
-import { DRAGON_BODY, Reaction } from "../anim/reaction.js";
+import { DRAGON_BODY, DRAGON_NECK, Reaction } from "../anim/reaction.js";
 
 /**
  * How long a flight from hex to hex takes, in seconds: the take-off, one wing beat, and the
@@ -50,16 +50,19 @@ const CLOSE_MOUTH_AHEAD = 0.76;
 /** How long the red flash of a wound lasts, in seconds, and how strong it is: a deep glow, not so bright that the whole dragon turns orange and hides how it reels. */
 const FLASH_TIME = 0.4;
 const FLASH = 0.14;
+/** How long a wounded dragon's neck takes to join the hurt clip, in seconds: a blow knocks its head away from where it was looking, not from the middle. */
+export const NECK_LATE = 0.35;
 /**
  * The blows that make the dragon reel (see anim/reaction.js): how heavy each is and where it
  * lands, from 0 at the hips to 1 at the head. A weapon and a bolt are heavier with every wound
- * they deal; one that its guard stops comes through the closed wings and moves the body, but
- * hardly the head bowed behind them; a bite that meets a guard jars it through the teeth.
+ * they deal; one that its guard stops comes `late` through the closed wings (in seconds) and
+ * drives the body back, but hardly the head bowed behind them; a bite that meets a guard jars it
+ * through the teeth.
  */
 export const DRAGON_BLOWS = {
     weapon: (wounds) => ({ size: Math.min(1, 0.6 + 0.2 * wounds), height: 0.6 }),
     bolt: (wounds) => ({ size: Math.min(1, 0.5 + 0.2 * wounds), height: 0.9 }),
-    guarded: { size: 0.6, height: 0 },
+    guarded: { size: 0.7, height: 0, late: 0.03 },
     parried: { size: 0.3, height: 0.3 },
 };
 
@@ -155,6 +158,7 @@ export const dragonMethods = {
             mixer,
             actions,
             blender: new Blender(actions.idle),
+            neck: new LateBones(DRAGON_NECK.map((name) => bones[name])),
             reaction: new Reaction(model, bones, DRAGON_BODY),
             states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
@@ -235,6 +239,7 @@ export const dragonMethods = {
         D.nextFly = false;
         D.flash = 0;
         D.reaction.clear();
+        D.neck.clear();
         D.netAt = D.blowAt = 0;
         D.cast = D.burst = null;
         D.net.visible = false;
@@ -264,8 +269,10 @@ export const dragonMethods = {
         // a fallen dragon lies still
         if (D.fall > 0 && !held && D.states.send("fall") && D.fall >= FALL_TIME) D.actions.fall.time = D.actions.fall.getClip().duration;
         D.reaction.release();
+        D.neck.release();
         D.blender.update(dt);
         D.mixer.update(dt);
+        D.neck.pose(t);
         D.reaction.pose(t);
 
         // walking on its base or flying between hexes
@@ -777,14 +784,17 @@ export const dragonMethods = {
     },
 
     /** A blow from `from` lands on the dragon and its body gives way to it, away from there, and springs back (see DRAGON_BLOWS). */
-    dragonReels(from, { size, height }) {
-        this.dragon.reaction.hit(this.time, from, size, height);
+    dragonReels(from, { size, height, late = 0 }) {
+        this.dragon.reaction.hit(this.time + late, from, size, height);
     },
 
     /** A wound: the dragon recoils in pain and flashes red. */
     dragonWounded() {
-        this.dragon.flash = FLASH_TIME;
-        this.dragon.states.send("hurt");
+        const D = this.dragon;
+        D.flash = FLASH_TIME;
+        if (!D.states.send("hurt")) return;
+        D.reaction.release();
+        D.neck.keep(this.time, NECK_LATE);
     },
 
     /**

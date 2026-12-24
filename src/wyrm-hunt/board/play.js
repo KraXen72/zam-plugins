@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { AREAS } from "../rules.js";
 import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
 import { DRAGON_BLOWS, FLIGHT_TIME, walkTime } from "./dragon.js";
+import { BOLT_FLIGHT } from "./dwarves.js";
 import { DWARF_HEIGHT } from "./models.js";
 import { DRAGON_SIDE, DWARVES_SIDE } from "./geometry.js";
 
@@ -15,10 +16,11 @@ const NET_RELEASE = 0.7;
 const STRIKE_LANDS = 0.5;
 const STRIKE_REACH = 0.5;
 const STRIKE_REACH_GUARDED = 0.22;
-// seconds until the Archer looses his bolt, sooner when he has taken aim already, and how long it flies
+// seconds until the Archer looses his bolt, sooner when he has taken aim already
 const CROSSBOW_LOOSE = 0.55;
 const CROSSBOW_LOOSE_AIMED = 0.1;
-const BOLT_FLIGHT = 0.3;
+// seconds between the pushes of dwarves who strike together: at the same moment, pushes from opposite sides would cancel out
+const RALLY_PUSHES = 0.07;
 // the dwarves' attacks on the dragon, which wait for its answer before they play out
 const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
 
@@ -138,11 +140,11 @@ export const playMethods = {
             });
     },
 
-    /** The blows of `attack` land on the dragon and deal it `wounds`: it reels from every dwarf who strikes. */
+    /** The blows of `attack` land on the dragon and deal it `wounds`: it reels from every dwarf who strikes, one after another. */
     dragonStruck(attack, wounds) {
         if (!attack?.by.length) return this.dragonReels(this.attackerPosition(attack), DRAGON_BLOWS.weapon(wounds));
         const blow = attack.k === "crossbow" ? DRAGON_BLOWS.bolt : DRAGON_BLOWS.weapon;
-        for (const i of attack.by) this.dragonReels(this.dwarves[i].figure.position, blow(wounds / attack.by.length));
+        attack.by.forEach((i, n) => this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES }));
     },
 
     /** A blow lands on dwarf `i` and throws him back; the one that kills him (`dies`) fells him. */

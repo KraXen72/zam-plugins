@@ -91,6 +91,16 @@ describe("Reaction", () => {
             }
     });
 
+    it("turns the head to the side the blow drives it to", () => {
+        for (const side of [1, -1]) {
+            const figure = dragon();
+            figure.reaction.hit(0, figure.at(side * 3, 0.5, 0), 1, 1);
+            figure.reaction.pose(0.1);
+            const ahead = new Vector3(0, 0, 1).applyQuaternion(figure.places().SkullControl.q);
+            expect(ahead.x * -side).toBeGreaterThan(0.2);
+        }
+    });
+
     it("turns no bone further than 35 degrees and keeps every foot where it stands, however many blows land", () => {
         for (let k = 0; k < 16; k++) {
             const figure = dragon(0.7);

@@ -151,6 +151,16 @@ export const SCENES = {
         length: 3.6,
         views: STRUCK_VIEWS,
     },
+    "bolt-front": {
+        reel: false,
+        game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [0, 2] }, { pos: [2, -2] }, { pos: [-2, 0] }] },
+        moves: [
+            { at: 0.4, fx: [{ t: "attack", k: "crossbow", by: [0], targets: [-1] }] },
+            { at: 1.4, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
+        ],
+        length: 3.6,
+        views: STRUCK_VIEWS,
+    },
     "strike-guard": {
         title: "Strike on the dragon's guard",
         game: FACE_OFF,
@@ -159,7 +169,7 @@ export const SCENES = {
             { at: 1.8, fx: [{ t: "block", target: -1 }] },
         ],
         length: 4.6,
-        views: { side: SIDE, front: FRONT, dwarf: DWARF },
+        views: { side: SIDE, front: FRONT, dwarf: DWARF, game: GAME },
     },
     crossbow: {
         title: "Crossbow shot and reload",
