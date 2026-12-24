@@ -62,9 +62,11 @@ export function setupCardDrag(hand) {
             // a release outside the page still arrives
             card.setPointerCapture(pointer);
             dragged = { card, pointer, x: 0, y: 0 };
-            // on the board, under the figures' health and the cards
+            // on the board, under the figures' health and the cards; a board that is not there yet, or
+            // never comes, shows no health
             path.setAttribute("d", "");
-            document.querySelector("#stage .board3d-labels").before(arrow);
+            const stage = document.querySelector("#stage");
+            stage.insertBefore(arrow, stage.querySelector(".board3d-labels"));
             followCard(card, drawArrow);
             return true;
         },

@@ -2,6 +2,7 @@
 // a blow lands or something heavy comes down (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { PARTICLES, Particles } from "./effects-particles.js";
 
 /** How fast the camera's shake swings, in radians a second, across, up and along. */
@@ -28,10 +29,10 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
  * base, which would hide them.
  */
 export const IMPACTS = {
-    /** Steel, or a bolt, in the dragon's hide. */
+    /** Steel, or a bolt, in the dragon's hide. The scales must clear the dragon and its base to show from the game's camera. */
     hide: [
         { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
-        { kind: scale, count: 11, speed: [0.6, 2.1], up: [1, 2.8], spread: 1.8 },
+        { kind: scale, count: 16, speed: [1.8, 4.2], up: [1.6, 3.8], spread: 1.9 },
     ],
     /** The dragon's teeth in a dwarf. */
     teeth: [{ kind: blood, count: 13, speed: [0, 1], up: [0.6, 2.2], spread: 1.9 }],
@@ -128,6 +129,9 @@ export const IMPACTS = {
     ],
 };
 
+/** The share of all this that flies for players who asked for less motion; the flash is left out. */
+const FEWER = 0.35;
+
 /** How high above the ground dust and stones start. */
 export const GROUND = 0.04;
 
@@ -203,8 +207,10 @@ export const effectMethods = {
      */
     impact(name, at, toward = null, share = 1) {
         const { particles } = this;
+        const isCalm = lessMotion();
         for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0 } of IMPACTS[name]) {
-            const all = Math.round(count * share);
+            if (isCalm && kind === flash) continue;
+            const all = Math.round(count * share * (isCalm ? FEWER : 1));
             const first = Math.PI * particles.between(EITHER_WAY);
             for (let n = 0; n < all; n++) {
                 const pace = particles.between(speed);

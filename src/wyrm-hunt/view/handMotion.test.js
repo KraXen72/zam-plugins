@@ -59,7 +59,6 @@ describe("onCardStep", () => {
         steps = [];
         cards = [];
         vi.stubGlobal("requestAnimationFrame", (frame) => frames.push(frame));
-        vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
         onCardStep((step, speed) => steps.push([time, step, speed]));
     });
     afterEach(() => {

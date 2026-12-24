@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { IMPACTS, effectMethods } from "./effects.js";
 import { MOST_PARTICLES, PARTICLES, Particles } from "./effects-particles.js";
+
+const motion = vi.hoisted(() => ({ isLess: false }));
+vi.mock("../motion.js", () => ({ lessMotion: () => motion.isLess }));
 
 /** A pool with `impact` as the board has it. */
 function board() {
@@ -75,6 +78,28 @@ describe("IMPACTS", () => {
         for (let i = 0; i < 180; i++) here.particles.step(1 / 60);
 
         expect(here.particles.count).toBe(0);
+    });
+
+    describe("for less motion", () => {
+        afterEach(() => (motion.isLess = false));
+
+        it.each(Object.keys(IMPACTS))("%s: less than half as much flies, but something, and nothing flashes", (name) => {
+            const flying = (share) => {
+                const here = board();
+                here.impact(name, AT, TOWARD, share);
+                const { count, data } = here.particles;
+                return { count, largest: Math.max(...Array.from({ length: count }, (_, i) => data[i * 16 + 3])) };
+            };
+            const all = flying();
+            motion.isLess = true;
+            const fewer = flying();
+
+            // also where only a part of it flies
+            expect(flying(0.4).count).toBeGreaterThan(0);
+            expect(fewer.count).toBeLessThan(all.count / 2);
+            // the flash is by far the largest thing that a guard sends off
+            if (IMPACTS[name].some(({ kind }) => kind === PARTICLES.flash)) expect(fewer.largest).toBeLessThan(PARTICLES.flash.size[0]);
+        });
     });
 
     it("lets blood stay a few small drops", () => {

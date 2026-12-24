@@ -1,5 +1,6 @@
 // Draws a frame of the flat board: the lit hexes, the figures and the effects. The methods are
 // copied onto the board (see board2d.js).
+import { lessMotion } from "../motion.js";
 import { DIRS } from "../rules.js";
 import { hexCentre, smooth, SQRT3 } from "../board/geometry.js";
 import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
@@ -101,15 +102,16 @@ export const drawMethods = {
         }
     },
 
-    /** A widening ring around a dwarf, for "pick one of these". */
+    /** A widening ring around a dwarf, for "pick one of these"; for less motion it only fades. */
     drawPulse(c, { figure }, progress) {
-        this.drawGroundRing(c, figure, 0.5 + 0.9 * progress, `rgba(127, 224, 255, ${0.9 * (1 - progress)})`);
+        this.drawGroundRing(c, figure, 0.5 + 0.9 * (lessMotion() ? 0.5 : progress), `rgba(127, 224, 255, ${0.9 * (1 - progress)})`);
     },
 
     /** Lights the hexes the player can pick, points at, or could reach. */
     drawHexes(c) {
         const { view } = this;
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+        // for less motion a target holds still at its brightest
+        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.time * 4);
         const picked = view.pickedDwarves || [];
         const isHover = (h) => view.hover && h[0] === view.hover[0] && h[1] === view.hover[1];
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);

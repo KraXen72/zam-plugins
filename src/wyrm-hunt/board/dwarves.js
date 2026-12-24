@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { DWARF_IDLE, BOLT_LENGTH, DWARF_SHIELD, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, strongestBone, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { lessMotion } from "../motion.js";
 import { GROUND } from "./effects.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
@@ -507,9 +508,9 @@ export const dwarfMethods = {
             d.pulse.visible = false;
             return;
         }
-        // two waves, one after the other, each easing out as it spreads
+        // two waves, one after the other, each easing out as it spreads; for less motion they only fade
         const k = Math.min(1, (t % WAVE) / WAVE);
-        const ease = 1 - (1 - k) ** 3;
+        const ease = lessMotion() ? 0.5 : 1 - (1 - k) ** 3;
         d.pulse.visible = t < WAVE * waves;
         d.pulse.scale.setScalar(0.9 + 1.4 * ease);
         d.pulse.material.opacity = 0.95 * (1 - k);
@@ -1115,7 +1116,7 @@ export const dwarfMethods = {
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             // where its head struck
-            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), 0.5);
+            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), b.guarded ? 0.5 : 1);
             return false;
         });
     },

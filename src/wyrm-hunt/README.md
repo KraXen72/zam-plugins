@@ -69,6 +69,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. Its parts live in `flat/`: `figures.js` (standing, moving and posing), `play.js` (what a move shows), `draw.js` and `path.js` (the way around other figures). `camera.js` lists the poses. `bake.mjs` makes the pictures, with `bake-page.js` running in the widget's page. Add `?board=flat` or `?board=3d` to the page's address to choose. |
 | `models/` | The dragon's and the dwarves' models and the scripts that sculpt them. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
+| `motion.js` | Whether the player's system asks for less motion. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Downloads, trims and compresses the models (with `model-source.mjs`), then bundles everything into the widget. |
 | `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |

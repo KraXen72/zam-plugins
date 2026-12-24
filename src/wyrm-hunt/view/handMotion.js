@@ -3,6 +3,8 @@
 // One animation loop moves them all. It runs only while something moves, writes only transforms
 // and opacities, and never reads the page: a moving hand costs no layout and no painting.
 
+import { lessMotion } from "../motion.js";
+
 /** The parts of a card's place: px from the middle of the hand's lower edge, radians, a scale, how high above the table (0 to 1), how far turned over (0: face up, 1: face down), and the opacity. */
 const PARTS = ["x", "y", "turn", "size", "height", "flip", "show"];
 /** How close to its goal a part counts as there, and how slow (per second) as still. */
@@ -29,8 +31,7 @@ let frame = 0;
 let last = 0;
 let step = 1 / 60;
 let beforeFrame = null;
-let calmQuery = null;
-let isCalm = false; // prefers-reduced-motion: no lean, no overshoot, no stagger
+let isCalm = false; // for less motion: no lean, no overshoot, no stagger
 let followsFinger = false;
 let onStep = null;
 let followed = null; // the card someone follows, and what to call as it moves (see followCard)
@@ -230,10 +231,7 @@ export function layoutNextFrame(layout) {
     wake();
 }
 
-function calm() {
-    calmQuery ??= window.matchMedia("(prefers-reduced-motion: reduce)");
-    return (isCalm = calmQuery.matches);
-}
+const calm = () => (isCalm = lessMotion());
 
 function wake() {
     if (frame) return;
