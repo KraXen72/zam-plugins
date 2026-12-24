@@ -10,7 +10,7 @@ import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
 import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
 import { readClip } from "../anim/recording.js";
-import { BOLT_LANES, DWARF_STRIKES, boltStop, stepDown } from "../anim/strikes.js";
+import { DWARF_STRIKES, boltStop, stepDown } from "../anim/strikes.js";
 
 // how high his base stands: his feet rest on it
 const BASE_TOP = 0.09;
