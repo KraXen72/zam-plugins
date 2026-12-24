@@ -12,12 +12,12 @@ const TARGET_HEX_LIGHT = new THREE.Color("#2a7fd0");
 const HOVER_HEX = new THREE.Color("#ffffff");
 
 export const hexMethods = {
-    /** Dark edges around the playable hexes, and the highlight layer for targets and hover. */
+    /** Thin pale edges around the playable hexes, and the highlight layer for targets and hover. */
     addBoardHexes() {
         const edge = new THREE.MeshBasicMaterial({
-            color: "#1d2a12",
+            color: "#b3a88f",
             transparent: true,
-            opacity: 0.45,
+            opacity: 0.14,
             depthWrite: false,
         });
         const edgeGeo = hexGeometry(0.985, 0.93);

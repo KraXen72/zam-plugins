@@ -8,7 +8,7 @@
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
 // texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
-// light.js, valley.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js and effects.js.
+// light.js, valley.js (painted by valley-material.js), hexes.js, play.js, card-art.js, dragon.js, dwarves.js and effects.js.
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
@@ -30,7 +30,7 @@ import { playMethods } from "./board/play.js";
 import { valleyMethods } from "./board/valley.js";
 import { FALL_TIME } from "./anim/dragon-clips.js";
 
-// raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
+// raycasts use a mesh's bounding-volume tree when it has one (the cliffs do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 /**
@@ -477,7 +477,7 @@ class Board {
         this.animateLight();
         this.animateBolts(dt);
         this.animateSparks(dt);
-        if (this.windTime) this.windTime.value = this.time;
+        this.windTime.value = this.time;
         const shake = this.stepShake(dt);
         if (shake) this.camera.position.add(shake);
         this.composer.render(dt);

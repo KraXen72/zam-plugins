@@ -9,6 +9,8 @@ import { fitBoard } from "./layout.js";
 const PAN_LIMIT = 2.6;
 // a slide shorter than this, in world units, does not count as moved: a pinch always slides a little
 const PAN_NOTICED = 0.25;
+// how far the camera keeps from the rock: more than the corners of what it sees first (see the camera's `near`)
+const CAMERA_ROOM = 0.7;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 
@@ -154,24 +156,29 @@ export const cameraMethods = {
         this.options.onPan?.(panned);
     },
 
-    /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
+    /** Lifts the camera until no rock stands between it and the point it looks at, nor right beside it. */
     keepCameraClear() {
         const target = this.controls.target;
         const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
-        const dir = new THREE.Vector3();
+        const at = new THREE.Vector3();
         let moved = false;
-        for (let step = 0; step < 12 && sph.phi > this.controls.minPolarAngle; step++) {
-            dir.setFromSpherical(sph).normalize();
-            this.raycaster.set(target, dir);
-            this.raycaster.far = sph.radius + 0.3;
-            if (!this.raycaster.intersectObjects(this.obstacles, true).length) break;
+        while (sph.phi > this.controls.minPolarAngle && this.isObstructed(target, at.setFromSpherical(sph).add(target))) {
             sph.phi = Math.max(this.controls.minPolarAngle, sph.phi - 0.06);
             moved = true;
         }
-        this.raycaster.far = Infinity;
         if (!moved) return;
-        this.camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
+        this.camera.position.setFromSpherical(sph).add(target);
         this.camera.lookAt(target);
+    },
+
+    /** Whether an obstacle hides `target` from a camera `at` a point, or comes so close that the camera would cut into it. */
+    isObstructed(target, at) {
+        this.raycaster.set(target, at.clone().sub(target).normalize());
+        this.raycaster.far = at.distanceTo(target);
+        const hidden = this.raycaster.intersectObjects(this.obstacles, true).length > 0;
+        this.raycaster.far = Infinity;
+        // the obstacles' shapes are in world units (see addValley)
+        return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM)?.distance < CAMERA_ROOM);
     },
 
     /** Fits the whole board between the interface's parts, in the middle of the screen. A camera the player has moved stays put. */

@@ -1,190 +1,109 @@
-// Board methods for the valley around the board: the tiles, rocks and trees
-// (mixed into Board.prototype by board3d.js).
+// Board methods for the valley around the board: the ground with its pool, the cliffs and the dry grass
+// (mixed into Board.prototype by board3d.js). models/valley.mjs makes the shapes, valley-material.js
+// what they look like.
 
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BOARD_RADIUS, hexCentre, hexDistance, hexNoise, SQRT3, VALLEY_RADIUS } from "./geometry.js";
 import { floatGeometry } from "./models.js";
-import { EARTH } from "./palette.js";
+import { valleyMaterials } from "./valley-material.js";
+
+/** How far from the middle of the board the shadow of the cliffs ends: all of the board has the same light. */
+const SHADOW_END = 4.7;
+/** How much a shadow is longer than what throws it is high, under the low sun. */
+const SHADOW_LENGTH = 1.85;
 
 export const valleyMethods = {
-    /** The grassy valley floor with rocks, trees and a ring of mountains around the board. */
+    /** Puts the valley in the scene. Its cliffs are what the camera keeps clear of. */
     addValley(m) {
-        this.pieces = [];
-        // the pond sits well outside the 19 playable hexes, so it never reads as part of the board
-        const pond = new Set(["5,-2", "5,-3", "4,-3", "6,-3"]);
-        const rocks = [
-            "rock_single_A",
-            "rock_single_B",
-            "rock_single_C",
-            "rock_single_D",
-            "rock_single_E",
-        ];
-        const trees = [
-            "tree_single_A",
-            "tree_single_B",
-            "trees_B_small",
-            "trees_A_medium",
-        ];
-        const hills = [
-            "hills_A",
-            "hills_A_trees",
-            "hills_B_trees",
-            "hills_C",
-            "hills_C_trees",
-        ];
-        const mountains = [
-            "mountain_A",
-            "mountain_A_grass",
-            "mountain_A_grass_trees",
-            "mountain_B",
-            "mountain_B_grass_trees",
-            "mountain_C",
-            "mountain_C_grass",
-        ];
-        const pick = (list, n) =>
-            list[Math.floor(n * list.length) % list.length];
-        for (let q = -VALLEY_RADIUS; q <= VALLEY_RADIUS; q++) {
-            for (let r = -VALLEY_RADIUS; r <= VALLEY_RADIUS; r++) {
-                const d = hexDistance(q, r);
-                if (d > VALLEY_RADIUS) continue;
-                const at = hexCentre(q, r);
-                const n1 = hexNoise(q, r, 1);
-                const n2 = hexNoise(q, r, 2);
-                const turn = Math.floor(hexNoise(q, r, 3) * 6) * (Math.PI / 3);
-                if (d <= BOARD_RADIUS) {
-                    this.place(m, "hex_grass", at, { scale: 0.985 });
-                    continue;
-                }
-                // the valley floor rises towards the mountains
-                // the valley floor steps down just outside the board, then rises towards the mountains
-                at.y = d === 3 ? -0.08 : (d - 3) * 0.12 + n1 * 0.05;
-                if (pond.has(q + "," + r)) {
-                    this.place(m, "hex_water", at, { turn });
-                    continue;
-                }
-                this.place(m, "hex_grass", at, { turn });
-                if (d === 3) {
-                    if (n1 < 0.3)
-                        this.place(m, pick(rocks, n2), at, {
-                            scale: 1.6 + n2,
-                            turn,
-                        });
-                    else if (n1 < 0.45)
-                        this.place(m, pick(trees, n2), at, { turn });
-                } else if (d === 4) {
-                    if (n1 < 0.6)
-                        this.place(m, pick(hills, n2), at, {
-                            scale: 1.0 + n1 * 0.4,
-                            turn,
-                        });
-                    else this.place(m, pick(trees, n2), at, { turn });
-                } else {
-                    this.place(m, pick(mountains, n2), at, {
-                        scale: 1.1 + (d - 5) * 0.35 + n1 * 0.4,
-                        turn,
-                    });
-                }
-            }
-        }
-        this.mergeValley();
-        this.addUnderground();
-    },
-
-    /**
-     * Queues one hexagon pack piece for the valley; tiles are pointy-topped, so they turn
-     * 30 degrees. mergeValley() later bakes every queued piece into a few large meshes.
-     */
-    place(m, name, pos, { scale = 1, turn = 0 } = {}) {
-        const piece = m.pieces[name];
-        if (!piece) return;
-        const obj = piece.clone();
-        obj.position.copy(pos);
-        obj.rotation.y = Math.PI / 6 + turn;
-        obj.scale.setScalar(scale / 1.1547);
-        const kind = name.startsWith("tree") ? "sway" : name.startsWith("hex_") ? "ground" : "rock";
-        this.pieces.push({ obj, kind });
-    },
-
-    /**
-     * Bakes the valley into one mesh per kind (ground, rocks and hills, swaying trees), so
-     * the hundreds of pieces cost a handful of draw calls. Rocks and trees also get a
-     * bounding-volume tree, which keeps the camera's obstacle checks cheap.
-     */
-    mergeValley() {
-        const groups = { ground: [], rock: [], sway: [] };
-        let material = null;
-        for (const { obj, kind } of this.pieces) {
-            obj.updateMatrixWorld(true);
-            obj.traverse((o) => {
-                if (!o.isMesh) return;
-                material = material || o.material;
-                const geo = floatGeometry(o.geometry).applyMatrix4(o.matrixWorld);
-                // trees sway by their height above the tile they stand on
-                if (kind === "sway") geo.setAttribute("aBase", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(obj.position.y), 1));
-                groups[kind].push(geo);
-            });
-        }
-        this.pieces = [];
-        for (const [kind, geos] of Object.entries(groups)) {
-            if (!geos.length) continue;
-            const geo = mergeGeometries(geos);
-            const mesh = new THREE.Mesh(geo, kind === "sway" ? this.swayMaterial(material) : material);
-            mesh.castShadow = kind !== "ground";
+        this.windTime = { value: 0 };
+        const materials = valleyMaterials(this.renderer, this.windTime);
+        const meshOf = (name) => {
+            const source = m.valley.getObjectByName(name);
+            source.updateWorldMatrix(true, false);
+            const mesh = new THREE.Mesh(floatGeometry(source.geometry).applyMatrix4(source.matrixWorld), materials[name]);
             mesh.receiveShadow = true;
-            this.scene.add(mesh);
-            if (kind === "ground") continue;
-            geo.boundsTree = new MeshBVH(geo);
-            this.obstacles.push(mesh);
-        }
-    },
-
-    /**
-     * The same material with wind: vertices sway more the higher they sit above the tile,
-     * so trunks stay put and crowns move. One shared copy per source material.
-     */
-    swayMaterial(material) {
-        this.sways = this.sways || new Map();
-        this.windTime = this.windTime || { value: 0 };
-        let swaying = this.sways.get(material);
-        if (swaying) return swaying;
-        swaying = material.clone();
-        const weathered = material.onBeforeCompile;
-        const time = this.windTime;
-        swaying.onBeforeCompile = (shader, renderer) => {
-            weathered.call(material, shader, renderer);
-            shader.uniforms.uWindTime = time;
-            shader.vertexShader = shader.vertexShader
-                .replace("#include <common>", "#include <common>\nuniform float uWindTime;\nattribute float aBase;")
-                .replace(
-                    "#include <begin_vertex>",
-                    `#include <begin_vertex>
-// the merged trees are in world units; aBase is the height of the tile under each tree
-float wHeight = max(0.0, transformed.y - aBase - 0.12);
-float wPhase = uWindTime * 1.6 + transformed.x * 0.9 + transformed.z * 0.7;
-transformed.x += (sin(wPhase) + 0.4 * sin(wPhase * 2.3)) * 0.06 * wHeight * wHeight;
-transformed.z += cos(wPhase * 0.8) * 0.04 * wHeight * wHeight;`,
-                );
+            return mesh;
         };
-        swaying.customProgramCacheKey = () => "sway";
-        this.sways.set(material, swaying);
-        return swaying;
+        const ground = meshOf("ground");
+        ground.geometry.computeVertexNormals();
+        const cliffs = meshOf("cliffs");
+        cliffs.castShadow = true;
+        cliffs.customDepthMaterial = shortShadows();
+        cliffs.geometry.boundsTree = new MeshBVH(cliffs.geometry);
+        this.obstacles.push(cliffs);
+        this.land = { ground, cliffs, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
+        this.scene.add(...Object.values(this.land));
+        // the ground fills most of the screen, so it comes last of all solid things, and the cliffs just
+        // before it: no pixel is painted that something else hides
+        cliffs.renderOrder = 0.25;
+        ground.renderOrder = 0.5;
     },
 
-    /**
-     * Dark earth under the tiles, so the gaps between them show soil, not the sky. It reaches
-     * just past the outermost ring, whose mountains hide its edge from the camera.
-     */
-    addUnderground() {
-        const ground = new THREE.Mesh(
-            new THREE.CircleGeometry((VALLEY_RADIUS + 1) * SQRT3, 48),
-            new THREE.MeshBasicMaterial({ color: EARTH }),
-        );
-        ground.rotation.x = -Math.PI / 2;
-        ground.position.y = -0.15;
-        // drawn after the valley, which hides nearly all of it
-        ground.renderOrder = 1;
-        this.scene.add(ground);
+    /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */
+    copyValley() {
+        const { ground, cliffs, grass } = this.land;
+        const copy = new THREE.Group();
+        const tufts = new THREE.InstancedMesh(grass.geometry, grass.material, grass.count);
+        tufts.instanceMatrix = grass.instanceMatrix;
+        tufts.instanceColor = grass.instanceColor;
+        return copy.add(new THREE.Mesh(ground.geometry, ground.material), new THREE.Mesh(cliffs.geometry, cliffs.material), tufts);
     },
 };
+
+/**
+ * What the sun sees of the cliffs: as high as they are far from the board, and no higher, so that their
+ * shadows darken the valley's edge but never reach the board. The figures must stand out alike everywhere on it.
+ */
+function shortShadows() {
+    const material = new THREE.MeshDepthMaterial();
+    material.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+transformed.y = min(transformed.y, max(0.0, length(transformed.xz) - ${SHADOW_END.toFixed(1)}) / ${SHADOW_LENGTH.toFixed(2)});`,
+        );
+    };
+    return material;
+}
+
+/** Blades in a tuft. */
+const BLADES = 8;
+
+/** One tuft of dry grass, 1 unit high: thin blades that lean out of one spot. */
+function tuftGeometry() {
+    const positions = [];
+    for (let i = 0; i < BLADES; i++) {
+        const turn = i * 2.4;
+        const [x, z] = [Math.cos(turn), Math.sin(turn)];
+        const height = 0.6 + 0.4 * ((i * 0.618) % 1);
+        const lean = 0.18 + 0.5 * ((i * 0.382) % 1);
+        const width = 0.05;
+        positions.push(x * 0.08 - z * width, 0, z * 0.08 + x * width, x * 0.08 + z * width, 0, z * 0.08 - x * width, x * lean, height, z * lean);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    // it takes the light of the ground it stands on
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(positions.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    return geometry;
+}
+
+/** Dry grass at the points of `places`, whose colours hold each tuft's height, turn and shade (see models/valley.mjs). */
+function makeGrass(places, material) {
+    places.updateWorldMatrix(true, false);
+    const { position, color } = places.geometry.attributes;
+    const grass = new THREE.InstancedMesh(tuftGeometry(), material, position.count);
+    const place = new THREE.Object3D();
+    const shade = new THREE.Color();
+    for (let i = 0; i < position.count; i++) {
+        const height = color.getX(i);
+        place.position.fromBufferAttribute(position, i).applyMatrix4(places.matrixWorld);
+        place.rotation.y = color.getY(i) * Math.PI * 2;
+        place.scale.set(0.34 + 0.2 * height, 0.14 + 0.3 * height, 0.34 + 0.2 * height);
+        place.updateMatrix();
+        grass.setMatrixAt(i, place.matrix);
+        grass.setColorAt(i, shade.setScalar(color.getZ(i)));
+    }
+    grass.receiveShadow = true;
+    grass.computeBoundingSphere();
+    return grass;
+}
