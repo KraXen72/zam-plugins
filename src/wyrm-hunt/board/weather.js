@@ -93,7 +93,7 @@ export const weatherMethods = {
         };
         w.dust = makeDust(uniforms, this.scene.fog.color, [this.dragon, ...this.dwarves].map(({ figure }) => figure));
         w.embers = makeEmbers(uniforms);
-        w.flames = makeFlames(uniforms, heightAt);
+        w.flames = makeFlames(uniforms, heightAt, this.land.remains.geometry.attributes.position);
         w.smoke = makeSmoke(uniforms, heightAt);
         w.shafts = makeShafts(uniforms, heightAt);
         this.scene.add(w.dust, w.embers, w.flames, w.smoke, w.shafts);
@@ -138,15 +138,15 @@ export const weatherMethods = {
         if (moves) w.time += dt;
         w.uniforms.windTime.value = w.time;
         w.uniforms.windStrength.value = w.effects.wind ? 1 : 0;
-        const burning = shown(w.tide);
-        const clearing = shown(-w.tide);
-        w.uniforms.burning.value = w.effects.burning ? burning : 0;
-        w.uniforms.clearing.value = w.effects.clearing ? clearing : 0;
+        const burning = w.effects.burning ? shown(w.tide) : 0;
+        const clearing = w.effects.clearing ? shown(-w.tide) : 0;
+        w.uniforms.burning.value = burning;
+        w.uniforms.clearing.value = clearing;
         w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
         w.dust.visible = w.effects.dust && moves;
         w.embers.visible = w.effects.embers && moves && clearing < 1;
-        w.flames.visible = w.uniforms.burning.value > 0;
-        w.smoke.visible = w.effects.smoke && w.flames.visible;
-        w.shafts.visible = w.effects.shafts && w.uniforms.clearing.value > 0;
+        w.flames.visible = burning > 0;
+        w.smoke.visible = w.effects.smoke && burning > 0;
+        w.shafts.visible = w.effects.shafts && clearing > 0;
     },
 };

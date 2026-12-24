@@ -78,7 +78,7 @@ float sunAt( vec2 at ) {
 	if ( clearing == 0.0 ) return 0.0;
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );
-	return clearing * ( 0.2 + 0.8 * smoothstep( 0.0, 0.8, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
+	return clearing * ( 0.28 + 0.72 * smoothstep( - 0.05, 0.7, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
 }
 `;
 
@@ -87,19 +87,29 @@ export const worldUniforms = ({ windTime, windStrength, land, burning, clearing,
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 
-/** What the vertex shaders of the weather's own meshes share. */
-export const PARS = /* glsl */ `
-attribute vec4 lot;
-${WIND}${LAND}
-/** Numbers from 0 to 1 for the \`turn\`-th life of this wisp or ember. */
-vec3 chanceOf( float turn ) { return fract( sin( vec3( 12.9898, 78.233, 37.719 ) * ( lot.x * 7.13 + mod( turn, 97.0 ) * 0.317 + 1.0 ) ) * 4758.5453 ); }
-/** 0 where \`place\` would show before a playable hex, from wherever the camera looks, and 1 well clear of them. */
+/** For shaders, after LAND: `clearOfHexes(place)` is 0 where `place` would show before a playable hex, from wherever the camera looks, and 1 well clear of them. */
+const CLEAR = /* glsl */ `
 float clearOfHexes( vec3 place ) {
 	// where does it cover the ground?
 	vec2 behind = cameraPosition.xz + ( place.xz - cameraPosition.xz ) * cameraPosition.y / max( cameraPosition.y - place.y, 0.1 );
 	return smoothstep( 0.12, 0.6, landAt( behind ).g );
 }
 `;
+
+/** What the vertex shaders of the weather's own meshes share. */
+export const PARS = /* glsl */ `
+attribute vec4 lot;
+${WIND}${LAND}${CLEAR}
+/** Numbers from 0 to 1 for the \`turn\`-th life of this wisp or ember. */
+vec3 chanceOf( float turn ) { return fract( sin( vec3( 12.9898, 78.233, 37.719 ) * ( lot.x * 7.13 + mod( turn, 97.0 ) * 0.317 + 1.0 ) ) * 4758.5453 ); }
+`;
+
+/**
+ * For meshes too large to ask `clearOfHexes` at a few points: SET_PLACE at the end of the vertex shader, once
+ * `seen` is the corner as the camera sees it, and IN_PLACE in the fragment shader, which then asks it for `vPlace`.
+ */
+export const SET_PLACE = "vPlace = transpose( mat3( viewMatrix ) ) * seen.xyz + cameraPosition;";
+export const IN_PLACE = "varying vec3 vPlace;\n" + LAND + CLEAR;
 
 /** For shaders: `noise(p)`, smooth and from 0 to 1. */
 export const NOISE = /* glsl */ `

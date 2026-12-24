@@ -1,20 +1,21 @@
 // The dragon is ahead: the trees and thorns at the edges of the valley burn (see weather.js). Which of them
 // burns from when, the map of their light that the valley's materials read, the flames, and the smoke.
+// The thorns catch first, and the tall trees last.
 
 import * as THREE from "three";
 import { THORNS, TREES, chance, offBoard } from "../models/valley-land.mjs";
 import { FIRE } from "./palette.js";
-import { NOISE, PARS, copies, groundMap, weatherMesh } from "./weather-parts.js";
+import { IN_PLACE, NOISE, PARS, SET_PLACE, copies, groundMap, weatherMesh } from "./weather-parts.js";
 
 /** How high the trees are that burn (see SHAPES in valley-remains.mjs). The fallen ones lie too wet. */
 const HEIGHTS = { crooked: 2.8, swept: 2.9, young: 2.0, burnt: 2.2, snapped: 1.6 };
 
 /** Every fire: where it burns, how high the tree is, 0 for thorns, how large the fire is, and how far the world must burn before it catches (0 to 0.7). */
 export const FIRES = [
-    ...TREES.filter(([shape]) => HEIGHTS[shape]).map(([shape, [x, z], { size = 1 }]) => ({ x, z, tall: HEIGHTS[shape] * size, size: 1 })),
-    ...THORNS.map(([x, z, size]) => ({ x, z, tall: 0, size: 0.8 * size })),
+    ...TREES.filter(([shape]) => HEIGHTS[shape]).map(([shape, [x, z], { size = 1 }]) => ({ x, z, tall: HEIGHTS[shape] * size, size: 1, from: 0.32, to: 0.7 })),
+    ...THORNS.map(([x, z, size]) => ({ x, z, tall: 0, size: 0.8 * size, from: 0, to: 0.55 })),
     // each next one far from the last
-].map((fire, i) => ({ ...fire, catches: 0.7 * ((i * 0.618 + 0.76) % 1) ** 0.7 }));
+].map(({ from, to, ...fire }, i) => ({ ...fire, catches: THREE.MathUtils.lerp(from, to, (i * 0.618 + 0.76) % 1) }));
 
 const smooth = (from, to, value) => THREE.MathUtils.smoothstep(value, from, to);
 
@@ -33,20 +34,32 @@ export const fireMap = () =>
         return [Math.min(1.2, light) * smooth(0, 0.7, off), catches / light, Math.min(1, 0.45 + 1.4 * light) * smooth(0.1, 0.7, off), flames];
     });
 
-/** Where the flames stand, as [x, y, z, catches]: one in each thorn bush and three up each tree, which the wind has bent. `heightAt(x, z)` is how high the land lies. */
-function flamePlaces(heightAt) {
-    return FIRES.flatMap(({ x, z, tall, catches }) => {
+/** The point of `wood`, the corners of a mesh, that is nearest to (x, y, z); how high it lies counts double. */
+function nearestOn(wood, x, y, z) {
+    let [least, nearest] = [Infinity, 0];
+    for (let i = 0; i < wood.count; i++) {
+        const far = (wood.getX(i) - x) ** 2 + 4 * (wood.getY(i) - y) ** 2 + (wood.getZ(i) - z) ** 2;
+        if (far < least) [least, nearest] = [far, i];
+    }
+    return [wood.getX(nearest), wood.getY(nearest), wood.getZ(nearest)];
+}
+
+/** Where the flames stand, as [x, y, z, catches]: one in each thorn bush, and three up each tree, on its trunk and branches. `heightAt(x, z)` is how high the land lies. */
+function flamePlaces(heightAt, wood) {
+    return FIRES.flatMap(({ x, z, tall, catches }, n) => {
         const foot = heightAt(x, z);
         if (!tall) return [[x, foot, z, catches]];
-        return [0.02, 0.34, 0.62].map((t, k) => {
-            const bent = 0.42 * tall * t * t;
-            return [x + bent + 0.3 * (chance(k, 3, 811) - 0.5), foot + t * tall, z + 0.36 * bent, Math.min(0.7, catches + 0.08 * k)];
+        return [0.02, 0.36, 0.66].map((t, k) => {
+            // the wind has bent the trees
+            const bent = 0.3 * tall * t * t;
+            const aside = 0.5 * t * (chance(n, k, 811) - 0.5);
+            return [...nearestOn(wood, x + bent + aside, foot + t * tall, z + 0.36 * bent - aside), Math.min(0.7, catches + 0.08 * k)];
         });
     });
 }
 
-/** The flames: each a tongue that stands upright and leans with the wind, white-hot at its heart. */
-export function makeFlames(uniforms, heightAt) {
+/** The flames: each a tongue that stands upright and leans with the wind, on the ground or on the corners `wood` of the trees. */
+export function makeFlames(uniforms, heightAt, wood) {
     const material = new THREE.ShaderMaterial({
         uniforms: { ...uniforms, fire: { value: new THREE.Color(FIRE) } },
         vertexShader: `${PARS}
@@ -55,9 +68,10 @@ attribute vec4 place;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vHeat;
+varying vec3 vPlace;
 void main() {
 	float caught = smoothstep( place.w, place.w + 0.3, burning );
-	vHeat = caught * smoothstep( 0.1, 0.9, clearOfHexes( place.xyz + vec3( 0.0, 0.35, 0.0 ) ) );
+	vHeat = caught;
 	vOn = vec2( position.x, 0.5 + 0.5 * position.y );
 	vSeed = lot.xw * 47.0;
 	vec4 seen = viewMatrix * vec4( place.xyz, 1.0 );
@@ -73,6 +87,7 @@ void main() {
 	float wide = mix( 0.5, 0.75, lot.x ) * ( 0.5 + 0.5 * caught ) * step( 0.001, vHeat );
 	wide = min( wide, 0.5 * tall );
 	seen.xy += up * tall * ( vOn.y - 0.12 ) + vec2( up.y, - up.x ) * wide * position.x;
+	${SET_PLACE}
 	gl_Position = projectionMatrix * seen;
 }`,
         fragmentShader: `
@@ -81,7 +96,7 @@ uniform vec3 fire;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vHeat;
-${NOISE}
+${IN_PLACE}${NOISE}
 void main() {
 	float y = vOn.y;
 	vec2 at = vec2( vOn.x * 2.1, y * 2.6 - windTime * 1.9 ) + vSeed;
@@ -90,16 +105,16 @@ void main() {
 	float x = vOn.x + ( noise( vec2( y * 1.6 - windTime * 1.3, vSeed.x ) ) - 0.5 ) * 1.1 * y;
 	float body = 1.0 - abs( x ) / ( 0.12 + 0.72 * pow( 1.0 - y, 0.7 ) * smoothstep( - 0.25, 0.2, y ) );
 	float heat = body * 0.85 + ( licks - 0.6 ) * ( 1.0 + 2.0 * y ) - 0.25 * y;
-	heat = smoothstep( 0.0, 0.62, heat ) * smoothstep( 0.0, 0.12, y ) * smoothstep( 1.0, 0.8, y ) * smoothstep( 1.0, 0.85, abs( vOn.x ) ) * vHeat;
-	vec3 colour = mix( fire * vec3( 0.7, 0.22, 0.1 ), fire * vec3( 1.25, 0.9, 0.35 ), smoothstep( 0.1, 0.75, heat ) );
-	colour = mix( colour, fire * vec3( 1.6, 2.3, 2.6 ), smoothstep( 0.75, 1.0, heat ) );
-	gl_FragColor = vec4( colour * heat * 1.6, 0.55 * heat );
+	heat = smoothstep( 0.0, 0.5, heat ) * smoothstep( 0.0, 0.12, y ) * smoothstep( 1.0, 0.8, y ) * smoothstep( 1.0, 0.85, abs( vOn.x ) ) * vHeat * clearOfHexes( vPlace );
+	vec3 colour = mix( fire * vec3( 0.7, 0.22, 0.1 ), fire * vec3( 1.1, 0.7, 0.25 ), smoothstep( 0.15, 0.85, heat ) );
+	colour = mix( colour, fire * vec3( 1.25, 1.4, 1.1 ), smoothstep( 0.8, 1.0, heat ) );
+	gl_FragColor = vec4( colour * heat * 1.1, 0.6 * heat );
 }`,
         transparent: true,
         premultipliedAlpha: true,
         depthWrite: false,
     });
-    const places = flamePlaces(heightAt);
+    const places = flamePlaces(heightAt, wood);
     return weatherMesh(copies(places.length, 1, 1, 701, places), material, 2.8);
 }
 
@@ -119,21 +134,24 @@ attribute vec4 place;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vThick;
+varying vec3 vPlace;
 void main() {
 	bool far = lot.y > ${(NEAR_SMOKE / SMOKES).toFixed(4)};
 	float tall = far ? 6.5 : mix( 2.2, 3.2, lot.z );
-	float wide = far ? 1.7 : mix( 0.6, 0.95, lot.x );
+	float wide = far ? 1.7 : mix( 1.0, 1.5, lot.x );
 	float up = 0.5 + 0.5 * position.y;
 	vOn = vec2( position.x, up );
 	vSeed = lot.xz * 53.0;
-	// the higher it is, the more the wind takes it
-	vec3 at = place.xyz + vec3( downwind.x * 0.75 * up * up, up, downwind.y * 0.75 * up * up ) * tall;
-	vec3 along = vec3( downwind.x * 1.5 * up, 1.0, downwind.y * 1.5 * up );
+	// the higher it is, the more the wind takes it, and all of it drifts away from the board
+	vec2 drift = 0.45 * downwind + 0.6 * normalize( place.xz );
+	vec3 at = place.xyz + vec3( drift.x * up * up, up, drift.y * up * up ) * tall;
+	vec3 along = vec3( drift.x * 2.0 * up, 1.0, drift.y * 2.0 * up );
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	vec2 across = ( viewMatrix * vec4( along, 0.0 ) ).xy;
 	across = normalize( vec2( across.y, - across.x ) + 0.0001 );
-	vThick = smoothstep( place.w, place.w + 0.35, burning ) * clearOfHexes( at );
+	vThick = smoothstep( place.w, place.w + 0.35, burning );
 	seen.xy += across * position.x * wide * ( 0.35 + 0.9 * up );
+	${SET_PLACE}
 	gl_Position = projectionMatrix * seen;
 }`,
         fragmentShader: `
@@ -142,16 +160,16 @@ uniform vec3 fire;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vThick;
-${NOISE}
+${IN_PLACE}${NOISE}
 void main() {
 	float y = vOn.y;
 	vec2 at = vec2( vOn.x * ( 0.7 + 0.7 * y ), y * 2.6 - windTime * 0.42 ) + vSeed;
 	float rolls = 0.55 * noise( at * 1.7 ) + 0.3 * noise( at * 3.9 + 3.0 ) + 0.15 * noise( at * 8.3 + 9.0 );
 	float body = ( 1.0 - vOn.x * vOn.x ) * smoothstep( 0.0, 0.14, y ) * smoothstep( 1.0, 0.45, y );
-	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * body * vThick;
-	vec3 colour = mix( vec3( 0.022, 0.018, 0.016 ), vec3( 0.12, 0.09, 0.075 ), smoothstep( 0.35, 0.75, rolls ) );
+	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * body * vThick * clearOfHexes( vPlace );
+	vec3 colour = mix( vec3( 0.016, 0.011, 0.008 ), vec3( 0.085, 0.052, 0.034 ), smoothstep( 0.35, 0.75, rolls ) );
 	colour += fire * 0.4 * exp( - 5.5 * y ) * rolls;
-	gl_FragColor = vec4( colour, 0.8 * smoke );
+	gl_FragColor = vec4( colour, 0.88 * smoke );
 }`,
         transparent: true,
         depthWrite: false,

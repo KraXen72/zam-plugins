@@ -26,6 +26,8 @@ const FIRE_GLARE = 0.4;
 const mist = { amount: 1, lifted: 0, time: 0 };
 /** How much of the mist lifts when the clouds break. */
 const LIFTS = 0.5;
+/** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
+const LEAD_LIGHT = 0.12;
 
 /**
  * Three's fog knows only the distance from the camera, so it would also cover the far half of the
@@ -212,6 +214,8 @@ void main() {
         const glow = this.fire.glow(position);
         position.y = Math.max(position.y, FIRE_HEIGHT);
         this.fireLight.intensity = FIRE_STRENGTH * glow;
-        this.scene.environmentIntensity = this.figureLight * (1 - FIRE_GLARE * glow);
+        // around them it is brighter then
+        const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
+        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow);
     },
 };

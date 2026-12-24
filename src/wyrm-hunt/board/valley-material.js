@@ -224,8 +224,8 @@ high += 0.05 * stone * fine.g;
 // fire has left charcoal, with pale ash round it in flakes
 float charred = max( vBurnt, blaze.y );
 float burnt = charred + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, charred ) );
-float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * step( 0.01, charred );
+paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * smoothstep( 0.0, 0.1, charred ) );
+float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.1, charred );
 paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
 
 // mud darkens towards the water, and the water shows the sky
@@ -240,7 +240,7 @@ diffuseColor.rgb = paint * open;
 const SHINE_GROUND = /* glsl */ `
 // cinders still glow deep in the charcoal, and each gust fans them
 if ( charred > 0.01 && cinders > 0.0 ) {
-	float bed = smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
+	float bed = ( 1.0 - water ) * smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
 	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
 	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
@@ -303,6 +303,8 @@ float stone = level * smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b );
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ), stone );
 high += 0.05 * stone * fine.g;
 diffuseColor.rgb = paint * min( open, 1.0 );
+// pale rock in full sun would be the brightest thing on the screen
+sunlit *= mix( 0.5, 1.0, loose );
 `;
 
 /** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */
@@ -317,8 +319,8 @@ diffuseColor.rgb *= 1.0 - 0.88 * blaze.z;
 const SHINE_REMAINS = /* glsl */ `
 if ( blaze.z > 0.0 ) {
 	vec4 bark = texture2D( detailMap, vec2( vAt.x + vAt.z, vAt.y - 0.3 * vAt.x ) * 0.55 );
-	float crack = smoothstep( 0.45, 0.8, bark.r + 0.2 * sin( vAt.y * 5.0 - windTime * 1.3 + vAt.x * 3.0 + vAt.z * 2.0 ) );
-	totalEmissiveRadiance += blaze.z * ( 0.04 + crack ) * mix( vec3( 0.35, 0.03, 0.002 ), vec3( 1.3, 0.26, 0.025 ), crack );
+	float crack = smoothstep( 0.56, 0.86, bark.r + 0.2 * sin( vAt.y * 5.0 - windTime * 1.3 + vAt.x * 3.0 + vAt.z * 2.0 ) );
+	totalEmissiveRadiance += blaze.z * ( 0.04 + crack ) * mix( vec3( 0.3, 0.022, 0.001 ), vec3( 1.0, 0.16, 0.012 ), crack );
 }
 `;
 
@@ -333,7 +335,7 @@ const REVIVE = /* glsl */ `
 diffuseColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 1.0 + 0.35 * clearing ) );
 `;
 
-/** The light of the fires and of the sun through the gaps in the clouds: \`lit\` holds how strong the two are. It falls from above. */
+/** The light of the fires and of the sun through the gaps in the clouds: `lit` holds how strong the two are. It falls from above. */
 const LIGHT_UP = /* glsl */ `
 totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 0.7 * max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ) ) * ( lit.x * FIRELIGHT + lit.y * SUNLIGHT );
 `;
@@ -347,7 +349,7 @@ const GLOW = /* glsl */ `
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
-const WORLD = WIND + LAND + TIDE + constant("FIRELIGHT", FIRE, 1.9) + constant("SUNLIGHT", SUNBEAM, 1.75);
+const WORLD = WIND + LAND + TIDE + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.75);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `

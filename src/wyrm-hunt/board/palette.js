@@ -42,12 +42,12 @@ export const MOODS = {
     dark: {
         zenith: "#1d262f", horizon: "#5d6a75", mist: "#5c6a76", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 1.05, dragon: 1.4,
         burning: { zenith: "#26160f", horizon: "#8f4c26", mist: "#7d4526", sky: "#cdb8a6", sun: 1.0 },
-        clearing: { zenith: "#46617c", horizon: "#c4bda8", mist: "#8d989b", sky: "#cad2d6", sun: 1.3 },
+        clearing: { zenith: "#46617c", horizon: "#c4bda8", mist: "#a09c8e", sky: "#cad2d6", sun: 1.3 },
     },
     light: {
         zenith: "#4d5b69", horizon: "#a3adb4", mist: "#a3aeb7", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.28, dragon: 1.64,
         burning: { zenith: "#4a3022", horizon: "#c07a48", mist: "#b0744c", sky: "#d8c6b4", sun: 1.35 },
-        clearing: { zenith: "#7fa0bd", horizon: "#e0d8c0", mist: "#b9c2c0", sky: "#d2dade", sun: 1.7 },
+        clearing: { zenith: "#7fa0bd", horizon: "#e0d8c0", mist: "#c0beb0", sky: "#d2dade", sun: 1.7 },
     },
 };
 
