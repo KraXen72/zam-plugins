@@ -68,8 +68,23 @@ describe("following the pointer", () => {
         drag.up(at(100, 300));
         expect(heard).toEqual([["cancel"]]);
         expect(drag.ownsClick({ detail: 1 })).toBe(true);
+    });
+
+    it("lets the next click through, wherever it lands", () => {
+        drag.down();
         drag.press(at(100, 500), "card", true);
+        drag.move(at(100, 400));
+        drag.up(at(100, 300));
+        expect(drag.down()).toBe(false);
         expect(drag.ownsClick({ detail: 1 })).toBe(false);
+    });
+
+    it("ends when a second pointer goes down", () => {
+        drag.press(at(100, 500), "card", true);
+        drag.move(at(100, 400));
+        expect(drag.down()).toBe(true);
+        expect(heard.at(-1)).toEqual(["cancel"]);
+        expect(drag.ownsClick({ detail: 1 })).toBe(true);
     });
 
     it("does not drag once a second finger touched the screen before the first went up", () => {

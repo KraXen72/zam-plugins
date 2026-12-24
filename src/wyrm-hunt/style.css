@@ -2090,32 +2090,34 @@ button.lrow.pick[aria-pressed="true"] {
 }
 /* a dragged card: an arrow runs from it to the pointer (view/aimArrow.js), parchment while there
    is no target under it, gold leaf over one. The prompts make way for it */
-#app > section.game > .aim-arrow {
+.aim-arrow {
     position: absolute;
     inset: 0;
-    z-index: 3;
     width: 100%;
     height: 100%;
     pointer-events: none;
 }
 .aim-arrow path {
     fill: var(--paper-1);
-    fill-opacity: 0.82;
-    stroke: var(--night);
-    stroke-width: 2.5;
+    stroke: var(--ink);
+    stroke-width: 3;
     stroke-linejoin: round;
     paint-order: stroke;
 }
 .aim-arrow.lit path {
-    fill: var(--gilt-hi);
-    fill-opacity: 1;
-    stroke: #4a2f0a;
+    /* gold leaf between --gilt, too dull here, and --gilt-hi, too like the parchment */
+    fill: #e9b649;
+    stroke-width: 4;
 }
 .game.dragging .tray > * {
     visibility: hidden;
 }
 .game.dragging .hand .card {
     cursor: grabbing;
+}
+/* the hand sinks for every dragged card, also for one that has yet to ask for its option */
+.game.dragging .hand {
+    translate: -50% var(--sink);
 }
 .hand .empty {
     position: absolute;

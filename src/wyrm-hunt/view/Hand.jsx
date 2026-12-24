@@ -67,19 +67,20 @@ function wayOut(id) {
 export function Hand() {
     let hand;
     let leaving;
-    let arrow;
     let drag;
     const model = createMemo(handModel, undefined, { equals: false });
     // after every redraw the cards move to their new places
     createEffect(() => {
         model();
+        const wasHovered = ui.handHover !== -1;
         dealHand(hand, leaving, wayOut);
+        if (wasHovered && ui.handHover === -1) showCost(false);
         drag?.check();
     });
     onCardStep(cardSound);
     onMount(() => {
         onCleanup(setupWheelSwipe(hand));
-        drag = setupCardDrag(hand, arrow);
+        drag = setupCardDrag(hand);
         onCleanup(drag.stop);
         const relayout = () => resizeHand(hand);
         window.addEventListener("resize", relayout);
@@ -115,10 +116,6 @@ export function Hand() {
             </div>
             {/* the cards on their way out: only to look at */}
             <div class="leaving" ref={leaving} aria-hidden="true" prop:inert={true} />
-            {/* from a dragged card to the pointer */}
-            <svg class="aim-arrow" ref={arrow} aria-hidden="true">
-                <path />
-            </svg>
         </>
     );
 }

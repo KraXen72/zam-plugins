@@ -207,7 +207,7 @@ export function draw() {
         return;
     }
     const sel = picks();
-    const T = ui.dragged === -1 ? targetsNow() : dropTargets(sel);
+    const T = ui.dragged === -1 ? targetsNow() : dropTargets(sel, view.hover);
     // a hovered card, before any is picked, faintly lights what it could reach
     const reach = ui.handHover !== -1 ? cardReach(ui.handHover) : null;
     // while placing, the dwarves stand where the player has put them so far

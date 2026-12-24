@@ -108,7 +108,8 @@ export function dealHand(hand, leaving, wayOut) {
         // the wheel turns to them, so the player sees what came
         if (isJoining && wheelMode(cards.length)) wheel.offset = Math.max(0, cards.indexOf(came.at(-1)) + 1 - wheelRange(size.hand, size.card, cards.length).visible);
     }
-    layoutHand(hand, ui.handHover);
+    // a card that left from under the pointer gets no pointerleave
+    layoutHand(hand, gone.some((card) => Number(card.dataset.gone) === ui.handHover) ? -1 : ui.handHover);
 }
 
 /** Moves a card that left the hand to the layer `leaving` and sends it out. */

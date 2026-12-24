@@ -10,20 +10,23 @@ import { arrowOutline } from "./aimArrow.js";
 import { cardTop, cardWidth, isWheel, releaseWheel } from "./handLayout.js";
 import { followCard } from "./handMotion.js";
 
+const SVG = "http://www.w3.org/2000/svg";
+
 /** The board hex the player sees at a point of the screen, or null where there is none or something covers it. */
 function hexInSight(x, y) {
     return document.elementFromPoint(x, y)?.closest("#stage") ? worldHex(x, y) : null;
 }
 
 /**
- * Lets the cards of `hand` be dragged, with `arrow` (an svg with one path) as the arrow. Returns
- * `check`, to call after every redraw: it ends a drag whose card is no longer picked (Escape,
- * the end of the game), and `stop`, the cleanup.
+ * Lets the cards of `hand` be dragged. Returns `check`, to call after every redraw: it ends a
+ * drag whose card is no longer picked (Escape, the end of the game), and `stop`, the cleanup.
  */
-export function setupCardDrag(hand, arrow) {
+export function setupCardDrag(hand) {
     let dragged = null; // { card, pointer, x, y }
     let frame = 0;
-    const path = arrow.querySelector("path");
+    const arrow = document.createElementNS(SVG, "svg");
+    const path = arrow.appendChild(document.createElementNS(SVG, "path"));
+    arrow.setAttribute("class", "aim-arrow");
 
     const drawArrow = () => {
         if (!dragged) return;
@@ -46,7 +49,7 @@ export function setupCardDrag(hand, arrow) {
         frame = 0;
         followCard(null);
         if (card.hasPointerCapture(pointer)) card.releasePointerCapture(pointer);
-        path.setAttribute("d", "");
+        arrow.remove();
     };
 
     const drag = trackDrag({
@@ -59,6 +62,9 @@ export function setupCardDrag(hand, arrow) {
             // a release outside the page still arrives
             card.setPointerCapture(pointer);
             dragged = { card, pointer, x: 0, y: 0 };
+            // on the board, under the figures' health and the cards
+            path.setAttribute("d", "");
+            document.querySelector("#stage .board3d-labels").before(arrow);
             followCard(card, drawArrow);
             return true;
         },
@@ -82,12 +88,13 @@ export function setupCardDrag(hand, arrow) {
         if (!card || e.target.closest(".choices")) return;
         drag.press(e, { card, pointer: e.pointerId }, e.pointerType !== "mouse" || isWheel(hand));
     };
-    const interrupt = (e) => {
-        if (!drag.interrupt()) return;
-        // a second finger or button that ends a drag does nothing else
+    // a second finger or button that ends a drag does nothing else
+    const swallow = (e) => {
         e.stopPropagation();
         e.preventDefault();
     };
+    const down = (e) => drag.down() && swallow(e);
+    const menu = (e) => drag.interrupt() && swallow(e);
     // the click at the end of a drag is no tap on the card
     const click = (e) => drag.ownsClick(e) && e.stopPropagation();
     // the browser's own drag of the card's picture would take the pointer away
@@ -96,8 +103,8 @@ export function setupCardDrag(hand, arrow) {
     hand.addEventListener("pointerdown", press);
     hand.addEventListener("dragstart", keepPicture);
     hand.addEventListener("click", click, capture);
-    window.addEventListener("pointerdown", interrupt, capture);
-    window.addEventListener("contextmenu", interrupt, capture);
+    window.addEventListener("pointerdown", down, capture);
+    window.addEventListener("contextmenu", menu, capture);
     window.addEventListener("pointermove", drag.move);
     window.addEventListener("pointerup", drag.up);
     window.addEventListener("pointercancel", drag.interrupt);
@@ -112,8 +119,8 @@ export function setupCardDrag(hand, arrow) {
             hand.removeEventListener("pointerdown", press);
             hand.removeEventListener("dragstart", keepPicture);
             hand.removeEventListener("click", click, capture);
-            window.removeEventListener("pointerdown", interrupt, capture);
-            window.removeEventListener("contextmenu", interrupt, capture);
+            window.removeEventListener("pointerdown", down, capture);
+            window.removeEventListener("contextmenu", menu, capture);
             window.removeEventListener("pointermove", drag.move);
             window.removeEventListener("pointerup", drag.up);
             window.removeEventListener("pointercancel", drag.interrupt);

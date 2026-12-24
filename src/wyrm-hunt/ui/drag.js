@@ -39,14 +39,19 @@ export function trackDrag({ start, move, drop, cancel }) {
         return wasDragging;
     }
     return {
-        /** A second pointer, a lost one or anything else that ends the drag. Returns whether there was one. */
+        /** Anything but the pointer itself ends the drag. Returns whether there was one. */
         interrupt,
+        /** A pointer went down anywhere, before press() hears of it: a second one ends the drag. Returns whether there was one. */
+        down() {
+            if (interrupt()) return true;
+            hasMovedCard = false;
+            return false;
+        },
         /** A pointer pressed `card`. */
         press(e, card, onlyUp) {
             if (!e.isPrimary || e.button !== 0) return;
             press = { id: e.pointerId, card, x: e.clientX, y: e.clientY, onlyUp };
             phase = "pressed";
-            hasMovedCard = false;
         },
         move(e) {
             if (e.pointerId !== press?.id || phase === "none" || phase === "spent") return;
@@ -101,8 +106,12 @@ function needsNoTarget(ctx) {
     return !hexes.size && !dwarves.size;
 }
 
-/** The hexes and dwarves that take the dragged card, over all its options, for highlighting on the board. */
-export function dropTargets(ctx) {
+/**
+ * The hexes and dwarves that take the dragged card, over all its options, for highlighting on the
+ * board. A dwarf under the pointer, whose hex has the key `over`, lights his hex too: a finger
+ * hides him, and a pale hex would look like a wrong one.
+ */
+export function dropTargets(ctx, over) {
     const t = { hexes: new Set(), dwarves: new Set() };
     const { dragon, dwarves } = ctx.st;
     for (const way of waysOf(ctx)) {
@@ -112,7 +121,9 @@ export function dropTargets(ctx) {
         // figures that stand for a target: the dragon under attack, a dwarf in the line of fire
         if (takesTap(way, ...dragon.pos)) t.hexes.add(hk(...dragon.pos));
         dwarves.forEach((d, i) => {
-            if (d.alive && takesTap(way, ...d.pos)) t.dwarves.add(i);
+            if (!d.alive || !takesTap(way, ...d.pos)) return;
+            t.dwarves.add(i);
+            if (hk(...d.pos) === over) t.hexes.add(over);
         });
     }
     return t;
