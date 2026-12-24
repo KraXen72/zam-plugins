@@ -1,6 +1,6 @@
 // How a body gives way to a blow: a short push away from it that runs through hips, back, neck
 // and head and springs back, posed on top of whatever clip plays. What the body is made of comes
-// in a table (DRAGON_BODY), so every figure can have one.
+// in a table (DRAGON_BODY, DWARF_BODY), so every figure can have one.
 import * as THREE from "three";
 import { setWorldQuaternion, turn } from "./rig.js";
 
@@ -37,7 +37,7 @@ export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TI
  *   late    how many seconds it takes to come through the closed wings
  *   time    how long the body takes to spring back, if not as long as a blow of its size does
  *   spin    how much it also turns the body aside, to the dragon's left (negative: right), 0..1
- *   wings   how much of it the closed wings catch, 0..1
+ *   guard   how much of it the closed wings catch, 0..1
  *
  * An axe drives the whole body back and turns it. A bolt is over at once: it snaps the head up and to
  * the other side, and hardly moves the body. A blow on the guard jolts the wings, and pushes the body behind them less than an
@@ -46,7 +46,7 @@ export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TI
 export const DRAGON_BLOWS = {
     weapon: (wounds) => ({ size: Math.min(1, 0.8 + 0.1 * wounds), height: 0.6, spin: -0.4 }),
     bolt: (wounds) => ({ size: Math.min(1, 0.7 + 0.15 * wounds), height: 1, time: 0.28, spin: 0.6 }),
-    guarded: { size: 0.55, height: 0, late: 0.03, time: 0.34, wings: 1 },
+    guarded: { size: 0.55, height: 0, late: 0.03, time: 0.34, guard: 1 },
     parried: { size: 0.3, height: 0.3 },
 };
 
@@ -67,7 +67,7 @@ export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spi
  *           to the flank: it keeps its direction too, so the skin does not fold through itself
  *
  * `low` and `high` say how much of a blow to the hips and of one to the head a part takes, and
- * `wings` how much of what the closed wings catch. The wings swing back about the shoulders, and their
+ * `guard` how much of what the closed wings catch. The wings swing back about the shoulders, and their
  * fingers, which hang down in front, are knocked in a moment later.
  */
 export const DRAGON_BODY = {
@@ -77,8 +77,8 @@ export const DRAGON_BODY = {
         { bones: DRAGON_NECK.slice(0, -1), lean: 0.16, twist: 0.1, lag: 0.02, low: 0.3, high: 1 },
         { bones: DRAGON_NECK.slice(-1), lean: 0.05, twist: 0.06, lag: 0.045, low: 0.25, high: 1 },
         ...["L", "R"].flatMap((side) => [
-            { bones: ["Arm" + side], lean: 0.24, twist: 0, lag: 0, wings: 1 },
-            ...[1, 2, 3, 4].map((finger) => ({ bones: [`Finger${finger}${side}001`], lean: -0.4, twist: 0, lag: 0.03, wings: 1 })),
+            { bones: ["Arm" + side], lean: 0.24, twist: 0, lag: 0, guard: 1 },
+            ...[1, 2, 3, 4].map((finger) => ({ bones: [`Finger${finger}${side}001`], lean: -0.4, twist: 0, lag: 0.03, guard: 1 })),
         ]),
     ],
     limbs: [
@@ -92,6 +92,50 @@ export const DRAGON_BODY = {
         })),
     ],
 };
+
+/**
+ * The blows that make a dwarf reel (see DRAGON_BLOWS), and the jars that go through him as he comes down
+ * on his feet. `drop` is how far he sinks into his knees, in metres.
+ */
+export const DWARF_BLOWS = {
+    /** The dragon's jaws close on him. */
+    bitten: (wounds) => ({ size: Math.min(1, 0.5 + 0.15 * wounds), height: 0.9, spin: 0.3 }),
+    /** A blow that throws him off his feet. */
+    thrown: (wounds) => ({ size: Math.min(1, 0.65 + 0.15 * wounds), height: 0.7, spin: -0.3 }),
+    /** The jaws meet the shield or the weapon he holds against them. */
+    guarded: { size: 0.5, height: 0, guard: 1, drop: 0.015 },
+    /** His weapon bounces off the dragon's wings. */
+    repelled: { size: 0.8, height: 0.5, guard: 1, spin: -0.4 },
+    /** His crossbow kicks as he looses the bolt. */
+    loosed: { size: 0.35, height: 0.7, time: 0.3 },
+    /** He lands after he was thrown, or after a hop; or he stops after a run. */
+    lands: { size: 0.3, height: 0.5, drop: 0.022, time: 0.45 },
+    hops: { size: 0.25, height: 0.5, drop: 0.022, time: 0.36 },
+    stops: { size: 0.35, height: 0.5, drop: 0.018, time: 0.45 },
+};
+
+/**
+ * A dwarf's body, for Reaction (see DRAGON_BODY). `carry` is the share a part has in how he leans and
+ * twists of his own accord (see stance.js): he bends in the back, and his head stays rather upright.
+ * Thrown back, his arms trail behind his chest; on a guard they give way with it. The Archer has both
+ * hands on his crossbow, so arms swing about one line only, forward and back (`side` 0). His knees
+ * point forward.
+ */
+export const DWARF_BODY = {
+    shift: { bone: "hips", reach: 0.05, low: 1, high: 0.5 },
+    chain: [
+        { bones: ["spine", "chest"], lean: 0.32, twist: 0.2, lag: 0, low: 0.6, high: 1, carry: 1 },
+        { bones: ["head"], lean: 0.19, twist: 0.12, lag: 0.035, low: 0.3, high: 1, carry: -0.5 },
+        ...["l", "r"].flatMap((side) => [
+            { bones: ["upperarm" + side], lean: -0.3, twist: 0, side: 0, lag: 0.02, low: 0, high: 1 },
+            { bones: ["upperarm" + side], lean: 0.42, twist: 0, side: 0, lag: 0, guard: 1 },
+        ]),
+    ],
+    limbs: ["l", "r"].map((side) => ({ bones: ["upperleg" + side, "lowerleg" + side, "foot" + side], points: new THREE.Vector3(0, 0, 1) })),
+};
+/** How far his hips go back for each radian he leans forward, in metres: his weight stays over his feet. */
+const COUNTERS = 0.06;
+
 /** How much of its length a standing limb stretches to at most: a leg pulled straight would snap. */
 const STRETCH = 0.995;
 /** Over how much height a lifted limb is let go. */
@@ -107,6 +151,8 @@ const goal = new THREE.Vector3();
 const toRoot = new THREE.Vector3();
 const toTip = new THREE.Vector3();
 const hand = new THREE.Quaternion();
+/** A body that carries itself as its clip has it. */
+const AT_EASE = { dip: 0, lean: 0, twist: 0 };
 
 /** The blows a figure is reeling from, and the pose they give its body on top of its clip. */
 export class Reaction {
@@ -118,7 +164,7 @@ export class Reaction {
         this.limbs = body.limbs.map((limb) => {
             const [upper, lower, end] = limb.bones.map((name) => bones[name]);
             const keeps = [end, bones[limb.skin]].filter(Boolean).map((bone) => ({ bone, q: new THREE.Quaternion() }));
-            return { upper, lower, end, keeps, ground: limb.ground ?? Infinity, at: new THREE.Vector3(), bent: new THREE.Vector3(), holds: 1 };
+            return { upper, lower, end, keeps, ground: limb.ground ?? Infinity, at: new THREE.Vector3(), bent: new THREE.Vector3(), holds: 1, points: limb.points };
         });
         this.lag = Math.max(...body.chain.map((part) => part.lag));
         this.blows = [];
@@ -129,13 +175,13 @@ export class Reaction {
     }
 
     /**
-     * A blow from the point `from` (in the world) lands at `time`, as one of DRAGON_BLOWS describes it.
+     * A blow from the point `from` (in the world) lands at `time`, as one of DRAGON_BLOWS or DWARF_BLOWS describes it.
      */
-    hit(time, from, { size, height, time: length = recoilTime(size), spin = 0, wings = 0 }) {
+    hit(time, from, { size, height, time: length = recoilTime(size), spin = 0, guard = 0, drop = 0 }) {
         this.model.updateWorldMatrix(true, false);
         const away = this.model.getWorldPosition(new THREE.Vector3()).sub(from).setY(0);
         away.applyQuaternion(this.model.getWorldQuaternion(facing).invert()).normalize();
-        this.blows.push({ time, length, x: away.x * size, y: spin * size, z: away.z * size, height, wings });
+        this.blows.push({ time, length, x: away.x * size, y: spin * size, z: away.z * size, height, guard, drop });
         if (this.blows.length > MOST_BLOWS) this.blows.shift();
     }
 
@@ -151,10 +197,10 @@ export class Reaction {
     }
 
     /** How far the blows push a part of the body (a shift or a part of the chain) at `time`, in the model's frame and at most 1 long; its height is how far they spin it to its left. */
-    pushOn({ low = 0, high = 0, wings = 0, lag = 0 }, time) {
+    pushOn({ low = 0, high = 0, guard = 0, lag = 0 }, time) {
         push.set(0, 0, 0);
         for (const blow of this.blows) {
-            const share = (low + (high - low) * blow.height + wings * blow.wings) * recoil(time - lag - blow.time, blow.length);
+            const share = (low + (high - low) * blow.height + guard * blow.guard) * recoil(time - lag - blow.time, blow.length);
             push.x += share * blow.x;
             push.y += share * blow.y;
             push.z += share * blow.z;
@@ -170,13 +216,19 @@ export class Reaction {
         this.shift.bone.position.copy(this.stood);
     }
 
-    /** Poses the blows at `time` on top of the clip. Call it after the clip has posed the bones, with the last pose released. */
-    pose(time) {
-        if (!this.blows.length) return;
-        if (!this.isActive(time)) {
-            this.blows.length = 0;
-            return;
-        }
+    /** How far the blows push the body down at `time`, in metres. */
+    dropAt(time) {
+        return this.blows.reduce((sum, blow) => sum + blow.drop * recoil(time - blow.time, blow.length), 0);
+    }
+
+    /**
+     * Poses the blows at `time` on top of the clip, and how the body carries itself: `dip` metres lower
+     * in its knees, leaning `lean` radians forward and twisted `twist` radians to its left. Call it
+     * after the clip has posed the bones, with the last pose released.
+     */
+    pose(time, { dip, lean, twist } = AT_EASE) {
+        if (this.blows.length && !this.isActive(time)) this.blows.length = 0;
+        if (!this.blows.length && !dip && !lean && !twist) return;
         this.isPosed = true;
         for (const { bone, was } of this.turned) was.copy(bone.quaternion);
         this.stood.copy(this.shift.bone.position);
@@ -191,7 +243,7 @@ export class Reaction {
         }
 
         const { bone: carrier, reach } = this.shift;
-        moveBone(carrier, this.pushOn(this.shift, time).setY(0).multiplyScalar(reach).applyQuaternion(facing));
+        moveBone(carrier, this.pushOn(this.shift, time).setY(0).multiplyScalar(reach).add(root.set(0, -dip - this.dropAt(time), -COUNTERS * lean)).applyQuaternion(facing));
         // the legs hold the body back, and down, where it would pull them off their feet
         for (const { upper, lower, end, at, ground } of this.limbs) {
             if (ground < Infinity) continue;
@@ -204,7 +256,8 @@ export class Reaction {
         for (const part of this.chain) {
             this.pushOn(part, time);
             // it leans over the way it is pushed, and turns its front to that side
-            axis.set(part.lean * push.z, part.twist * (push.x + push.y), -part.lean * push.x).applyQuaternion(facing);
+            const { side = 1, carry = 0 } = part;
+            axis.set(part.lean * push.z + carry * lean, part.twist * (push.x + push.y) + carry * twist, -part.lean * side * push.x).applyQuaternion(facing);
             const angle = axis.length() / part.bones.length;
             if (!angle) continue;
             axis.normalize();
@@ -223,9 +276,10 @@ function moveBone(bone, offset) {
 /**
  * Brings the end of a limb back to where the clip had it (`at`, and what it `keeps` turned as it
  * was), as far as it `holds` (0..1), by bending its middle joint and swinging the whole limb, the
- * joint still pointing the way it was `bent`. A limb whose end is there already does not move.
+ * joint still pointing the way it was `bent`; what it has to bend more goes the way the joint `points`
+ * (in the model's frame `facing`), if that is given. A limb whose end is there already does not move.
  */
-function holdLimb({ upper, lower, end, keeps, at, bent, holds }) {
+function holdLimb({ upper, lower, end, keeps, at, bent, holds, points }) {
     if (!holds) return;
     upper.getWorldPosition(root);
     lower.getWorldPosition(joint);
@@ -235,16 +289,37 @@ function holdLimb({ upper, lower, end, keeps, at, bent, holds }) {
     toTip.subVectors(tip, joint);
     const [a, b] = [toRoot.length(), toTip.length()];
     const reach = THREE.MathUtils.clamp(goal.distanceTo(root), Math.abs(a - b), a + b);
-    const bend = Math.acos(THREE.MathUtils.clamp((a * a + b * b - reach * reach) / (2 * a * b), -1, 1));
-    turn(lower, axis.crossVectors(toRoot, toTip).normalize(), bend - toRoot.angleTo(toTip));
+    if (points) {
+        // where the joint goes: `along` the way to the end, and `out` from it. A limb may stand straight, with
+        // no way that it bends yet, so both bones only swing over: that turns none of them about itself
+        const along = (a * a + reach * reach - b * b) / (2 * reach);
+        const out = Math.sqrt(Math.max(0, a * a - along * along));
+        axis.subVectors(goal, root).normalize();
+        const more = Math.max(0, out - bent.length());
+        toTip.copy(bent).addScaledVector(push.copy(points).applyQuaternion(facing), more).projectOnPlane(axis).setLength(out);
+        push.copy(root).addScaledVector(axis, along).add(toTip);
+        swing(upper, joint, push);
+        swing(lower, end.getWorldPosition(tip), goal);
+    } else {
+        const bend = Math.acos(THREE.MathUtils.clamp((a * a + b * b - reach * reach) / (2 * a * b), -1, 1));
+        turn(lower, axis.crossVectors(toRoot, toTip).normalize(), bend - toRoot.angleTo(toTip));
 
-    toTip.subVectors(end.getWorldPosition(tip), root).normalize();
-    goal.sub(root).normalize();
-    turn(upper, axis.crossVectors(toTip, goal).normalize(), toTip.angleTo(goal));
-    // the way to the end is now the hinge about which the joint swings back
-    toRoot.subVectors(lower.getWorldPosition(joint), root).projectOnPlane(goal);
-    toTip.copy(bent).projectOnPlane(goal);
-    const side = Math.sign(axis.crossVectors(toRoot, toTip).dot(goal));
-    turn(upper, goal, side * toRoot.angleTo(toTip) * holds);
+        toTip.subVectors(end.getWorldPosition(tip), root).normalize();
+        goal.sub(root).normalize();
+        turn(upper, axis.crossVectors(toTip, goal).normalize(), toTip.angleTo(goal));
+        // the way to the end is now the hinge about which the joint swings back
+        toRoot.subVectors(lower.getWorldPosition(joint), root).projectOnPlane(goal);
+        toTip.copy(bent).projectOnPlane(goal);
+        const side = Math.sign(axis.crossVectors(toRoot, toTip).dot(goal));
+        turn(upper, goal, side * toRoot.angleTo(toTip) * holds);
+    }
     for (const { bone, q } of keeps) setWorldQuaternion(bone, bone.getWorldQuaternion(hand).slerp(q, holds));
+}
+
+/** Turns `bone` the shortest way so that the point `from` on what it carries comes to lie towards `to`. */
+function swing(bone, from, to) {
+    bone.getWorldPosition(root);
+    toRoot.subVectors(from, root);
+    toTip.subVectors(to, root);
+    turn(bone, axis.crossVectors(toRoot, toTip).normalize(), toRoot.angleTo(toTip));
 }

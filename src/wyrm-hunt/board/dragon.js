@@ -589,7 +589,7 @@ export const dragonMethods = {
             if (D.states.current !== "biteBlocked") D.actions.biteBlocked = D.blockedBites[DWARF_SHIELD[target] ? "shield" : "weapon"];
             // the guard goes up as the dragon draws back to strike, straight away after a rear,
             // and is up by the time the jaws arrive (see blockDwarf)
-            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, 0, true) });
+            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, BITE_CONTACT - BITE_FROM_REAR, { bite: true }) });
             events.push({
                 at: BITE_CONTACT,
                 run: () => {
@@ -614,11 +614,11 @@ export const dragonMethods = {
                     this.cue("strike");
                     this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
-                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s));
+                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s), dmg);
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
-            events.push({ at: BITE_RELEASE, blow: true, run: () => this.strikeDwarf(target, dies) });
+            events.push({ at: BITE_RELEASE, blow: true, run: () => this.strikeDwarf(target, dies, dmg) });
         }
         this.faceDwarf(target);
         this.startAct({ kind: "bite", t, blocked, events, target });
@@ -756,7 +756,8 @@ export const dragonMethods = {
                 // breathed at from close, his guard is up well before the flame crosses the gap, and
                 // stays up while it pours (1.3 s, see FireBurst)
                 const close = near && k === 0;
-                this.later(Math.max(0, at - (close ? 0.45 : 0.3)), () => this.blockDwarf(f.target, close ? 1.3 : 0.9));
+                const ready = Math.max(0, at - (close ? 0.45 : 0.3));
+                this.later(ready, () => this.blockDwarf(f.target, at - ready, { hold: close ? 1.3 : 0.9 }));
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
@@ -767,7 +768,7 @@ export const dragonMethods = {
                 });
             } else
                 this.later(at, () => {
-                    this.strikeDwarf(f.target, dying.has(f.target));
+                    this.strikeDwarf(f.target, dying.has(f.target), f.dmg);
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
         });

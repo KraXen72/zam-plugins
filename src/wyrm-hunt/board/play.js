@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { AREAS } from "../rules.js";
 import { FALL_IMPACT } from "../anim/dragon-clips.js";
 import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
-import { DRAGON_BLOWS } from "../anim/reaction.js";
+import { DRAGON_BLOWS, DWARF_BLOWS } from "../anim/reaction.js";
 import { FLIGHT_TIME, walkTime } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";
 import { DWARF_HEIGHT } from "./models.js";
@@ -95,12 +95,13 @@ export const playMethods = {
                 });
             } else if (f.t === "hit")
                 this.later(delay, () => {
-                    this.strikeDwarf(f.target, dying.has(f.target));
+                    this.strikeDwarf(f.target, dying.has(f.target), f.dmg);
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
             else if (f.t === "block" && f.target >= 0)
                 this.later(delay, () => {
                     this.blockDwarf(f.target);
+                    this.dwarfReels(f.target, DWARF_BLOWS.guarded);
                     this.cue("clang");
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
@@ -111,6 +112,8 @@ export const playMethods = {
                 this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(from));
                 this.later(delay, () => {
                     this.dragonReels(from, DRAGON_BLOWS.guarded);
+                    // and the weapons bounce off
+                    if (pa?.k !== "crossbow") for (const i of pa?.by || []) this.dwarfReels(i, DWARF_BLOWS.repelled);
                     this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     this.cue("thud", 0.5);
                 });
@@ -148,11 +151,11 @@ export const playMethods = {
         attack.by.forEach((i, n) => this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES }));
     },
 
-    /** A blow lands on dwarf `i` and throws him back; the one that kills him (`dies`) fells him. */
-    strikeDwarf(i, dies) {
+    /** A blow lands on dwarf `i`, deals him `wounds` and throws him back; the one that kills him (`dies`) fells him. */
+    strikeDwarf(i, dies, wounds) {
         this.cue("strike");
         if (dies) this.fellDwarf(i);
-        else this.throwDwarf(i);
+        else this.throwDwarf(i, wounds);
     },
 
     /** Whether the moves so far have played out: nobody is on his way, striking or reeling. A dragon that waits for the answer to its attack counts as done. */
@@ -186,7 +189,10 @@ export const playMethods = {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
                 const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
                 if (!aimed) this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-                this.later(loose, () => this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] }));
+                this.later(loose, () => {
+                    this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] });
+                    this.dwarfReels(i, DWARF_BLOWS.loosed);
+                });
                 this.shootBolt(i, loose, guarded);
             }
         }
