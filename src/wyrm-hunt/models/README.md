@@ -1,6 +1,6 @@
 # Models
 
-Both `dragon.glb` and the `dwarf-*.glb` files are made by scripts; do not edit them by hand. `field.mjs` has the sculpting tools they share: soft shapes that melt into each other, and the mesher that turns them into triangles.
+Everything here is made by scripts. Do not edit `dragon.glb` or the `dwarf-*.glb` files by hand. `field.mjs` has the sculpting tools the scripts share: soft shapes that melt into each other, and the mesher that turns them into triangles.
 
 ## Dragon
 
@@ -12,6 +12,14 @@ Change `sculpt.mjs` and run `pnpm sculpt:wyrm-hunt`, then `pnpm build:wyrm-hunt`
 | `skeleton.json` | The bones in the pose the dragon is sculpted in. The clips in `../anim/` pose these bones, so their names and places must stay. |
 
 The skeleton comes from [Dragon Rigged](https://poly.pizza/m/WIOTISRjeX) by na3ee1, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The model on it is our own. Its scaled hide, back plates and belly scutes were inspired by [dragon low poly](https://sketchfab.com/3d-models/dragon-low-poly-61fc5aab46ab48d49c466343d672cfd9) by PeterB3d; nothing of that model is used.
+
+## Valley
+
+`valley.mjs` makes the ground with its pool, the cliffs, the fallen rock and the places where dry grass grows. It has no file here: the build runs it (a few seconds) and caches the result until `valley.mjs`, `field.mjs` or `build.mjs` changes. So after a change, run `pnpm build:wyrm-hunt` and look with `pnpm look:wyrm-hunt game cards lobby measure`. The build fails when the playable ground does not lie just below y 0, where the bases stand.
+
+- **Shape.** `groundHeight(x, z)` is the ground, and `CLIFFS` says where the foot of the cliffs stands and how high they are, by direction. They are low towards the player and leave every playable hex in sight from the usual height of the camera, whichever way it is turned.
+- **Paint.** The model has no colours and no normals. Each corner says what lies there (openness to the sky, grass, stones, water or loose earth), and `../board/valley-material.js` paints that with fine detail. The colours are `VALLEY` in `../board/palette.js`.
+- **More pieces.** `offBoard`, `cliffAt`, `poolward` and `groundHeight` tell whether and where something can stand. Something that stands many times over, like the grass, only needs its places in the model (`placeTufts`): the board draws it as instances (`makeGrass` in `../board/valley.js`), and `windy` has the wind bend it. A mesh that the camera must keep clear of goes into the board's `obstacles`, in world units and with a `boundsTree`.
 
 ## Dwarves
 
