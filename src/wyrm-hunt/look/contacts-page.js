@@ -69,10 +69,29 @@ function situations({ sides, waits }) {
                 const game = standing(i, side);
                 const lands = () => landed.dragonReels;
                 const strike = (fx) => [{ at: 0.4 + wait, fx: [attack("strike", [i], [-1])] }, { at: 1.4 + wait, fx }];
+                const netted = { ...game, dragon: { ...game.dragon, netted: true } };
+                list.push({ kind: "netted", label: `${NAMES[i]} strikes it in the net, ${side}`, i, game: netted, moves: strike([{ t: "wound", area: 0 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
                 list.push({ kind: "strike", label: `${NAMES[i]} strikes, ${side}`, i, game, moves: strike([{ t: "wound", area: 0 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
                 if (side !== 0) continue;
                 list.push({ kind: "guard", label: `${NAMES[i]} on its guard`, i, game, moves: strike([{ t: "block", target: -1 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
             }
+        // two strike together, and its guard turns between them
+        const other = (i + 1) % 3;
+        const pair = standing(i, 0);
+        pair.dwarves[other] = { pos: ROUND[60] };
+        const both = attack("strike", [i, other], [-1]);
+        list.push({
+            kind: "rally",
+            label: `${NAMES[i]} and ${NAMES[other]} on its guard`,
+            i,
+            game: pair,
+            moves: [{ at: 0.4, fx: [{ ...both, k: "rally" }] }, { at: 1.4, fx: [{ t: "block", target: -1 }] }],
+            lands: () => landed.dragonReels,
+            measure: () => {
+                const [a, b] = [i, other].map((n) => measure(weapons(n), hide(), awayFromDragon(n)));
+                return Math.max(a.gap, Math.min(a.deep, a.back)) > Math.max(b.gap, Math.min(b.deep, b.back)) ? a : b;
+            },
+        });
         const near = standing(i, 0);
         const bite = (fx) => [{ at: 0.4, fx: [attack("bite", [], [i])] }, { at: 2, fx }];
         const toDwarf = () => awayFromDragon(i).negate();

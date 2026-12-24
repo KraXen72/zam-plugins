@@ -30,8 +30,9 @@ const BEAT_SURGE = 1.3;
 /** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
 export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
 const WALK_EASE = 0.22;
-/** About how long the dragon takes to turn to something, in seconds. It steps round when it has TURN_STEPS radians or more to go. */
+/** About how long the dragon takes to turn to something, in seconds; startled into its guard it turns faster, to face the blow as it lands. It steps round when it has TURN_STEPS radians or more to go. */
 const TURN_TIME = 0.42;
+const GUARD_TURN_TIME = 0.2;
 const TURN_STEPS = 0.3;
 /** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
 const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
@@ -320,7 +321,7 @@ export const dragonMethods = {
         }
         // what waited for the dragon to land plays out once the landing has settled
         if (D.queue.length) this.dragonSettle();
-        D.yaw = steer(D, D.yaw, D.targetYaw, TURN_TIME, dt);
+        D.yaw = steer(D, D.yaw, D.targetYaw, D.act?.kind === "guard" ? GUARD_TURN_TIME : TURN_TIME, dt);
         this.poseAtRest();
         D.model.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;

@@ -9,7 +9,7 @@
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
 //   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands
-//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,bite,parry,fire,bolt,dive,run
+//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,dive,run
 //                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
 //                                          WAITS=0,1.5 how many seconds later into the dragon's idle
 //   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
