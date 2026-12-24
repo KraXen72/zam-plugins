@@ -224,8 +224,8 @@
             "description": "Two-player card game on a hex board: one player is the dragon, the other leads three dwarves. Play against someone in the room or practise against the computer.",
             "author": "Zam",
             "path": "widgets/com.zam.wyrm-hunt/widget.html",
-            "sha256": "3a6093c6d0496f10807c994946cb64921d128aaf86d6f79ab45c5026f027abec",
-            "size": 3525301,
+            "sha256": "ec54eb94f614a28eac787cb2db72cc4bf2a2a8a1521f730545560c1456fc9f49",
+            "size": 3524285,
             "icon": {
                 "path": "widgets/com.zam.wyrm-hunt/icon.png",
                 "sha256": "4bb091777f9f8519481c0a02d6f5b8b827d0fdebb18075ea07dc67500da396d0",

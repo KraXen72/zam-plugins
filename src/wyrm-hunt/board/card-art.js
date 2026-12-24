@@ -269,11 +269,11 @@ function closeOnMouth(group, cam) {
  * Frames the figures on their rendered outline: pans so the outline sits in the middle and
  * moves the camera in or out so it fills the picture inside the margins. Bone-based bounds
  * miss wings, heads and weapons; the outline does not. Two passes correct for perspective.
- * The margins leave room for the window crop on cards (about 5% at the sides in the hand,
+ * The margins leave room for the window crop on cards (about 6% at the sides in the hand,
  * 4% at top and bottom on the enlarged card).
  */
 function fitToOutline(r, scene, cam, centre, w, h) {
-    const margin = { side: 0.09, top: 0.09, bottom: 0.1 };
+    const margin = { side: 0.15, top: 0.09, bottom: 0.1 };
     const halfTan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const right = new THREE.Vector3();
     const up = new THREE.Vector3();

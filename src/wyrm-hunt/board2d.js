@@ -19,6 +19,8 @@ import { playMethods } from "./flat/play.js";
 
 const DRAGON_TAG_HEIGHT = 1.9;
 const DRAGON_TAG_SHIFT = 0.75;
+/** How much higher the tag is over the net that lies on the dragon. */
+const NET_HEIGHT = 0.3;
 const DWARF_TAG_HEIGHT = 1.5;
 
 /** The pixels of the two canvases together cost the processor time, so very fine screens get at most this many each. */
@@ -304,16 +306,18 @@ class FlatBoard {
 
     placeLabels() {
         for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
-        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT, this.dragonTagShift());
+        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.isUnderNet() ? NET_HEIGHT : 0), this.dragonTagShift());
         for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
         this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
     }
 
-    /** Puts a label over the point `at`, up at `height` and `shift` to the right. */
+    /** Puts a label over whoever stands at the point `at`, up at `height` and `shift` to the right. */
     placeLabel(label, at, height, shift = 0) {
         if (label.hidden || !at) return;
-        const spot = this.toScreen(at.x + shift, height + (at.y || 0), at.z);
-        const transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) translate(-50%, -100%)`;
+        // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
+        const foot = this.toScreen(at.x, at.y || 0, at.z);
+        const above = project(shift, height, 0);
+        const transform = `translate(${(foot.x + above.x * foot.unit).toFixed(1)}px, ${(foot.y + above.y * foot.unit).toFixed(1)}px) translate(-50%, -100%)`;
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;
