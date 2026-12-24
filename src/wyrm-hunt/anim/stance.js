@@ -12,9 +12,12 @@ export const AT_EASE = Object.freeze({ dip: 0, lean: 0, twist: 0 });
 /** Rises from 0 at `from` to 1 at `to`. */
 const ramp = (t, from, to) => smooth((t - from) / (to - from));
 
-/** From this long before a blow lands or jaws arrive he stands as his clip has him, and until this long after: the board draws it up to a frame late. */
+/** From this long before a blow lands or jaws arrive he stands as his clip has him. */
 const SETTLED = 0.03;
+/** And until this long after it: the board draws that moment up to a frame late. */
 const LATE = 0.02;
+/** How long he takes to lean back as he draws his weapon. */
+export const DRAWS_BACK = 0.3;
 
 /**
  * As he strikes: `drawn` seconds ago he began to draw back his weapon, and it lands in `left` seconds (below 0:
@@ -24,12 +27,13 @@ const LATE = 0.02;
 export function strikeStance({ drawn, left, twist, blocked }) {
     // he sinks before he leaps, and is stretched again in the air
     const coiled = (1 - ramp(left, 0.36, 0.52)) * ramp(left, 0.28, 0.4);
-    const back = ramp(drawn, 0, 0.3) * ramp(left, SETTLED, 0.2);
+    const back = ramp(drawn, 0, DRAWS_BACK) * ramp(left, SETTLED, 0.2);
     // he lands with the blow, and his weight goes on into it as the dragon gives way
     const landed = ramp(-left, LATE, 0.11) * (1 - ramp(-left, blocked ? 0.1 : 0.2, blocked ? 0.26 : 0.4));
     const follows = blocked ? 0 : landed;
     return {
-        dip: 0.006 * back + 0.02 * coiled + 0.021 * landed,
+        // thrown back, he sinks from the blow already (DWARF_BLOWS.repelled)
+        dip: 0.006 * back + 0.02 * coiled + (blocked ? 0.013 : 0.021) * landed,
         lean: -0.14 * back + 0.26 * follows,
         twist: (follows * 0.8 - back) * twist,
     };
@@ -43,7 +47,7 @@ export function guardStance({ raised, left, holds }) {
     const braced = ramp(raised, 0, 0.12) * ramp(left, SETTLED, 0.13);
     const pushed = !holds ? 0 : ramp(-left, LATE, 0.2) * (1 - ramp(-left, holds - 0.1, holds + 0.2));
     const shudder = Math.sin(-left * 47) + 0.6 * Math.sin(-left * 71);
-    return { dip: 0.026 * braced + 0.026 * pushed, lean: -0.09 * braced - (0.1 + 0.012 * shudder) * pushed, twist: 0 };
+    return { dip: 0.025 * braced + 0.025 * pushed, lean: -0.09 * braced - (0.1 + 0.012 * shudder) * pushed, twist: 0 };
 }
 
 /** As he runs, `t` seconds into a run that takes `length`: he pushes off low and leaning forward, and leans back to stop. */

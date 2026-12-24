@@ -1,6 +1,7 @@
 import { Bone, Group, MathUtils, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { DRAGON_BLOWS, DRAGON_BODY, DWARF_BLOWS, DWARF_BODY, Reaction, recoil, recoilTime } from "./reaction.js";
+import { strikeStance } from "./stance.js";
 
 describe("recoil", () => {
     for (const size of [0, 0.5, 1]) {
@@ -265,6 +266,17 @@ describe("DWARF_BLOWS", () => {
         }
     });
 
+    it("turn no bone further than 35 degrees as his weapon bounces off a guard, with the weight he lands with", () => {
+        const figure = dwarf(0.04);
+        const rest = figure.places();
+        figure.reaction.hit(0, figure.at(0, 0.5, 3), DWARF_BLOWS.repelled);
+        for (let t = 0; t < 0.6; t += 1 / 60) {
+            figure.reaction.release();
+            figure.reaction.pose(t, strikeStance({ drawn: 0.5 + t, left: -t, twist: 0.2, blocked: true }));
+            for (const [bone, { q }] of Object.entries(figure.places())) expect(MathUtils.radToDeg(q.angleTo(rest[bone].q)), bone).toBeLessThan(35);
+        }
+    });
+
     it("push him harder the more wounds they deal", () => {
         for (const blow of [DWARF_BLOWS.bitten, DWARF_BLOWS.thrown]) expect(farthest(blow(2), dwarf()).head.far).toBeGreaterThan(1.1 * farthest(blow(1), dwarf()).head.far);
     });
@@ -276,8 +288,8 @@ describe("DWARF_BLOWS", () => {
             figure.reaction.hit(0, figure.at(0, 0.5, 3), DWARF_BLOWS.lands);
             figure.reaction.pose(0.07);
             const now = figure.places();
-            expect(rest.hips.p.y - now.hips.p.y).toBeGreaterThan(0.02);
-            for (const knee of ["lowerlegl", "lowerlegr"]) expect(now[knee].p.z - rest[knee].p.z).toBeGreaterThan(0.02);
+            expect(rest.hips.p.y - now.hips.p.y).toBeGreaterThan(0.018);
+            for (const knee of ["lowerlegl", "lowerlegr"]) expect(now[knee].p.z - rest[knee].p.z).toBeGreaterThan(0.018);
         }
     });
 });

@@ -11,7 +11,7 @@ import recorded from "../anim/clips.json";
 import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
 import { DWARF_BLOWS, DWARF_BODY, Reaction } from "../anim/reaction.js";
 import { readClip } from "../anim/recording.js";
-import { AT_EASE, Stance, guardStance, runStance, shovedStance, strikeStance } from "../anim/stance.js";
+import { AT_EASE, DRAWS_BACK, Stance, guardStance, runStance, shovedStance, strikeStance } from "../anim/stance.js";
 import { DWARF_STRIKES, boltStop, stepDown } from "../anim/strikes.js";
 
 // how high his base stands: his feet rest on it
@@ -317,7 +317,9 @@ export const dwarfMethods = {
         if (!d.figure.visible) return false;
         if (d.move || d.stepping || d.knock || d.shake || d.lunge || d.duck || d.parry || d.guardTurn || d.meet || d.highFive) return true;
         if (d.pulseT >= 0 || (d.lie && d.lie.t < d.lie.length) || this.time < d.fadeUntil) return true;
-        if (d.reaction.isActive(this.time) || d.stance.isActive(this.time)) return true;
+        // one who waits with his weapon drawn back stands still
+        const waits = d.blow?.lands === Infinity && this.time > d.blow.drawn + DRAWS_BACK;
+        if (d.reaction.isActive(this.time) || (!waits && d.stance.isActive(this.time))) return true;
         // a one-shot clip that is still playing
         if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
         return Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01;
@@ -749,7 +751,7 @@ export const dwarfMethods = {
             }
             if (hop >= 1) {
                 d.lunge = null;
-                this.dwarfReels(i, DWARF_BLOWS.hops);
+                this.dwarfReels(i, DWARF_BLOWS.hops, d.figure.position.clone().sub(l.toward));
             }
         } else d.lunge = null;
 
@@ -765,7 +767,7 @@ export const dwarfMethods = {
             at.addScaledVector(k.away, far * k.out);
             if (k.thrown) {
                 at.y += 0.17 * arc(out);
-                if (passed(air)) this.dwarfReels(i, DWARF_BLOWS.lands);
+                if (passed(air)) this.dwarfReels(i, DWARF_BLOWS.lands, d.figure.position.clone().add(k.away));
                 if (passed(air - 0.1)) this.playDwarf(i, "Jump_Land", { fade: 0.1 });
                 if (passed(air + still)) this.playDwarf(i, "Walking_A", { loop: true, speed: 1.7, fade: 0.12 });
             }

@@ -3,6 +3,7 @@
 // in a table (DRAGON_BODY, DWARF_BODY), so every figure can have one.
 import * as THREE from "three";
 import { setWorldQuaternion, turn } from "./rig.js";
+import { AT_EASE } from "./stance.js";
 
 /** How strongly the spring is damped: at 0.5 it swings back past rest by a sixth of the push, once. */
 const DAMPING = 0.5;
@@ -101,17 +102,17 @@ export const DWARF_BLOWS = {
     /** The dragon's jaws close on him. */
     bitten: (wounds) => ({ size: Math.min(1, 0.5 + 0.15 * wounds), height: 0.9, spin: 0.3 }),
     /** A blow that throws him off his feet. */
-    thrown: (wounds) => ({ size: Math.min(1, 0.65 + 0.15 * wounds), height: 0.7, spin: -0.3 }),
+    thrown: (wounds) => ({ size: Math.min(1, 0.65 + 0.15 * wounds), height: 0.5, spin: -0.3 }),
     /** The jaws meet the shield or the weapon he holds against them. */
     guarded: { size: 0.5, height: 0, guard: 1, drop: 0.015 },
     /** His weapon bounces off the dragon's wings. */
     repelled: { size: 0.8, height: 0.5, guard: 1, spin: -0.4 },
     /** His crossbow kicks as he looses the bolt. */
     loosed: { size: 0.35, height: 0.7, time: 0.3 },
-    /** He lands after he was thrown, or after a hop; or he stops after a run. */
-    lands: { size: 0.3, height: 0.5, drop: 0.022, time: 0.45 },
-    hops: { size: 0.25, height: 0.5, drop: 0.022, time: 0.36 },
-    stops: { size: 0.35, height: 0.5, drop: 0.018, time: 0.45 },
+    /** He lands after he was thrown, or after a hop, or stops after a run: his feet stand, and his body bows over them. */
+    lands: { size: 0.6, height: 0.6, drop: 0.02, time: 0.45 },
+    hops: { size: 0.55, height: 0.6, drop: 0.02, time: 0.4 },
+    stops: { size: 0.65, height: 0.6, drop: 0.018, time: 0.45 },
 };
 
 /**
@@ -125,7 +126,7 @@ export const DWARF_BODY = {
     shift: { bone: "hips", reach: 0.05, low: 1, high: 0.5 },
     chain: [
         { bones: ["spine", "chest"], lean: 0.32, twist: 0.2, lag: 0, low: 0.6, high: 1, carry: 1 },
-        { bones: ["head"], lean: 0.19, twist: 0.12, lag: 0.035, low: 0.3, high: 1, carry: -0.5 },
+        { bones: ["head"], lean: 0.1, twist: 0.12, lag: 0.035, low: 0.3, high: 1, carry: -0.5 },
         ...["l", "r"].flatMap((side) => [
             { bones: ["upperarm" + side], lean: -0.3, twist: 0, side: 0, lag: 0.02, low: 0, high: 1 },
             { bones: ["upperarm" + side], lean: 0.42, twist: 0, side: 0, lag: 0, guard: 1 },
@@ -151,8 +152,6 @@ const goal = new THREE.Vector3();
 const toRoot = new THREE.Vector3();
 const toTip = new THREE.Vector3();
 const hand = new THREE.Quaternion();
-/** A body that carries itself as its clip has it. */
-const AT_EASE = { dip: 0, lean: 0, twist: 0 };
 
 /** The blows a figure is reeling from, and the pose they give its body on top of its clip. */
 export class Reaction {

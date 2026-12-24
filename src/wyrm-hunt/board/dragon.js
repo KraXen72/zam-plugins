@@ -14,7 +14,7 @@ import {
     FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
-import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "../anim/reaction.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, DWARF_BLOWS, Reaction } from "../anim/reaction.js";
 
 /**
  * How long a flight from hex to hex takes, in seconds: the take-off, one wing beat, and the
@@ -762,6 +762,7 @@ export const dragonMethods = {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
                     this.cue("clang", 0.6);
+                    this.dwarfReels(f.target, DWARF_BLOWS.guarded);
                     const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
                     this.sparkBurst(spot, toDragon, { color: "#ffb060" });
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
