@@ -2,10 +2,10 @@
 // ground and embers from the ground that the dragon has burnt (mixed into Board.prototype by board3d.js).
 // It also holds how the game stands (see tide.js), for the parts of the world that show it.
 //
-// The graphics card moves all of it, from one clock and a few fixed numbers per wisp and ember: nothing
-// here is worked out or allocated per frame. The weather has a clock and a chance of its own. The board's
-// timers and sparks would keep the board at its full frame rate and make the computer player wait, and
-// the test tools count on Math.random for the deal.
+// The graphics card moves all of it, from one clock and a few fixed numbers per wisp and ember: the
+// processor works none of them out, and nothing is allocated per frame. The weather has a clock and a chance
+// of its own. The board's timers and sparks would keep the board at its full frame rate and make the computer
+// player wait, and the test tools count on Math.random for the deal.
 //
 // Embers never show on a playable hex, and dust lies thinner there: nothing may hide a figure or look like a mark.
 
@@ -24,8 +24,8 @@ export const WORLD_EFFECTS = {
 };
 
 /** How many of each there are. Together at most 60. */
-const WISPS = 16;
-const EMBERS = 32;
+const WISPS = 30;
+const EMBERS = 26;
 
 /** How fast the world follows the game: after 4 seconds it has caught up. */
 const FOLLOW = 1.2;
@@ -104,13 +104,13 @@ function copies(count, along, across, seed) {
     return geometry;
 }
 
-/** A mesh of the weather. It is drawn with everything see-through, after the hexes' lines. */
-function weatherMesh(geometry, material) {
+/** A mesh of the weather, drawn as the `order`-th of everything see-through. */
+function weatherMesh(geometry, material, order) {
     const mesh = new THREE.Mesh(geometry, material);
     // the shaders place it
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = 3;
+    mesh.renderOrder = order;
     return mesh;
 }
 
@@ -128,6 +128,7 @@ uniform vec3 figures[ ${figures.length} ];
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
+varying float vHead;
 void main() {
 	float life = mix( 6.0, 10.0, lot.z );
 	float turn = windTime / life + lot.y;
@@ -141,11 +142,12 @@ void main() {
 	vec3 ground = landAt( at );
 	float arch = pow( 1.0 - position.y * position.y, 2.0 );
 	vOn = position.xy;
+	vHead = lot.x;
 	// the raggedness drifts back through it: the wisp rolls over the ground
-	vRagged = vec2( along * 0.9 - windTime * 0.5, position.y * size.y * 4.0 + 0.5 * along ) + lot.xw * 60.0;
+	vRagged = vec2( along * 1.3 - windTime * 0.5, position.y * size.y * 4.5 + 0.6 * along ) + lot.xw * 60.0;
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
 		* ( 0.35 + 0.65 * gustAt( middle ) )
-		* mix( 0.45, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
+		* mix( 0.3, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
 	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
 	vec3 place = vec3( at.x, ground.r + 0.05 + 0.1 * arch, at.y );
 	// seen along the ground, a strip would be a hard line
@@ -158,6 +160,8 @@ uniform vec3 mistColour;
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
+/** Which end of the wisp is the longer one, from 0 to 1. */
+varying float vHead;
 float lattice( vec2 i ) { return fract( sin( dot( mod( i, 289.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
 float noise( vec2 p ) {
 	vec2 i = floor( p );
@@ -166,17 +170,21 @@ float noise( vec2 p ) {
 	return mix( mix( lattice( i ), lattice( i + vec2( 1, 0 ) ), f.x ), mix( lattice( i + vec2( 0, 1 ) ), lattice( i + vec2( 1, 1 ) ), f.x ), f.y );
 }
 void main() {
-	float edge = ( 1.0 - vOn.x * vOn.x ) * ( 1.0 - vOn.y * vOn.y );
+	float ends = smoothstep( - 1.0, mix( - 0.7, 0.5, vHead ), vOn.x ) * smoothstep( 1.0, mix( - 0.5, 0.7, vHead ), vOn.x );
+	float edge = ends * ( 1.0 - vOn.y * vOn.y );
 	float ragged = 0.55 * noise( vRagged ) + 0.3 * noise( vRagged * vec2( 2.3, 2.7 ) + 7.0 ) + 0.15 * noise( vRagged * vec2( 5.1, 6.3 ) + 3.0 );
 	// its edges fray first
-	float dust = smoothstep( 0.0, 0.45, ragged - 0.7 + 0.45 * edge ) * smoothstep( 0.0, 0.5, edge ) * vThick;
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.75 * dust );
+	float dust = smoothstep( 0.0, 0.5, ragged - 0.64 + 0.4 * edge ) * smoothstep( 0.0, 0.7, edge ) * vThick;
+	// and it has gaps along its length
+	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.56 * dust );
 }`,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
     });
-    return weatherMesh(copies(WISPS, 14, 4, 501), material);
+    // under the hexes' lines (see hexes.js) and the figures' shadows, which stay as clear as without it
+    return weatherMesh(copies(WISPS, 14, 4, 501), material, -2);
 }
 
 /* ---- embers ------------------------------------------------------------------------------------- */
@@ -216,8 +224,10 @@ void main() {
 	vec4 seen = viewMatrix * vec4( place, 1.0 );
 	vec2 flight = ( viewMatrix * vec4( downwind.x, 0.9 * exp( - 1.9 * age ), downwind.y, 0.0 ) ).xy;
 	flight = normalize( flight + 0.0001 );
-	float size = mix( 0.04, 0.07, own.y ) * ( 1.0 - 0.45 * age ) * step( 0.001, vHeat );
-	seen.xy += size * ( 1.5 * position.x * flight + position.y * vec2( - flight.y, flight.x ) );
+	float size = mix( 0.028, 0.072, own.y * own.y ) * ( 1.0 - 0.45 * age ) * step( 0.001, vHeat );
+	// close to the camera they stay sparks
+	size = min( size, - 0.0045 * seen.z );
+	seen.xy += size * ( mix( 1.3, 2.4, lot.w ) * position.x * flight + position.y * vec2( - flight.y, flight.x ) );
 	gl_Position = projectionMatrix * seen;
 }`,
         fragmentShader: `
@@ -234,7 +244,7 @@ void main() {
         depthWrite: false,
         blending: THREE.AdditiveBlending,
     });
-    return weatherMesh(copies(EMBERS, 1, 1, 601), material);
+    return weatherMesh(copies(EMBERS, 1, 1, 601), material, 3);
 }
 
 /* ---- the board's methods -------------------------------------------------------------------------- */

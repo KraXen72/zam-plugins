@@ -240,8 +240,8 @@ const SHINE_GROUND = /* glsl */ `
 // cinders still glow deep in the charcoal, and each gust fans them
 if ( vBurnt > 0.01 && cinders > 0.0 ) {
 	float bed = smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
-	bed *= 0.45 + 0.8 * gustAt( vAt.xz );
-	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.7, 0.5, 0.07 ), bed );
+	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
+	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );
@@ -315,7 +315,7 @@ float high = 0.03 * grain;
 const SWAY = /* glsl */ `
 float gust = gustAt( position.xz );
 float tremble = sin( windTime * 3.4 + position.x * 1.1 + position.z * 0.8 ) + 0.4 * sin( windTime * 7.9 + position.y * 3.0 );
-transformed.xz += downwind * ( windStrength * 0.2 + gust * ( 0.95 + 0.2 * tremble ) ) * 0.13 * color.a;
+transformed.xz += downwind * ( windStrength * 0.15 + gust * ( 1.1 + 0.33 * tremble ) ) * 0.13 * color.a;
 `;
 
 /**

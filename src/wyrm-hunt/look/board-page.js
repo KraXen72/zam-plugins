@@ -51,7 +51,7 @@ function onCanvas({ camera, canvas }, figure, height) {
 
 /** Shows the world of a game that stands at `tide` and `progress` (see board/tide.js), at the same moment as settle(). */
 function world(board, tide, progress) {
-    board.setWorld(tide, progress);
+    board.setWorld?.(tide, progress);
     settle(board);
 }
 

@@ -33,9 +33,11 @@ board.adjustResolution = () => {};
 
 /** Shows only the figures and their effects, brightly lit on bare ground: quicker to draw, and faults are easier to see. */
 function showPlain() {
-    const { scene, dragon, dwarves, fire, camera, renderer, composer } = board;
+    const { scene, dragon, dwarves, fire, camera, renderer, composer, weather } = board;
     const kept = new Set([dragon.figure, fire.points, ...dwarves.map((d) => d.figure)]);
     for (const object of scene.children) if (!object.isLight && !kept.has(object)) object.visible = false;
+    // the weather shows its own parts again in every frame; an older checkout (SOURCE) has none
+    for (const effect of Object.keys(weather?.effects || {})) weather.effects[effect] = false;
     scene.background = new THREE.Color("#3a4048");
     scene.fog.near = 1e5;
     scene.fog.far = 1e6;

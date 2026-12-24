@@ -512,7 +512,7 @@ const PLACES = [
     ...stakes([-4.75, 3.05], [-3.75, 4.25], 5, 121),
     ...stakes([2.6, 5.1], [3.9, 4.65], 4, 131),
 
-    // what burnt with the ground (see SCORCHED in valley.mjs)
+    // what burnt with the ground (see SCORCHED in valley-land.mjs)
     ["stakeBurnt", [4.95, -0.35], { turn: 1.2, pitch: 0.5 }],
     ["stakeBurnt", [-2.75, 4.95], { turn: 2.6, pitch: 0.7 }],
     ["stakeBurnt", [-2.3, 5.25], { turn: -0.6, pitch: 0.3, size: 0.8 }],
