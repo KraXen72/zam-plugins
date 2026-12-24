@@ -19,17 +19,17 @@ export const CROWN = 1.65;
  */
 export const DETAILS = {
     skin: { repeat: 5, bump: 0.3, shade: 0.25, rough: 0.62, metal: 0 },
-    steel: { repeat: 3.2, bump: 0.35, shade: 0.55, rough: 0.42, metal: 0.65 },
-    leather: { repeat: 5, bump: 0.8, shade: 0.6, rough: 0.66, metal: 0 },
-    mail: { repeat: 9, bump: 1.6, shade: 1.25, rough: 0.45, metal: 0.6 },
-    cloth: { repeat: 8, bump: 0.8, shade: 0.55, rough: 0.95, metal: 0 },
-    hair: { repeat: 4.5, bump: 1.4, shade: 0.9, rough: 0.8, metal: 0 },
+    steel: { repeat: 3.6, bump: 0.3, shade: 0.6, rough: 0.45, metal: 0.65 },
+    leather: { repeat: 5, bump: 0.7, shade: 0.6, rough: 0.66, metal: 0 },
+    mail: { repeat: 10, bump: 1.2, shade: 1.15, rough: 0.45, metal: 0.6 },
+    cloth: { repeat: 11, bump: 0.4, shade: 0.45, rough: 0.95, metal: 0 },
+    hair: { repeat: 7, bump: 0.7, shade: 0.75, rough: 0.8, metal: 0 },
     wood: { repeat: 3, bump: 0.6, shade: 0.6, rough: 0.75, metal: 0 },
 };
 
 /* ---- the detail pictures ------------------------------------------------------------------------- */
 
-const SIZE = 128;
+const SIZE = 256;
 
 /** Smooth noise that repeats after `across` bumps sideways and `down` bumps downwards; x and y run from 0 to 1. */
 function tilingNoise(across, down, seed) {
@@ -57,12 +57,19 @@ const HEIGHTS = {
         return (x, y) => 0.35 + 0.35 * large(x, y) + 0.3 * fine(x, y);
     },
     steel() {
-        // hammered, with scratches that run both ways and a few pits
-        const [dents, along, across, pits] = [tilingNoise(7, 7, 3), tilingNoise(3, 64, 4), tilingNoise(64, 4, 5), tilingNoise(40, 40, 6)];
-        return (x, y) => {
-            const scratch = Math.max(0, along(x, y) - 0.78) + Math.max(0, across(x, y) - 0.8);
-            return 0.3 + 0.45 * dents(x, y) + 1.6 * scratch - 1.6 * Math.max(0, pits(x, y) - 0.82);
-        };
+        // hammered and spotted, with bright scratches at every angle
+        const [dents, spots, fine] = [tilingNoise(7, 7, 3), tilingNoise(23, 23, 4), tilingNoise(90, 90, 5)];
+        const scratches = new Float32Array(SIZE * SIZE);
+        const random = tilingNoise(199, 5, 6);
+        for (let k = 0; k < 90; k++) {
+            const [x, y, turn, long, deep] = [0, 1, 2, 3, 4].map((n) => random(k / 199, n / 5));
+            const [dx, dy] = [Math.cos(turn * 7), Math.sin(turn * 7)];
+            for (let s = 0; s < 14 + 60 * long * long; s++) {
+                const at = ((Math.round(y * SIZE + dy * s) + SIZE * 2) % SIZE) * SIZE + ((Math.round(x * SIZE + dx * s) + SIZE * 2) % SIZE);
+                scratches[at] = 0.15 + 0.3 * deep;
+            }
+        }
+        return (x, y) => 0.2 + 0.35 * dents(x, y) + 0.2 * spots(x, y) + 0.12 * fine(x, y) - 0.9 * Math.max(0, spots(x, y) - 0.8) + scratches[y * SIZE * SIZE + x * SIZE];
     },
     leather() {
         const [grain, fine, folds] = [tilingNoise(26, 26, 7), tilingNoise(61, 61, 8), tilingNoise(5, 9, 9)];
@@ -85,12 +92,12 @@ const HEIGHTS = {
         };
     },
     cloth() {
-        const THREADS = 16;
+        const THREADS = 20;
         const [slub, worn] = [tilingNoise(9, 33, 10), tilingNoise(5, 5, 11)];
         return (x, y) => {
             const over = (Math.floor(x * THREADS) + Math.floor(y * THREADS)) % 2;
             const thread = over ? wave(x * THREADS - 0.25) : wave(y * THREADS - 0.25);
-            return 0.1 + 0.4 * thread + 0.25 * slub(x, y) + 0.3 * worn(x, y);
+            return 0.1 + 0.3 * thread + 0.25 * slub(x, y) + 0.4 * worn(x, y);
         };
     },
     hair() {

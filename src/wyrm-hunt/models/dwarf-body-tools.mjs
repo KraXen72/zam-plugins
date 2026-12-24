@@ -304,9 +304,15 @@ export class Sculpture {
         this.add(all.map((p) => ({ p, colour: paintAt(paint, p, normalize(sub(p, middle(p)))), kind: paint.kind })), faces, { crease: 0.9, ...options });
     }
 
-    /** A lock of hair through `points`: flat, widest a third of the way down, and pointed. `width` and `depth` are its half sizes; `up` is the way it faces. */
+    /**
+     * A lock of hair through `points`: flat, thin at its root, widest a little way down, and pointed.
+     * `width` and `depth` are its half sizes; `up` is the way it faces. It is dark at the root and
+     * light at the tip, and throws no shadow, which would only smudge the hair under it.
+     */
     lock(points, width, depth, paint, options = {}) {
-        this.tube(points, (t) => (t < 0.35 ? lerp(0.75, 1, t / 0.35) : 1 - 0.75 * ((t - 0.35) / 0.65) ** 1.5), paint, { sides: 4, squash: [width, depth], up: [0, 0, 1], crease: 1.2, ...options });
+        const [root, tip] = [points[0], points[points.length - 1]];
+        const colour = (p, n) => scale(paintAt(paint, p, n), lerp(0.62, 1.2, clamp(length(sub(p, root)) / length(sub(tip, root)))));
+        this.tube(points, (t) => (t < 0.35 ? lerp(0.4, 1, t / 0.35) : 1 - 0.7 * ((t - 0.35) / 0.65) ** 1.4), { ...paint, colour }, { sides: 4, squash: [width, depth], up: [0, 0, 1], crease: 1.2, shadows: false, ...options });
     }
 
     /** A braid through `points`, `radius` thick, with a bulge for every turn of its strands, and a tuft at its end. `tie`, a paint, puts a ring round that end. */

@@ -75,7 +75,7 @@ export function bodyWeights(point) {
  */
 export function skirtWeights(top, hem) {
     return (p) => {
-        const share = 0.49 * smoothstep(0.05, 0.8, (top - p[1]) / (top - hem));
+        const share = 0.49 * smoothstep(-0.05, 0.5, (top - p[1]) / (top - hem));
         const left = smoothstep(-0.13, 0.13, p[0]);
         return tidyWeights([["hips", 1 - share], ["upperleg.l", share * left], ["upperleg.r", share * (1 - left)]]);
     };
@@ -127,8 +127,8 @@ function torsoField(bulk) {
         { field: cone([0.03, 1.19, -0.035], [0.24 * w, 1.115, -0.015], 0.1, 0.115), soft: 0.06 },
         { field: cone([0, 1.1, -0.01], [0, 1.3, 0.01], 0.15, 0.125), soft: 0.05 },
         // the arm: a round shoulder, a forearm thicker than the upper arm
-        { field: ellipsoid([SHOULDER[0] + 0.055 * w, SHOULDER[1] - 0.005, 0], [0.145 * arm, 0.13 * arm, 0.135 * arm]), soft: 0.05 },
-        { field: cone(SHOULDER, ELBOW, 0.118 * arm, 0.092 * arm), soft: 0.03 },
+        { field: ellipsoid([SHOULDER[0] + 0.04 * w, SHOULDER[1] - 0.005, 0], [0.125 * arm, 0.12 * arm, 0.13 * arm]), soft: 0.05 },
+        { field: cone(SHOULDER, ELBOW, 0.106 * arm, 0.09 * arm), soft: 0.03 },
         { field: ellipsoid(add(mix(SHOULDER, ELBOW, 0.62), [0, 0.02, 0.012]), [0.1, 0.092 * arm, 0.1 * arm]), soft: 0.03 },
         { field: cone(ELBOW, mix(ELBOW, WRIST, 0.36), 0.09 * arm, 0.112 * arm), soft: 0.03 },
         { field: cone(mix(ELBOW, WRIST, 0.36), mix(ELBOW, WRIST, 0.95), 0.112 * arm, 0.072 * arm), soft: 0.03 },
@@ -138,8 +138,8 @@ function torsoField(bulk) {
 /** The hips and the legs down into the boots. */
 const legsField = union([
     { field: ellipsoid([0, 0.5, 0], [0.25, 0.12, 0.185]), soft: 0 },
-    { field: cone(HIP, KNEE, 0.13, 0.105), soft: 0.04 },
-    { field: cone(KNEE, ANKLE, 0.105, 0.085), soft: 0.03 },
+    { field: cone(HIP, KNEE, 0.112, 0.092), soft: 0.04 },
+    { field: cone(KNEE, ANKLE, 0.092, 0.08), soft: 0.03 },
 ]);
 
 /** A bare head: a heavy brow, a big nose, broad cheeks and a jaw that a beard hides. */
@@ -148,38 +148,38 @@ const headField = (() => {
         { field: ellipsoid([0, 1.5, -0.012], [0.158, 0.15, 0.178]), soft: 0 },
         { field: ellipsoid([0, 1.37, 0.035], [0.135, 0.13, 0.135]), soft: 0.06 },
         // brow, cheekbones, nose
-        { field: cone([0, 1.488, 0.152], [0.095, 1.482, 0.118], 0.034, 0.03), soft: 0.02 },
-        { field: ellipsoid([0.082, 1.41, 0.11], [0.05, 0.042, 0.05]), soft: 0.03 },
-        { field: cone([0, 1.47, 0.158], [0, 1.4, 0.205], 0.021, 0.038), soft: 0.015 },
-        { field: ellipsoid([0.032, 1.392, 0.178], [0.024, 0.022, 0.028]), soft: 0.014 },
+        { field: cone([0, 1.484, 0.158], [0.1, 1.478, 0.122], 0.036, 0.032), soft: 0.02 },
+        { field: ellipsoid([0.084, 1.405, 0.112], [0.05, 0.04, 0.05]), soft: 0.025 },
+        { field: cone([0, 1.47, 0.16], [0, 1.4, 0.212], 0.022, 0.042), soft: 0.015 },
+        { field: ellipsoid([0.036, 1.391, 0.182], [0.026, 0.024, 0.03]), soft: 0.014 },
         // ears
         { field: ellipsoid([0.163, 1.43, -0.01], [0.022, 0.052, 0.036]), soft: 0.012 },
         { field: ellipsoid([0.176, 1.455, -0.018], [0.014, 0.03, 0.026]), soft: 0.01 },
     ]);
-    const socket = ellipsoid([0.06, 1.442, 0.168], [0.036, 0.021, 0.04]);
+    const socket = ellipsoid([0.06, 1.44, 0.168], [0.036, 0.02, 0.046]);
     return (point) => {
         const p = [Math.abs(point[0]), point[1], point[2]];
         return -blend(-flesh(p), socket(p), 0.012);
     };
 })();
 /** Where his left eye sits. */
-export const EYE = [0.06, 1.44, 0.132];
+export const EYE = [0.06, 1.437, 0.126];
 
-/** A fist round what lies along GRIP. */
+/** A fist round what lies along GRIP, a little larger than life. */
 const handField = (() => {
     const [x, y] = GRIP;
     const palm = [x - 0.075, y + 0.052, 0];
     const parts = [
-        { field: ellipsoid(palm, [0.095, 0.05, 0.092]), soft: 0 },
+        { field: ellipsoid(palm, [0.1, 0.054, 0.102]), soft: 0 },
         { field: cone([WRIST[0] - 0.03, WRIST[1], 0], [x - 0.09, y + 0.054, 0], 0.066, 0.06), soft: 0.03 },
     ];
-    for (const [k, z] of [-0.066, -0.022, 0.022, 0.066].entries()) {
+    for (const [k, z] of [-0.075, -0.025, 0.025, 0.075].entries()) {
         const long = [0.9, 1, 1.03, 0.97][k];
         const knuckle = [x + 0.012, y + 0.062, z];
         const middle = [x + 0.056 * long, y + 0.012, z];
         const last = [x + 0.03, y - 0.045 * long, z * 0.97];
         const tip = [x - 0.026, y - 0.046, z * 0.95];
-        for (const [a, b, ra, rb] of [[knuckle, middle, 0.028, 0.0265], [middle, last, 0.0265, 0.0255], [last, tip, 0.0255, 0.023]]) parts.push({ field: cone(a, b, ra, rb), soft: 0.006 });
+        for (const [a, b, ra, rb] of [[knuckle, middle, 0.031, 0.03], [middle, last, 0.03, 0.029], [last, tip, 0.029, 0.026]]) parts.push({ field: cone(a, b, ra, rb), soft: 0.006 });
     }
     // the thumb lies along the front of the fist, over the fingers' tips
     for (const [a, b, ra, rb] of [[[x - 0.115, y + 0.035, 0.066], [x - 0.07, y - 0.022, 0.1], 0.036, 0.031], [[x - 0.07, y - 0.022, 0.1], [x - 0.004, y - 0.052, 0.094], 0.03, 0.025]]) parts.push({ field: cone(a, b, ra, rb), soft: 0.012 });
@@ -188,13 +188,13 @@ const handField = (() => {
 
 /** Which way a boot points: a little outwards. */
 const TOE_OUT = 0.16;
-/** A heavy boot with a thick sole, from below the knee down. */
+/** A heavy boot with a thick sole, open at the top just below the knee. */
 const bootField = (() => {
     const [x, , z] = ANKLE;
     /** A place on the foot: `aside` from its middle line, `up` from the ground, `ahead` of the ankle. */
     const at = (aside, up, ahead) => [x + aside * Math.cos(TOE_OUT) + ahead * Math.sin(TOE_OUT), up, z + ahead * Math.cos(TOE_OUT) - aside * Math.sin(TOE_OUT)];
     const upper = union([
-        { field: cone([KNEE[0], 0.3, KNEE[2]], at(0, 0.15, -0.005), 0.112, 0.092), soft: 0 },
+        { field: cone([KNEE[0], 0.27, KNEE[2] - 0.004], at(0, 0.15, -0.005), 0.1, 0.092), soft: 0 },
         { field: ellipsoid(at(0, 0.085, -0.035), [0.092, 0.095, 0.098]), soft: 0.04 },
         { field: cone(at(0, 0.105, 0.02), at(0.004, 0.066, 0.17), 0.092, 0.08), soft: 0.04 },
         { field: ellipsoid(at(0.004, 0.066, 0.2), [0.098, 0.078, 0.092]), soft: 0.03 },
@@ -206,7 +206,7 @@ const bootField = (() => {
     return (p) => {
         const slab = Math.max(sole(p), p[1] - 0.034);
         // flat on the ground, and open at the top
-        return Math.max(Math.min(upper(p), slab), -p[1], p[1] - 0.33);
+        return Math.max(Math.min(upper(p), slab), -p[1], p[1] - 0.285);
     };
 })();
 const bootWeights = (p) => {
@@ -242,9 +242,9 @@ export class DwarfBody extends Sculpture {
         this.skin(this.torso, { min: [-0.74, 0.38, -reach], max: [0.74, 1.3, reach], cell: 0.013, triangles, paint, press });
     }
 
-    /** Hips and legs, which go down into the boots. */
-    addLegs({ paint, triangles = 260 }) {
-        this.skin(this.legs, { min: [-0.36, 0.12, -0.28], max: [0.36, 0.66, 0.28], cell: 0.013, triangles, paint });
+    /** Hips and legs, which go down into the boots. A skirt hides them above `top`: what is left out there cannot come through it when he runs. */
+    addLegs({ paint, top = 0.66, triangles = 260 }) {
+        this.skin((p) => Math.max(this.legs(p), p[1] - top), { min: [-0.36, 0.12, -0.28], max: [0.36, 0.66, 0.28], cell: 0.013, triangles, paint });
     }
 
     /** Both boots: `sole` paints the lowest 0.034. */
@@ -273,9 +273,9 @@ export class DwarfBody extends Sculpture {
     /** Eyes that catch the light: a dull white with an iris and a pupil. */
     addEyes(iris) {
         const out = normalize([0.1, -0.05, 1]);
-        const radius = 0.031;
+        const radius = 0.027;
         const sides = 7;
-        const rings = [[0, rgb("#050505")], [0.2, rgb("#050505")], [0.24, iris], [0.5, scale(iris, 0.6)], [0.56, rgb("#a99f90")], [1.25, rgb("#6d5a4e")]];
+        const rings = [[0, rgb("#050505")], [0.26, rgb("#050505")], [0.3, iris], [0.62, scale(iris, 0.45)], [0.68, rgb("#8f8474")], [1.25, rgb("#3d2c24")]];
         const points = rings.flatMap(([tilt, colour]) =>
             Array.from({ length: tilt ? sides : 1 }, (_, k) => {
                 const turn = (k / sides) * Math.PI * 2;
@@ -294,10 +294,11 @@ export class DwarfBody extends Sculpture {
 
     /**
      * A beard from the cheeks to `end`, lying `lift` above what it hangs over (armour, say), `width`
-     * times as wide as the plain one. Locks of hair in the paints `tones` break up its outline;
+     * times as wide as the plain one. Two rows of `locks` locks of hair each, in the paints `tones`,
+     * break up its outline;
      * `moustache` and `brows` can be left out.
      */
-    addBeard({ paint, tones = [paint], end = 0.62, width = 1, lift = 0.015, triangles = 420, locks = 9, moustache = true, brows = true, seed = 3 }) {
+    addBeard({ paint, tones = [paint], end = 0.62, width = 1, lift = 0.015, triangles = 340, locks = 9, moustache = true, brows = true, seed = 3 }) {
         /** The middle of the beard's back at height `y`: on his chest. */
         const lying = (y) => surfaceFrom(this.torso, [0, y, 0], [0, 0, 1], lift)[2];
         const rows = [
@@ -318,11 +319,7 @@ export class DwarfBody extends Sculpture {
             const across = p[0] / mass.line(clamp(mass.at(p), 0.001, mass.extent - 0.001)).width;
             return Math.sin(across * 9 + 1.4 * Math.sin(s * 7 + across * 2)) * 0.007 * smoothstep(0.1, 0.35, s);
         };
-        const beard = (p) => {
-            const d = mass(p) - strands(p);
-            // the mouth: a shadow under the moustache
-            return d;
-        };
+        const beard = (p) => mass(p) - strands(p);
         this.beard = beard;
         const bottom = end - 0.05;
         this.skin(beard, { min: [-0.26 * width, bottom, -0.02], max: [0.26 * width, 1.5, 0.44], cell: 0.011, triangles, paint: () => paint, weights: beardWeights });
@@ -330,34 +327,39 @@ export class DwarfBody extends Sculpture {
         const random = seededRandom(seed);
         const tone = () => tones[Math.floor(random() * tones.length)];
         const lay = (points, half, deep, colour = tone()) => this.lock(points, half, deep, colour, { both: false, weights: (p) => beardWeights(p) });
-        for (let i = 0; i < locks; i++) {
-            const across = locks > 1 ? (i / (locks - 1)) * 2 - 1 : 0;
-            const from = lerp(1.24, 1.08, random()) - 0.05 * Math.abs(across);
-            const to = lerp(end - 0.035, 1.0, Math.abs(across) ** 1.4 * 0.75) + (random() - 0.5) * 0.06;
-            const points = [0, 0.33, 0.66, 1].map((t) => {
-                const y = lerp(from, to, t);
-                const s = mass.line(clamp(mass.at([0, y, lying(clamp(y, end, 1.16))]), 0.001, mass.extent - 0.001));
-                const x = across * s.width * lerp(0.86, 1, t) + 0.012 * Math.sin(t * 5 + i * 2);
-                const front = surfaceFrom(beard, [x * 0.9, Math.max(y, end + 0.02), s.point[2]], [0, 0, 1], t < 0.9 ? 0.002 : 0.004);
-                return [x, y, front[2]];
-            });
-            lay(points, lerp(0.034, 0.024, Math.abs(across)) * width, 0.016);
-        }
+        // the lower row first, for the upper one to lie over its roots
+        for (const upper of [false, true])
+            for (let i = 0; i < locks - (upper ? 0 : 1); i++) {
+                const across = ((i + (upper ? 0.5 : 1)) / locks) * 2 - 1;
+                const from = (upper ? 1.27 : lerp(1.16, end, 0.32)) - 0.04 * random();
+                const to = upper ? lerp(1.16, end, 0.62 + 0.25 * random() - 0.3 * Math.abs(across)) : lerp(end - 0.05, 0.9, Math.abs(across) ** 1.5) + (random() - 0.5) * 0.05;
+                const sway = (random() - 0.5) * 0.03;
+                const points = [0, 0.3, 0.65, 1].map((t) => {
+                    const y = lerp(from, to, t);
+                    const inside = clamp(y, end + 0.02, 1.3);
+                    const s = mass.line(clamp(mass.at([0, inside, lying(clamp(y, end, 1.16))]), 0.001, mass.extent - 0.001));
+                    const x = across * s.width * 0.97 + sway * Math.sin(t * 6 + i);
+                    const front = surfaceFrom(beard, [x * 0.92, inside, s.point[2]], [0, 0, 1], t === 0 ? -0.012 : 0.004);
+                    return [x, y, front[2]];
+                });
+                lay(points, lerp(0.034, 0.026, Math.abs(across)) * width, 0.017);
+            }
         if (moustache)
             for (const side of [1, -1]) {
                 const sweep = (dx, dy, dz) => [side * dx * width, dy, dz];
                 lay([sweep(0.006, 1.362, 0.2), sweep(0.05, 1.355, 0.2), sweep(0.098, 1.31, 0.188), sweep(0.125, 1.235, 0.205), sweep(0.128, 1.17, 0.225)], 0.034, 0.024, tones[0]);
                 lay([sweep(0.012, 1.355, 0.195), sweep(0.045, 1.33, 0.212), sweep(0.07, 1.27, 0.222), sweep(0.075, 1.19, 0.245)], 0.03, 0.022, tones[tones.length - 1]);
             }
-        if (brows) this.lock([[0.018, 1.482, 0.182], [0.06, 1.497, 0.168], [0.108, 1.49, 0.13], [0.142, 1.462, 0.09]], 0.018, 0.016, tones[0], { up: [0, 0, 1], weights: rigid("head") });
+        if (brows) this.lock([[0.012, 1.468, 0.19], [0.055, 1.486, 0.182], [0.1, 1.482, 0.15], [0.135, 1.455, 0.118]], 0.02, 0.018, tones[0], { up: [0, 0, 1], weights: rigid("head") });
     }
 
     /**
      * A skirt or tabard that hangs from height `top` to `hem`, round the angles `from` to `to` (0
      * is his front, growing to his left; leave them out for all round). `flare` is how far it
-     * stands out at the hem, `folds` how deep it is gathered, and `torn` how ragged its hem is.
+     * stands out at the hem, `folds` how deep it is gathered, and `torn` how ragged its hem is. The
+     * knees are at 0.29: below that a skirt needs a slit in front, or they come through as he runs.
      */
-    addSkirt({ top = 0.58, hem = 0.27, from = 0, to = 2 * Math.PI, columns = 30, rows = 4, flare = 0.075, folds = 0.016, torn = 0.05, lift = 0.02, seed = 1, paint, both = false, ...options }) {
+    addSkirt({ top = 0.58, hem = 0.3, from = 0, to = 2 * Math.PI, columns = 30, rows = 5, flare = 0.09, folds = 0.016, torn = 0.05, lift = 0.02, seed = 1, paint, both = false, ...options }) {
         const closed = to - from > 6.28;
         const random = seededRandom(seed);
         const angles = Array.from({ length: columns }, (_, c) => lerp(from, to, c / (closed ? columns : columns - 1)));
@@ -382,7 +384,7 @@ export class DwarfBody extends Sculpture {
      * the dome they lie on ([sideways, up, forward and back]) and `spreadOut` how far round the arm
      * they reach, in radians to each side of its top.
      */
-    addPauldrons({ paint, rim, layers = 3, size = [0.2, 0.165, 0.175], centre = [0.245, 1.1, 0], spreadOut = 1.75, from = -0.75, to = 1.2, thickness = 0.018, columns = 7, ...options }) {
+    addPauldrons({ paint, rim, layers = 3, size = [0.165, 0.155, 0.17], centre = [0.225, 1.1, 0], spreadOut = 1.75, from = -0.85, to = 1.1, thickness = 0.018, columns = 7, ...options }) {
         const each = (to - from) / (layers - 0.35);
         for (let i = 0; i < layers; i++) {
             const start = from + i * each * 0.95;
