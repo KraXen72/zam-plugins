@@ -3,7 +3,7 @@
 //
 //   node src/wyrm-hunt/anim/run.mjs rig [clip] [t]       bone positions in the rest pose, or in a clip at time t, as JSON
 //   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); env FRAMES=n SIZE=px, or AT=seconds for one moment
-//   node src/wyrm-hunt/anim/run.mjs dwarf [clip,clip] [0-2]   a contact sheet PNG of a dwarf's clips, one per row (0 Archer, 1 Warden, 2 Netter); env FRAMES=n SIZE=px
+//   node src/wyrm-hunt/anim/run.mjs dwarf [clip,clip] [0-2]   a contact sheet PNG of a dwarf's clips, one per row (0 Archer, 1 Warden, 2 Netter); env FRAMES=n SIZE=px, EYE=x,y,z for where the camera stands
 //   node src/wyrm-hunt/anim/run.mjs falls [0-2]           makes the dwarves' deaths (falls.js) with a contact sheet of each; without a number it also records them in dwarf-falls.json
 //   node src/wyrm-hunt/anim/run.mjs record                records the dragon's clips and the Archer's reload in clips.json, which the game plays; run it after changing them
 //   node src/wyrm-hunt/anim/run.mjs check [clip]          clipping, ground, sliding and jerk faults, worst first (no clip: every clip; env LIMIT=n faults each)
@@ -12,12 +12,11 @@
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
 // WYRM_GPU=1 draws on the graphics card (see ../browser.mjs).
 import { build } from "esbuild";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser } from "../browser.mjs";
-import { inlineModelSource } from "../model-source.mjs";
+import { inlineModelSource, modelCacheName } from "../model-source.mjs";
 import { sourceHash } from "./source-hash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,11 +24,9 @@ const root = join(here, "..", "..", "..");
 const out = join(root, "_artifacts", "anim");
 mkdirSync(out, { recursive: true });
 
-/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached; its name comes from the build script and the dragon, as in build.mjs. */
+/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached. */
 export function cachedModels(folder = join(here, "..")) {
-    const hash = createHash("sha256");
-    for (const file of ["build.mjs", "models/dragon.glb"]) hash.update(readFileSync(join(folder, file)));
-    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", `assets-${hash.digest("hex").slice(0, 16)}.js`);
+    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", modelCacheName(folder));
     if (!existsSync(path)) throw new Error(`no cached models: run node ${join(folder, "build.mjs")} once`);
     return readFileSync(path, "utf8");
 }
@@ -97,7 +94,7 @@ async function main() {
             const url = await page.evaluate(([name, o]) => window.harness.sheet(name, JSON.parse(o)), [clip || null, JSON.stringify(options)]);
             console.log(savePng("sheet-" + (clip || "rest"), url));
         } else if (command === "dwarf") {
-            const options = { frames: Number(process.env.FRAMES) || undefined, size: Number(process.env.SIZE) || undefined };
+            const options = { frames: Number(process.env.FRAMES) || undefined, size: Number(process.env.SIZE) || undefined, eye: process.env.EYE?.split(",").map(Number) };
             const url = await page.evaluate(([names, i, o]) => window.harness.dwarfSheet(names, i, JSON.parse(o)), [clip.split(","), Number(extra) || 0, JSON.stringify(options)]);
             console.log(savePng("dwarf-" + clip.split(",")[0], url));
         } else if (command === "falls") {

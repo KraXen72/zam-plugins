@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
+import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 
@@ -63,12 +63,7 @@ export const cardArtMethods = {
         for (const c of m.barbarian.animations) clips[c.name] = c;
 
         const dwarf = (i, clip, t, x = 0, yaw = 0) => {
-            const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
-            if (i === 1) {
-                addHorns(bones);
-                tuckBeard(root.getObjectByName("Barbarian_Head"));
-            }
-            if (i === 2) addWornNet(bones);
+            const { root } = buildDwarf(m, i);
             const mixer = new THREE.AnimationMixer(root);
             mixer.clipAction(clips[clip]).play();
             mixer.setTime(t * clips[clip].duration);
@@ -116,8 +111,8 @@ export const cardArtMethods = {
             const n = this.makeNet();
             n.visible = true;
             // flying open beside the Netter, its mesh turned towards the viewer
-            n.scale.setScalar(0.5);
-            n.position.set(1.3, 1.0, 0.2);
+            n.scale.setScalar(0.21);
+            n.position.set(0.55, 0.42, 0.08);
             n.rotation.set(1.15, 0, -0.35);
             return n;
         };
@@ -129,7 +124,7 @@ export const cardArtMethods = {
         // crossbow aimed, a dwarf crouched behind his shield.
         const shots = {
             side0: [() => [dragon("roar", 1.5)], [0.55, 0.25, 1]],
-            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1]],
+            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -0.65, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 0.65, -0.25)], [0.15, 0.15, 1]],
             move: [() => [dragon("land", 0.3)], [1, 0.3, 0.6]],
             flight: [() => [dragon("fly", 0.1)], [0.45, -0.05, 1], { air: true }],
             // seen from above the head, so its eye shows open
@@ -138,9 +133,9 @@ export const cardArtMethods = {
             guard: [() => [dragon("guard", 0.6)], [0.35, 0.2, 1]],
             // Step shares its cards with Shield and Strike: the Warden, with shield and axe, steps forward
             step: [() => [dwarf(1, "Walking_A", 0.3)], [0.6, 0.25, 1]],
-            march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1]],
+            march: [() => [dwarf(1, "Walking_A", 0.1, -0.6), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 0.6)], [0.5, 0.2, 1]],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.28)], [0.6, -0.05, 1]],
-            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Slice", 0.38, 0.9, -0.3)], [0.3, 0.2, 1]],
+            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.4, 0.3), dwarf(2, "Dualwield_Melee_Attack_Slice", 0.38, 0.4, -0.3)], [0.3, 0.2, 1]],
             crossbow: [() => [dwarf(0, "2H_Ranged_Aiming", 0.5)], [0.45, 0.1, 1]],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1]],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.2, 0.05, 1]],
@@ -178,9 +173,9 @@ export const cardArtMethods = {
         scene.add(group);
         group.updateMatrixWorld(true);
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
-        const box = boundsOf(group);
-        // the bounds come from the bones, which stop at the neck: leave room for the heads
-        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : 0.4);
+        // the dragon's bones reach all through it, a dwarf's stop at his neck and know nothing of his helmet
+        const box = dragonSide ? boundsOf(group) : new THREE.Box3().setFromObject(group, true);
+        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : side ? 0.22 : 0);
         const centre = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = Math.max(size.y, size.x / cam.aspect, size.z * 0.6);

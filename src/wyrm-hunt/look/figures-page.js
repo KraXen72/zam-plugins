@@ -261,8 +261,8 @@ function headsTall(i) {
 
 /**
  * How wide dwarf i is at the height of his shoulders in his idle stance, as a share of his height:
- * his armour, and his arms as far as they are up there. It is taken along the line through his
- * shoulder joints, since he stands half turned.
+ * his armour and his upper arms. His elbows do not count: he holds them out nearly as high. It is
+ * taken along the line through his shoulder joints, since he stands half turned.
  */
 function shoulderShare(i) {
     const { root } = dwarf(i);
@@ -271,7 +271,7 @@ function shoulderShare(i) {
     const across = left.clone().sub(right).normalize();
     let [least, most] = [Infinity, -Infinity];
     eachSkinnedVertex(root, (point, bone) => {
-        if (kindOfBone(bone) === HEAD || Math.abs(point.y - middle.y) > 0.07) return;
+        if (kindOfBone(bone) === HEAD || /^(lowerarm|wrist|hand)/.test(bone.name) || Math.abs(point.y - middle.y) > 0.07) return;
         const along = point.sub(middle).dot(across);
         least = Math.min(least, along);
         most = Math.max(most, along);
