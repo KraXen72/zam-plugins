@@ -6,22 +6,26 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { dwarfClips, modelBytes } from "wyrm-assets";
+import { dwarfClips, modelBytes, modelNames } from "wyrm-assets";
 import { readClip } from "../anim/recording.js";
+import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 
-/** Loads every model. `onModel(loaded, total)` is called after each one. */
+/**
+ * Loads every model. `onModel(loaded, total)` is called after each one. `sculpted` holds the
+ * dwarves' own models by dwarf index, and nothing for one who is still put together from parts.
+ */
 export async function loadModels(onModel) {
-    const names = ["dragon", "barbarian", "knight", "rogue", "scenery"];
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let loaded = 0;
     const load = async (name) => {
         const model = await loader.parseAsync(await modelBytes(name), "");
         loaded++;
-        onModel?.(loaded, names.length);
-        return model;
+        onModel?.(loaded, modelNames.length);
+        return [name, model];
     };
-    const [dragon, barbarian, knight, rogue, scenery] = await Promise.all(names.map(load));
+    const { dragon, barbarian, knight, rogue, scenery, ...others } = Object.fromEntries(await Promise.all(modelNames.map(load)));
+    const sculpted = DWARF_MODELS.map((name) => others[name] && dressDwarf(others[name]));
     // the build keeps the clips apart from the model they came in, because they take less room that way
     barbarian.animations = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
     const pieces = {};
@@ -29,7 +33,7 @@ export async function loadModels(onModel) {
     mossify(scenery.scene);
     simplifyMaterials(scenery.scene);
     weather(scenery.scene);
-    return { dragon, barbarian, knight, rogue, pieces };
+    return { dragon, barbarian, knight, rogue, sculpted, pieces };
 }
 
 /**
@@ -192,10 +196,11 @@ function mossify(scene) {
 }
 
 /**
- * Builds a dwarf on the Barbarian's skeleton from parts of the three KayKit characters.
- * Skinned parts are bound to the Barbarian's bones; rigid parts hang off the bone they came from.
+ * Builds dwarf `i` on the Barbarian's skeleton: his own model if he has one, or else parts of the
+ * three KayKit characters. Skinned parts are bound to the Barbarian's bones; rigid parts hang off
+ * the bone they came from.
  */
-export function assembleDwarf(m, parts) {
+function assembleDwarf(m, i) {
     const root = cloneSkinned(m.barbarian.scene);
     const bones = {};
     root.traverse((o) => {
@@ -207,16 +212,20 @@ export function assembleDwarf(m, parts) {
     });
     strip.forEach((o) => o.removeFromParent());
     const sources = [m.barbarian, m.knight, m.rogue];
+    let parts = DWARF_PARTS[i];
+    if (m.sculpted[i]) {
+        const own = m.sculpted[i].scene.getObjectsByProperty("isMesh", true).map((mesh) => mesh.name);
+        // a weapon that his model lacks is still the old one
+        parts = [...own, ...parts.filter((name) => DWARF_WEAPONS.includes(name) && !own.includes(name))];
+        sources.unshift(m.sculpted[i]);
+    }
     let skinParent = null;
     m.barbarian.scene.traverse((o) => {
         if (o.isSkinnedMesh && !skinParent) skinParent = o.parent.name;
     });
     for (const name of parts) {
         let src = null;
-        for (const s of sources)
-            s.scene.traverse((o) =>
-                o.name === name && o.isMesh ? (src = o) : null,
-            );
+        for (const s of sources) src ||= s.scene.getObjectsByProperty("isMesh", true).find((o) => o.name === name);
         if (!src) throw new Error("missing model part " + name);
         if (src.isSkinnedMesh) {
             const mesh = new THREE.SkinnedMesh(src.geometry, src.material);
@@ -265,7 +274,9 @@ const skinnedMaterials = new Map();
  * skinned mesh per material that `materialFor(material, geometry)` returns.
  */
 function mergeSkinned(root, skinned, rigid, materialFor) {
-    // the skeletons of the merged meshes; a part joins one whose bind pose matches its own
+    // the bones stand in their rest pose now, which is the pose the skeletons are bound in
+    root.updateMatrixWorld(true);
+    // the skeletons of the merged meshes; a part joins one whose bones and bind pose match its own
     const skeletons = [];
     const groups = new Map();
     const add = (mesh, skeleton, geometry) => {
@@ -280,9 +291,11 @@ function mergeSkinned(root, skinned, rigid, materialFor) {
         let transform = null;
         for (const candidate of skeletons) if ((transform = bindTransform(mesh, (skeleton = candidate)))) break;
         if (!transform) {
-            skeleton = new THREE.Skeleton(mesh.skeleton.bones, mesh.skeleton.boneInverses);
+            // bound in the units of the dwarf himself: those of a compressed mesh are its own
+            skeleton = new THREE.Skeleton(mesh.skeleton.bones);
+            transform = bindTransform(mesh, skeleton);
+            if (!transform) throw new Error(mesh.name + " was not modelled in the skeleton's rest pose");
             skeletons.push(skeleton);
-            transform = mesh.bindMatrix;
         }
         const geometry = floatGeometry(mesh.geometry).applyMatrix4(transform);
         const { skinIndex, skinWeight } = mesh.geometry.attributes;
@@ -345,12 +358,14 @@ function bindTransform(mesh, skeleton) {
 }
 
 /**
- * Builds dwarf `i` as the board shows it: the assembled parts, the Warden's horns and tucked
- * beard, the net on the Netter's back, scaled to DWARF_HEIGHT and standing on its miniature base.
+ * Builds dwarf `i` for the board and for the card pictures: the assembled parts, the net on the
+ * Netter's back, the string of the Archer's crossbow, scaled to DWARF_HEIGHT. His soles are at
+ * the origin of `root` and he faces +Z.
  */
-export function buildDwarfFigure(m, i, colour) {
-    const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
-    if (i === 1) {
+export function buildDwarf(m, i) {
+    const { root, bones } = assembleDwarf(m, i);
+    const isSculpted = Boolean(m.sculpted[i]);
+    if (i === 1 && !isSculpted) {
         addHorns(bones);
         tuckBeard(root.getObjectByName("Barbarian_Head"));
     }
@@ -358,8 +373,14 @@ export function buildDwarfFigure(m, i, colour) {
     if (i === 0) addBowstring(root.getObjectByName("2H_Crossbow"));
     const box = new THREE.Box3().setFromObject(root, true);
     mergeParts(root);
-    const k = DWARF_HEIGHT / (box.max.y - box.min.y);
-    root.scale.setScalar(k);
+    // the sculpted dwarves share one scale: their helmets rise above DWARF_HEIGHT and do not shrink them
+    root.scale.setScalar(DWARF_HEIGHT / (isSculpted ? CROWN : box.max.y - box.min.y));
+    return { root, bones };
+}
+
+/** Dwarf `i` as the board shows him, standing on his miniature base. */
+export function buildDwarfFigure(m, i, colour) {
+    const { root, bones } = buildDwarf(m, i);
     // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
     root.rotation.order = "YXZ";
     root.position.y = 0.09;
@@ -435,7 +456,7 @@ export function boltMesh() {
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
-export function addHorns(bones) {
+function addHorns(bones) {
     const head = bones.head;
     if (!head) return;
     const mat = new THREE.MeshStandardMaterial({
@@ -459,7 +480,7 @@ export function addHorns(bones) {
  * it is, so the goatee does not poke through the guard. The head's geometry is copied first,
  * since the other dwarves share it.
  */
-export function tuckBeard(head) {
+function tuckBeard(head) {
     if (!head) return;
     const geo = head.geometry.clone();
     const pos = geo.attributes.position;
@@ -493,7 +514,7 @@ export const WORN_NET = "worn-net";
  * ropes and stone weights of the net that lands on the dragon (see buildNet), in larger meshes
  * that still show at the board's distance. It flares wider than he is, to show from the front too.
  */
-export function addWornNet(bones) {
+function addWornNet(bones) {
     const chest = bones.chest;
     if (!chest) return;
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
@@ -534,8 +555,11 @@ export function addWornNet(bones) {
     chest.add(net);
 }
 
-/** Every dwarf's parts, by dwarf index (Archer, Warden, Netter). */
-export const DWARF_PARTS = [
+/** The parts in the hand slots; a sculpted dwarf takes those his model lacks from the old ones. */
+const DWARF_WEAPONS = ["2H_Crossbow", "Barbarian_Round_Shield", "1H_Axe", "1H_Axe_Offhand"];
+
+/** The parts of every dwarf without a model of his own, by dwarf index (Archer, Warden, Netter). */
+const DWARF_PARTS = [
     [
         "Knight_ArmLeft",
         "Knight_ArmRight",
@@ -749,12 +773,12 @@ export function buildDragon(m) {
 }
 
 /**
- * A copy of a geometry with plain float position, normal and uv attributes. The
+ * A copy of a geometry with plain float position, normal, uv and color attributes. The
  * compressed models store them as quantized integers, which cannot be merged with others.
  */
 export function floatGeometry(src) {
     const geo = new THREE.BufferGeometry();
-    for (const name of ["position", "normal", "uv"]) {
+    for (const name of ["position", "normal", "uv", "color"]) {
         const attr = src.attributes[name];
         if (!attr) continue;
         const out = new Float32Array(attr.count * attr.itemSize);

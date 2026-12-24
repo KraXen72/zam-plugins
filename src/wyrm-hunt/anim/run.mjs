@@ -12,12 +12,11 @@
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
 // WYRM_GPU=1 draws on the graphics card (see ../browser.mjs).
 import { build } from "esbuild";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser } from "../browser.mjs";
-import { inlineModelSource } from "../model-source.mjs";
+import { inlineModelSource, modelCacheName } from "../model-source.mjs";
 import { sourceHash } from "./source-hash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,11 +24,9 @@ const root = join(here, "..", "..", "..");
 const out = join(root, "_artifacts", "anim");
 mkdirSync(out, { recursive: true });
 
-/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached; its name comes from the build script and the dragon, as in build.mjs. */
+/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached. */
 export function cachedModels(folder = join(here, "..")) {
-    const hash = createHash("sha256");
-    for (const file of ["build.mjs", "models/dragon.glb"]) hash.update(readFileSync(join(folder, file)));
-    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", `assets-${hash.digest("hex").slice(0, 16)}.js`);
+    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", modelCacheName(folder));
     if (!existsSync(path)) throw new Error(`no cached models: run node ${join(folder, "build.mjs")} once`);
     return readFileSync(path, "utf8");
 }

@@ -65,7 +65,8 @@ export const ASSETS = {
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "flat/{dwarf*,card-*}.avif"],
+        // the dwarves' own models are ours, on this pack's skeleton
+        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "models/dwarf-*.glb", "flat/{dwarf*,card-*}.avif"],
     },
     hexagons: {
         use: "Valley tiles and scenery",

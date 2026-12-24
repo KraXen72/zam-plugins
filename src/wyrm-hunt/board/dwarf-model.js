@@ -1,0 +1,206 @@
+// The sculpted dwarves' models (models/dwarf-*.mjs) on the board: how they load, and the one
+// material all of them share. The colours and soft shadows come with the vertices; the grain of
+// steel, leather, mail and cloth are small tiling pictures made here, laid on without texture
+// coordinates.
+
+import * as THREE from "three";
+
+/** The names of the dwarves' own models, by dwarf index. One that the build did not find is not among the loaded models. */
+export const DWARF_MODELS = ["dwarfArcher", "dwarfWarden", "dwarfNetter"];
+
+/** How high the crown of a sculpted dwarf's bare head is in his model's units; helmets, crests and horns rise above it. */
+export const CROWN = 1.65;
+
+/**
+ * What a dwarf can be made of. The vertices carry the place in this list. `repeat` is how often the
+ * detail picture repeats along one unit of the model's height on the board, `bump` how far its light
+ * and dark stand apart as relief, `shade` how strongly it darkens and lightens the colour, and
+ * `rough` and `metal` how it reflects.
+ */
+export const DETAILS = {
+    skin: { repeat: 5, bump: 0.3, shade: 0.25, rough: 0.62, metal: 0 },
+    steel: { repeat: 3.2, bump: 0.35, shade: 0.55, rough: 0.42, metal: 0.65 },
+    leather: { repeat: 5, bump: 0.8, shade: 0.6, rough: 0.66, metal: 0 },
+    mail: { repeat: 9, bump: 1.6, shade: 1.25, rough: 0.45, metal: 0.6 },
+    cloth: { repeat: 8, bump: 0.8, shade: 0.55, rough: 0.95, metal: 0 },
+    hair: { repeat: 4.5, bump: 1.4, shade: 0.9, rough: 0.8, metal: 0 },
+    wood: { repeat: 3, bump: 0.6, shade: 0.6, rough: 0.75, metal: 0 },
+};
+
+/* ---- the detail pictures ------------------------------------------------------------------------- */
+
+const SIZE = 128;
+
+/** Smooth noise that repeats after `across` bumps sideways and `down` bumps downwards; x and y run from 0 to 1. */
+function tilingNoise(across, down, seed) {
+    const values = new Float32Array(across * down);
+    let s = seed * 7919 + 1;
+    for (let i = 0; i < values.length; i++) values[i] = (s = (s * 16807) % 2147483647) / 2147483647;
+    const ease = (t) => t * t * (3 - 2 * t);
+    return (x, y) => {
+        const [fx, fy] = [x * across, y * down];
+        const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+        const [tx, ty] = [ease(fx - ix), ease(fy - iy)];
+        const at = (a, b) => values[(b % down) * across + (a % across)];
+        const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx;
+        const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
+        return top + (bottom - top) * ty;
+    };
+}
+
+const wave = (x) => 0.5 + 0.5 * Math.sin(x * Math.PI * 2);
+
+/** How high each material stands at (x, y), both from 0 to 1, from 0 to 1: high is light, low is dark. */
+const HEIGHTS = {
+    skin() {
+        const [large, fine] = [tilingNoise(6, 6, 1), tilingNoise(31, 31, 2)];
+        return (x, y) => 0.35 + 0.35 * large(x, y) + 0.3 * fine(x, y);
+    },
+    steel() {
+        // hammered, with scratches that run both ways and a few pits
+        const [dents, along, across, pits] = [tilingNoise(7, 7, 3), tilingNoise(3, 64, 4), tilingNoise(64, 4, 5), tilingNoise(40, 40, 6)];
+        return (x, y) => {
+            const scratch = Math.max(0, along(x, y) - 0.78) + Math.max(0, across(x, y) - 0.8);
+            return 0.3 + 0.45 * dents(x, y) + 1.6 * scratch - 1.6 * Math.max(0, pits(x, y) - 0.82);
+        };
+    },
+    leather() {
+        const [grain, fine, folds] = [tilingNoise(26, 26, 7), tilingNoise(61, 61, 8), tilingNoise(5, 9, 9)];
+        return (x, y) => 0.25 + 0.35 * grain(x, y) + 0.15 * fine(x, y) + 0.35 * folds(x, y) - 0.5 * Math.max(0, 0.12 - Math.abs(folds(x, y) - 0.5)) * 4;
+    },
+    mail() {
+        // rows of rings, each hanging through two of the row above
+        const RINGS = 6;
+        return (x, y) => {
+            let height = 0;
+            for (const row of [0, 1]) {
+                const v = y * RINGS + row * 0.5;
+                const u = x * RINGS + row * 0.5;
+                const [a, b] = [u - Math.floor(u) - 0.5, v - Math.floor(v) - 0.5];
+                const ring = 1 - Math.abs(Math.hypot(a, b * 1.1) - 0.38) / 0.13;
+                // the upper half of a ring lies over the row above, the lower half under it
+                height = Math.max(height, ring * (0.75 + 0.5 * b * (row ? -1 : 1)));
+            }
+            return Math.min(1, Math.max(0, height));
+        };
+    },
+    cloth() {
+        const THREADS = 16;
+        const [slub, worn] = [tilingNoise(9, 33, 10), tilingNoise(5, 5, 11)];
+        return (x, y) => {
+            const over = (Math.floor(x * THREADS) + Math.floor(y * THREADS)) % 2;
+            const thread = over ? wave(x * THREADS - 0.25) : wave(y * THREADS - 0.25);
+            return 0.1 + 0.4 * thread + 0.25 * slub(x, y) + 0.3 * worn(x, y);
+        };
+    },
+    hair() {
+        const [strands, fine, clumps] = [tilingNoise(22, 2, 12), tilingNoise(58, 3, 13), tilingNoise(6, 2, 14)];
+        return (x, y) => 0.45 * strands(x, y) + 0.3 * fine(x, y) + 0.3 * clumps(x, y);
+    },
+    wood() {
+        const [grain, fine] = [tilingNoise(14, 2, 15), tilingNoise(48, 4, 16)];
+        return (x, y) => 0.15 + 0.5 * grain(x, y) + 0.35 * fine(x, y);
+    },
+};
+
+let details = null;
+
+/** The detail pictures as one layered texture, a layer per entry of DETAILS, made the first time a dwarf needs them. */
+function detailTexture() {
+    if (details) return details;
+    const names = Object.keys(DETAILS);
+    const data = new Uint8Array(SIZE * SIZE * names.length);
+    names.forEach((name, layer) => {
+        const height = HEIGHTS[name]();
+        for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) data[(layer * SIZE + j) * SIZE + i] = 255 * Math.min(1, Math.max(0, height(i / SIZE, j / SIZE)));
+    });
+    details = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
+    details.format = THREE.RedFormat;
+    details.wrapS = details.wrapT = THREE.RepeatWrapping;
+    details.magFilter = THREE.LinearFilter;
+    details.minFilter = THREE.LinearMipmapLinearFilter;
+    details.generateMipmaps = true;
+    details.anisotropy = 4;
+    details.needsUpdate = true;
+    return details;
+}
+
+/* ---- the material -------------------------------------------------------------------------------- */
+
+const perDetail = (key) => `float[](${Object.values(DETAILS).map((d) => d[key].toFixed(3)).join(", ")})`;
+
+/**
+ * The dwarves' material. A class of its own because clone() leaves out onBeforeCompile, and the
+ * see-through copies of the dwarves are clones.
+ */
+class DwarfMaterial extends THREE.MeshStandardMaterial {
+    constructor() {
+        super({ vertexColors: true, side: THREE.DoubleSide });
+        this.name = "Dwarf";
+    }
+
+    customProgramCacheKey() {
+        return "dwarf";
+    }
+
+    onBeforeCompile(shader) {
+        shader.uniforms.detailTex = { value: detailTexture() };
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;")
+            .replace(
+                "#include <begin_vertex>",
+                // the pose he was modelled in, in the size he has on the board, so the grain stays
+                // put when he moves and is as fine on his weapons as on him
+                `#include <begin_vertex>
+vDetailPos = position * length(modelMatrix[0].xyz);
+vDetailNormal = normal;`,
+            );
+        shader.fragmentShader = shader.fragmentShader
+            .replace(
+                "#include <common>",
+                `#include <common>
+precision mediump sampler2DArray;
+uniform sampler2DArray detailTex;
+varying vec3 vDetailPos;
+varying vec3 vDetailNormal;
+const float DETAIL_REPEAT[${Object.keys(DETAILS).length}] = ${perDetail("repeat")};
+const float DETAIL_BUMP[${Object.keys(DETAILS).length}] = ${perDetail("bump")};
+const float DETAIL_SHADE[${Object.keys(DETAILS).length}] = ${perDetail("shade")};
+const float DETAIL_ROUGH[${Object.keys(DETAILS).length}] = ${perDetail("rough")};
+const float DETAIL_METAL[${Object.keys(DETAILS).length}] = ${perDetail("metal")};`,
+            )
+            .replace(
+                "#include <color_fragment>",
+                // the colours are stored as square roots, and the alpha is the material's place in DETAILS
+                `int dKind = int(vColor.a * 15.0 + 0.5);
+vec3 dAt = vDetailPos * DETAIL_REPEAT[dKind];
+vec3 dAxis = pow(abs(vDetailNormal), vec3(4.0));
+dAxis /= dAxis.x + dAxis.y + dAxis.z;
+float dLayer = float(dKind);
+float dHeight = dot(dAxis, vec3(texture(detailTex, vec3(dAt.zy, dLayer)).r, texture(detailTex, vec3(dAt.xz, dLayer)).r, texture(detailTex, vec3(dAt.xy, dLayer)).r));
+diffuseColor.rgb *= vColor.rgb * vColor.rgb * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);`,
+            )
+            .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.3, 0.05, 1.0);")
+            .replace("#include <metalnessmap_fragment>", "float metalnessFactor = DETAIL_METAL[dKind];")
+            .replace(
+                "#include <normal_fragment_maps>",
+                // the relief: the surface tilts by how fast the height changes across the screen (as three.js's bump maps)
+                `vec3 dRight = dFdx(-vViewPosition);
+vec3 dUp = dFdy(-vViewPosition);
+vec3 dAcross = cross(dUp, normal);
+vec3 dAlong = cross(normal, dRight);
+float dSize = dot(dRight, dAcross) * faceDirection;
+float dBump = DETAIL_BUMP[dKind] * 0.012;
+normal = normalize(abs(dSize) * normal - sign(dSize) * dBump * (dFdx(dHeight) * dAcross + dFdy(dHeight) * dAlong));`,
+            );
+    }
+}
+
+let material = null;
+
+/** Gives a loaded dwarf's model the material that all dwarves share. */
+export function dressDwarf(model) {
+    material ||= new DwarfMaterial();
+    model.scene.traverse((o) => o.isMesh && (o.material = material));
+    return model;
+}

@@ -1,0 +1,434 @@
+// The tools the dwarves are sculpted with: a Sculpture collects pieces of triangles (skin over a
+// field, plates, cloth, tubes, hair, fur), each vertex with its colour, the material it is made
+// of and the bones that move it. Lengths are the skeleton's units; a dwarf is 1.65 of them tall.
+//
+// A `paint` says what a piece is made of: { kind, colour }, where `kind` names a detail picture
+// (DETAILS in ../board/dwarf-model.js) and `colour` is a linear [r, g, b] or a function
+// (point, normal) => [r, g, b]. rgb("#hex") makes one.
+//
+// Pieces are modelled on his left side (+X) and mirrored, unless `both` is false.
+import * as THREE from "three";
+import { MeshoptSimplifier } from "meshoptimizer";
+import { MeshBVH } from "three-mesh-bvh";
+import { DETAILS } from "../board/dwarf-model.js";
+import { add, clamp, cross, dot, gradient, length, lerp, mix, normalize, polygonize, scale, smoothstep, sub } from "./field.mjs";
+
+export const rgb = (hex) => new THREE.Color(hex).toArray();
+
+/** The same name on the other side: "hand.l" and "hand.r". */
+const mirrorBone = (bone) => bone.replace(/\.l$/, ".?").replace(/\.r$/, ".l").replace(/\.\?$/, ".r");
+const mirrorWeights = (weights) => weights.map(([bone, w]) => [mirrorBone(bone), w]);
+
+/** Adds up shares of the same bone, keeps the four largest and makes them add up to 1. */
+export function tidyWeights(weights) {
+    const total = new Map();
+    for (const [bone, w] of weights) total.set(bone, (total.get(bone) || 0) + w);
+    const kept = [...total].filter(([, w]) => w > 0.01).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = kept.reduce((s, [, w]) => s + w, 0);
+    return kept.map(([bone, w]) => [bone, w / sum]);
+}
+
+/** The weights `a`, `b` or, for `t` between 0 and 1, both. */
+export const blendWeights = (a, b, t) => tidyWeights([...a.map(([bone, w]) => [bone, w * (1 - t)]), ...b.map(([bone, w]) => [bone, w * t])]);
+
+/** Numbers between 0 and 1 that come out the same every time. */
+export function seededRandom(seed) {
+    let s = seed * 7919 + 1;
+    return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+/** The surface of `field` as seen from `origin` in `direction`: the point where the ray from there leaves the body, `lift` above it. */
+export function surfaceFrom(field, origin, direction, lift = 0) {
+    const at = (d) => add(origin, scale(direction, d));
+    // from outside in, so that a hollow on the way does not count
+    let far = 0.75;
+    while (far > 0 && field(at(far)) > 0) far -= 0.01;
+    let near = Math.max(0, far);
+    far = near + 0.01;
+    for (let i = 0; i < 10; i++) {
+        const middle = (near + far) / 2;
+        if (field(at(middle)) < 0) near = middle;
+        else far = middle;
+    }
+    return at(near + lift);
+}
+
+/** Moves `p` straight out of (or down to) the surface of `field` until it lies `lift` above it. */
+export function onto(field, p, lift = 0) {
+    for (let i = 0; i < 6; i++) p = add(p, scale(gradient(field, p, 0.004), lift - field(p)));
+    return p;
+}
+
+/**
+ * Rows of points on `field`'s surface wrapped round the line from `a` to `b`, for plate and sheet:
+ * a belt, a breastplate, a bracer, the band of a helmet. `rows` lists how far along the line each
+ * row lies (0 at `a`, 1 at `b`), and `angles` the columns, in radians round the line from the
+ * direction `zero` (the front; use [0, 1, 0] for an arm, which points sideways). `lift` is how far
+ * above the surface they lie: a number, or a function (row, column) => number of both from 0 to 1.
+ */
+export function wrap(field, a, b, { rows, angles, zero = [0, 0, 1], lift = 0.01 }) {
+    const axis = normalize(sub(b, a));
+    const front = normalize(sub(zero, scale(axis, dot(zero, axis))));
+    // for a line that runs down, the angles grow towards his left
+    const aside = cross(axis, front);
+    const out = rows.map((t, r) =>
+        angles.map((angle, c) => {
+            const direction = add(scale(front, Math.cos(angle)), scale(aside, -Math.sin(angle)));
+            const height = typeof lift === "function" ? lift(r / Math.max(1, rows.length - 1), c / Math.max(1, angles.length - 1)) : lift;
+            return surfaceFrom(field, mix(a, b, t), direction, height);
+        }),
+    );
+    out.facingFrom = mix(a, b, rows.reduce((sum, t) => sum + t, 0) / rows.length);
+    return out;
+}
+
+/** `count` numbers spread evenly from `from` to `to`. */
+export const spread = (from, to, count) => Array.from({ length: count }, (_, i) => lerp(from, to, i / (count - 1)));
+/** Angles all the way round, for a closed plate or sheet. */
+export const allRound = (count) => Array.from({ length: count }, (_, i) => (i / count) * Math.PI * 2);
+
+/** Splits the corners of `faces` along edges sharper than `crease` radians, and gives each its normal. */
+function creased(points, faces, crease) {
+    const normals = faces.map(([a, b, c]) => cross(sub(points[b].p, points[a].p), sub(points[c].p, points[a].p)));
+    const units = normals.map(normalize);
+    const around = points.map(() => []);
+    faces.forEach((face, i) => face.forEach((v) => around[v].push(i)));
+    const least = Math.cos(crease);
+    const known = new Map();
+    const corners = [];
+    const split = faces.map((face, i) =>
+        face.map((v) => {
+            let n = points[v].n;
+            if (!n) {
+                n = [0, 0, 0];
+                for (const j of around[v]) if (dot(units[i], units[j]) >= least) n = add(n, normals[j]);
+                n = normalize(n);
+            }
+            const key = v + " " + n.map((x) => x.toFixed(2));
+            if (!known.has(key)) {
+                known.set(key, corners.length);
+                corners.push({ ...points[v], n });
+            }
+            return known.get(key);
+        }),
+    );
+    return { points: corners, faces: split };
+}
+
+const paintAt = (paint, p, n) => (typeof paint.colour === "function" ? paint.colour(p, n) : paint.colour);
+
+export class Sculpture {
+    /** `weights(p)` gives the bones that move a point whose piece says nothing else; a weapon has none. */
+    constructor(weights = null) {
+        this.weightsAt = weights;
+        this.vertices = [];
+        this.indices = [];
+        /** The triangles that throw soft shadows on what lies close to them. */
+        this.solid = [];
+    }
+
+    get triangles() {
+        return this.indices.length / 3;
+    }
+
+    /**
+     * Adds triangles: `points` ({ p, colour, kind, n?, weights? }) and `faces` (index triples,
+     * counterclockwise from outside). Edges sharper than `crease` radians stay hard. `weights` is a
+     * list [[bone, share], ...] for the whole piece or a function of a point.
+     */
+    add(points, faces, { both = true, crease = 0.6, shadows = true, weights = this.weightsAt } = {}) {
+        const moved = (v) => v.weights || (typeof weights === "function" ? weights(v.p) : weights);
+        const piece = creased(points, faces, crease);
+        for (const side of both ? [1, -1] : [1]) {
+            const flip = (v) => [v[0] * side, v[1], v[2]];
+            const first = this.vertices.length;
+            for (const v of piece.points) {
+                const bones = moved(v);
+                this.vertices.push({ p: flip(v.p), n: flip(v.n), colour: v.colour, kind: v.kind, weights: bones && (side === 1 ? bones : mirrorWeights(bones)) });
+            }
+            for (const [a, b, c] of piece.faces) {
+                const face = (side === 1 ? [a, b, c] : [a, c, b]).map((i) => first + i);
+                this.indices.push(...face);
+                if (shadows) this.solid.push(...face);
+            }
+        }
+    }
+
+    /**
+     * The surface of `field` (see field.mjs) inside the box from `min` to `max`, sampled every
+     * `cell` and thinned out to `triangles`. `paint` is a function (point) => paint, asked once for
+     * the middle of each triangle, so two materials meet in a clean line. `press(p)` draws the
+     * skin back by so much where something lies on top of it.
+     */
+    skin(field, { min, max, cell = 0.012, triangles, paint, press = null, both = false, ...options }) {
+        const surface = polygonize(field, min, max, cell);
+        const [kept] = MeshoptSimplifier.simplify(surface.indices, surface.positions, 3, triangles * 3, 1);
+        const at = (i) => [...surface.positions.subarray(i * 3, i * 3 + 3)];
+        const known = new Map();
+        const points = [];
+        const faces = [];
+        for (let i = 0; i < kept.length; i += 3) {
+            const corners = [kept[i], kept[i + 1], kept[i + 2]];
+            const middle = scale(corners.map(at).reduce(add), 1 / 3);
+            const coat = paint(middle);
+            if (!known.has(coat)) known.set(coat, new Map());
+            const mine = known.get(coat);
+            faces.push(
+                corners.map((corner) => {
+                    if (!mine.has(corner)) {
+                        const p = at(corner);
+                        const n = gradient(field, p, 0.004);
+                        mine.set(corner, points.length);
+                        points.push({ p: press ? sub(p, scale(n, press(p))) : p, n, colour: paintAt(coat, p, n), kind: coat.kind });
+                    }
+                    return mine.get(corner);
+                }),
+            );
+        }
+        this.add(points, faces, { both, ...options });
+    }
+
+    /**
+     * A sheet through `rows` of points: cloth, seen from both sides. The rows run down and the
+     * points in each run towards his left, seen from in front; `closed` joins their ends.
+     */
+    sheet(rows, paint, { closed = false, ...options } = {}) {
+        const { points, faces } = grid(rows, closed);
+        this.add(points.map(({ p, n }) => ({ p, colour: paintAt(paint, p, n), kind: paint.kind })), faces, { crease: 1.2, ...options });
+    }
+
+    /**
+     * A plate whose outside goes through `rows` of points (as in sheet, or from wrap): `thickness`
+     * deep, with an edge worn down by `bevel` in the colour `rim`. Its back stays open, so lay it
+     * on something. A plate from wrap faces away from its line by itself; for another, give a
+     * point behind it as `facingFrom` when its rows may run the other way.
+     */
+    plate(rows, paint, { thickness = 0.014, bevel = 0.007, rim = null, closed = false, facingFrom = rows.facingFrom, ...options } = {}) {
+        let { points, faces, normals } = grid(rows, closed);
+        if (facingFrom) {
+            const facing = points.reduce((sum, { p, n }) => sum + dot(n, normalize(sub(p, facingFrom))), 0);
+            if (facing < 0) ({ points, faces, normals } = grid(rows.map((row) => [...row].reverse()), closed));
+        }
+        const [height, width] = [rows.length, rows[0].length];
+        const id = (r, c) => r * width + (c % width);
+        const at = (r, c) => points[id(r, c)].p;
+        const edge = rim || ((p, n) => scale(paintAt(paint, p, n), 1.7));
+        const rimPaint = { kind: paint.kind, colour: edge };
+        const out = points.map(({ p, n }) => ({ p, colour: paintAt(paint, p, n), kind: paint.kind }));
+
+        /** Adds the bevel and the wall outside the border `loop` ([row, column, ...directions inwards]). */
+        const border = (loop, isLoop) => {
+            const rings = loop.map(([r, c, inwards]) => {
+                const p = at(r, c);
+                const n = normals[id(r, c)];
+                let inner = p;
+                for (const [dr, dc] of inwards) inner = add(inner, scale(normalize(sub(at(r + dr, c + dc + (c + dc < 0 ? width : 0)), p)), bevel));
+                out[id(r, c)].p = inner;
+                const low = sub(p, scale(n, bevel));
+                const foot = sub(p, scale(n, thickness));
+                const first = out.length;
+                out.push({ p: low, colour: paintAt(rimPaint, low, n), kind: paint.kind }, { p: foot, colour: scale(paintAt(paint, foot, n), 0.45), kind: paint.kind });
+                return [id(r, c), first, first + 1];
+            });
+            const count = isLoop ? rings.length : rings.length - 1;
+            for (let i = 0; i < count; i++) {
+                const [a, b] = [rings[i], rings[(i + 1) % rings.length]];
+                for (let k = 0; k < 2; k++) faces.push([a[k], a[k + 1], b[k + 1]], [a[k], b[k + 1], b[k]]);
+            }
+        };
+        if (closed) {
+            const round = Array.from({ length: width }, (_, c) => c);
+            border(round.map((c) => [height - 1, c, height > 1 ? [[-1, 0]] : []]), true);
+            border(round.reverse().map((c) => [0, c, [[1, 0]]]), true);
+        } else {
+            const loop = [];
+            const last = [height - 1, width - 1];
+            const inwards = (r, c) => [...(r === 0 ? [[1, 0]] : r === last[0] ? [[-1, 0]] : []), ...(c === 0 ? [[0, 1]] : c === last[1] ? [[0, -1]] : [])];
+            for (let r = 0; r < last[0]; r++) loop.push([r, 0]);
+            for (let c = 0; c < last[1]; c++) loop.push([last[0], c]);
+            for (let r = last[0]; r > 0; r--) loop.push([r, last[1]]);
+            for (let c = last[1]; c > 0; c--) loop.push([0, c]);
+            border(loop.map(([r, c]) => [r, c, inwards(r, c)]), true);
+        }
+        this.add(out, faces, { crease: 0.5, ...options });
+    }
+
+    /** A box with worn edges: `half` its size along its axes `right`, `up` and out (across both), without a back. For buckles, straps and the like. */
+    block(centre, half, paint, { right = [1, 0, 0], up = [0, 1, 0], bevel = 0.006, ...options } = {}) {
+        const outwards = normalize(cross(right, up));
+        const corner = (x, y) => add(centre, add(add(scale(right, x * half[0]), scale(up, y * half[1])), scale(outwards, half[2])));
+        this.plate([[corner(-1, 1), corner(1, 1)], [corner(-1, -1), corner(1, -1)]], paint, { thickness: half[2] * 2, bevel, ...options });
+    }
+
+    /** Rivets: low studs of `radius` standing out along each point's normal. `points` are { p, n } or, with a `field`, places near its surface. */
+    rivets(points, radius, paint, { field = null, ...options } = {}) {
+        for (const point of points) {
+            const p = field ? onto(field, point, 0) : point.p;
+            const n = field ? gradient(field, p, 0.004) : point.n;
+            const right = normalize(cross(Math.abs(n[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0], n));
+            const up = cross(n, right);
+            const round = allRound(5).map((a) => add(p, add(scale(right, Math.cos(a) * radius), scale(up, Math.sin(a) * radius))));
+            const all = [...round, add(p, scale(n, radius * 0.8))].map((q) => ({ p: q, colour: paintAt(paint, q, n), kind: paint.kind }));
+            this.add(all, round.map((_, k) => [k, (k + 1) % 5, 5]), { crease: 1.4, ...options });
+        }
+    }
+
+    /**
+     * A tube through `points`, `radius(t)` thick at `t` (0 to 1) along it: a horn, a haft, a strap,
+     * a lock of hair. It ends in a point, or flat with `blunt`; its start is open. `squash`
+     * flattens it, [across, up] as shares of the radius, with `up` as its upper side.
+     */
+    tube(points, radius, paint, { sides = 6, squash = [1, 1], up = [0, 1, 0], blunt = false, turn = 0, ...options } = {}) {
+        const count = blunt ? points.length : points.length - 1;
+        const rows = points.slice(0, count).map((p, i) => {
+            const t = i / (points.length - 1);
+            const ahead = normalize(sub(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]));
+            const across = normalize(cross(Math.abs(dot(ahead, up)) > 0.95 ? [0, 0, 1] : up, ahead));
+            const above = cross(ahead, across);
+            return Array.from({ length: sides }, (_, k) => {
+                const a = (k / sides) * Math.PI * 2 + turn;
+                return add(p, add(scale(across, Math.cos(a) * radius(t) * squash[0]), scale(above, Math.sin(a) * radius(t) * squash[1])));
+            });
+        });
+        const all = rows.flat();
+        const faces = [];
+        for (let i = 0; i < rows.length - 1; i++)
+            for (let k = 0; k < sides; k++) {
+                const [a, b] = [i * sides + k, i * sides + ((k + 1) % sides)];
+                faces.push([a, b, b + sides], [a, b + sides, a + sides]);
+            }
+        all.push(points[points.length - 1]);
+        const last = (rows.length - 1) * sides;
+        for (let k = 0; k < sides; k++) faces.push([last + k, last + ((k + 1) % sides), all.length - 1]);
+        const middle = (p) => points.reduce((best, q) => (length(sub(p, q)) < length(sub(p, best)) ? q : best));
+        this.add(all.map((p) => ({ p, colour: paintAt(paint, p, normalize(sub(p, middle(p)))), kind: paint.kind })), faces, { crease: 0.9, ...options });
+    }
+
+    /** A lock of hair through `points`: flat, widest a third of the way down, and pointed. `width` and `depth` are its half sizes; `up` is the way it faces. */
+    lock(points, width, depth, paint, options = {}) {
+        this.tube(points, (t) => (t < 0.35 ? lerp(0.75, 1, t / 0.35) : 1 - 0.75 * ((t - 0.35) / 0.65) ** 1.5), paint, { sides: 4, squash: [width, depth], up: [0, 0, 1], crease: 1.2, ...options });
+    }
+
+    /** A braid through `points`, `radius` thick, with a bulge for every turn of its strands, and a tuft at its end. `tie`, a paint, puts a ring round that end. */
+    braid(points, radius, paint, { tie = null, ...options } = {}) {
+        const total = points.slice(1).reduce((sum, p, i) => sum + length(sub(p, points[i])), 0);
+        const at = (d) => {
+            let i = 0;
+            while (i < points.length - 2 && d > length(sub(points[i + 1], points[i]))) d -= length(sub(points[i + 1], points[i++]));
+            const ahead = sub(points[i + 1], points[i]);
+            return { p: mix(points[i], points[i + 1], clamp(d / length(ahead))), ahead: normalize(ahead) };
+        };
+        const count = Math.max(3, Math.round(total / (radius * 1.25)));
+        for (let i = 0; i < count; i++) {
+            const { p, ahead } = at((total * (i + 0.5)) / count);
+            const across = normalize(cross(ahead, [0, 0, 1]));
+            const side = i % 2 ? 1 : -1;
+            const r = radius * lerp(1, 0.75, i / count);
+            // each bulge leans across the braid like the strand that goes over
+            const along = normalize(add(ahead, scale(across, side * 0.75)));
+            const middle = add(p, scale(across, side * r * 0.3));
+            this.tube([-1, -0.45, 0.45, 1].map((k) => add(middle, scale(along, k * r * 1.35))), (t) => r * (t < 0.1 ? 0.35 : 0.85), paint, { sides: 5, up: [0, 0, 1], crease: 1.2, ...options });
+        }
+        const { p: end, ahead } = at(total);
+        const tip = add(end, scale(ahead, radius * 2.6));
+        this.tube([end, mix(end, tip, 0.35), tip], (t) => radius * (t < 0.2 ? 0.6 : 0.9), paint, { sides: 5, up: [0, 0, 1], ...options });
+        if (tie) this.tube([sub(end, scale(ahead, radius * 0.5)), add(end, scale(ahead, radius * 0.5))], () => radius * 0.95, tie, { sides: 6, blunt: true, up: [0, 0, 1], ...options });
+    }
+
+    /**
+     * Fur along an edge: tufts standing out from each point of `line` ({ p, out }), `length` long
+     * and `width` wide, in `rows` rows that overlap. `droop` pulls their tips down.
+     */
+    fur(line, { length: long, width, rows = 2, droop = 0.5, seed = 1, paint, ...options }) {
+        const random = seededRandom(seed);
+        for (let row = 0; row < rows; row++)
+            for (let i = 0; i < line.length - 1; i++) {
+                const [a, b] = [line[i], line[i + 1]];
+                const count = Math.max(1, Math.round(length(sub(b.p, a.p)) / width));
+                for (let k = 0; k < count; k++) {
+                    const t = (k + 0.5 * (row % 2) + 0.25) / count;
+                    const root = mix(a.p, b.p, t);
+                    const out = normalize(mix(a.out, b.out, t));
+                    const along = normalize(sub(b.p, a.p));
+                    const reach = long * lerp(0.65, 1.15, random()) * (1 - row * 0.15);
+                    const lean = add(add(scale(out, 1 - row * 0.25), [0, -droop - row * 0.35, 0]), scale(along, (random() - 0.5) * 0.6));
+                    const tip = add(root, scale(normalize(lean), reach));
+                    const half = scale(along, width * 0.75);
+                    const ridge = add(mix(root, tip, 0.3), scale(out, width * 0.35));
+                    const corners = [sub(root, half), add(root, half), tip, ridge];
+                    const facing = dot(cross(sub(corners[1], corners[0]), sub(tip, corners[0])), out) > 0;
+                    const faces = facing ? [[0, 1, 3], [1, 2, 3], [2, 0, 3]] : [[1, 0, 3], [2, 1, 3], [0, 2, 3]];
+                    this.add(corners.map((p, c) => ({ p, colour: scale(paintAt(paint, p, out), c === 2 ? 1.25 : c === 3 ? 1 : 0.6), kind: paint.kind })), faces, { crease: 1.4, shadows: false, ...options });
+                }
+            }
+    }
+
+    /**
+     * Darkens what other parts close in on, so folds and gaps look deep, and rubs dirt into them.
+     * `reach` is how far away a part still shades, `depth` how dark the deepest fold gets.
+     */
+    bakeShadows({ reach = 0.2, depth = 0.72, dirt = rgb("#1d140d") } = {}) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.vertices.flatMap((v) => v.p), 3));
+        geometry.setIndex(this.solid);
+        const bvh = new MeshBVH(geometry);
+        const ray = new THREE.Ray();
+        const directions = Array.from({ length: 96 }, (_, i) => {
+            // evenly spread over the sphere
+            const y = 1 - (2 * i + 1) / 96;
+            const turn = i * Math.PI * (3 - Math.sqrt(5));
+            return new THREE.Vector3(Math.cos(turn) * Math.sqrt(1 - y * y), y, Math.sin(turn) * Math.sqrt(1 - y * y));
+        });
+        for (const v of this.vertices) {
+            ray.origin.set(...add(v.p, scale(v.n, 0.004)));
+            let shade = 0;
+            let sum = 0;
+            for (const d of directions) {
+                const facing = d.x * v.n[0] + d.y * v.n[1] + d.z * v.n[2];
+                if (facing <= 0.05) continue;
+                sum += facing;
+                ray.direction.copy(d);
+                const hit = bvh.raycastFirst(ray, THREE.DoubleSide, 0, reach);
+                if (hit) shade += facing * (1 - hit.distance / reach);
+            }
+            const dark = clamp((shade / sum) * 1.5);
+            v.colour = scale(mix(v.colour, dirt, 0.55 * smoothstep(0.25, 0.9, dark)), 1 - depth * dark);
+        }
+    }
+
+    /**
+     * The attributes of the finished piece, as plain arrays. The colours are stored as square
+     * roots, which keeps the dark ones apart in 8 bits, and the alpha says which detail picture
+     * the material shows; the shader in ../board/dwarf-model.js undoes both.
+     */
+    attributes() {
+        const kinds = Object.keys(DETAILS);
+        const kindOf = (name) => {
+            const at = kinds.indexOf(name);
+            if (at < 0) throw new Error(`no detail "${name}"; there are ${kinds.join(", ")}`);
+            return at / 15;
+        };
+        return {
+            position: new Float32Array(this.vertices.flatMap((v) => v.p)),
+            normal: new Float32Array(this.vertices.flatMap((v) => v.n)),
+            colour: new Float32Array(this.vertices.flatMap((v) => [...v.colour.map((c) => Math.sqrt(clamp(c))), kindOf(v.kind)])),
+            weights: this.weightsAt && this.vertices.map((v) => v.weights),
+            indices: new Uint32Array(this.indices),
+        };
+    }
+}
+
+/** The points of `rows` with their normals, and the faces between them; see Sculpture.sheet for how the rows run. */
+function grid(rows, closed) {
+    const [height, width] = [rows.length, rows[0].length];
+    const at = (r, c) => rows[clamp(r, 0, height - 1)][closed ? (c + width) % width : clamp(c, 0, width - 1)];
+    const normals = [];
+    for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) normals.push(normalize(cross(sub(at(r + 1, c), at(r - 1, c)), sub(at(r, c + 1), at(r, c - 1)))));
+    const faces = [];
+    for (let r = 0; r < height - 1; r++)
+        for (let c = 0; c < (closed ? width : width - 1); c++) {
+            const [a, b] = [r * width + c, r * width + ((c + 1) % width)];
+            faces.push([a, a + width, b], [b, a + width, b + width]);
+        }
+    return { points: rows.flat().map((p, i) => ({ p, n: normals[i] })), normals, faces };
+}

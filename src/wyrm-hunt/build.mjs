@@ -8,8 +8,8 @@
 // index.html is the page, style.css its styles, and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
-// The models come from free asset packs (see README.md). The dragon is in models/. The others are
-// downloaded at pinned revisions, trimmed to the parts the board uses, compressed (meshopt) and
+// The models come from free asset packs (see README.md). The dragon and the dwarves' own models are
+// in models/. The others are downloaded at pinned revisions, trimmed to the parts the board uses, compressed (meshopt) and
 // cached in node_modules/.cache. The dwarves' clips leave their model, whose format needs more
 // room to describe them than they take, and become recordings (see anim/recording.js).
 //
@@ -39,7 +39,7 @@ import { packRecording } from "./anim/pack-recording.js";
 import { FPS, pack } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
-import { cachedModelBytes, fetchedModelSource, inlineModelSource, packedModelSource } from "./model-source.mjs";
+import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -57,6 +57,8 @@ const ADVENTURERS = `${KAYKIT}/KayKit-Character-Pack-Adventures-1.0/672074b73ba2
 const HEXAGONS = `${KAYKIT}/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf`;
 // made by models/sculpt.mjs, already compressed
 const DRAGON = "models/dragon.glb";
+// made by models/dwarf-body-sculpt.mjs, compressed too; a dwarf without one is put together from the character files
+const DWARVES = dwarfModelFiles(here);
 
 /** Dwarf clips the board plays; the Barbarian file carries them for all three dwarves (they share one skeleton). */
 const DWARF_CLIPS = [
@@ -245,18 +247,17 @@ function modelSources() {
     return [...characters, ...scenery];
 }
 
-/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file or the dragon changes. */
+/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file or a model in models/ changes. */
 async function assetModule() {
-    const dragon = readFileSync(join(here, DRAGON));
-    const key = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).update(dragon).digest("hex").slice(0, 16);
-    const path = join(cache, `assets-${key}.js`);
+    const path = join(cache, modelCacheName(here));
     if (existsSync(path)) return readFileSync(path, "utf8");
     await MeshoptEncoder.ready;
     const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({
         "meshopt.encoder": MeshoptEncoder,
     });
     const assets = {
-        dragon,
+        dragon: readFileSync(join(here, DRAGON)),
+        ...Object.fromEntries(Object.entries(DWARVES).map(([name, file]) => [name, readFileSync(file)])),
         barbarian: await buildCharacter(io, "Barbarian"),
         knight: await buildCharacter(io, "Knight"),
         rogue: await buildCharacter(io, "Rogue"),
@@ -314,7 +315,7 @@ const packFilesPlugin = {
 
 function modelModule() {
     if (WEB) return fetchedModelSource(modelFiles);
-    return PACKED ? packedModelSource() : inlineModelSource(models);
+    return PACKED ? packedModelSource(models) : inlineModelSource(models);
 }
 
 const options = {
@@ -416,7 +417,7 @@ function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({
-        local: [DRAGON, ...files.filter((path) => packagePath(path) === null)],
+        local: [DRAGON, ...Object.keys(DWARVES).map(dwarfModelPath), ...files.filter((path) => packagePath(path) === null)],
         packages: [...files.map(packagePath).filter(Boolean), ...fonts],
         downloads: modelSources(),
     });
