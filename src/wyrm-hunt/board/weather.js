@@ -20,6 +20,7 @@
 // Nothing burns, glows, shines or flashes on a playable hex, and dust lies thinner there: nothing may hide a figure or look like a mark.
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { fireMap, makeFlames, makeSmoke } from "./weather-fires.js";
 import { landMap, worldUniforms } from "./weather-parts.js";
 import { makeShafts } from "./weather-shafts.js";
@@ -105,7 +106,6 @@ export const weatherMethods = {
             tide: 0,
             progress: 0,
             forced: null,
-            calm: window.matchMedia("(prefers-reduced-motion: reduce)"),
         };
     },
 
@@ -168,7 +168,7 @@ export const weatherMethods = {
         w.progress += (goal.progress - w.progress) * share;
 
         const storm = w.effects.storm ? Math.min(1, w.progress / STORM_FULL) : 0;
-        const moves = !w.calm.matches;
+        const moves = !lessMotion();
         if (moves) w.time += dt * (1 + FASTER * storm);
         w.uniforms.windTime.value = w.time;
         w.uniforms.windStrength.value = w.effects.wind ? THREE.MathUtils.lerp(LIGHT_WIND, 1, storm) : 0;

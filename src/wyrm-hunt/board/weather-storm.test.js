@@ -1,6 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Lightning } from "./weather-storm.js";
 import { weatherMethods } from "./weather.js";
+
+/** Whether the player asks for less motion. */
+const motion = vi.hoisted(() => ({ isLess: false }));
+vi.mock("../motion.js", () => ({ lessMotion: () => motion.isLess }));
 
 const MINUTES = 10;
 
@@ -120,19 +124,16 @@ describe("Lightning", () => {
 });
 
 describe("the board's lightning", () => {
-    afterEach(() => vi.unstubAllGlobals());
-
-    /** Ten minutes of the weather as the board runs it, with `each(board, seconds, calm)` before every frame: the flashes that show, and how often it thunders. */
+    /** Ten minutes of the weather as the board runs it, with `each(board, seconds)` before every frame: the flashes that show, and how often it thunders. */
     function play(each = () => {}) {
-        const calm = { matches: false };
-        vi.stubGlobal("window", { matchMedia: () => calm });
+        motion.isLess = false;
         const board = { ...weatherMethods, thunders: 0, cue: () => board.thunders++ };
         board.addWind();
         for (const part of ["dust", "embers", "flames", "smoke", "shafts"]) board.weather[part] = {};
         board.followGame(0, 0.95, true);
         const frames = [];
         for (let at = 0; at < MINUTES * 60; at += 1 / 60) {
-            each(board, at, calm);
+            each(board, at);
             board.animateWeather(1 / 60);
             frames.push({ at, light: board.weather.uniforms.lightning.value.z });
         }
@@ -147,7 +148,7 @@ describe("the board's lightning", () => {
         ["in one long game", undefined],
         ["when the player goes from game to game", (board, at) => open(board, isOn(at, 0.2) ? 0.95 : 0)],
         ["when a game has just begun after a long one", (board, at) => open(board, isOn(at, 3.1) ? 0.95 : 0.05)],
-        ["when less motion is asked for and not any more", (board, at, calm) => (calm.matches = isOn(at, 0.2))],
+        ["when less motion is asked for and not any more", (board, at) => (motion.isLess = isOn(at, 0.2))],
         ["when its switch goes on and off", (board, at) => (board.weather.effects = { ...board.weather.effects, lightning: isOn(at, 0.2) })],
     ])("flashes at most once in 6 seconds %s", (_, each) => {
         const { flashes } = play(each);
@@ -159,7 +160,7 @@ describe("the board's lightning", () => {
     });
 
     it("does not show to whoever asks for less motion, who still hears it", () => {
-        const { flashes, thunders } = play((board, at, calm) => (calm.matches = true));
+        const { flashes, thunders } = play(() => (motion.isLess = true));
         expect(flashes).toEqual([]);
         expect(thunders).toBeGreaterThan(5);
     });
