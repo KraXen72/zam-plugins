@@ -3,11 +3,11 @@
 // One animation loop moves them all. It runs only while something moves, writes only transforms
 // and opacities, and never reads the page: a moving hand costs no layout and no painting.
 
-/** The parts of a card's place: px from the middle of the hand's lower edge, radians, a scale, how high above the table (0 to 1), and the opacity. */
-const PARTS = ["x", "y", "turn", "size", "height", "show"];
+/** The parts of a card's place: px from the middle of the hand's lower edge, radians, a scale, how high above the table (0 to 1), how far turned over (0: face up, 1: face down), and the opacity. */
+const PARTS = ["x", "y", "turn", "size", "height", "flip", "show"];
 /** How close to its goal a part counts as there, and how slow (per second) as still. */
-const NEAR = { x: 0.1, y: 0.1, turn: 0.0005, size: 0.0005, height: 0.004, show: 0.004, lean: 0.0005 };
-const SLOW = { x: 3, y: 3, turn: 0.01, size: 0.01, height: 0.05, show: 0.05, lean: 0.01 };
+const NEAR = { x: 0.1, y: 0.1, turn: 0.0005, size: 0.0005, height: 0.004, flip: 0.002, show: 0.004, lean: 0.0005 };
+const SLOW = { x: 3, y: 3, turn: 0.01, size: 0.01, height: 0.05, flip: 0.05, show: 0.05, lean: 0.01 };
 
 /** Springs: `rate` is how quickly they pull, `damping` below 1 lets them go past the goal once. */
 const SETTLE = { rate: 17, damping: 0.72 };
@@ -68,7 +68,7 @@ function poseOf(card, place) {
     if (!pose) {
         pose = {
             now: { ...place, lean: 0 },
-            speed: { x: 0, y: 0, turn: 0, size: 0, height: 0, show: 0, lean: 0 },
+            speed: { x: 0, y: 0, turn: 0, size: 0, height: 0, flip: 0, show: 0, lean: 0 },
             to: { ...place },
             wait: 0,
             started: null, // called once the wait is over
@@ -80,7 +80,7 @@ function poseOf(card, place) {
             age: 0,
             near: card.querySelector(":scope > .near"),
             far: card.querySelector(":scope > .far"),
-            written: { card: {}, near: {}, far: {} },
+            written: { isCovered: false, card: {}, near: {}, far: {} },
         };
         poses.set(card, pose);
     }
@@ -103,7 +103,7 @@ export function moveCard(card, place, { order, isRaised, isPicked }) {
     Object.assign(pose, { order, isRaised, isPicked });
     // the player has taken it up: it comes at once
     if (isRaised) {
-        begin(pose, card);
+        begin(pose);
         pose.isFlying = false;
     }
     if (isNew || !pose.written.card.transform) {
@@ -120,18 +120,17 @@ export function arriveFrom(card, deck, nth, started) {
     pose.wait = calm() ? 0 : nth * STAGGER;
     // it is thrown up a little, so it comes in on a shallow curve
     if (!isCalm) pose.speed.y = -900;
+    // unseen until its turn
     pose.now.show = 0;
-    // an unseen card on the deck must not catch the tap that draws the next two
-    card.style.pointerEvents = "none";
     write(card, pose);
     wake();
 }
 
 /** The wait is over: the card sets off. */
-function begin(pose, card) {
+function begin(pose) {
     pose.wait = 0;
     if (!pose.started) return;
-    card.style.pointerEvents = "";
+    pose.now.show = 1;
     const { started } = pose;
     pose.started = null;
     started();
@@ -140,13 +139,11 @@ function begin(pose, card) {
 /**
  * Takes a card out of the hand, as the `nth` that leaves now. `how` is "play" (up to the board,
  * where it dissolves), "discard" (it drops off the screen), "deck" or "fade"; `place` is where it goes.
- * `down` is how far the hand itself stood below the layer the card is on now.
  */
-export function leaveHand(card, how, place, nth, down) {
+export function leaveHand(card, how, place, nth) {
     const pose = poses.get(card);
     if (!pose) return card.remove();
     pose.leaving = how;
-    pose.now.y += down;
     pose.wait = calm() ? 0 : nth * STAGGER;
     pose.started = null;
     pose.age = 0;
@@ -165,6 +162,15 @@ export function takeOver(card, leaving) {
     Object.assign(pose.speed, old.speed);
     write(card, pose);
     forget(leaving);
+}
+
+/** Keeps a card where it is on the screen after the hand itself moved down by `down` px; from there it follows. */
+export function holdStill(card, down) {
+    const pose = poses.get(card);
+    if (!pose) return;
+    pose.now.y -= down;
+    write(card, pose);
+    wake();
 }
 
 /** Stops moving a card and drops it from the page if it was leaving. */
@@ -222,7 +228,7 @@ function advance(card, pose, dt) {
         pose.wait -= dt;
         if (pose.wait > 0) return true;
     }
-    begin(pose, card);
+    begin(pose);
     const { now, speed, to } = pose;
     if (pose.leaving) {
         pose.age += dt;
@@ -262,7 +268,7 @@ function keepLeaving(pose, dt) {
         return now.y < to.y;
     }
     if (pose.leaving === "play" && pose.age > DISSOLVE_AFTER) to.show = 0;
-    if (pose.leaving === "deck" && Math.hypot(now.x - to.x, now.y - to.y) < 60) to.show = 0;
+    if (pose.leaving === "deck") return Math.hypot(now.x - to.x, now.y - to.y) > 6;
     if (pose.leaving === "fade") to.show = 0;
     return now.show > 0.01;
 }
@@ -277,7 +283,8 @@ function set(style, written, name, value) {
 /** Writes a card's place and its shadows to the page. */
 function write(card, pose) {
     const { now, written, near, far } = pose;
-    set(card.style, written.card, "transform", `translate(${now.x.toFixed(2)}px, ${now.y.toFixed(2)}px) rotate(${(now.turn + now.lean).toFixed(4)}rad) scale(${now.size.toFixed(4)})`);
+    set(card.style, written.card, "transform", `translate(${now.x.toFixed(2)}px, ${now.y.toFixed(2)}px) rotate(${(now.turn + now.lean).toFixed(4)}rad) scale(${(now.size * Math.abs(Math.cos(Math.PI * now.flip))).toFixed(4)}, ${now.size.toFixed(4)})`);
+    if (written.isCovered !== now.flip > 0.5) card.classList.toggle("covered", (written.isCovered = now.flip > 0.5));
     set(card.style, written.card, "opacity", String(Math.round(Math.min(1, Math.max(0, now.show)) * 100) / 100));
     // a card on its way down stays over the ones it was raised above until it has nearly landed
     set(card.style, written.card, "zIndex", String(pose.isRaised ? 50 : now.height > 0.3 && !pose.leaving ? 40 : pose.order));

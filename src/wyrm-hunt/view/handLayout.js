@@ -2,7 +2,7 @@
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
 import { ui } from "../ui/state.js";
-import { SETTLE_RATE, arriveFrom, followFinger, forget, layoutNextFrame, leaveHand, moveCard, speedOf, takeOver } from "./handMotion.js";
+import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, layoutNextFrame, leaveHand, moveCard, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full view.
@@ -32,16 +32,30 @@ function measureHand(hand) {
 function deckPlace(hand) {
     const deck = document.querySelector(".deck");
     const height = size.card * CARD_HEIGHT;
-    if (!deck || !deck.offsetWidth) return { x: 0, y: height * 1.2, turn: 0, size: 1, height: 0, show: 1 };
+    if (!deck || !deck.offsetWidth) return { x: 0, y: height * 1.2, turn: 0, size: 1, height: 0, flip: 1, show: 1 };
     const h = hand.getBoundingClientRect();
     const d = deck.getBoundingClientRect();
     const scale = d.width / size.card;
     // a card stands on the middle of its lower edge
-    return { x: d.left + d.width / 2 - (h.left + h.width / 2), y: d.top + d.height / 2 + (scale * height) / 2 - h.bottom, turn: 0.1, size: scale, height: 0.5, show: 1 };
+    return { x: d.left + d.width / 2 - (h.left + h.width / 2), y: d.top + d.height / 2 + (scale * height) / 2 - h.bottom, turn: 0.1, size: scale, height: 0, flip: 1, show: 1 };
+}
+
+let sunk = 0;
+
+/**
+ * While the player aims at the board, style.css lowers the hand's box at once. The cards stay
+ * where they are and then follow it on their springs, like any other move.
+ */
+function followSink(hand) {
+    const now = parseFloat(getComputedStyle(hand).translate.split(" ")[1]) || 0;
+    if (now === sunk) return;
+    for (const card of held) holdStill(card, now - sunk);
+    sunk = now;
 }
 
 /** Lays the hand out again after the window changed. */
 export function resizeHand(hand) {
+    followSink(hand);
     measureHand(hand);
     layoutHand(hand, ui.handHover);
 }
@@ -57,12 +71,11 @@ export function dealHand(hand, leaving, wayOut, arrived) {
     const cards = cardsOf(hand);
     const came = cards.filter((c) => !held.includes(c));
     const gone = held.filter((c) => !cards.includes(c));
+    const isDrawing = held.length > gone.length;
     held = cards;
-    if (gone.length) {
-        // while the player aims at the board, the hand stands lower than the layer
-        const down = parseFloat(getComputedStyle(hand).translate.split(" ")[1]) || 0;
-        gone.forEach((card, i) => sendOff(card, leaving, wayOut(Number(card.dataset.id)), i, down));
-    }
+    // the layer of the leaving cards never sinks, so a card's place in the hand must count from where that is
+    gone.forEach((card, i) => sendOff(card, leaving, wayOut(Number(card.dataset.id)), i));
+    followSink(hand);
     if (came.length) {
         measureHand(hand);
         came.forEach((card, i) => {
@@ -71,12 +84,14 @@ export function dealHand(hand, leaving, wayOut, arrived) {
             if (old) takeOver(card, old);
             else arriveFrom(card, size.deck, i, arrived);
         });
+        // the wheel turns to the cards just drawn, which join it at the end
+        if (isDrawing && wheelMode(cards.length)) wheel.offset = wheelRange(size.hand, size.card, cards.length).max;
     }
     layoutHand(hand, ui.handHover);
 }
 
 /** Moves a card that left the hand to the layer `leaving` and sends it out. */
-function sendOff(card, leaving, how, nth, down) {
+function sendOff(card, leaving, how, nth) {
     // nothing may find or press it as a card of the hand any more
     card.dataset.gone = card.dataset.id;
     delete card.dataset.id;
@@ -87,18 +102,20 @@ function sendOff(card, leaving, how, nth, down) {
     const w = size.card;
     const ways = {
         // towards the middle of the board, a little smaller as it goes away from the player
-        play: { x: 0, y: -size.screen * 0.42, turn: 0, size: 0.86, height: 1 },
+        play: { x: 0, y: -size.screen * 0.42, turn: 0, size: 0.75, height: 1 },
         discard: { y: w * CARD_HEIGHT * 1.5 },
         deck: size.deck,
         fade: {},
     };
-    leaveHand(card, how, ways[how], nth, down);
+    holdStill(card, -sunk);
+    leaveHand(card, how, ways[how], nth);
 }
 
 /** Forgets every card, on its way or not. */
 export function clearHand(leaving) {
     for (const card of [...held, ...leaving.children]) forget(card);
     held = [];
+    sunk = 0;
 }
 
 /** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
@@ -117,15 +134,17 @@ export function layoutHand(hand, hoverId) {
     wheel.offset = 0;
     const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : 0;
     const radius = w * 30; // a shallow arc keeps the outer cards on screen
-    const hi = cards.findIndex((c) => Number(c.dataset.id) === hoverId);
+    const isUp = (c) => Number(c.dataset.id) === hoverId || c.classList.contains("sel");
     cards.forEach((c, i) => {
         let x = (i - (n - 1) / 2) * step;
-        // the neighbours give way a little, the nearest ones most
-        if (hi !== -1 && i !== hi) x += (Math.sign(i - hi) * w * 0.2) / Math.abs(i - hi) ** 1.5;
-        let lift = i === hi ? w * 0.22 : 0;
+        const raised = isUp(c);
+        // the others make room for a raised card, the nearest ones most
+        cards.forEach((other, j) => {
+            if (j !== i && !raised && isUp(other)) x += (Math.sign(i - j) * w * 0.2) / Math.abs(i - j) ** 1.5;
+        });
+        let lift = raised ? w * 0.22 : 0;
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
         if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * 0.14);
-        const raised = i === hi || c.classList.contains("sel");
         c.classList.toggle("raised", raised);
         moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel") });
     });
@@ -137,7 +156,7 @@ const heightOf = (lift, w) => Math.min(1, lift / (w * 0.2));
 /** A card's place at distance x along the arc, lifted outward by `lift`. */
 function arcPlace(x, lift, radius, size, height) {
     const turn = x / radius;
-    return { x: x + Math.sin(turn) * lift, y: radius * (1 - Math.cos(turn)) - Math.cos(turn) * lift, turn, size, height, show: 1 };
+    return { x: x + Math.sin(turn) * lift, y: radius * (1 - Math.cos(turn)) - Math.cos(turn) * lift, turn, size, height, flip: 0, show: 1 };
 }
 
 /**
@@ -170,7 +189,7 @@ function layoutWheel(cards, w, handWidth) {
         const show = Math.min(1, Math.max(0, 1.2 - beyond));
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
-        const place = { x: radius * Math.sin(angle), y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), show };
+        const place = { x: radius * Math.sin(angle), y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), flip: 0, show };
         moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked });
     });
 }

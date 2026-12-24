@@ -172,6 +172,12 @@ export function Card(props) {
                 </span>
                 <Orb state={"cost" + (free ? " free" : "")} title={free ? "Blocking costs no action" : "Costs one action"} />
             </button>
+            {/* its back, while it is face down on its way from or to the deck */}
+            <span class={"cover " + (card.side ? "dwarves" : "dragon")}>
+                <span class="back">
+                    <CardBackEmblem side={card.side} />
+                </span>
+            </span>
             <Show when={look().choices && look().choices.length}>
                 <span class="choices">
                     <For each={look().choices}>

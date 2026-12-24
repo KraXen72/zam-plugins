@@ -1717,6 +1717,7 @@ button.lrow.pick[aria-pressed="true"] {
 .card .near {
     border-radius: 0.8em;
     box-shadow:
+        0 0 4px rgba(0, 0, 0, 0.55),
         0 1px 1px rgba(30, 16, 6, 0.7),
         0 3px 6px rgba(0, 0, 0, 0.45);
     will-change: opacity;
@@ -1730,7 +1731,7 @@ button.lrow.pick[aria-pressed="true"] {
     position: absolute;
     inset: 0;
     border-radius: 0.8em;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.75);
     filter: blur(0.8em);
 }
 /* the cut edge of the thick stock, seen below the card */
@@ -2040,6 +2041,22 @@ button.lrow.pick[aria-pressed="true"] {
     top: 100%;
     height: calc(var(--cw) * 0.4);
 }
+/* a card's back covers its face while it lies face down */
+.card .cover {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+.card.covered .cover {
+    display: block;
+}
+.card.covered .card-press {
+    opacity: 0;
+}
+/* a card still on the deck must not catch the tap that draws the next two */
+.hand .card.covered {
+    pointer-events: none;
+}
 #app > section.game > .leaving {
     pointer-events: none;
 }
@@ -2047,10 +2064,9 @@ button.lrow.pick[aria-pressed="true"] {
     animation: none !important;
 }
 /* while the player picks a hex the hand sinks by as much as the picked card rises, so the card
-   stays off the board */
+   stays off the board. The cards glide after it (followSink in view/handLayout.js) */
 .game .hand {
     --sink: calc(var(--cw) * 0.48);
-    transition: translate 0.3s var(--ease-glide);
 }
 .game:has(.tray.aiming):not(:has(.tray.placing)):not(:has(.dragon.choosing)) .hand {
     translate: -50% var(--sink);
@@ -2135,7 +2151,7 @@ button.lrow.pick[aria-pressed="true"] {
 .deck:disabled {
     cursor: default;
 }
-.deck .back {
+:is(.deck, .cover) .back {
     --side: var(--crimson);
     --side-hi: var(--crimson-hi);
     --side-deep: var(--crimson-deep);
@@ -2158,13 +2174,13 @@ button.lrow.pick[aria-pressed="true"] {
         0 4px 8px rgba(0, 0, 0, 0.3);
     transition: transform 0.2s var(--ease-paper);
 }
-.deck.dwarves .back {
+:is(.deck, .cover).dwarves .back {
     --side: var(--woad);
     --side-hi: var(--woad-hi);
     --side-deep: var(--woad-deep);
 }
 /* a thin gilt frame inside the edge */
-.deck .back::before {
+:is(.deck, .cover) .back::before {
     content: "";
     position: absolute;
     inset: 5px;
@@ -2178,7 +2194,7 @@ button.lrow.pick[aria-pressed="true"] {
     transform: translate(2px, 2px) rotate(-2deg);
 }
 /* the medallion: a printed ring holding the side's emblem in pale ink */
-.deck .emblem {
+:is(.deck, .cover) .emblem {
     position: relative;
     display: grid;
     place-items: center;
@@ -2192,12 +2208,12 @@ button.lrow.pick[aria-pressed="true"] {
         0 0 0 4px color-mix(in srgb, var(--side) 45%, var(--side-deep)),
         0 0 0 5px rgba(185, 154, 92, 0.55);
 }
-.deck .emblem .icon {
+:is(.deck, .cover) .emblem .icon {
     grid-area: 1 / 1;
     width: 66%;
     height: 66%;
 }
-.deck .emblem .icon.under {
+:is(.deck, .cover) .emblem .icon.under {
     width: 88%;
     height: 88%;
     opacity: 0.55;
