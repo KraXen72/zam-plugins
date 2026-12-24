@@ -24,7 +24,7 @@ const SOLE = { kind: "leather", colour: rgb("#1f1813") };
 const BLACK_LEATHER = { kind: "leather", colour: battered(rgb("#3c332e"), 0) };
 const HAIR = { kind: "hair", colour: rgb("#2c211d") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#4b3a32") };
-/** Grown dark, and worn pale at the tip. */
+/** Old horn, muddy in patches and worn pale at the tip. */
 const HORN = { kind: "wood", colour: (p) => mix(mix(rgb("#7a6b57"), MUD, 0.7 * patches(p, 0.03)), rgb("#b3a68e"), smoothstep(1.7, 1.82, p[1])) };
 const WOOD = { kind: "wood", colour: rgb("#4a3627") };
 const DARKNESS = { kind: "leather", colour: rgb("#050505") };
