@@ -37,8 +37,8 @@ export function dwarfModelFiles(folder) {
 export function modelCacheName(folder) {
     const hash = createHash("sha256");
     const sources = ["build.mjs", "models/dragon.glb"];
-    // film.mjs can show an older game, whose build knew no valley
-    if (existsSync(join(folder, VALLEY_SOURCES[0]))) sources.push(...VALLEY_SOURCES);
+    // film.mjs can show an older game, whose valley had fewer scripts or none
+    sources.push(...VALLEY_SOURCES.filter((file) => existsSync(join(folder, file))));
     for (const file of sources) hash.update(readFileSync(join(folder, file)));
     for (const [name, file] of Object.entries(dwarfModelFiles(folder))) hash.update(name).update(readFileSync(file));
     return `assets-${hash.digest("hex").slice(0, 16)}.js`;

@@ -16,8 +16,16 @@ import { HEXES, POOL, chance, offBoard, poolward } from "./valley-land.mjs";
 
 /** Nothing comes closer to the middle of a playable hex than this. */
 const CLEARANCE = 1.1;
-/** How far a point is from the middle of the nearest playable hex, seen from above. */
-const fromHexes = ([x, , z]) => Math.min(...HEXES.map(([cx, cz]) => Math.hypot(x - cx, z - cz)));
+/** How far the line from `a` to `b` stays from the middle of the nearest playable hex, seen from above. */
+const fromHexes = (a, b) => {
+    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+    return Math.min(
+        ...HEXES.map(([x, z]) => {
+            const t = clamp(((x - a[0]) * dx + (z - a[2]) * dz) / (dx * dx + dz * dz || 1));
+            return Math.hypot(a[0] + dx * t - x, a[2] + dz * t - z);
+        }),
+    );
+};
 
 const rgb = (hex) => new THREE.Color(hex).toArray();
 const BARK = rgb("#554b40");
@@ -300,11 +308,10 @@ function makeShield(seed, { r = 0.36, lost = 2, colour = WOOD } = {}) {
         shield.board(outline, -0.02, 0.012 + 0.008 * random(), (p, i) => scale(mix(colour, WOOD_BROKEN, n >= 6 - lost && p[1] > -0.2 * r ? 0.5 : 0), tone * (0.8 + 0.4 * chance(seed, n, i))));
     }
     // the rim ends where the shield does
-    const [from, to] = lost ? [0.42 * Math.PI, 1.72 * Math.PI] : [0, 2 * Math.PI];
-    const rim = Array.from({ length: 13 }, (_, i) => lerp(from, to, i / 12)).map((a) => [Math.cos(a) * r, Math.sin(a) * r, 0]);
-    if (lost) rim.push([rim[12][0] + 0.12 * r, rim[12][1] + 0.05 * r, 0.12 * r]);
+    const rim = Array.from({ length: 13 }, (_, i) => lerp(0.42, 1.72, i / 12) * Math.PI).map((a) => [Math.cos(a) * r, Math.sin(a) * r, 0]);
+    rim.push([rim[12][0] + 0.12 * r, rim[12][1] + 0.05 * r, 0.12 * r]);
     const iron = (p, i) => mix(IRON, RUST, chance(seed, i, 5));
-    shield.tube(rim, rim.map(() => 0.028), 4, iron, { capped: lost > 0 });
+    shield.tube(rim, rim.map(() => 0.028), 4, iron, { capped: true });
     shield.tube([[0, 0, 0], [0, 0, 0.05], [0, 0, 0.085]], [0.3 * r, 0.22 * r, 0], 7, iron);
     // a strap of iron holds the planks together
     shield.tube([[-0.9 * r, 0, 0.02], [0.9 * r - lost * wide, 0.01, 0.02]], [0.018, 0.016], 4, iron, { capped: true });
@@ -444,7 +451,7 @@ const SHAPES = {
     // what the hunters before these left behind
     shieldRed: makeShield(81, { lost: 3, colour: rgb("#6b5546") }),
     shieldTorn: makeShield(82, { lost: 3 }),
-    shieldWhole: makeShield(83, { lost: 2, colour: rgb("#8d8570") }),
+    shieldPale: makeShield(83, { lost: 2, colour: rgb("#8d8570") }),
     spear: makeSpear(91),
     stake: makeStake(101),
     stakeBroken: makeStake(103, { splintered: true }),
@@ -495,7 +502,7 @@ const PLACES = [
 
     ["shieldRed", [5.0, -1.15], { turn: 0.4, pitch: -1.0, above: 0.12 }],
     ["shieldTorn", [-5.0, 2.75], { turn: 0.6, pitch: -1.25, size: 1.15, above: 0.12 }],
-    ["shieldWhole", [5.15, 1.35], { turn: -0.7, pitch: -0.8, roll: 0.4, above: 0.14 }],
+    ["shieldPale", [5.15, 1.35], { turn: -0.7, pitch: -0.8, roll: 0.4, above: 0.14 }],
     ["shieldTorn", [-3.3, 4.75], { turn: -1.2, pitch: flat + 0.1, above: 0.05 }],
     ["shieldRed", [1.6, -4.8], { turn: -0.8, pitch: -1.0, roll: -0.4, above: 0.12 }],
     ["spear", [4.75, -2.75], { turn: 0.7, pitch: 0.35, size: 0.95 }],
@@ -564,7 +571,8 @@ export function makeRemains(groundAt) {
     for (const [name, [x, z], { above = 0, ...turned }] of PLACES) {
         const matrix = placed([x, groundAt(x, z) + above, z], turned);
         placesOf[name].push(matrix);
-        const least = Math.min(...SHAPES[name].points.map((p) => fromHexes(v.fromArray(p).applyMatrix4(matrix).toArray())));
+        const points = SHAPES[name].points.map((p) => v.fromArray(p).applyMatrix4(matrix).toArray());
+        const least = Math.min(...SHAPES[name].faces.map(([a, b, c]) => Math.min(fromHexes(points[a], points[b]), fromHexes(points[b], points[c]), fromHexes(points[c], points[a]))));
         if (least < CLEARANCE) tooClose.push(`${name} at (${x}, ${z}): ${least.toFixed(2)}`);
     }
     if (tooClose.length) throw new Error(`these come closer than ${CLEARANCE} to the middle of a playable hex:\n${tooClose.join("\n")}`);

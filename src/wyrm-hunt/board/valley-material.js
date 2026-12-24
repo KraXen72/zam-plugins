@@ -185,7 +185,7 @@ function drawDetail(renderer) {
     return texture;
 }
 
-/** What the painting of both materials starts with. */
+/** What the painting of all but the grass starts with. */
 const PARS = /* glsl */ `
 uniform sampler2D detailMap;
 varying vec3 vAt;
@@ -378,8 +378,8 @@ function grassMaterial(time) {
 }
 
 /**
- * The materials of the valley's meshes; `time` is the board's clock, as a uniform. The rock is drawn with
- * flat faces, so its model needs no normals.
+ * The materials of the valley's meshes; `time` is the board's clock, as a uniform. The rock and the
+ * remains are drawn with flat faces, so their models need no normals.
  */
 export function valleyMaterials(renderer, time) {
     const detail = drawDetail(renderer);
