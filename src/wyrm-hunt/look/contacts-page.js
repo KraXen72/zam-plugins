@@ -229,30 +229,26 @@ window.dive = (i, wantsPictures) => {
     return { low: round(by[0].height), lowAt: round(by[0].t), high: round(by.at(-1).height), highAt: round(by.at(-1).t), pictures: shots };
 };
 
-/** How fast each dwarf's feet pass over the ground in the clip `name` at its own pace, in units a second: the foot that stands, over whole strides. */
+/** How fast each dwarf's feet pass over the ground in the clip `name` at its own pace, in units a second: the soles and toes that are on it, which are the lowest they get. */
 window.pace = (name) =>
     board.dwarves.map((d) => {
         const clip = d.actions[name].getClip();
-        const mixer = new THREE.AnimationMixer(d.root);
         d.mixer.stopAllAction();
+        const mixer = new THREE.AnimationMixer(d.root);
         mixer.clipAction(clip).play();
         d.root.rotation.set(0, 0, 0);
-        const feet = ["l", "r"].map((side) => [d.bones["foot" + side], d.bones["toes" + side]]);
         const FRAMES = 240;
-        const at = (k) => {
-            mixer.setTime(((k % FRAMES) / FRAMES) * clip.duration);
-            d.root.updateWorldMatrix(true, true);
-            return feet.map((pair) => pair.map((bone) => bone.getWorldPosition(new THREE.Vector3())));
-        };
-        const speeds = [];
-        for (let k = 0; k < FRAMES; k++) {
-            const [now, next] = [at(k), at(k + 1)];
-            const lowest = now.flat().toSorted((a, b) => a.y - b.y)[0];
-            now.forEach((pair, f) => pair.forEach((p, b) => p === lowest && speeds.push(((p.z - next[f][b].z) * FRAMES) / clip.duration)));
-        }
+        const speeds = ["footl", "footr", "toesl", "toesr"].flatMap((bone) => {
+            const track = Array.from({ length: FRAMES + 1 }, (_, k) => {
+                mixer.setTime(((k % FRAMES) / FRAMES) * clip.duration);
+                d.root.updateWorldMatrix(true, true);
+                return d.bones[bone].getWorldPosition(new THREE.Vector3());
+            });
+            const ground = Math.min(...track.map((p) => p.y)) + 0.02;
+            return track.slice(1).flatMap((p, k) => (p.y < ground && track[k].y < ground ? [((track[k].z - p.z) * FRAMES) / clip.duration] : []));
+        });
         mixer.stopAllAction();
-        const sorted = speeds.toSorted((a, b) => a - b);
-        return round(sorted[sorted.length >> 1]);
+        return round(speeds.toSorted((a, b) => a - b)[speeds.length >> 1]);
     });
 
 window.contactsReady = true;

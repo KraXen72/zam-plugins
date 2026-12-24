@@ -1,8 +1,8 @@
 // How the dwarves strike, and how far each has to leap in for his weapon to land on the dragon's hide.
 // The dragon is no post: from ahead there is its neck or the head that hangs before it, from the side
 // a folded wing, and all of it sways as it watches. So `run.mjs record` tries the strikes against
-// every side and moment of the clips below and records what lands (`strikes` in clips.json).
-import { MathUtils } from "three";
+// every side and moment of the clips below and records what lands (`strikes` in clips.json), and where the Archer's bolts do (`bolts`).
+import { MathUtils, Vector3 } from "three";
 import recorded from "./clips.json";
 import { GUARD_COVERED } from "./dragon-clips.js";
 
@@ -38,19 +38,34 @@ export const STRUCK = {
     guard: { sides: every(30, 12), times: [GUARD_COVERED] },
 };
 
+/**
+ * How the Archer's bolts fly: from the crossbow at his shoulder, two hexes from the dragon's middle,
+ * to a point over it, along lines `sides` degrees to its left.
+ */
+export const BOLT_LANES = { from: new Vector3(0, 0.65, 2 * Math.sqrt(3)), to: new Vector3(0, 0.9, 0), sides: every(30, 12) };
+
 /** How much lower than his base's top a dwarf stands `reach` from its middle: over its edge he comes down to the ground. */
 export const stepDown = (reach) => 0.09 * MathUtils.smoothstep(reach, 0.25, 0.4);
 
 /** The entry of a loop of `count` closest to `at`. */
 const closest = (at, count) => ((Math.round(at) % count) + count) % count;
 
+/** The entry of `row`, one per moment of `clip`, for `time` seconds into it. */
+function atTime(row, clip, time) {
+    const { times, loop } = STRUCK[clip];
+    return row[loop ? closest((time / loop) * times.length, times.length) : 0];
+}
+/** The entry of `rows`, one per side all round the dragon, for `side` radians to its left. */
+const atSide = (rows, side) => rows[closest((MathUtils.radToDeg(side) / 360) * rows.length, rows.length)];
+
+/** How far from the dragon's middle a bolt from its `side` meets it (see strikeReach). */
+export const boltStop = (clip, time, side) => atTime(atSide(recorded.bolts[clip], side), clip, time) / 100;
+
 /**
  * How far dwarf i leaps in (`reach`) and turns (`turn`) so that his weapon lands on the dragon, which
  * will then be `time` seconds into `clip` (a key of STRUCK) and has him `side` radians to its left.
  */
 export function strikeReach(i, clip, time, side) {
-    const { sides, times, loop } = STRUCK[clip];
-    const row = recorded.strikes[clip][i][closest((MathUtils.radToDeg(side) / 360) * sides.length, sides.length)];
-    const [reach, turn] = row[loop ? closest((time / loop) * times.length, times.length) : 0];
+    const [reach, turn] = atTime(atSide(recorded.strikes[clip][i], side), clip, time);
     return { reach: reach / 100 + BITES_IN, turn: DWARF_STRIKES[i].turns[turn] };
 }

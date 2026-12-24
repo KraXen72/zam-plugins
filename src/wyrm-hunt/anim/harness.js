@@ -16,11 +16,12 @@ import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS, GUAR
 import { dragonStates } from "./dragon-states.js";
 import { DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
+import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
 import { FALL_RANGE } from "./dwarf-clips.js";
 import { pack, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
-import { DWARF_STRIKES, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
+import { BOLT_LANES, DWARF_STRIKES, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -358,13 +359,37 @@ function strikeReaches() {
     return reaches;
 }
 
-/** Records the dragon's clips, the Archer's reload and the dwarves' reaches for clips.json (see recording.js). */
+/** How far from the dragon's middle a bolt meets it, in hundredths, by the dragon's clip, the side it comes from and the moment (see strikes.js). */
+function boltStops() {
+    const { from, to, sides } = BOLT_LANES;
+    const lane = new THREE.Ray(from.clone(), to.clone().sub(from).normalize());
+    const stops = {};
+    for (const [name, { times }] of Object.entries(STRUCK)) {
+        stops[name] = sides.map((side) => {
+            dragon.model.rotation.y = -THREE.MathUtils.degToRad(side);
+            return times.map((t) => {
+                pose(name, t);
+                const met = surface(meshesIn(dragon.model)).boundsTree.raycastFirst(lane, THREE.DoubleSide);
+                return Math.round((met ? to.distanceTo(met.point) : 0.2) * 100);
+            });
+        });
+    }
+    dragon.model.rotation.y = 0;
+    return stops;
+}
+
+/** Records the dragon's clips, the Archer's grip and reload and where the dwarves' blows land for clips.json (see recording.js). */
 function record() {
     const archer = dwarf(0);
     archer.mixer.stopAllAction();
-    const idle = models.barbarian.animations.find((c) => c.name === DWARF_IDLE[0]);
+    const find = (name) => models.barbarian.animations.find((c) => c.name === name);
+    // his grip first: the reload starts from it, and he strikes with it
+    const grip = Object.fromEntries(GRIP_CLIPS.map((name) => [name, recordGrip(archer, find(name))]));
+    for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);
+    archer.mixer.uncacheRoot(archer.root);
+    const idle = find(DWARF_IDLE[0]);
     const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
-    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), strikes: strikeReaches() };
+    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(), bolts: boltStops() };
 }
 
 /** The live viewer (see the top of this file). */

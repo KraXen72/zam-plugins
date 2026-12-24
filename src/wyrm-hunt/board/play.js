@@ -193,13 +193,18 @@ export const playMethods = {
 
     /** How far dwarf i leaps in and turns ({ reach, turn }) so that his strike lands on the dragon in `lands` seconds: on its hide, or on the wings it guards with. */
     reachToDragon(i, attack, guarded, lands) {
+        return strikeReach(i, ...this.dragonStruckAs(i, guarded, this.attackerPosition(attack), lands));
+    },
+
+    /** How dwarf i's blow finds the dragon in `lands` seconds: [its clip, how far into it, how far to its left he stands (radians)]. `attackers` is where it turns its guard to. */
+    dragonStruckAs(i, guarded, attackers, lands) {
         const D = this.dragon;
         const at = D.figure.position;
-        const facing = guarded ? yawTowards(at, this.attackerPosition(attack)) : D.targetYaw;
+        const facing = guarded ? yawTowards(at, attackers) : D.targetYaw;
         const side = angleBetween(facing, yawTowards(at, this.dwarves[i].figure.position));
-        if (guarded) return strikeReach(i, "guard", GUARD_COVERED, side);
+        if (guarded) return ["guard", GUARD_COVERED, side];
         const clip = this.isNetOn() ? "netted" : "idle";
-        return strikeReach(i, clip, D.actions[clip].time + lands, side);
+        return [clip, D.actions[clip].time + lands, side];
     },
 
     /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */

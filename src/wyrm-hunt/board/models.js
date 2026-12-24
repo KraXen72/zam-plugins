@@ -7,6 +7,8 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { dwarfClips, modelBytes, modelNames } from "wyrm-assets";
+import recorded from "../anim/clips.json";
+import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
@@ -29,6 +31,7 @@ export async function loadModels(onModel) {
     const sculpted = DWARF_MODELS.map((name) => others[name] && dressDwarf(others[name]));
     // the build keeps the clips apart from the model they came in, because they take less room that way
     barbarian.animations = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
+    for (const clip of barbarian.animations) if (recorded.grip[clip.name]) withGrip(clip, recorded.grip[clip.name]);
     return { dragon, barbarian, knight, rogue, sculpted, valley: valley.scene };
 }
 
@@ -288,7 +291,7 @@ function addBowstring(crossbow) {
     crossbow.add(string, holder);
 }
 
-const BOLT_LENGTH = 0.36;
+export const BOLT_LENGTH = 0.36;
 let boltParts = null;
 
 /** A crossbow bolt with its head and feathers, lying along its holder's forward axis. */

@@ -2,7 +2,7 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, DWARF_SHIELD, DWARF_HEIGHT, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
+import { DWARF_IDLE, BOLT_LENGTH, DWARF_SHIELD, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
@@ -10,7 +10,7 @@ import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
 import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
 import { readClip } from "../anim/recording.js";
-import { DWARF_STRIKES, stepDown } from "../anim/strikes.js";
+import { BOLT_LANES, DWARF_STRIKES, boltStop, stepDown } from "../anim/strikes.js";
 
 // how high his base stands: his feet rest on it
 const BASE_TOP = 0.09;
@@ -18,7 +18,7 @@ const BASE_TOP = 0.09;
 // of the way's time at either end; RUN_PACE is how fast his feet pass over the ground at the clip's own speed
 const RUN_TIME = 0.8;
 const RUN_EASE = 0.2;
-const RUN_PACE = 1.85;
+const RUN_PACE = 2.35;
 // he breathes more slowly than the idle clips do, and each dwarf a little differently
 const IDLE_PACE = [0.62, 0.7, 0.66];
 // he turns to face something in about TURN_TIME seconds; past TURN_STEPS radians he steps round
@@ -49,29 +49,21 @@ const SHOVED_BACK = 0.4;
 // held in the dragon's jaws he swings this far to either side
 const BITTEN_SWING = 0.12;
 // celebrating, the dwarves stand this far from the point where they meet, at least CLEAR_OF_DRAGON
-// from the middle of the fallen dragon
-const MEETING_RADIUS = 0.62;
-const CLEAR_OF_DRAGON = 1.85;
+// from the middle of the fallen dragon, so that one who stands beside it need not step onto it
+const MEETING_RADIUS = 0.5;
+const CLEAR_OF_DRAGON = 2.25;
+// their hands meet MEETING_HEIGHT up, each PALM short of the point itself; for that they lean in, by
+// MEETING_LEAN[0] on their feet and MEETING_LEAN[1] in the back (radians), and stretch the arm
+const MEETING_HEIGHT = 0.98;
+const PALM = 0.045;
+const MEETING_LEAN = [0.12, 0.3];
 // a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
 const DIVE_DOWN = 0.28;
 const DIVE_UP = 0.85;
-// lying flat: a little short of a right angle, so the head stays off the ground
-const DIVE_ANGLE = 1.45;
-// what may touch the ground when he dives and gets up again: a point on a bone (in the model's
-// units) and how much of him there is around it
-const DIVE_CONTACTS = [
-    ["footl", 0, 0.05],
-    ["footr", 0, 0.05],
-    ["toesl", 0, 0.03],
-    ["toesr", 0, 0.03],
-    ["lowerlegl", 0, 0.07],
-    ["lowerlegr", 0, 0.07],
-    ["hips", 0, 0.13],
-    ["chest", 0, 0.16],
-    ["head", 0.5, 0.24],
-    ["wristl", 0, 0.05],
-    ["wristr", 0, 0.05],
-];
+// lying flat: a little short of a right angle, so the head stays off the ground, and his feet so far
+// behind the middle of his base that he lies on it
+const DIVE_ANGLE = 1.5;
+const DIVE_BACK = 0.5;
 // against a bite the Warden's Block starts this far into its clip, past the slow start of its
 // swing, so the shield is up and still within the 0.2 s crossfade; he turns his shield shoulder
 // in by BITE_GUARD_TURN (radians, to his right), so the shield sits square in front of the jaws,
@@ -102,13 +94,13 @@ const BITE_PARRY_WEAPONS = {
 };
 // against fire the Warden swings his whole shield arm up about the shoulder by FIRE_SHIELD_LIFT
 // (radians) from his Block, the hand turned back by as much so the shield stays upright, and
-// holds it before his face and chest, square to the flame (turned in as against a bite). Breathed at from close,
-// the flame strikes the shield's face FIRE_SHIELD_FACE (metres: in front of his centre, above
-// the ground); it strikes the others' crossed weapons at BITE_PARRY_CROSS, and a dwarf who takes
-// it full on at FIRE_BODY, his chest
+// holds it before his face and chest, square to the flame (turned in as against a bite)
 const FIRE_SHIELD_LIFT = 0.9;
-const FIRE_SHIELD_FACE = new THREE.Vector2(0.4, 0.62);
-const FIRE_BODY = new THREE.Vector2(0.25, 0.6);
+// where the flame strikes each dwarf when he is breathed at from close: his guard (the crossbow, the
+// shield's face, the crossed axes), or his chest when he takes it full on. Metres in front of his
+// centre and above the ground, on the line from the jaws
+const FIRE_GUARD = [[0.39, 0.71], [0.55, 0.86], [0.27, 0.69]];
+const FIRE_BODY = [[0.16, 0.65], [0.2, 0.66], [0.19, 0.66]];
 
 /** The rotation that turns direction `a` to `b` and, about it, direction `c` (across `a`) as near to `d` as it goes. */
 function alignTurn(a, c, b, d) {
@@ -119,8 +111,51 @@ function alignTurn(a, c, b, d) {
     return frame(b, d).multiply(frame(a, c).invert());
 }
 
-/** How long a bolt flies, in seconds. */
+/** How long a bolt flies, in seconds, and how far its head goes into what it hits. */
 export const BOLT_FLIGHT = 0.3;
+const BOLT_SINKS = 0.02;
+
+/** The directions in which a part of a body can be the lowest: along the axes and between them. */
+const WAYS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new THREE.Vector3(x, y, z)))).filter((way) => way.lengthSq() > 0);
+
+/**
+ * The points of a dwarf's body that can touch the ground, whatever he does: for each bone, the
+ * outermost ones of what it moves, in its own frame ([{ bone, points }]). His weapons and his net do not
+ * count.
+ */
+function outermostPoints(root) {
+    const found = new Map();
+    const p = new THREE.Vector3();
+    for (const mesh of root.getObjectsByProperty("isSkinnedMesh", true)) {
+        const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+        for (let v = 0; v < position.count; v++) {
+            let best = 0;
+            for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
+            const b = skinIndex.getComponent(v, best);
+            const bone = mesh.skeleton.bones[b];
+            if (!found.has(bone)) found.set(bone, WAYS.map(() => ({ far: -Infinity, point: new THREE.Vector3() })));
+            p.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[b]);
+            found.get(bone).forEach((most, w) => {
+                const far = p.dot(WAYS[w]);
+                if (far > most.far) {
+                    most.far = far;
+                    most.point.copy(p);
+                }
+            });
+        }
+    }
+    return [...found].map(([bone, points]) => ({ bone, points: points.map(({ point }) => point) }));
+}
+
+/** How high the lowest of a body's `outermost` points is, with its bones in place. */
+function lowestOf(outermost) {
+    let lowest = Infinity;
+    for (const { bone, points } of outermost) {
+        const m = bone.matrixWorld.elements;
+        for (const { x, y, z } of points) lowest = Math.min(lowest, m[1] * x + m[5] * y + m[9] * z + m[13]);
+    }
+    return lowest;
+}
 
 export const dwarfMethods = {
     addDwarves(m) {
@@ -331,7 +366,7 @@ export const dwarfMethods = {
      */
     fireStrikePoint(i, guarded) {
         const d = this.dwarves[i];
-        const [reach, height] = !guarded ? [FIRE_BODY.x, FIRE_BODY.y] : DWARF_SHIELD[i] ? [FIRE_SHIELD_FACE.x, FIRE_SHIELD_FACE.y] : [BITE_PARRY_CROSS.z, BITE_PARRY_CROSS.y + d.root.position.y];
+        const [reach, height] = (guarded ? FIRE_GUARD : FIRE_BODY)[i];
         const toward = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
         return d.figure.position.clone().addScaledVector(toward, reach).setY(d.figure.position.y + height);
     },
@@ -345,7 +380,7 @@ export const dwarfMethods = {
     },
 
     /**
-     * One frame of a dive (see duckDwarf): he springs forward over his feet and lies face down
+     * One frame of a dive (see duckDwarf): he kicks his feet out behind him and lies face down
      * with his arms stretched out past his head. To get up he draws his knees in under him,
      * pushes himself up with his hands and stands. The pose goes on top of the current clip, and
      * whatever part of him is lowest rests on the ground.
@@ -368,6 +403,8 @@ export const dwarfMethods = {
         // he crouches a little before he springs
         const spring = Math.sin(Math.PI * Math.min(1, p.t / DIVE_DOWN)) * (rise > 0 ? 0 : 1);
         root.rotation.x = DIVE_ANGLE * down * (1 - 0.4 * kneel) * (1 - stand);
+        const back = DIVE_BACK * Math.sin(root.rotation.x);
+        root.position.set(-Math.sin(root.rotation.y) * back, BASE_TOP, -Math.cos(root.rotation.y) * back);
 
         const body = root.getWorldQuaternion(new THREE.Quaternion());
         const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(body);
@@ -378,7 +415,7 @@ export const dwarfMethods = {
             ["l", 1],
             ["r", -1],
         ]) {
-            this.layer(d, "upperarm" + side, "lowerarm" + side, "upperleg" + side, "lowerleg" + side);
+            this.layer(d, "upperarm" + side, "lowerarm" + side, "upperleg" + side, "lowerleg" + side, "foot" + side);
             // the arms reach past the head, then come down under the shoulders to push
             const reach = new THREE.Vector3(s * 0.35, 1, 0.15).normalize().lerp(new THREE.Vector3(s * 0.45, 0.15, 0.9), kneel);
             aimBone(bones["upperarm" + side], bones["lowerarm" + side], dir(reach.x, reach.y, reach.z), weight);
@@ -388,12 +425,13 @@ export const dwarfMethods = {
             const shin = thigh - 2.1 * tuck;
             aimBone(bones["upperleg" + side], bones["lowerleg" + side], dir(s * 0.12, -Math.cos(thigh), Math.sin(thigh)), Math.max(weight, spring));
             aimBone(bones["lowerleg" + side], bones["foot" + side], dir(s * 0.05, -Math.cos(shin), Math.sin(shin)), Math.max(weight, spring));
+            // his toes point back, or they would hold him up off the ground
+            aimBone(bones["foot" + side], bones["toes" + side], dir(0, -1, 0.2), weight * (1 - kneel));
         }
 
-        root.position.y = BASE_TOP;
         root.updateWorldMatrix(true, true);
-        const point = new THREE.Vector3();
-        const lowest = Math.min(...DIVE_CONTACTS.map(([bone, along, radius]) => bones[bone].localToWorld(point.set(0, along, 0)).y - radius));
+        d.outermost ??= outermostPoints(root);
+        const lowest = lowestOf(d.outermost);
         // ease onto the measured height, so the first and last frames stand as the clip does
         const resting = Math.max(weight, spring);
         root.position.y += (BASE_TOP - lowest) * resting + 0.1 * spring;
@@ -855,9 +893,13 @@ export const dwarfMethods = {
         }
         const weight = smooth((h.t - 0.5) / 0.3) * (1 - smooth((h.t - 1.3) / 0.4));
         if (weight <= 0) return;
-        this.layer(d, "upperarmr", "lowerarmr");
+        this.layer(d, "spine", "upperarmr", "lowerarmr");
+        d.root.rotation.x = MEETING_LEAN[0] * weight;
+        const across = new THREE.Vector3(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
+        rotateWorld(d.bones.spine, across, MEETING_LEAN[1] * weight);
         const shoulder = d.bones.upperarmr.getWorldPosition(new THREE.Vector3());
-        const reach = h.point.clone().sub(shoulder).normalize();
+        const back = d.figure.position.clone().sub(h.point).setY(0).normalize();
+        const reach = h.point.clone().addScaledVector(back, PALM).sub(shoulder).normalize();
         aimBone(d.bones.upperarmr, d.bones.lowerarmr, reach, weight);
         aimBone(d.bones.lowerarmr, d.bones.wristr, reach, weight);
     },
@@ -886,11 +928,11 @@ export const dwarfMethods = {
                 centre.copy(this.dragon.figure.position).setY(0).addScaledVector(away.normalize(), CLEAR_OF_DRAGON);
             }
         }
-        const meetingPoint = centre.clone().setY(DWARF_HEIGHT * 1.05);
-        // whole figures walk in, base and all, to arm's length; the farthest
+        const meetingPoint = centre.clone().setY(MEETING_HEIGHT);
+        // whole figures walk in, base and all, to arm's length, or back to it; the farthest
         // walker sets when the hands go up
-        const reachOf = (d) => Math.max(0, centre.clone().sub(d.figure.position).setY(0).length() - MEETING_RADIUS);
-        const walk = Math.max(0.6, ...alive.map((d) => reachOf(d) / 1.6));
+        const reachOf = (d) => centre.clone().sub(d.figure.position).setY(0).length() - MEETING_RADIUS;
+        const walk = Math.max(0.6, ...alive.map((d) => Math.abs(reachOf(d)) / 1.6));
         for (const d of alive) {
             const i = this.dwarves.indexOf(d);
             const toward = centre.clone().sub(d.figure.position).setY(0).normalize();
@@ -899,7 +941,8 @@ export const dwarfMethods = {
             d.yaw = yawTowards(d.figure.position, centre);
             // the arm goes up as the walk ends (see highFivePose)
             d.highFive = { t: 0.6 - walk, point: meetingPoint };
-            if (reachOf(d) > 0.05) this.playDwarf(i, "Running_A", { loop: true, speed: Math.max(0.6, reachOf(d) / walk / RUN_PACE) });
+            const pace = reachOf(d) / walk / RUN_PACE;
+            if (Math.abs(reachOf(d)) > 0.05) this.playDwarf(i, "Running_A", { loop: true, speed: Math.sign(pace) * Math.max(0.6, Math.abs(pace)) });
             this.later(walk, () => this.idleDwarf(i));
             this.later(walk + 0.75, () => this.playDwarf(i, "Cheer", { then: ["Cheer", "Cheer"] }));
         }
@@ -907,13 +950,15 @@ export const dwarfMethods = {
         this.later(walk + 0.22, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
     },
 
-    /** The Archer's bolt flies at the dragon, loosed after `delay` seconds; it wounds it, or (`guarded`) glances off its guard. */
+    /** The Archer's bolt flies at the dragon, loosed after `delay` seconds; it wounds it, or (`guarded`) glances off its guard. It ends where its head meets the hide, or the wings. */
     shootBolt(i, delay = 0.35, guarded = false) {
         const d = this.dwarves[i];
         const holder = new THREE.Group();
         holder.add(boltMesh());
-        const to = this.dragon.figure.position.clone();
-        to.y = 0.9;
+        const middle = this.dragon.figure.position.clone().setY(BOLT_LANES.to.y);
+        const along = d.figure.position.clone().setY(BOLT_LANES.from.y).sub(middle).normalize();
+        const stop = boltStop(...this.dragonStruckAs(i, guarded, d.figure.position, delay + BOLT_FLIGHT));
+        const to = middle.addScaledVector(along, stop + BOLT_LENGTH / 2 - BOLT_SINKS);
         holder.visible = false;
         this.scene.add(holder);
         this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / BOLT_FLIGHT, guarded });
