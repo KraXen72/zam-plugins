@@ -10,6 +10,7 @@
 // Simulation with Extended Position Based Dynamics"): many small steps, each moving the bodies
 // first and then correcting their positions until joints and ground hold.
 import * as THREE from "three";
+import { strongestBone } from "../board/geometry.js";
 
 const STEP = 1 / 60;
 const SUBSTEPS = 24;
@@ -212,12 +213,7 @@ function carriedVertices(root) {
         if (!mesh.isMesh) return;
         const position = mesh.geometry.attributes.position;
         if (mesh.isSkinnedMesh) {
-            const { skinIndex, skinWeight } = mesh.geometry.attributes;
-            for (let i = 0; i < position.count; i++) {
-                let best = 0;
-                for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, best)) best = k;
-                add(mesh.skeleton.bones[skinIndex.getComponent(i, best)].name, mesh.getVertexPosition(i, vec()).applyMatrix4(mesh.matrixWorld));
-            }
+            for (let i = 0; i < position.count; i++) add(strongestBone(mesh, i).name, mesh.getVertexPosition(i, vec()).applyMatrix4(mesh.matrixWorld));
             return;
         }
         let bone = mesh.parent;

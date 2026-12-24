@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-const SOURCES = ["bake.js", "dragon-clips.js", "recording.js", "reload.js", "rig.js", "../models/dragon.glb"];
+const SOURCES = ["bake.js", "contact.js", "dragon-clips.js", "grip.js", "landings.js", "recording.js", "reload.js", "rig.js", "strikes.js", "../models/dragon.glb", "../models/dwarf-archer.glb", "../models/dwarf-netter.glb", "../models/dwarf-warden.glb"];
 
 /** A hash of everything the recorded clips are made from. */
 export function sourceHash() {

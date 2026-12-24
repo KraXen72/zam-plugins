@@ -233,7 +233,7 @@ export const SCENES = {
             { at: 0.4, fx: [strike([1, 2])] },
             { at: 1.6, fx: [{ t: "wound", area: 0 }], winner: DWARVES, reason: "wounds", change: (g) => (g.dragon.left = 0) },
         ],
-        length: 8.5,
+        length: 10.5,
         views: { front: { eye: [1.8, 3.0, 6.4], at: [0, 0.6, 0.6] }, side: { eye: [6.4, 2.4, 2.2], at: [0, 0.6, 0.7] } },
     },
     leave: {
@@ -258,7 +258,7 @@ export const SCENES = {
             { at: 0.4, fx: [bite(1)] },
             { at: 2.0, fx: [{ t: "hit", target: 1, dmg: 2 }] },
             { at: 4.6, fx: [{ t: "dragon", to: [-1, 1], fly: true }], change: (g) => (g.dragon.pos = [-1, -1]) },
-            { at: 8.4, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[1].pos = [-1, 0]) },
+            { at: 8.4, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[1].pos = [0, -1]) },
             { at: 9.8, fx: [strike([1])] },
             { at: 11.0, fx: [{ t: "wound", area: 0 }] },
         ],

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
+import { strongestBone } from "../board/geometry.js";
 import { DWARF_HEIGHT, DWARF_IDLE, WORN_NET, buildDragon, buildDwarfFigure, loadModels, miniBase } from "../board/models.js";
 
 const NAMES = ["Archer", "Warden", "Netter"];
@@ -208,14 +209,6 @@ function kindOfMesh(mesh) {
         if (o.isBone) return kindOfBone(o);
     }
     return mesh.isSkinnedMesh ? null : BODY;
-}
-
-/** The bone with the most weight on vertex `v`. */
-function strongestBone(mesh, v) {
-    const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    let best = 0;
-    for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
-    return mesh.skeleton.bones[skinIndex.getComponent(v, best)];
 }
 
 /** Calls `visit(point, bone)` with each vertex of the skinned meshes under `root`, where it is now, and its strongest bone. */

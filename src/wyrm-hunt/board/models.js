@@ -7,6 +7,8 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { dwarfClips, modelBytes, modelNames } from "wyrm-assets";
+import recorded from "../anim/clips.json";
+import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
 import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
@@ -29,6 +31,7 @@ export async function loadModels(onModel) {
     const sculpted = DWARF_MODELS.map((name) => others[name] && dressDwarf(others[name]));
     // the build keeps the clips apart from the model they came in, because they take less room that way
     barbarian.animations = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
+    for (const clip of barbarian.animations) if (recorded.grip[clip.name]) withGrip(clip, recorded.grip[clip.name]);
     return { dragon, barbarian, knight, rogue, sculpted, valley: valley.scene };
 }
 
@@ -288,7 +291,7 @@ function addBowstring(crossbow) {
     crossbow.add(string, holder);
 }
 
-const BOLT_LENGTH = 0.36;
+export const BOLT_LENGTH = 0.36;
 let boltParts = null;
 
 /** A crossbow bolt with its head and feathers, lying along its holder's forward axis. */
@@ -376,7 +379,8 @@ export const WORN_NET = "worn-net";
  * The Netter's throwing net, worn like a cloak so it is clear who throws it: it spreads behind him
  * from his shoulders down to stone weights at his knees, in larger meshes than the net that lands
  * on the dragon (see buildNet), which still show at the board's distance. One mesh, in units of the
- * chest bone.
+ * chest bone. His elbows swing back to z -0.37 between the heights -0.35 and 0.2 when he walks, runs
+ * and throws, out to 0.65 on each side, so there it hangs behind that.
  */
 function addWornNet(bones) {
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
@@ -387,16 +391,15 @@ function addWornNet(bones) {
 
     // a knot `across` (-1 his right .. 1 his left) and `down` (0 the shoulders .. 1 the hem), round his back
     const knotAt = (across, down) => {
-        // it lies on his shoulders and spreads behind his elbows, wider than he is, so that its open
-        // meshes show from the front too
-        const angle = across * (1.18 - 0.9 * down * (1 - down) + 0.17 * down);
+        // it is wider than he is, so that its open meshes show from the front too. Gathered behind his
+        // neck, it falls straight back clear of his elbows, and its sides come round him only below them
         const fold = 0.05 * down * Math.cos(across * 10 + 0.6);
-        const wide = 0.34 + 0.52 * down ** 0.75 + fold;
-        const deep = 0.325 + 0.24 * down ** 0.6 + fold;
-        const boxy = (x) => Math.sign(x) * Math.abs(x) ** 0.75;
+        const wide = 0.2 + 0.75 * down ** 0.75 + fold;
+        const deep = 0.325 + 0.24 * down ** 0.3 + fold;
+        const forward = 0.4 * smooth(Math.max(0, (down - 0.7) / 0.3));
         const y = 0.225 - 0.85 * down + 0.13 * down ** 2 * across ** 4;
         const loose = () => (random() - 0.5) * 0.035 * smooth(Math.min(1, down * 2));
-        return new THREE.Vector3(boxy(Math.sin(angle)) * wide + loose(), y + loose(), -boxy(Math.cos(angle)) * deep);
+        return new THREE.Vector3(Math.sign(across) * Math.abs(across) ** 0.8 * wide + loose(), y + loose(), forward * Math.abs(across) ** 3 - deep);
     };
     // odd rows sit half a mesh over, and reach the edges with a knot more
     const rows = Array.from({ length: ROWS + 1 }, (_, row) => {
@@ -416,13 +419,13 @@ function addWornNet(bones) {
     }
     // the edges: a cord along the shoulders, down both sides and round the hem
     const sides = [0, -1].map((at) => rows.filter((_, row) => row % 2 === 0 || row === ROWS).map((knots) => knots.at(at)));
-    // between two knots a cord also draws in, towards his back
-    const slack = (knots) => knots.flatMap((knot, k) => (k ? [sagging(knots[k - 1], knot).multiply(new THREE.Vector3(0.95, 1, 0.97)), knot] : [knot]));
+    // between two knots a cord also draws in, towards his back but not towards his elbows
+    const slack = (knots) => knots.flatMap((knot, k) => (k ? [sagging(knots[k - 1], knot).multiply(new THREE.Vector3(0.95, 1, 1)), knot] : [knot]));
     for (const knots of [rows[0], rows[ROWS], ...sides]) net.rope(slack(knots), ROPE * 1.15);
     // a rope over each shoulder and under his beard holds it
     for (const side of [-1, 1]) {
         const corner = rows[0].at(side < 0 ? 0 : -1);
-        net.rope([corner, ...[[0.3, 0.278, 0], [0.27, 0.215, 0.15], [0.19, 0.075, 0.262], [0.09, -0.02, 0.25]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.15);
+        net.rope([corner, ...[[0.25, 0.3, 0], [0.24, 0.225, 0.15], [0.19, 0.075, 0.262], [0.09, -0.02, 0.25]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.15);
     }
     rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
@@ -530,17 +533,6 @@ const DWARF_PARTS = [
         // the bear-skin hood sets the Netter apart from the bald Archer
         "Barbarian_Hat",
     ],
-];
-
-/**
- * How each dwarf strikes: the Archer swings his crossbow like a club, the Warden chops, and the
- * Netter brings both axes down. `raise` is when in the clip the weapon is drawn back, and
- * `lands` when it strikes.
- */
-export const DWARF_STRIKES = [
-    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.45 },
-    { clip: "1H_Melee_Attack_Chop", raise: 0.42, lands: 0.62 },
-    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.42, lands: 0.6 },
 ];
 
 /** The idle stance per dwarf: the Archer holds his crossbow in both hands, like a rifle. */
@@ -697,9 +689,12 @@ export const BASE_HEIGHT = 0.09;
 const UPPER_JAW_TIP = new THREE.Vector3(0, 18.83, 5.58);
 const LOWER_JAW_TIP = new THREE.Vector3(0, 14.26, 0.49);
 
+/** The tip of the dragon's upper jaw, in world space. */
+export const snoutTip = (bones) => bones.Head001.localToWorld(UPPER_JAW_TIP.clone());
+
 /** Where fire leaves the dragon: between the tips of its jaws, in world space, as the jaws are posed now. */
 export function mouthTip(bones, out = new THREE.Vector3()) {
-    const upper = bones.Head001.localToWorld(UPPER_JAW_TIP.clone());
+    const upper = snoutTip(bones);
     const lower = bones.Jaw002.localToWorld(LOWER_JAW_TIP.clone());
     return out.copy(upper).add(lower).multiplyScalar(0.5);
 }

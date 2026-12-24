@@ -11,7 +11,7 @@ const DECAY = (Math.PI * 2 * DAMPING) / Math.sqrt(1 - DAMPING * DAMPING);
 const PEAK_AT = Math.acos(DAMPING) / (Math.PI * 2);
 const PEAK = Math.exp(-DECAY * PEAK_AT) * Math.sin(Math.PI * 2 * PEAK_AT);
 /** How long the lightest and the heaviest blow (size 0 and 1) take to spring back, in seconds. */
-const SPRING_TIME = [0.32, 0.54];
+const SPRING_TIME = [0.32, 0.58];
 /** At most this many blows show at once; another takes the place of the oldest. */
 const MOST_BLOWS = 4;
 
@@ -29,6 +29,27 @@ export function recoil(t, length) {
 /** How long a blow of `size` (0..1) takes to spring back, in seconds. */
 export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TIME[0]) * size;
 
+/**
+ * The blows that make the dragon reel:
+ *
+ *   size    how heavy it is, 0..1: more with every wound a weapon or a bolt deals
+ *   height  where it lands, 0 at the hips .. 1 at the head
+ *   late    how many seconds it takes to come through the closed wings
+ *   time    how long the body takes to spring back, if not as long as a blow of its size does
+ *   spin    how much it also turns the body aside, to the dragon's left (negative: right), 0..1
+ *   wings   how much of it the closed wings catch, 0..1
+ *
+ * An axe drives the whole body back and turns it. A bolt is over at once: it snaps the head up and to
+ * the other side, and hardly moves the body. A blow on the guard jolts the wings, and pushes the body behind them less than an
+ * open one. A bite that meets a guard jars the dragon through its teeth.
+ */
+export const DRAGON_BLOWS = {
+    weapon: (wounds) => ({ size: Math.min(1, 0.8 + 0.1 * wounds), height: 0.6, spin: -0.4 }),
+    bolt: (wounds) => ({ size: Math.min(1, 0.7 + 0.15 * wounds), height: 1, time: 0.28, spin: 0.6 }),
+    guarded: { size: 0.55, height: 0, late: 0.03, time: 0.34, wings: 1 },
+    parried: { size: 0.3, height: 0.3 },
+};
+
 /** The dragon's neck from the shoulders up, and its head. */
 export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spine009", "SkullControl"];
 
@@ -38,21 +59,27 @@ export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spi
  *   shift   the bone that carries the whole body, and how far a blow slides it over the feet
  *   chain   the parts from the hips to the head. Together the bones of a part lean `lean` radians
  *           away from a blow and twist `twist` radians to the side it drives them to; `lag` is how
- *           many seconds a part trails the blow. A part turns by at most √(lean² + twist²), and
- *           the head by what its parts add up to: 34 degrees, within the limit of 35
+ *           many seconds a part trails the blow. The head turns by what its parts add up to:
+ *           at most 34.8 degrees with a spin, within the limit of 35
  *   limbs   what stands on the ground: the end of each limb stays where the clip puts it. One
  *           with a `ground` stands only while it is that close to the ground; lifted above it, it
  *           goes with the body. `skin` is the bone that spreads a wing's skin from its elbow
  *           to the flank: it keeps its direction too, so the skin does not fold through itself
  *
- * `low` and `high` say how much of a blow to the hips and of one to the head a part takes.
+ * `low` and `high` say how much of a blow to the hips and of one to the head a part takes, and
+ * `wings` how much of what the closed wings catch. The wings swing back about the shoulders, and their
+ * fingers, which hang down in front, are knocked in a moment later.
  */
 export const DRAGON_BODY = {
-    shift: { bone: "Root", reach: 0.1, low: 1, high: 0.7 },
+    shift: { bone: "Root", reach: 0.14, low: 1, high: 0.4 },
     chain: [
-        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.18, twist: 0.06, lag: 0, low: 0.5, high: 0.95 },
-        { bones: DRAGON_NECK.slice(0, -1), lean: 0.18, twist: 0.14, lag: 0.02, low: 0.35, high: 1 },
-        { bones: DRAGON_NECK.slice(-1), lean: 0.08, twist: 0.16, lag: 0.045, low: 0.3, high: 1 },
+        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.29, twist: 0.14, lag: 0, low: 0.7, high: 0.8 },
+        { bones: DRAGON_NECK.slice(0, -1), lean: 0.16, twist: 0.1, lag: 0.02, low: 0.3, high: 1 },
+        { bones: DRAGON_NECK.slice(-1), lean: 0.05, twist: 0.06, lag: 0.045, low: 0.25, high: 1 },
+        ...["L", "R"].flatMap((side) => [
+            { bones: ["Arm" + side], lean: 0.24, twist: 0, lag: 0, wings: 1 },
+            ...[1, 2, 3, 4].map((finger) => ({ bones: [`Finger${finger}${side}001`], lean: -0.4, twist: 0, lag: 0.03, wings: 1 })),
+        ]),
     ],
     limbs: [
         { bones: ["ThighL", "ShinL", "FootL"] },
@@ -102,14 +129,13 @@ export class Reaction {
     }
 
     /**
-     * A blow from the point `from` (in the world) lands at `time`: `size` (0..1) is how heavy it
-     * is, `height` where it lands, from 0 at the hips to 1 at the head.
+     * A blow from the point `from` (in the world) lands at `time`, as one of DRAGON_BLOWS describes it.
      */
-    hit(time, from, size, height) {
+    hit(time, from, { size, height, time: length = recoilTime(size), spin = 0, wings = 0 }) {
         this.model.updateWorldMatrix(true, false);
         const away = this.model.getWorldPosition(new THREE.Vector3()).sub(from).setY(0);
         away.applyQuaternion(this.model.getWorldQuaternion(facing).invert()).normalize();
-        this.blows.push({ time, length: recoilTime(size), x: away.x * size, z: away.z * size, height });
+        this.blows.push({ time, length, x: away.x * size, y: spin * size, z: away.z * size, height, wings });
         if (this.blows.length > MOST_BLOWS) this.blows.shift();
     }
 
@@ -124,12 +150,13 @@ export class Reaction {
         this.blows.length = 0;
     }
 
-    /** How far the blows push a part of the body (a shift or a part of the chain) at `time`, in the model's frame: at most 1 long. */
-    pushOn({ low, high, lag = 0 }, time) {
+    /** How far the blows push a part of the body (a shift or a part of the chain) at `time`, in the model's frame and at most 1 long; its height is how far they spin it to its left. */
+    pushOn({ low = 0, high = 0, wings = 0, lag = 0 }, time) {
         push.set(0, 0, 0);
         for (const blow of this.blows) {
-            const share = (low + (high - low) * blow.height) * recoil(time - lag - blow.time, blow.length);
+            const share = (low + (high - low) * blow.height + wings * blow.wings) * recoil(time - lag - blow.time, blow.length);
             push.x += share * blow.x;
+            push.y += share * blow.y;
             push.z += share * blow.z;
         }
         return push.clampLength(0, 1);
@@ -164,7 +191,7 @@ export class Reaction {
         }
 
         const { bone: carrier, reach } = this.shift;
-        moveBone(carrier, this.pushOn(this.shift, time).multiplyScalar(reach).applyQuaternion(facing));
+        moveBone(carrier, this.pushOn(this.shift, time).setY(0).multiplyScalar(reach).applyQuaternion(facing));
         // the legs hold the body back, and down, where it would pull them off their feet
         for (const { upper, lower, end, at, ground } of this.limbs) {
             if (ground < Infinity) continue;
@@ -177,7 +204,7 @@ export class Reaction {
         for (const part of this.chain) {
             this.pushOn(part, time);
             // it leans over the way it is pushed, and turns its front to that side
-            axis.set(part.lean * push.z, part.twist * push.x, -part.lean * push.x).applyQuaternion(facing);
+            axis.set(part.lean * push.z, part.twist * (push.x + push.y), -part.lean * push.x).applyQuaternion(facing);
             const angle = axis.length() / part.bones.length;
             if (!angle) continue;
             axis.normalize();
