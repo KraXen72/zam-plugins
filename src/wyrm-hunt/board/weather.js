@@ -64,7 +64,7 @@ const STORM_FULL = 0.9;
 /** How hard the wind blows without a storm, of 1 at its height, and how much faster everything drives before it then. */
 const LIGHT_WIND = 0.65;
 const FASTER = 0.5;
-/** The sun breaks through dark clouds: around its patches there is this much gloom from the first, or the edges of the valley would outshine the board. */
+/** The sun breaks through dark clouds: around its patches there is this much gloom from the first, and all of it at the height of the storm, or the edges of the valley would outshine the board. */
 const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
@@ -176,7 +176,8 @@ export const weatherMethods = {
         const clearing = w.effects.clearing ? shown(-w.tide) : 0;
         w.uniforms.burning.value = burning;
         w.uniforms.clearing.value = clearing;
-        w.uniforms.gloom.value = w.effects.storm ? Math.max(storm * w.darkest, CLOUDS_BREAK * clearing) * (1 - BLAZE_THROUGH * burning) : 0;
+        const gloom = Math.max(storm * w.darkest, THREE.MathUtils.lerp(CLOUDS_BREAK, 1, storm) * clearing);
+        w.uniforms.gloom.value = w.effects.storm ? gloom * (1 - BLAZE_THROUGH * burning) : 0;
         this.animateLightning(dt, w.effects.lightning ? storm : 0, moves);
         w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
         w.dust.visible = w.effects.dust && moves;

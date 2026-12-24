@@ -77,7 +77,7 @@ describe("Lightning", () => {
         expect(flashesOf(watch({ stormAt: () => 0.05 }))).toEqual([]);
     });
 
-    it("comes from somewhere else each time, and never from behind the player", () => {
+    it("comes from somewhere else each time, and always from behind the cliffs", () => {
         const lightning = new Lightning();
         const from = [];
         let strikes = 0;
@@ -87,8 +87,8 @@ describe("Lightning", () => {
             strikes = lightning.strikes;
         }
         for (const [i, [x, z]] of from.entries()) {
-            expect(z).toBeLessThan(0.6);
-            if (i) expect(x * from[i - 1][0] + z * from[i - 1][1]).toBeLessThan(0.6);
+            expect(z).toBeLessThan(-0.4);
+            if (i) expect(x * from[i - 1][0] + z * from[i - 1][1]).toBeLessThan(0.9);
         }
     });
 

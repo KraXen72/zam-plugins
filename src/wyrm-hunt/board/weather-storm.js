@@ -32,8 +32,11 @@ const HEARD_FROM = 0.45;
 const THUNDER_AFTER = [1.4, 4.4];
 /** Of so many flashes one hears the thunder; the others are too far away. A player may wait a long time for the other one's move. */
 const HEARD = 0.45;
-/** Lightning strikes up to this far to either side of the middle of the high cliffs behind the board, in radians: not at the player's back. */
-const SIDEWAYS = 2.2;
+/**
+ * Lightning strikes behind the high cliffs, up to this far to either side of their middle, in radians. Farther round
+ * it would light the ground at the lower left so brightly that nobody could read the game's log over it.
+ */
+const SIDEWAYS = 1.1;
 
 /** The flash of strength 1 that began `t` seconds ago: it rises once and falls once. */
 function flashAfter(t) {
@@ -122,6 +125,6 @@ vec3 outshone( vec3 colour, float flash ) { return mix( colour, dot( colour, vec
 /** How strongly the lightning lights the place: most of all the side where it strikes. */
 float flashAt( vec2 at, float outside ) {
 	float near = 0.5 + 0.5 * dot( normalize( at ), lightning.xy );
-	return lightning.z * outside * mix( 0.1, 1.0, near * near * near );
+	return lightning.z * outside * mix( 0.08, 1.0, near * near * near * near );
 }
 `;
