@@ -82,7 +82,7 @@ export const ASSETS = {
         author: "Kenney",
         url: "https://kenney.nl",
         license: "CC0-1.0",
-        files: ["sounds/{hover,pick,unpick,lock,draw,click,tick,stamp,book-open,book-close,page}.mp3"],
+        files: ["sounds/{card-*,lock,click,tick,stamp,book-open,book-close,page}.mp3"],
     },
     "music-menu": {
         use: "Lobby music",

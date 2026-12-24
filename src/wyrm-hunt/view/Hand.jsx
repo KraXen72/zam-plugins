@@ -1,11 +1,10 @@
 // The player's hand, its cards, and the deck they draw from.
 import { createEffect, createMemo, For, onCleanup, onMount, Show } from "solid-js";
 import { CARDS, HAND_MAX, KIND_NAME, blockCards, hasDefence, optName, playOptions } from "../rules.js";
-import { Sfx } from "../sfx.js";
 import { draw } from "../ui/board-view.js";
 import { $ } from "../ui/dom.js";
 import { cardClick, cardOptions, setOpt } from "../ui/choices.js";
-import { sound } from "../audio.js";
+import { cardSound, sound } from "../audio.js";
 import { sendAct } from "../ui/moves.js";
 import { lostReason, unplayableReason } from "../ui/reasons.js";
 import { seatOf } from "../ui/room.js";
@@ -14,6 +13,7 @@ import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { optionText } from "./cardText.js";
 import { clearHand, dealHand, layoutHand, resizeHand, setupWheelSwipe } from "./handLayout.js";
+import { onCardStep } from "./handMotion.js";
 import { Icon, Orb, Wax, cardEdge } from "./parts.jsx";
 import { showCardDetail, showCost, watch } from "./store.js";
 
@@ -70,8 +70,9 @@ export function Hand() {
     // after every redraw the cards move to their new places
     createEffect(() => {
         model();
-        dealHand(hand, leaving, wayOut, () => Sfx.play("glide"));
+        dealHand(hand, leaving, wayOut);
     });
+    onCardStep(cardSound);
     onMount(() => {
         onCleanup(setupWheelSwipe(hand));
         const relayout = () => resizeHand(hand);
@@ -79,8 +80,11 @@ export function Hand() {
         onCleanup(() => window.removeEventListener("resize", relayout));
         onCleanup(() => clearHand(leaving));
     });
-    const hover = (id, costly) => {
-        if (ui.handHover !== id) Sfx.play("rustle");
+    const pointerSpeed = speedMeter();
+    const hover = (e, id, costly) => {
+        const speed = pointerSpeed(e);
+        // a finger does not hover: its tap has a sound of its own
+        if (ui.handHover !== id && e.pointerType !== "touch") cardSound("hover", speed);
         layoutHand(hand, id);
         showCost(costly);
         draw();
@@ -99,7 +103,7 @@ export function Hand() {
                 <For each={model().ids}>
                     {(id) => {
                         const look = () => model().look.get(id) || {};
-                        return <Card id={id} look={look()} onHover={() => hover(id, look().costly)} onLeave={leave} />;
+                        return <Card id={id} look={look()} onHover={(e) => hover(e, id, look().costly)} onLeave={leave} />;
                     }}
                 </For>
             </div>
@@ -107,6 +111,17 @@ export function Hand() {
             <div class="leaving" ref={leaving} aria-hidden="true" prop:inert={true} />
         </>
     );
+}
+
+/** Returns a function that says how fast the pointer came, in px per second, since the last event it was given. */
+function speedMeter() {
+    let last = null;
+    return (e) => {
+        const before = last;
+        last = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+        if (!before) return 0;
+        return (Math.hypot(last.x - before.x, last.y - before.y) / Math.max(1, last.time - before.time)) * 1000;
+    };
 }
 
 /** A card: its shadows, the frame in its side's colour, the picture, and a line per option. */
@@ -271,7 +286,6 @@ function Choice(props) {
             onClick={(e) => {
                 // the tap chooses the option; it must not reach the card, which would put it back
                 e.stopPropagation();
-                sound("lock", { v: 0.7, rate: 1.15 });
                 props.onPick(e.detail === 0);
             }}
         >

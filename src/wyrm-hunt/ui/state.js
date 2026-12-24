@@ -38,8 +38,6 @@ export const FX_SOUND = {
     dead: "strike",
     block: "select",
     fury: "notify",
-    draw: "select",
-    redraw: "select",
 };
 
 export const displayNames = new Map();

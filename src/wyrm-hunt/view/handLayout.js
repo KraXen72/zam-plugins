@@ -11,6 +11,9 @@ const CARD_HEIGHT = 1.4; // of its width, as in style.css
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
+/** Whether the player has chosen a card: to play it, throw it away or block with it. */
+const isTaken = (card) => ["sel", "discard", "spend"].some((name) => card.classList.contains(name));
+
 const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
 // The sizes the layout works from. Reading one makes the browser lay out the page first,
@@ -63,10 +66,10 @@ let held = []; // the cards of the hand at the last deal, as elements
 
 /**
  * Brings the hand up to date after its cards may have changed. New ones come from the deck one
- * after another; `arrived` is called as each sets off. The ones that are gone leave on the layer
- * `leaving` (see leaveHand), each the way `wayOut` names for its id.
+ * after another. The ones that are gone leave on the layer `leaving` (see leaveHand), each the
+ * way `wayOut` names for its id.
  */
-export function dealHand(hand, leaving, wayOut, arrived) {
+export function dealHand(hand, leaving, wayOut) {
     const cards = cardsOf(hand);
     const came = cards.filter((c) => !held.includes(c));
     const gone = held.filter((c) => !cards.includes(c));
@@ -85,7 +88,7 @@ export function dealHand(hand, leaving, wayOut, arrived) {
             if (old) {
                 takeOver(card, old);
                 holdStill(card, sunk);
-            } else arriveFrom(card, { ...size.deck, y: size.deck.y - sunk }, i, arrived);
+            } else arriveFrom(card, { ...size.deck, y: size.deck.y - sunk }, i);
         });
         // the wheel turns to them, so the player sees what came
         if (isJoining && wheelMode(cards.length)) wheel.offset = Math.max(0, cards.indexOf(came.at(-1)) + 1 - wheelRange(size.hand, size.card, cards.length).visible);
@@ -151,7 +154,7 @@ export function layoutHand(hand, hoverId) {
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
         if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * 0.14);
         c.classList.toggle("raised", raised);
-        moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel") });
+        moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
 }
 
@@ -201,7 +204,7 @@ function layoutWheel(cards, w, handWidth) {
         c.classList.toggle("raised", isPicked);
         const across = radius * Math.sin(angle);
         const place = { x: across, y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), flip: 0, show: showAt(across) };
-        moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked, showAt });
+        moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked, isTaken: isTaken(c), showAt });
     });
 }
 

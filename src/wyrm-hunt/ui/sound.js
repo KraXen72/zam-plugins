@@ -1,6 +1,6 @@
 // Sound and banners for what just happened in a game.
 import { Sfx } from "../sfx.js";
-import { sound } from "../audio.js";
+import { cardSound, sound } from "../audio.js";
 import { showTurnBand } from "../view/store.js";
 import { endingDelay } from "./ending.js";
 import { seatOf } from "./room.js";
@@ -35,6 +35,9 @@ export function playFx(fx, winner) {
 
 /** Plays the sound of each kind of effect in `list` once. */
 function playSounds(list) {
+    const own = seatOf(curGame() || { players: [] }, me);
+    // the player's own cards sound as they move (see view/Hand.jsx); the other side's only here
+    if (list.some((f) => (f.t === "draw" || f.t === "redraw") && f.side !== own)) cardSound("draw");
     const seen = new Set();
     for (const f of list) {
         const name = FX_SOUND[f.t];
