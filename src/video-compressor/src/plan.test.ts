@@ -79,9 +79,14 @@ describe("isTooSlow", () => {
         uploadMbps: 20,
         elapsedSeconds: 5,
     };
-    it("compares the compression time with the upload time it saves", () => {
-        expect(isTooSlow({ ...base, fraction: 0.5 })).toBe(false); // 10 s
-        expect(isTooSlow({ ...base, fraction: 0.2 })).toBe(true); // 25 s
+    it("compares the compression time left with the upload time it saves", () => {
+        expect(isTooSlow({ ...base, fraction: 0.5 })).toBe(false); // 5 s
+        expect(isTooSlow({ ...base, fraction: 0.1 })).toBe(true); // 45 s
+    });
+    it("finishes a copy that is nearly done, however long it took", () => {
+        const late = { ...base, elapsedSeconds: 60 };
+        expect(isTooSlow({ ...late, fraction: 0.9 })).toBe(false); // 7 s
+        expect(isTooSlow({ ...late, fraction: 1 })).toBe(false);
     });
     it("waits for a few seconds of measurements", () => {
         const early = { ...base, elapsedSeconds: 1, fraction: 0.01 };

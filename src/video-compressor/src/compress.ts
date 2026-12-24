@@ -48,6 +48,9 @@ async function planVideo(track: InputVideoTrack, settings: CompressSettings) {
     // the encoder writes 8-bit SDR, which would wash out HDR colours
     if (await track.hasHighDynamicRange())
         throw new KeepOriginal("the video is HDR");
+    // and H.264 has no transparency
+    if (await track.canBeTransparent())
+        throw new KeepOriginal("the video can be transparent");
 
     const size = fitSize(
         await track.getDisplayWidth(),

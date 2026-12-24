@@ -70,9 +70,10 @@ var plugin = {
     defineSettings(zam);
     let compressor;
     let queue = Promise.resolve();
-    const compressed = /* @__PURE__ */ new WeakMap();
+    const results = /* @__PURE__ */ new WeakMap();
     async function compress(file, settings, { signal, onProgress }) {
       signal.throwIfAborted();
+      const key = JSON.stringify(settings);
       compressor ??= loadCompressor(zam);
       const { compressVideo, KeepOriginal } = await compressor.catch(
         (error) => {
@@ -86,7 +87,7 @@ var plugin = {
           signal,
           onProgress
         });
-        compressed.set(file, copy);
+        results.set(file, { key, result: copy });
         zam.ui.notify({
           title: "Video compressed",
           body: `${file.name}: ${megabytes(file.size)} \u2192 ${megabytes(copy.size)}`
@@ -94,6 +95,7 @@ var plugin = {
         return copy;
       } catch (error) {
         if (!(error instanceof KeepOriginal)) throw error;
+        results.set(file, { key, result: file });
         console.info(
           `[video-compressor] sending the original ${file.name}: ${error.message}`
         );
@@ -103,8 +105,8 @@ var plugin = {
     zam.messages.transformOutgoingFile((file, context) => {
       const settings = readSettings(zam);
       if (!shouldCompress(file, settings)) return file;
-      const done = compressed.get(file);
-      if (done) return done;
+      const known = results.get(file);
+      if (known?.key === JSON.stringify(settings)) return known.result;
       context.onProgress(0);
       const result = queue.then(() => compress(file, settings, context));
       queue = result.catch(() => {

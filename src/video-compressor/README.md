@@ -21,9 +21,10 @@ size. AAC sound is copied unchanged; other sound is converted to AAC.
 
 - The device or browser has no H.264 encoder, or can't read the video.
 - The video is HDR. The encoder would wash out its colours.
+- The video can be transparent, which H.264 doesn't support.
 - The compressed copy wouldn't be at least a quarter smaller.
-- After three seconds of compressing, it looks slower than uploading the
-  original at your upload speed.
+- From three seconds in, finishing the compression looks slower than uploading
+  the original at your upload speed.
 
 Zam's console says which one it was. To send a video untouched, turn the
 plugin's switch off first.

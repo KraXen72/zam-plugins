@@ -88,8 +88,9 @@ export function isWorthIt(
     return compressedBytes <= originalBytes * MAX_SIZE_RATIO;
 }
 
-/** Whether uploading the original would finish sooner than compressing it and
- *  uploading the copy, judged by the compression speed so far. */
+/** Whether uploading the original now would finish sooner than compressing the
+ *  rest and uploading the copy, judged by the compression speed so far. Time
+ *  already spent doesn't count: a nearly finished copy is worth finishing. */
 export function isTooSlow(progress: {
     /** Share of the video compressed so far, 0 to 1. */
     fraction: number;
@@ -103,8 +104,8 @@ export function isTooSlow(progress: {
     if (fraction <= 0) return false;
 
     const bytesPerSecond = (uploadMbps * 1e6) / 8;
-    const compressSeconds = elapsedSeconds / fraction;
+    const remainingSeconds = (elapsedSeconds / fraction) * (1 - fraction);
     const savedUploadSeconds =
         (progress.originalBytes - progress.compressedBytes) / bytesPerSecond;
-    return compressSeconds > savedUploadSeconds;
+    return remainingSeconds > savedUploadSeconds;
 }

@@ -82,8 +82,9 @@ const plugin: PluginModule = {
         let compressor: Promise<typeof Compressor> | undefined;
         // one at a time: videos would only compete for the encoder
         let queue: Promise<unknown> = Promise.resolve();
-        // Zam asks again when a send is retried
-        const compressed = new WeakMap<File, File>();
+        // Zam can ask again when a send is retried. Other settings may give
+        // another result, so each is kept with the settings that made it.
+        const results = new WeakMap<File, { key: string; result: File }>();
 
         async function compress(
             file: File,
@@ -91,6 +92,7 @@ const plugin: PluginModule = {
             { signal, onProgress }: OutgoingFileContext,
         ): Promise<File> {
             signal.throwIfAborted();
+            const key = JSON.stringify(settings);
             compressor ??= loadCompressor(zam);
             const { compressVideo, KeepOriginal } = await compressor.catch(
                 (error) => {
@@ -105,7 +107,7 @@ const plugin: PluginModule = {
                     signal,
                     onProgress,
                 });
-                compressed.set(file, copy);
+                results.set(file, { key, result: copy });
                 zam.ui.notify({
                     title: "Video compressed",
                     body: `${file.name}: ${megabytes(file.size)} → ${megabytes(copy.size)}`,
@@ -113,6 +115,7 @@ const plugin: PluginModule = {
                 return copy;
             } catch (error) {
                 if (!(error instanceof KeepOriginal)) throw error;
+                results.set(file, { key, result: file });
                 console.info(
                     `[video-compressor] sending the original ${file.name}: ${error.message}`,
                 );
@@ -124,8 +127,8 @@ const plugin: PluginModule = {
             const settings = readSettings(zam);
             if (!shouldCompress(file, settings)) return file;
 
-            const done = compressed.get(file);
-            if (done) return done;
+            const known = results.get(file);
+            if (known?.key === JSON.stringify(settings)) return known.result;
 
             context.onProgress(0);
             const result = queue.then(() => compress(file, settings, context));
