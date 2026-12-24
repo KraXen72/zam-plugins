@@ -130,10 +130,10 @@ function addCuirass(dwarf) {
     tonedSheet(dwarf, breast.map(([row, colour]) => ({ row, colour })), "steel", { closed: true, both: false, crease: 0.7, weights: trunkWeights });
     bandsOf(dwarf, [{ top: row(0.835, -0.012), low: row(0.74) }, { top: row(0.755, -0.012), low: row(0.65) }], DARK_STEEL, { weights: trunkWeights });
 
-    /** A strap of leather through `path`, pairs of an angle and a height on his trunk. */
+    /** A strap of leather through `path`, pairs of an angle and a height on his trunk. It lies flat where it goes behind the belt. */
     const strap = (path, half, lift) => {
         const edges = [[-half, 0], [-half * 0.9, lift], [half * 0.9, lift], [half, 0]];
-        dwarf.sheet(edges.map(([aside, out]) => path.map(([angle, y]) => onTrunk(angle, y + aside, out + 0.004))).reverse(), LEATHER, { both: false, weights: trunkWeights });
+        dwarf.sheet(edges.map(([aside, out]) => path.map(([angle, y]) => onTrunk(angle, y + aside, out * smoothstep(0.64, 0.74, y + aside) + 0.004))).reverse(), LEATHER, { both: false, weights: trunkWeights });
     };
     // from his right shoulder to his left hip
     strap(spread(0, 1, 7).map((t) => [lerp(-0.62, 1.05, t), lerp(1.12, 0.63, t)]), 0.034, 0.026);
@@ -177,7 +177,7 @@ function addSkirts(dwarf) {
         const at = clamp((top - y) / (top - hem)) * (mail.length - 1);
         const r = Math.min(mail.length - 2, Math.floor(at));
         const c = Math.floor(column);
-        const [a, b] = [c, c + 1].map((c) => mix(mail[r][(c + columns) % columns], mail[r + 1][(c + columns) % columns], at - r));
+        const [a, b] = [c, c + 1].map((c) => mix(mail[r][c % columns], mail[r + 1][c % columns], at - r));
         const p = mix(a, b, column - c);
         return add([p[0], y, p[2]], scale(normalize([p[0], 0, p[2]]), lift));
     };
@@ -186,8 +186,8 @@ function addSkirts(dwarf) {
     // two rows of loose plates with a ridge down the middle, each hanging over the gap between two of the next
     for (const [i, [from, to, lift]] of [[0.492, 0.37, 0.012], [0.615, 0.468, 0.026]].entries())
         for (let first = i; first < columns; first += 2) {
-            // one is lost, those behind the tabard would only come through it, and some hang lower than others
-            if ([0, 12, 16].includes(first)) continue;
+            // none behind the tabard, which they would come through; one is lost, and some hang lower than others
+            if (Math.min(first % 12, 12 - (first % 12)) < 2 || first === 16) continue;
             const drop = 0.016 * (random() - 0.5);
             const rows = [[from, 0.006, toned(STEEL.colour, 0.45)], [lerp(from, to, 0.84), lift * 0.9, STEEL.colour], [to, lift, EDGE]].map(([y, out, colour], r) => ({
                 row: [-0.94, 0, 0.94].map((aside) => on(first + aside, y - (r ? drop + (aside ? 0 : 0.008) : 0), out + (aside ? 0.002 : 0.012))),
@@ -198,7 +198,7 @@ function addSkirts(dwarf) {
         }
     // a long tabard under the belt, in front and behind. It hangs between his legs and follows both, so it swings but does not twist
     const between = (p) => weights([p[0] * 0.3, p[1], p[2]]);
-    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.38, to: middle + 0.38, columns: 7, rows: 4, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.1, lift: 0.056, seed: 4 + middle, weights: between });
+    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.5, to: middle + 0.5, columns: 8, rows: 4, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.105, lift: 0.056, seed: 4 + middle, weights: between });
 }
 
 function addLegs(dwarf) {
@@ -222,7 +222,7 @@ function addLegs(dwarf) {
 const onHead = { weights: rigid("head") };
 
 function addHelmet(dwarf) {
-    // twelve sides, so its facets catch the light one by one; one of them faces ahead
+    // twelve sides, one of them facing ahead
     const angles = allRound(12).map((a) => a + Math.PI / 12);
     const row = (y, wide, front, back, dip = 0) =>
         angles.map((a) => {
@@ -246,7 +246,7 @@ function addHelmet(dwarf) {
     dwarf.plate(rows, STEEL, { rim: toned(EDGE, 0.4), thickness: 0.03, crease: 0.4, facingFrom: [0, 1.35, 0], ...onHead });
     // nose guard and the ridge over the crown
     const ridge = [[1.33, 0.268], [1.36, 0.285], [1.5, 0.255], [1.63, 0.215], [1.72, 0.14], [1.765, 0.03], [1.755, -0.07], [1.69, -0.17], [1.56, -0.228], [1.5, -0.232]];
-    dwarf.slab([...ridge.map(([y, z]) => [1.33 + (y - 1.33) * 0.9, z * 0.77]), ...ridge.reverse()].map(([y, z]) => [-z, y]), 0.02, DARK_STEEL, { right: [0, 0, -1], both: false, rim: STEEL.colour, bevel: 0.012, ...onHead });
+    dwarf.slab([...ridge.map(([y, z]) => [1.33 + (y - 1.33) * 0.9, z * 0.7]), ...ridge.reverse()].map(([y, z]) => [-z, y]), 0.02, DARK_STEEL, { right: [0, 0, -1], both: false, rim: STEEL.colour, bevel: 0.012, ...onHead });
     // two short thick horns
     const horn = spline([[0.16, 1.55, 0.02], [0.262, 1.56, 0.02], [0.348, 1.615, 0.01], [0.382, 1.71, -0.01], [0.368, 1.83, -0.02]], 2);
     // the tip of the right one is broken off
