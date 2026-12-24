@@ -861,11 +861,12 @@ export const roar = {
 };
 
 /**
- * Recoiling from a wound: the blow rocks the whole body back and up on its haunches in a
- * snap (by 0.07 s), the head and stiff neck carried back with it, jaws open in a snarl of
- * pain; it hangs there a moment, then its weight swings it forward past where it stood
- * (0.42 s), back once more, smaller, and it settles (0.8 s). The head trails the body by a
- * beat and the tail by two, so the jolt runs through it from the shoulders out.
+ * Recoiling from a wound: the pain rocks the whole body back and up on its haunches in a
+ * snap (by 0.07 s), the head and stiff neck carried back with it, jaws open in a snarl; it
+ * hangs there a moment, then its weight swings it forward past where it stood (0.42 s), back
+ * once more, smaller, and it settles (0.8 s). The head trails the body by a beat and the tail
+ * by two, so the jolt runs through it from the shoulders out. The clip leans to neither side:
+ * where the blow came from shows in the reaction the board lays over it (reaction.js).
  */
 export const hurt = {
     name: "hurt",
@@ -876,15 +877,14 @@ export const hurt = {
         const hit = jolt(0);
         const head = jolt(0.04);
         stand(rig, {
-            forward: -0.12 * hit,
-            pitch: 0.13 * hit,
+            forward: -0.08 * hit,
+            pitch: 0.1 * hit,
             // the legs give a little under the blow
             lift: -0.015 * Math.abs(hit),
-            roll: 0.03 * hit,
             breath: 0.5 * Math.max(0, hit),
-            neck: [0.04 * head, 0.1 * head, -0.18 * head],
-            rise: 0.06 * Math.max(0, head),
-            head: { pitch: 0.25 * head, yaw: 0.14 * head },
+            neck: [0, 0.07 * head, -0.12 * head],
+            rise: 0.04 * Math.max(0, head),
+            head: { pitch: 0.16 * head },
             jaw: keys(t, [[0, 0], [0.08, 0.75], [0.3, 0.55], [0.6, 0.05], [0.8, 0]]),
             // the tail comes up off the ground as the hips are thrown back over it
             tail: TAIL_PATH.map(([x, y, z], i) => V(x, y + 0.08 * Math.max(0, hit) * Math.min(1, i / 2), z)),

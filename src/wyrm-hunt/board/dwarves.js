@@ -116,6 +116,9 @@ function alignTurn(a, c, b, d) {
     return frame(b, d).multiply(frame(a, c).invert());
 }
 
+/** How long a bolt flies, in seconds. */
+export const BOLT_FLIGHT = 0.3;
+
 export const dwarfMethods = {
     addDwarves(m) {
         const clips = {};
@@ -903,12 +906,12 @@ export const dwarfMethods = {
         to.y = 0.9;
         holder.visible = false;
         this.scene.add(holder);
-        this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / 0.3, guarded });
+        this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / BOLT_FLIGHT, guarded });
     },
 
     animateBolts(dt) {
         this.bolts = this.bolts.filter((b) => {
-            b.t += dt / 0.3;
+            b.t += dt / BOLT_FLIGHT;
             if (b.t < 0) return true;
             if (!b.from) {
                 // it leaves from where it lay on the crossbow, and flies straight
@@ -921,7 +924,6 @@ export const dwarfMethods = {
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             if (b.guarded) this.sparkBurst(b.to, b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
-            else this.dragonFlinch(0.6);
             return false;
         });
     },

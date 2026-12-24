@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { AREAS } from "../rules.js";
 import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
-import { FLIGHT_TIME, walkTime } from "./dragon.js";
+import { DRAGON_BLOWS, FLIGHT_TIME, walkTime } from "./dragon.js";
+import { BOLT_FLIGHT } from "./dwarves.js";
 import { DWARF_HEIGHT } from "./models.js";
 import { DRAGON_SIDE, DWARVES_SIDE } from "./geometry.js";
 
@@ -15,6 +16,11 @@ const NET_RELEASE = 0.7;
 const STRIKE_LANDS = 0.5;
 const STRIKE_REACH = 0.5;
 const STRIKE_REACH_GUARDED = 0.22;
+// seconds until the Archer looses his bolt, sooner when he has taken aim already
+const CROSSBOW_LOOSE = 0.55;
+const CROSSBOW_LOOSE_AIMED = 0.1;
+// seconds between the pushes of dwarves who strike together: at the same moment, pushes from opposite sides would cancel out
+const RALLY_PUSHES = 0.07;
 // the dwarves' attacks on the dragon, which wait for its answer before they play out
 const DWARF_ATTACKS = new Set(["strike", "crossbow", "rally"]);
 
@@ -103,6 +109,7 @@ export const playMethods = {
                 // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
                 this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
                 this.later(delay, () => {
+                    this.dragonReels(this.attackerPosition(pa), DRAGON_BLOWS.guarded);
                     this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     this.cue("thud", 0.5);
                 });
@@ -110,9 +117,12 @@ export const playMethods = {
             else if (f.t === "wound") {
                 // several wounds from one hit rise one after another
                 const n = wounds++;
-                if (!n) this.dragonFallsWith(delay);
+                if (!n) {
+                    this.dragonFallsWith(delay);
+                    this.later(delay, () => this.dragonStruck(pa, list.filter((x) => x.t === "wound").length));
+                }
                 this.later(delay + n * 0.18, () => {
-                    this.dragonFlinch(1);
+                    this.dragonWounded();
                     this.cue("strike");
                     this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
                 });
@@ -128,6 +138,13 @@ export const playMethods = {
                 // with every card spent, the hunt is over: the dragon leaves the valley once its roar dies away
                 if (reason === "time") this.later(roar, () => this.dragonLeave());
             });
+    },
+
+    /** The blows of `attack` land on the dragon and deal it `wounds`: it reels from every dwarf who strikes, one after another. */
+    dragonStruck(attack, wounds) {
+        if (!attack?.by.length) return this.dragonReels(this.attackerPosition(attack), DRAGON_BLOWS.weapon(wounds));
+        const blow = attack.k === "crossbow" ? DRAGON_BLOWS.bolt : DRAGON_BLOWS.weapon;
+        attack.by.forEach((i, n) => this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES }));
     },
 
     /** A blow lands on dwarf `i` and throws him back; the one that kills him (`dies`) fells him. */
@@ -166,15 +183,14 @@ export const playMethods = {
                 this.lungeDwarf(i, guarded ? STRIKE_REACH_GUARDED : STRIKE_REACH, STRIKE_LANDS, guarded);
             } else {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
-                const loose = aimed ? 0.1 : 0.55;
+                const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
                 if (!aimed) this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
                 this.later(loose, () => this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] }));
                 this.shootBolt(i, loose, guarded);
             }
         }
-        // a bolt flies for 0.3 s after it leaves the crossbow
         if (attack.k !== "crossbow") return STRIKE_LANDS;
-        return aimed ? 0.45 : 0.85;
+        return (aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE) + BOLT_FLIGHT;
     },
 
     /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
