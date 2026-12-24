@@ -82,10 +82,10 @@ The command fails when his soles are not at 0, his top is above 1.9, he has more
 pnpm sculpt-dwarf:wyrm-hunt warden && pnpm build:wyrm-hunt
 pnpm look:wyrm-hunt dwarves measure
 pnpm anim:wyrm-hunt dwarf Running_A,1H_Melee_Attack_Chop,Hit_B 1
-pnpm anim:wyrm-hunt record && pnpm build:wyrm-hunt
+pnpm anim:wyrm-hunt record && pnpm anim:wyrm-hunt falls && pnpm build:wyrm-hunt
 pnpm look:wyrm-hunt contacts
 ```
 
-The last two lines fit the fights to him again: how far he leaps in follows his weapon by itself, and `contacts` says what else no longer meets.
+The last two lines fit the fights to him again: how far he leaps in follows his weapon by itself, and `contacts` says what else no longer meets. His death (`falls`) is a throw chosen for the body he had: look at its contact sheet, and try other numbers in `../anim/falls.js` when he no longer lies well.
 
 To try a change of the body itself, sculpt `body-plain` into a file and set `WYRM_DWARF=<that file>` for the build and for the tools: it dresses all three dwarves in it. Changing the body changes every dwarf, so sculpt all of them again afterwards.

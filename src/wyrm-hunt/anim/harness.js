@@ -197,9 +197,11 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     const { times, lands, frames: bones } = makeFall(d, models.barbarian.animations, i);
 
     const show = (k) => {
-        for (const [name, { q, p }] of Object.entries(bones)) {
-            d.bones[name].quaternion.fromArray(q[k]);
-            if (p) d.bones[name].position.fromArray(p[k]);
+        for (const [name, { q, p, s }] of Object.entries(bones)) {
+            const part = d.root.getObjectByName(name);
+            part.quaternion.fromArray(q[k]);
+            if (p) part.position.fromArray(p[k]);
+            if (s) part.scale.fromArray(s[k]);
         }
         d.root.updateMatrixWorld(true);
     };
@@ -241,9 +243,9 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     dragon.model.visible = true;
 
     const packed = {};
-    for (const [name, { q, p }] of Object.entries(bones)) {
+    for (const [name, { q, p, s }] of Object.entries(bones)) {
         const still = q.every((value) => value.every((x, c) => Math.abs(x - q[0][c]) < 1e-5));
-        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }) };
+        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }), ...(s && { s: pack(s.flat(), 1) }) };
     }
     return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
 }
