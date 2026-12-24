@@ -1,7 +1,7 @@
 // The lobby: pick a side, start a practice or room game, and the room's games in four lists, with the leaderboard.
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ZamGames } from "../zam-games.js";
-import { sound } from "../audio.js";
+import { cardSound } from "../audio.js";
 import { startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { movesSince } from "../ui/log.js";
@@ -169,7 +169,7 @@ function SideCard(props) {
             role="radio"
             aria-checked={chosen()}
             class={"side-card " + (props.side ? "dwarves" : "dragon") + (chosen() ? " chosen" : "")}
-            onPointerEnter={() => sound("hover", { v: 0.25, gap: 60 })}
+            onPointerEnter={() => cardSound("hover")}
             onClick={() => setChosenSide(props.side)}
         >
             <Show when={art()}>

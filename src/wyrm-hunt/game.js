@@ -81,13 +81,7 @@ Sfx.define({
         Sfx.noise({ f: 520, f2: 1150, q: 0.7, d: 0.7, a: 0.15, v: 0.2 * o.v });
         Sfx.noise({ f: 1050, f2: 260, q: 0.6, at: 0.45, d: 1.25, a: 0.12, v: 0.24 * o.v });
     },
-    // paper: a fingertip brushing a card, a card sliding across paper, a longer swipe
-    rustle(o) {
-        Sfx.noise({ f: 3800, f2: 5200, q: 0.9, d: 0.07, a: 0.008, v: 0.035 * o.v });
-    },
-    glide(o) {
-        Sfx.noise({ f: 900, f2: 3400, q: 1.1, d: 0.24, a: 0.05, v: 0.11 * o.v });
-    },
+    // a long swipe across paper
     swipe(o) {
         Sfx.noise({ f: 600, f2: 2600, q: 0.8, d: 0.45, a: 0.12, v: 0.13 * o.v });
     },

@@ -1,5 +1,6 @@
 // Picking a play: taps on cards, options, dwarves and hexes go to the turn machine (turn.js);
-// this module adds the sounds and messages, and sends a play once it is complete.
+// this module adds the messages and the sounds that are not the cards' own (those come with
+// their movement, see view/handMotion.js), and sends a play once it is complete.
 import { blockCards, defenceKind, hasDefence, KIND_NAME, wireAct } from "../rules.js";
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
@@ -40,19 +41,7 @@ export function cardClick(id) {
     if (state === "watching" && g.state.phase === "hands") return flash("The dragon is still choosing its starting hand.");
     if (state === "watching" && g.state.phase === "setup") return flash("The dwarves are still being placed.");
     if (state === "watching") return flash(seatOf(g, me) === -1 ? "You are only watching this game." : "It's not your turn.");
-    if (state === "discarding") {
-        const had = picks().discard.length;
-        pick({ type: "card", id });
-        const now = picks().discard.length;
-        if (now !== had) sound(now > had ? "pick" : "unpick", { v: now > had ? 0.7 : 0.6 });
-        return;
-    }
-    const before = picks().card;
-    // the second tap on a waiting card plays it: the move makes its own sound
-    const plays = before === id && picks().byCardTap;
-    if (!pick({ type: "card", id }) || plays) return;
-    if (picks().card === id && before !== id) sound("pick", { v: 0.8 });
-    else if (before === id) sound("unpick", { v: 0.6 });
+    pick({ type: "card", id });
 }
 export function setOpt(oi) {
     pick({ type: "option", oi });
@@ -77,7 +66,7 @@ export function answerAttack() {
 }
 /** Drops every block picked so far. */
 export function dropBlocks() {
-    if (pick({ type: "cancel" })) sound("unpick", { v: 0.6 });
+    pick({ type: "cancel" });
 }
 /**
  * A tap on a card while answering an attack: a Guard or Shield blocks the next open hit, and
@@ -107,7 +96,7 @@ export function tapHex(q, r) {
     const placed = placedCount();
     // a figure set down on the table, or picked up again
     if (placed > placedBefore) sound("stamp", { v: 0.8 });
-    else if (placed < placedBefore) sound("unpick", { v: 0.6 });
+    else if (placed < placedBefore) sound("stamp", { v: 0.4, rate: 1.2 });
 }
 function placedCount() {
     return picks().place.filter(Boolean).length;

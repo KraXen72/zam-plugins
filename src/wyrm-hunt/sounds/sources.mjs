@@ -3,22 +3,43 @@
 //
 // `inputs` are paths in the folder of original recordings (WYRM_AUDIO_SOURCES, by default
 // ~/sand/wyrm-assets/audio): the Kenney audio packs and RandomMind's WAVs. `filter`, when
-// present, is an ffmpeg filter graph that mixes several inputs into one. `codec` is a key of
+// present, is an ffmpeg filter graph that cuts the input or mixes several into one. `codec` is a key of
 // CODECS and `kbps` its bitrate, one of the codec's levels.
+
+/**
+ * One recording of a step of a card (see CARD_STEPS in audio.js): the part of a Kenney
+ * recording from `from` to `to` seconds, without the quiet before and after it, made `gain`
+ * decibels louder. The recordings of a step are equally loud.
+ */
+function cut(path, from, to, gain) {
+    const length = to - from;
+    const filter = `[0]atrim=${from}:${to},asetpts=PTS-STARTPTS,volume=${gain}dB,afade=t=in:d=0.004,afade=t=out:st=${(length - 0.05).toFixed(3)}:d=0.05`;
+    return { inputs: [path], filter, codec: "mp3", kbps: 64 };
+}
 
 /** @type {Record<string, { inputs: string[], filter?: string, codec: keyof typeof CODECS, kbps: number }>} */
 export const SOUNDS = {
-    hover: { inputs: ["casino-audio/Audio/card-slide-2.ogg"], codec: "mp3", kbps: 64 },
-    pick: { inputs: ["casino-audio/Audio/card-place-1.ogg"], codec: "mp3", kbps: 64 },
-    unpick: { inputs: ["casino-audio/Audio/card-shove-1.ogg"], codec: "mp3", kbps: 64 },
+    "card-hover-1": cut("rpg-audio/Audio/bookFlip3.ogg", 0.02, 0.21, 3.7),
+    "card-hover-2": cut("rpg-audio/Audio/bookFlip2.ogg", 0.02, 0.19, 8.2),
+    "card-hover-3": cut("rpg-audio/Audio/bookFlip2.ogg", 0.19, 0.37, 11.9),
+    "card-pick-1": cut("casino-audio/Audio/card-slide-2.ogg", 0.04, 0.16, -0.6),
+    "card-pick-2": cut("casino-audio/Audio/card-slide-3.ogg", 0.04, 0.22, 0.1),
+    "card-pick-3": cut("casino-audio/Audio/card-slide-1.ogg", 0.1, 0.22, 0.9),
+    "card-pick-4": cut("casino-audio/Audio/card-place-1.ogg", 0.11, 0.28, 0.1),
+    "card-back-1": cut("casino-audio/Audio/card-place-2.ogg", 0.12, 0.3, 0.5),
+    "card-back-2": cut("casino-audio/Audio/card-place-3.ogg", 0.36, 0.56, -1.4),
+    "card-back-3": cut("casino-audio/Audio/card-place-4.ogg", 0.24, 0.46, -2),
+    "card-draw-1": cut("casino-audio/Audio/card-slide-5.ogg", 0.05, 0.26, 0),
+    "card-draw-2": cut("casino-audio/Audio/card-slide-6.ogg", 0.09, 0.28, 1.6),
+    "card-draw-3": cut("casino-audio/Audio/card-slide-7.ogg", 0.24, 0.46, 0.8),
+    "card-draw-4": cut("casino-audio/Audio/card-slide-8.ogg", 0.19, 0.4, 0.2),
+    "card-play-1": cut("casino-audio/Audio/card-shove-1.ogg", 0.09, 0.5, 0.2),
+    "card-play-2": cut("casino-audio/Audio/card-shove-2.ogg", 0.15, 0.52, 0.5),
+    "card-play-3": cut("casino-audio/Audio/card-shove-3.ogg", 0.1, 0.46, 0),
+    "card-discard-1": cut("casino-audio/Audio/cards-pack-take-out-1.ogg", 0, 0.42, -4.8),
+    "card-discard-2": cut("casino-audio/Audio/cards-pack-take-out-2.ogg", 0.02, 0.5, 0.5),
+    "card-discard-3": cut("casino-audio/Audio/cards-pack-open-2.ogg", 0, 0.36, 1.4),
     lock: { inputs: ["rpg-audio/Audio/metalLatch.ogg"], codec: "mp3", kbps: 64 },
-    // two card slides 150 ms apart, like two cards sliding off the deck
-    draw: {
-        inputs: ["casino-audio/Audio/card-slide-5.ogg", "casino-audio/Audio/card-slide-6.ogg"],
-        filter: "[1]adelay=150|150[b];[0][b]amix=inputs=2:duration=longest:normalize=0,volume=0.9",
-        codec: "mp3",
-        kbps: 64,
-    },
     click: { inputs: ["ui-audio/Audio/click3.ogg"], codec: "mp3", kbps: 64 },
     tick: { inputs: ["interface-sounds/Audio/tick_002.ogg"], codec: "mp3", kbps: 64 },
     stamp: { inputs: ["casino-audio/Audio/chip-lay-1.ogg"], codec: "mp3", kbps: 64 },
