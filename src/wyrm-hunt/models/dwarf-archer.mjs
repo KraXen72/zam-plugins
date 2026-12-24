@@ -11,12 +11,12 @@ const RUST = rgb("#6b3a20");
 
 /** Smeared with soot and earth, in patches large enough to show from the game's camera. */
 const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.8 * smoothstep(0.55, 0.8, patches([p[2], p[1], p[0]], 0.075)));
-const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#d9b885"), 0.75, VERDIGRIS)) };
-const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#b98e60"), 0.6, RUST)) };
+const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#e4c591"), 0.75, VERDIGRIS)) };
+const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#c19a6b"), 0.6, RUST)) };
 const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
 const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
 const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
-const MAIL = { kind: "mail", colour: battered(rgb("#b2a899"), 0.8, rgb("#7a5a44")) };
+const MAIL = { kind: "mail", colour: battered(rgb("#c4baaa"), 0.8, rgb("#7a5a44")) };
 const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#8c573c"), 0.6, MUD)) };
 /** His gloves, boots and belts. */
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };

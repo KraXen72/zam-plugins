@@ -26,19 +26,19 @@ const joint = Object.fromEntries(bones.map((b) => [b.name, b.at]));
 // ---- colours -------------------------------------------------------------------------------
 
 const rgb = (hex) => new THREE.Color(hex).toArray();
-const HIDE = rgb("#8b2f1c");
-const HIDE_DARK = rgb("#3d1b15");
-const HIDE_BACK = rgb("#532419");
-const HIDE_PALE = rgb("#8f5338");
+const HIDE = rgb("#8b1f17");
+const HIDE_DARK = rgb("#471815");
+const HIDE_BACK = rgb("#5d1b16");
+const HIDE_PALE = rgb("#843f2c");
 const SCUTE = rgb("#988159");
 const SCUTE_DARK = rgb("#5f4837");
-const PLATE = rgb("#3a1e17");
-const PLATE_EDGE = rgb("#775a40");
+const PLATE = rgb("#45281e");
+const PLATE_EDGE = rgb("#9b7a56");
 const SPIKE = rgb("#662618");
 const SPIKE_EDGE = rgb("#7d583f");
 const SPIKE_TIP = rgb("#2a1f1c");
 /** Bare horn, where the end of a spike has worn down. */
-const HORN_WORN = rgb("#96826a");
+const HORN_WORN = rgb("#ad987c");
 const EYE_RIM = rgb("#7a3a10");
 const IRIS = rgb("#ffc44d");
 const IVORY = rgb("#c9b88f");
@@ -47,7 +47,7 @@ const TOOTH = rgb("#a88e58");
 const MOUTH = rgb("#4a1016");
 const TONGUE = rgb("#8f3b42");
 const SKIN = rgb("#602116");
-const SKIN_THIN = rgb("#8a4027");
+const SKIN_THIN = rgb("#853524");
 const SKIN_DARK = rgb("#311510");
 /** The bare groove of an old scar, and the skin that healed along its edges. */
 const SCAR = rgb("#5a2a21");
@@ -523,7 +523,7 @@ function hideColour(p, n) {
         // dark round the eyes, and red inside the mouth
         colour = mix(colour, HIDE_DARK, 0.45 * smoothstep(3.0, 1.4, length(sub([x, p[1], p[2]], [4.3, 19.1, 59.8]))));
         // its own fire has blackened the lips and the nose
-        colour = mix(colour, SOOT, 0.5 * Math.max(smoothstep(70, 72.5, p[2]), smoothstep(1.4, 0.3, Math.abs(p[1] - lip(p[2]))) * smoothstep(57, 63, p[2])));
+        colour = mix(colour, SOOT, 0.35 * Math.max(smoothstep(70, 72.5, p[2]), smoothstep(1.4, 0.3, Math.abs(p[1] - lip(p[2]))) * smoothstep(57, 63, p[2])));
         if (p[2] > 56.6 && n[1] < -0.45 && p[1] < lip(p[2]) + 1.9) colour = MOUTH;
         if (p[2] > 55.8 && p[2] < 57.4 && n[2] > 0.5 && p[1] < lip(p[2]) + 0.4 && x < 4.6) colour = MOUTH;
         if (nostril([x, p[1], p[2]]) < 0.2) colour = PUPIL;

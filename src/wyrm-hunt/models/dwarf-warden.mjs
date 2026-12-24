@@ -6,24 +6,26 @@ import { longSkirtWeights, trunkWeights } from "./dwarf-skirt.mjs";
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
 const MUD = rgb("#3a3026");
-const BARE_STEEL = rgb("#d3d8de");
+const BARE_STEEL = rgb("#e6e9ec");
 
-const STEEL = rubbed({ kind: "steel", colour: battered(rgb("#808892")) });
-const DARK_STEEL = { kind: "steel", colour: battered(rgb("#5b616a")) };
+const STEEL = rubbed({ kind: "steel", colour: battered(rgb("#707378")) });
+const DARK_STEEL = { kind: "steel", colour: battered(rgb("#53555a")) };
+/** The plates on his shoulders, which face the light: nothing has rubbed the soot off them. */
+const SHOULDER_STEEL = { kind: "steel", colour: battered(rgb("#63666b")) };
 const EDGE = chipped(BARE_STEEL);
 const BRASS_EDGE = chipped(rgb("#b08a49"), rgb("#4a3a20"));
-const BRASS = { kind: "steel", colour: battered(rgb("#7d6236"), 0.35) };
-const MAIL = { kind: "mail", colour: battered(rgb("#5f6368"), 0.6) };
+const BRASS = { kind: "steel", colour: battered(rgb("#94733c"), 0.35) };
+const MAIL = { kind: "mail", colour: battered(rgb("#6b6f74"), 0.6) };
 /** Muddy towards its hem. */
-const CLOTH = { kind: "cloth", colour: (p) => mix(battered(rgb("#3b4654"), 0.7, MUD)(p), MUD, 0.8 * smoothstep(0.36, 0.25, p[1] - 0.05 * patches(p, 0.05))) };
+const CLOTH = { kind: "cloth", colour: (p) => mix(battered(rgb("#435062"), 0.7, MUD)(p), MUD, 0.8 * smoothstep(0.36, 0.25, p[1] - 0.05 * patches(p, 0.05))) };
 const LEATHER = { kind: "leather", colour: battered(rgb("#5c412f"), 0) };
 const SOLE = { kind: "leather", colour: rgb("#1f1813") };
 /** His gloves and boots. */
 const BLACK_LEATHER = { kind: "leather", colour: battered(rgb("#3c332e"), 0) };
 const HAIR = { kind: "hair", colour: rgb("#2c211d") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#4b3a32") };
-/** Grown dark, and worn pale at the tip. */
-const HORN = { kind: "wood", colour: (p) => mix(mix(rgb("#4a4038"), MUD, patches(p, 0.03)), rgb("#968a78"), smoothstep(1.7, 1.82, p[1])) };
+/** Old horn, muddy in patches and worn pale at the tip. */
+const HORN = { kind: "wood", colour: (p) => mix(mix(rgb("#7a6b57"), MUD, 0.7 * patches(p, 0.03)), rgb("#b3a68e"), smoothstep(1.7, 1.82, p[1])) };
 const WOOD = { kind: "wood", colour: rgb("#4a3627") };
 const DARKNESS = { kind: "leather", colour: rgb("#050505") };
 
@@ -86,7 +88,7 @@ function addArms(dwarf) {
     // only what comes out of the cuirass, in mail down to the gauntlets
     const sleeve = cone([0.1, 1.1, 0], [0.8, 1.1, 0], 0.135, 0.135);
     dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.2 - p[0]), { min: [0.18, 0.9, -0.2], max: [0.76, 1.3, 0.2], cell: 0.013, triangles: 170, paint: () => MAIL, both: true });
-    dwarf.addPauldrons({ paint: STEEL, rim: EDGE, size: [0.15, 0.205, 0.22], centre: [0.252, 1.108, 0], spreadOut: 1.65, thickness: 0.026, columns: 9, crease: 0.75 });
+    dwarf.addPauldrons({ paint: SHOULDER_STEEL, rim: EDGE, size: [0.15, 0.205, 0.22], centre: [0.252, 1.108, 0], spreadOut: 1.65, thickness: 0.026, columns: 9, crease: 0.75 });
     const [elbow, wrist] = [joint["lowerarm.l"], joint["wrist.l"]];
     const cuff = { angles: allRound(10), zero: [0, 1, 0] };
     dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, rows: [0.05, 0.35, 0.62], lift: (r) => lerp(0.034, 0.016, r) }), STEEL, { closed: true, rim: EDGE, crease: 0.8 });
@@ -224,7 +226,7 @@ function buildShield(shield) {
     shield.add([[0, 0, 0.02], ...back].map((p) => ({ p, colour: rgb("#5a4533"), kind: "wood" })), back.map((_, k) => [0, 1 + ((k + 1) % 14), 1 + k]), single);
     // an iron rim
     const ring = (count, r, z) => allRound(count).map((a) => [Math.sin(a) * r, Math.cos(a) * r, z]);
-    const hoop = [[inner - 0.02, -0.022, toned(STEEL.colour, 0.4)], [radius, 0.005, STEEL.colour], [radius - 0.006, 0.03, EDGE], [inner - 0.012, 0.042, toned(STEEL.colour, 1.2)], [inner - 0.022, 0.028, toned(STEEL.colour, 0.8)]];
+    const hoop = [[inner - 0.02, -0.022, toned(STEEL.colour, 0.4)], [radius, 0.005, toned(STEEL.colour, 1.4)], [radius - 0.006, 0.03, EDGE], [inner - 0.012, 0.042, toned(STEEL.colour, 1.7)], [inner - 0.022, 0.028, toned(STEEL.colour, 0.8)]];
     shield.tonedSheet(hoop.map(([r, z, colour]) => ({ row: ring(20, r, z), colour })), "steel", { closed: true, ...single, crease: 0.5 });
     // straps, boss, nails
     for (const side of [1, -1]) {

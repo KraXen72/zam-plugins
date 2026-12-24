@@ -6,7 +6,7 @@ import { cellSize, DISTANCE, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, T
 const OVERSAMPLING = 4;
 /** The colour the valley fades into, so its picture has no hard edge on a tall or wide screen. */
 const HAZE = "#1c2a38";
-/** How bright the light in front of the figures is. The dragon is dark, and the dwarves wear pale steel. */
+/** How bright the light in front of the figures is. The dragon is dark and needs more than the dwarves. */
 const FRONT_LIGHT = { dragon: 2.9, dwarf: 1.1 };
 
 /** What each name on the command line bakes: a map of file name to canvas or data URL. */
