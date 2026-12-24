@@ -56,8 +56,9 @@ function after(name, fn) {
 /** What `board[name]` was called with in this step, by the methods that mark a contact. */
 let landed = {};
 for (const name of ["dragonReels", "shakeDwarf", "shoveDwarf"]) after(name, (...args) => (landed[name] = args));
-let sparkAt = null;
-after("sparkBurst", (at, toward, look) => (sparkAt = { at: at.clone(), look }));
+/** Where the sparks of a guard against fire, or of the dwarves' hands, flew in this step. */
+let sparkAt = {};
+after("impact", (name, at) => (sparkAt[name] = at.clone()));
 
 const awayFromDragon = (i) => board.awayFromDragon(board.dwarves[i]);
 
@@ -103,8 +104,8 @@ function situations({ sides, waits }) {
         list.push({ kind: "parry", label: `bite on the ${NAMES[i]}'s guard`, i, game: near, moves: bite([{ t: "block", target: i }]), lands: () => landed.shoveDwarf, measure: () => measure(hide(JAWS), weapons(i, guard), toDragon()) });
         // the dragon's fire: where the sparks fly off his guard, and where it strikes him who has none
         const fire = (fx) => [{ at: 0.4, fx: [FIRE, attack("fire", [], [i])] }, { at: 2.4, fx }];
-        const sparks = () => sparkAt?.look?.color === "#ffb060";
-        const spot = (what) => () => ({ gap: what().boundsTree.closestPointToPoint(sparkAt?.at ?? board.fireStrikePoint(i, false), {}).distance, deep: 0, back: 0 });
+        const sparks = () => sparkAt.fire;
+        const spot = (what) => () => ({ gap: what().boundsTree.closestPointToPoint(sparkAt.fire ?? board.fireStrikePoint(i, false), {}).distance, deep: 0, back: 0 });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}'s guard`, i, game: near, moves: fire([{ t: "block", target: i }]), lands: sparks, measure: spot(() => weapons(i, guard)) });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].knock, measure: spot(() => body(i)) });
     }
@@ -175,8 +176,8 @@ function situations({ sides, waits }) {
             i: alive[0],
             game,
             moves: [{ at: 0.4, fx: [attack("strike", [alive[0]], [-1])] }, { at: 1.4, fx: [{ t: "wound", area: 0 }], winner: 1, reason: "wounds", change: (g) => (g.dragon.left = 0) }],
-            lands: () => sparkAt?.look?.color === "#fff2c0",
-            at: () => sparkAt.at.clone(),
+            lands: () => sparkAt.clap,
+            at: () => sparkAt.clap,
             measure: () => {
                 const all = hands();
                 const pairs = all.flatMap((a, k) => all.slice(k + 1).map((b) => measure(a, b, new THREE.Vector3(0, 1, 0))));
@@ -234,10 +235,9 @@ function play({ game, moves, lands }) {
     const watched = game.dwarves.findIndex((d) => d.watched);
     // the dragon watches the nearest dwarf: this one is, by a hair
     if (watched >= 0) board.dwarves[watched].figure.position.multiplyScalar(0.999);
-    sparkAt = null;
     for (let step = 0; step < 12 * 60; step++) {
         landed = {};
-        sparkAt = null;
+        sparkAt = {};
         advance(false);
         followBolt();
         if (lands()) return true;

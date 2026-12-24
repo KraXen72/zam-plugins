@@ -91,14 +91,26 @@ export function strongestBone(mesh, v) {
     return mesh.skeleton.bones[skinIndex.getComponent(v, best)];
 }
 
+// these run for several bones in every frame: they allocate nothing
+const TURN = new THREE.Quaternion();
+const PARENT = new THREE.Quaternion();
+const WORLD = new THREE.Quaternion();
+const FROM = new THREE.Vector3();
+const JOINT = new THREE.Vector3();
+
+/** Applies the world-space rotation TURN to `bone`. */
+function applyTurn(bone) {
+    bone.parent.getWorldQuaternion(PARENT);
+    bone.getWorldQuaternion(WORLD);
+    bone.quaternion.copy(PARENT.invert().multiply(TURN).multiply(WORLD));
+    bone.updateWorldMatrix(false, true);
+}
+
 /** Rotates a bone about a world axis. */
 export function rotateWorld(bone, axis, angle) {
     bone.updateWorldMatrix(true, false);
-    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    const turn = new THREE.Quaternion().setFromAxisAngle(axis, angle);
-    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
-    bone.updateWorldMatrix(false, true);
+    TURN.setFromAxisAngle(axis, angle);
+    applyTurn(bone);
 }
 
 /**
@@ -106,12 +118,9 @@ export function rotateWorld(bone, axis, angle) {
  * in world space). `weight` blends between the current pose (0) and the aimed one (1).
  */
 export function aimBone(bone, child, dirWorld, weight) {
-    const from = child.getWorldPosition(new THREE.Vector3()).sub(bone.getWorldPosition(new THREE.Vector3())).normalize();
-    const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, dirWorld), weight);
-    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
-    const world = bone.getWorldQuaternion(new THREE.Quaternion());
-    bone.quaternion.copy(parentWorld.invert().multiply(turn).multiply(world));
-    bone.updateWorldMatrix(false, true);
+    child.getWorldPosition(FROM).sub(bone.getWorldPosition(JOINT)).normalize();
+    TURN.identity().slerp(WORLD.setFromUnitVectors(FROM, dirWorld), weight);
+    applyTurn(bone);
 }
 
 export function rotateLocal(bone, axis, angle) {
