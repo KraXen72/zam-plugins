@@ -12,11 +12,11 @@ const RUST = rgb("#6b3a20");
 /** Smeared with soot and earth, in patches large enough to show from the game's camera. */
 const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.8 * smoothstep(0.55, 0.8, patches([p[2], p[1], p[0]], 0.075)));
 const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#d9b885"), 0.75, VERDIGRIS)) };
-const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#aa8154"), 0.6, RUST)) };
+const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#b98e60"), 0.6, RUST)) };
 const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
 const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
 const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
-const MAIL = { kind: "mail", colour: battered(rgb("#a69c8e"), 0.8, rgb("#745540")) };
+const MAIL = { kind: "mail", colour: battered(rgb("#b2a899"), 0.8, rgb("#7a5a44")) };
 const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#8c573c"), 0.6, MUD)) };
 /** His gloves, boots and belts. */
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };
@@ -111,7 +111,7 @@ function addSkirts(dwarf) {
     dwarf.tonedSheet(
         [
             { row: mail[last].map((p, c) => outwards(mix(p, mail[last - 1][c], 0.3), -0.014)), colour: toned(TUNIC.colour, 0.6) },
-            { row: mail[last].map(([x, , z], c) => outwards([x, 0.235 + (c % 2 ? 0.08 : 0.03) * rag() + (c % 7 === 3 ? 0.03 : 0), z], -0.004)), colour: (p) => mix(TUNIC.colour(p), MUD, 0.3) },
+            { row: mail[last].map(([x, , z], c) => outwards([x, 0.23 + (c % 2 ? 0.1 : 0.03) * rag() + (c % 7 === 3 ? 0.045 : 0), z], -0.004)), colour: (p) => mix(TUNIC.colour(p), MUD, 0.3) },
         ],
         "cloth",
         { closed: true, both: false, crease: 1.2, weights },
@@ -231,7 +231,10 @@ function addHelmet(dwarf) {
             const p = around(a, y, wide, front, back);
             return [p[0], p[1] - dip * Math.max(0, Math.cos(a)) ** 3, p[2]];
         });
-    dwarf.plate([row(1.735, 0.012, 0.012, 0.012), row(1.7, 0.112, 0.118, 0.128), row(1.615, 0.17, 0.184, 0.188), row(1.51, 0.188, 0.204, 0.207)], BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, crease: 0.75, ...onHead });
+    // years of weather on the crown, which shows most from the game's camera
+    const tarnished = [[0.08, 1.67, 0.12], [-0.15, 1.62, 0.04], [-0.05, 1.68, -0.12], [0.15, 1.6, -0.1]];
+    const crown = { ...BRONZE, colour: (p) => tarnished.reduce((colour, at) => mix(colour, rgb("#33311f"), 0.85 * smoothstep(0.12, 0.05, Math.hypot(...add(p, scale(at, -1))))), BRONZE.colour(p)) };
+    dwarf.plate([row(1.735, 0.012, 0.012, 0.012), row(1.7, 0.112, 0.118, 0.128), row(1.66, 0.147, 0.157, 0.163), row(1.6, 0.174, 0.188, 0.192), row(1.51, 0.188, 0.204, 0.207)], crown, { closed: true, both: false, rim: BRONZE_EDGE, crease: 0.75, ...onHead });
     // a blow that slid off it
     dwarf.gash([[0.7, 1.665, 0.142, 0.155], [0.95, 1.625, 0.168, 0.182], [1.2, 1.575, 0.183, 0.198]].map(([a, y, wide, deep]) => around(a, y, wide, deep, deep)), 0.011, [0.8, 0.4, 0.4], BRONZE_EDGE, onHead);
     // the brim stands out over his brow and keeps his eyes in the dark
@@ -276,7 +279,7 @@ function addHelmet(dwarf) {
  */
 export const STRING = { tip: [0.405, 0.163, 0.455], rest: [0, 0.192, 0.455], caught: [0, 0.192, 0.215] };
 /** The upper side of the stock, on which the bolt lies. */
-export const DECK = 0.176;
+const DECK = 0.176;
 
 function buildCrossbow(bow) {
     const single = { both: false };
@@ -289,7 +292,7 @@ function buildCrossbow(bow) {
     bow.sheet([[-0.008, 0.77], [-0.008, 0.24]].map(([, z]) => [[0.011, DECK + 0.002, z], [-0.011, DECK + 0.002, z]]), DARKNESS, { ...single, shadows: false });
     bow.tube([[-0.024, DECK, 0.2], [0.024, DECK, 0.2]], () => 0.022, IRON, { ...single, sides: 6, blunt: true });
     bow.slab(profile([[0.13, 0.1], [0.2, 0.094], [0.33, 0.1], [0.37, 0.13], [0.33, 0.158], [0.15, 0.158]]), 0.042, BRONZE, { ...side, bevel: 0.01, rim: BRONZE_EDGE });
-    bow.slab(profile([[-0.207, 0.158], [-0.175, 0.152], [-0.175, 0.192], [-0.215, 0.2]]), 0.036, DARK_BRONZE, { ...side, bevel: 0.008, rim: toned(DARK_BRONZE.colour, 1.2) });
+    bow.slab(profile([[-0.207, 0.158], [-0.175, 0.152], [-0.175, 0.192], [-0.215, 0.2]]), 0.036, DARK_LEATHER, { ...side, bevel: 0.008, rim: DARK_LEATHER.colour });
     // the grip and the long trigger
     bow.tube([[0, 0.12, 0.118], [0, 0.03, 0.108], [0, -0.05, 0.098], [0, -0.105, 0.086]], () => 0.027, LEATHER, { ...single, blunt: true, up: [0, 0, 1] });
     bow.tube([[0, -0.098, 0.088], [0, -0.125, 0.082]], () => 0.034, BRONZE, { ...single, blunt: true, up: [0, 0, 1] });
