@@ -448,7 +448,7 @@ function addBowstring(crossbow) {
     // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight.
     // It lies on the deck with its end against the drawn string
     holder.scale.setScalar(3);
-    holder.position.set(0, STRING_MIDDLE.y + 0.018, STRING_MIDDLE.z - STRING_DRAW + thickness + (BOLT_LENGTH / 2) * 3);
+    holder.position.set(0, STRING_MIDDLE.y + 0.006, STRING_MIDDLE.z - STRING_DRAW + thickness + (BOLT_LENGTH / 2) * 3);
     crossbow.add(string, holder);
 }
 
@@ -470,11 +470,11 @@ function boltGeometry() {
         geometry.deleteAttribute("uv");
         return geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count }, () => [r, g, b]).flat(), 3));
     };
-    const shaft = new THREE.CylinderGeometry(0.014, 0.014, BOLT_LENGTH - HEAD / 2, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 4);
-    const head = new THREE.ConeGeometry(0.026, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
+    const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD / 2, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 4);
+    const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
     // the third feather is left out: it would lie in the groove
-    const feathers = [-1, 1].map((side) => new THREE.PlaneGeometry(0.036, FEATHERS).rotateX(Math.PI / 2).translate(0.03, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15));
-    return mergeGeometries([coloured(shaft, "#a88d68"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#cfc4ae"))]);
+    const feathers = [-1, 1].map((side) => new THREE.PlaneGeometry(0.024, FEATHERS).rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15));
+    return mergeGeometries([coloured(shaft, "#94794f"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#a89c86"))]);
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
