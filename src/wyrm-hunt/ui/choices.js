@@ -44,7 +44,8 @@ export function cardClick(id) {
     pick({ type: "card", id });
 }
 export function setOpt(oi) {
-    pick({ type: "option", oi });
+    // when the option completes the play, its card has just left with a sound of its own
+    if (pick({ type: "option", oi }) && picks().card !== -1) sound("lock", { v: 0.7, rate: 1.15 });
 }
 /** The options of the picked card the player still has to choose between, as indices into its options; empty when there is no choice to make. */
 export function cardOptions() {

@@ -286,7 +286,6 @@ function Choice(props) {
             onClick={(e) => {
                 // the tap chooses the option; it must not reach the card, which would put it back
                 e.stopPropagation();
-                sound("lock", { v: 0.7, rate: 1.15 });
                 props.onPick(e.detail === 0);
             }}
         >

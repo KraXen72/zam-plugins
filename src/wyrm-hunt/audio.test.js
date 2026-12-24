@@ -53,7 +53,8 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-const STEPS = ["hover", "pick", "putBack", "draw", "play", "discard"];
+const TAKES = { hover: 3, pick: 4, putBack: 3, draw: 4, play: 3, discard: 3 }; // recordings of each step
+const STEPS = Object.keys(TAKES);
 
 describe("cardSound", () => {
     it("never plays the same recording of a step twice in a row, and plays all of them", () => {
@@ -63,8 +64,7 @@ describe("cardSound", () => {
             const files = played.map((p) => p.file);
             expect(files).toHaveLength(200);
             expect(files.filter((file, i) => file === files[i - 1])).toEqual([]);
-            expect(new Set(files).size).toBeGreaterThanOrEqual(2);
-            expect(new Set(files).size).toBeLessThanOrEqual(4);
+            expect(new Set(files).size).toBe(TAKES[step]);
         }
     });
 

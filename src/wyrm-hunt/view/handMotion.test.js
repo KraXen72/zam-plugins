@@ -98,6 +98,19 @@ describe("onCardStep", () => {
         for (const i of [1, 2, 4, 5]) expect(steps[i][0] - steps[i - 1][0]).toBeGreaterThan(60);
     });
 
+    it("tells the draw first when a card is chosen before it has set off", () => {
+        for (const options of [{ isTaken: true }, { isTaken: true, isPicked: true, isRaised: true }]) {
+            steps = [];
+            const card = newCard();
+            arriveFrom(card, deck, 5);
+            lay(card);
+            run(50);
+            lay(card, options);
+            run(1500);
+            expect(names()).toEqual(["draw", "pick"]);
+        }
+    });
+
     it("tells nothing of a card that fades away, nor a draw that never set off", () => {
         const card = newCard();
         arriveFrom(card, deck, 5);

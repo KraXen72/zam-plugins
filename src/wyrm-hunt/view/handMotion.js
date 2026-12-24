@@ -120,8 +120,8 @@ export function moveCard(card, place, { order, isRaised, isPicked, isTaken, show
     }
     Object.assign(pose.to, place);
     Object.assign(pose, { order, isRaised, isPicked, showAt });
-    // the player has taken it up: it comes at once
-    if (isRaised) {
+    // the player has taken it up or chosen it: it comes at once
+    if (isRaised || (isTaken && !pose.isTaken)) {
         begin(pose);
         pose.isFlying = false;
     }
