@@ -51,7 +51,7 @@ const SKIN_THIN = rgb("#8a4027");
 const SKIN_DARK = rgb("#311510");
 /** The bare groove of an old scar, and the skin that healed along its edges. */
 const SCAR = rgb("#5a2a21");
-const SCAR_EDGE = rgb("#99624c");
+const SCAR_EDGE = rgb("#87503e");
 const MUD = rgb("#51422f");
 const SOOT = rgb("#271b18");
 const PUPIL = rgb("#120606");
@@ -434,7 +434,7 @@ const SCARS = [
     { through: [[3.8, 3.5, 2], [6, 2, -3], [5, -0.5, -8]], width: 0.8 },
     { through: [[-2.6, 0.5, -19], [-3.8, -0.8, -24], [-3.2, -2.4, -29]], width: 0.8 },
 ].map(({ through, width }) => ({ width, line: spline(through, 3).map(onSkin) }));
-/** Where bolts went in: a pucker each, and how wide it is. */
+/** Where bolts went in: a pucker each, and half its width. */
 const BOLT_SCARS = [
     [[8, -5, 33], 1.5],
     [[-10, -14, 6], 1.3],
@@ -520,7 +520,7 @@ function hideColour(p, n) {
     if (s < PLATES_START && angle < 0.35) colour = PLATE;
     const isHead = p[2] > 50 && p[1] > 8;
     if (isHead) {
-        // dark round the eyes and on the nose, and red inside the mouth
+        // dark round the eyes, and red inside the mouth
         colour = mix(colour, HIDE_DARK, 0.45 * smoothstep(3.0, 1.4, length(sub([x, p[1], p[2]], [4.3, 19.1, 59.8]))));
         // its own fire has blackened the lips and the nose
         colour = mix(colour, SOOT, 0.5 * Math.max(smoothstep(70, 72.5, p[2]), smoothstep(1.4, 0.3, Math.abs(p[1] - lip(p[2]))) * smoothstep(57, 63, p[2])));
@@ -645,9 +645,9 @@ function addPlate({ front, back, angles, tuck = 0.12, lift, reach, ridge, colour
             const centred = 1 - Math.abs(k - middle) / middle;
             const at = isEdge ? s - reach * centred : s;
             const p = surfaceAt(at, angle, height * (0.35 + 0.65 * Math.min(1, centred * 2)) + (isEdge ? ridge * (centred === 1 ? 1 : 0) : ridge * 0.35 * (centred === 1 ? 1 : 0)));
-            // grime and scratches, most of it low down
-            const dirt = 0.75 * smoothstep(0.35, 0.75, noise(scale(p, 0.45)) + 0.25 * smoothstep(2, -12, p[1]));
-            return { p, colour: mix(colour, mix(colour, MUD, 0.85), dirt), scaly: 0.3, weights: bodyWeights(surfaceAt(at, angle, -0.4)) };
+            // grime, most of it low down
+            const dirt = 0.64 * smoothstep(0.35, 0.75, noise(scale(p, 0.45)) + 0.25 * smoothstep(2, -12, p[1]));
+            return { p, colour: mix(colour, MUD, dirt), scaly: 0.3, weights: bodyWeights(surfaceAt(at, angle, -0.4)) };
         });
     const rows = [row(front, tuck, false, colours[0]), row(lerp(front, back, 0.75), lift * 0.8, false, mix(colours[0], colours[1], 0.35)), row(back, lift, true, colours[1])];
     // the back edge folds down to the skin
@@ -1141,7 +1141,7 @@ const WING_WEAR = {
     ],
     "-1": [
         { rips: [[0.45, 0.1, 0.28, -0.1], [0.8, 0.05, 0.1, 0]], holes: [[0.78, 0.2, 0.033, 0.077]] },
-        { rips: [[0.35, 0.07, 0.16, 0.1], [0.72, 0.07, 0.2, -0.1]], holes: [[0.7, 0.5, 0.049, 0.099]] },
+        { rips: [[0.35, 0.07, 0.16, 0.1], [0.72, 0.07, 0.2, -0.1]], holes: [[0.7, 0.56, 0.049, 0.099]] },
         { rips: [[0.3, 0.09, 0.32, 0.1], [0.66, 0.05, 0.12, 0]], holes: [[0.76, 0.76, 0.033, 0.066], [0.62, 0.55, 0.024, 0.044]] },
         { rips: [[0.68, 0.07, 0.3, 0], [0.3, 0.05, 0.12, 0]], holes: [[0.76, 0.42, 0.036, 0.045]] },
         { rips: [[0.35, 0.08, 0.15, 0], [0.72, 0.08, 0.2, 0]] },

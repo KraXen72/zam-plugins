@@ -671,7 +671,16 @@ float hGrime = smoothstep(0.35, 0.75, texture2D(hideTex, hAt.zy * 0.07 + hAt.x *
 diffuseColor.rgb *= mix(1.0, mix(0.5, 1.4, hScale), vColor.a);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.25 * (1.0 - hGrime));`,
         )
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, hScale * hGrime);")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, mix(1.0, hScale, vColor.a) * hGrime);")
+        // the thin skin of the wings (alpha 0.18) hardly shines, or it turns grey where the sky grazes it
+        .replace(
+            "#include <lights_physical_fragment>",
+            `#include <lights_physical_fragment>
+float hShine = mix(1.0, 0.25, smoothstep(0.1, 0.15, vColor.a) * (1.0 - smoothstep(0.2, 0.3, vColor.a)));
+material.specularColor *= hShine;
+material.specularColorBlended *= hShine;
+material.specularF90 *= hShine;`,
+        )
         .replace(
             "#include <normal_fragment_maps>",
             `#include <normal_fragment_maps>
