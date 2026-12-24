@@ -25,7 +25,7 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { blend, clamp, lerp, polygonize, smoothstep } from "./field.mjs";
-import { POOL, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough } from "./valley-land.mjs";
+import { POOL, SCORCHED, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough } from "./valley-land.mjs";
 import { makeRemains, underThorns } from "./valley-remains.mjs";
 
 // ---- the rock --------------------------------------------------------------------------------
@@ -167,13 +167,6 @@ function makeGround() {
     return geometry;
 }
 
-/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes and before the rubble. */
-const SCORCHED = [
-    [5.05, -0.2, 0.95],
-    [-2.5, 5.0, 1.15],
-    [-3.8, -4.05, 1.1],
-    [2.4, -4.6, 0.85],
-];
 /** How burnt the ground is at (x, z), from 0 to 1. */
 const scorched = (x, z) => clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + 0.4 * rough(x, z, 1.3, 161)))) * smoothstep(0.05, 0.4, offBoard(x, z));
 

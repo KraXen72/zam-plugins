@@ -24,6 +24,8 @@ function settle(board) {
 
     board.timers.length = 0;
     board.time = MOMENT;
+    // games from before the weather have none
+    if (board.weather) board.weather.time = MOMENT;
     for (const { mixer } of [dragon, ...dwarves]) mixer.setTime(0);
     let now = 1e7;
     board.lastFrame = board.lastTick = board.lastIdle = now;
@@ -45,6 +47,12 @@ function onCanvas({ camera, canvas }, figure, height) {
     at.y += height;
     at.project(camera);
     return [((at.x + 1) / 2) * canvas.width, ((1 - at.y) / 2) * canvas.height];
+}
+
+/** Shows the world of a game that stands at `tide` and `progress` (see board/tide.js), at the same moment as settle(). */
+function world(board, tide, progress) {
+    board.setWorld(tide, progress);
+    settle(board);
 }
 
 const newCanvas = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
@@ -212,4 +220,4 @@ function widen(set, width, height, reach) {
     return along(rows, width, height, width, 1);
 }
 
-window.look = { settle, turns, frameCost, luma };
+window.look = { settle, world, turns, frameCost, luma };

@@ -5,6 +5,7 @@
 //   node src/wyrm-hunt/look.mjs dragon     the dragon from four sides, on watch and in the air
 //   node src/wyrm-hunt/look.mjs outlines   the dwarves as black outlines 20 pixels tall, shuffled, and who is who (outlines.json)
 //   node src/wyrm-hunt/look.mjs game       the game on a desktop and a phone in both themes, and each dwarf turned three ways at that distance
+//   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
@@ -12,7 +13,7 @@
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// Several of the first eight can run at once: look.mjs dwarves game measure.
+// Several of the first nine can run at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
@@ -104,6 +105,20 @@ async function game(browser, out) {
     });
 }
 
+/** How a game can stand (see board/tide.js): who is winning, early and late. */
+const TIDES = [-1, -0.4, 0, 0.4, 1];
+const PROGRESSES = [0.2, 0.9];
+
+async function world(browser, out) {
+    await eachStill(browser, async (page, device, theme) => {
+        for (const progress of PROGRESSES)
+            for (const tide of TIDES) {
+                await page.evaluate(([tide, progress]) => window.look.world(window.wyrmBoard, tide, progress), [tide, progress]);
+                await screenshot(page, out, `world-${device}-${theme}-progress${progress}-tide${tide}.png`);
+            }
+    });
+}
+
 /** Opens the lobby on `device` and calls `visit(page)`. */
 async function inLobby(browser, device, visit) {
     const { url, close } = await serveWidget();
@@ -160,7 +175,7 @@ async function measure(browser, out) {
 
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, game, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, game, world, cards, lobby, measure, smoke };
 const [first, ...rest] = process.argv.slice(2);
 const known = [...Object.keys(COMMANDS), "counts", "compare"];
 const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);

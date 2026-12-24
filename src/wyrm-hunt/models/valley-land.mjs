@@ -1,6 +1,6 @@
 // The shape of the valley's land, which its scripts share: the playable hexes, the ground, the pool, and
 // where the cliffs stand and how high. valley.mjs makes the ground and the rock from it, valley-remains.mjs
-// puts trees and the remains of old fights on it. The units are the board's (see valley.mjs).
+// puts trees and the remains of old fights on it, and in the game board/weather.js blows dust over it. The units are the board's (see valley.mjs).
 
 import { lerp, smoothstep } from "./field.mjs";
 
@@ -45,6 +45,17 @@ export function offBoard(x, z) {
     }
     return least;
 }
+
+/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes and before the rubble. */
+export const SCORCHED = [
+    [5.05, -0.2, 0.95],
+    [-2.5, 5.0, 1.15],
+    [-3.8, -4.05, 1.1],
+    [2.4, -4.6, 0.85],
+];
+
+/** The wind has blown this way for as long as the trees have stood. */
+export const LEEWARD = [0.94, 0, 0.34];
 
 /** The pool: its middle, its radii, and how high its water stands. */
 export const POOL = { x: 6.7, z: -0.45, rx: 1.15, rz: 1.65, level: -0.16 };

@@ -10,6 +10,7 @@ import {
 import { Sfx } from "../sfx.js";
 import { create as createFlatBoard } from "../board2d.js";
 import { create as createBoard3d } from "../board3d.js";
+import { tideOf } from "../board/tide.js";
 import { $ } from "./dom.js";
 import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
@@ -233,6 +234,7 @@ export function draw() {
         pickedDwarves: sel.picks,
         threats: threatsOf(st, sel),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
+        ...tideOf(st),
     });
 }
 /** The hits of an attack waiting for an answer, each marked blocked once the defender has picked a block for it. */

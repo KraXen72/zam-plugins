@@ -66,6 +66,8 @@ function viewOf(game, snap) {
         targetHexes: [],
         targetDwarves: [],
         hover: null,
+        tide: game.tide,
+        progress: game.progress,
     };
 }
 
