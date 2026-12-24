@@ -235,8 +235,8 @@ class Board {
      * the frame it first appears in while the GPU compiles its shader.
      */
     precompile() {
-        // sparks and bolts get new materials each time; these copies are never disposed, so
-        // their shaders stay compiled between one burst and the next
+        // sparks get new materials each time; these copies are never disposed, so their shaders
+        // stay compiled between one burst and the next
         const keepers = new THREE.Group();
         keepers.add(sparkPoints(1), sparkPoints(1, { dust: true }), boltMesh());
         keepers.visible = false;
