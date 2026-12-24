@@ -49,13 +49,14 @@ export default function warden() {
 - **Left and right.** Pieces are made on his left and mirrored. Give `both: false` for one that is in the middle or only on one side.
 - **Paint** is `{ kind, colour }`. `kind` is one of `DETAILS`: `skin`, `steel` (every metal, bronze and brass too), `leather`, `mail`, `cloth`, `hair` (fur too) or `wood`. `colour` comes from `rgb("#hex")`, or is a function of the point and its normal. Shadows, dirt in the gaps and worn edges are added to it, so choose it a little lighter than it should look.
 - **Laying armour on him.** `wrap(dwarf.torso, a, b, { rows, angles, lift })` gives rows of points on his surface round the line from `a` to `b`, for `plate` (thick, with worn edges) or `sheet` (cloth). `surfaceFrom` and `onto` find single points. The skin under a tight plate can come through where he bends: give the plate more `lift`, or draw the skin in with `press`.
+- **Two materials on one skin.** `paint` is asked for each triangle, so also give the line between the two as one of `cuts`, as the plain dwarf does for his sleeves. Without it the seam is ragged.
 - **Leaving out.** Every part of the body is a call of its own. A closed helmet needs no `addHead`, and a skirt hides the legs above its hem (`top` in `addLegs`).
 - **Weights.** A piece moves with the skin under it unless it says otherwise in `weights`, a list `[["chest", 1]]` or a function of a point. Use `rigid("head")` for helmets and hoods, `beardWeights` for beards and `skirtWeights(top, hem)` for whatever hangs from the belt. The ragdoll takes the size of a body part from the vertices whose strongest bone it is, so nothing long may hang mainly from the head, an arm or a leg.
 - **Weapons** are named and placed as the board knows them: an axe (`1H_Axe` in the right hand, `1H_Axe_Offhand` in the left) has its haft along +Y, the hand at the origin and its blade towards -X; the `2H_Crossbow` is longest along +Z, where it points, with its deck up (+Y); the `Barbarian_Round_Shield` faces +Z. The hand leaves room for a haft of radius 0.028. The game's contacts were made for an axe 0.82 long (0.18 of it behind the hand), a crossbow 1.09 long and a shield of radius 0.3.
 
 ### Rules
 
-The command fails when his soles are not at 0, his top is above 1.9, or he has more than 6,700 triangles with his weapons. The body without clothes takes about 3,900: torso 850, head 830, beard with its locks 820, hands 600, boots 520, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
+The command fails when his soles are not at 0, his top is above 1.9, he has more than 6,700 triangles with his weapons, or a limb is missing that the ragdoll needs (no vertex moves mainly with an upper leg, say). The body without clothes takes about 3,900: torso 850, head 830, beard with its locks 820, hands 600, boots 520, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
 
 ### Trying it out
 

@@ -29,6 +29,8 @@ export const joint = Object.fromEntries(skeleton.bones.map((b) => [b.name, b.at]
 export const MOST_TRIANGLES = 6700;
 /** The highest a helmet, crest or horn may reach, so it stays clear of the labels. */
 export const HIGHEST = 1.9;
+/** The bones that the ragdoll (../anim/ragdoll.js) makes a body for, from the vertices each moves most. */
+const BODY_PARTS = ["hips", "chest", "head", ...["upperarm", "lowerarm", "upperleg", "lowerleg"].flatMap((bone) => [bone + ".l", bone + ".r"])];
 
 /* ---- which bones move a point ------------------------------------------------------------------- */
 
@@ -57,7 +59,7 @@ const legWeights = limbWeights(["upperleg.l", "lowerleg.l", "foot.l"], [joint["u
 /** The bones that move a point of the torso, an arm or a leg: anywhere on him but on his head, hands and feet. */
 export function bodyWeights(point) {
     const p = [Math.abs(point[0]), point[1], point[2]];
-    const arm = smoothstep(0.17, 0.33, p[0]) * smoothstep(0.88, 1.0, p[1]);
+    const arm = smoothstep(0.13, 0.35, p[0]) * smoothstep(0.86, 1.02, p[1]);
     const leg = smoothstep(0.56, 0.42, p[1]);
     let weights = spineWeights([0, p[1], p[2]]);
     if (arm > 0) weights = blendWeights(weights, armWeights(p), arm);
@@ -70,14 +72,18 @@ export function bodyWeights(point) {
 }
 
 /**
- * The bones that move a point of a skirt or anything that hangs from the belt: the hips, and
- * the thigh behind it by just less than half at the hem, so no leg walks through it.
+ * The bones that move a point of a skirt or anything that hangs from the belt: as the body under
+ * the belt at its top, then the hips, and the leg behind it by just less than half at the hem, so
+ * no leg walks through it. At the back that is partly the shin, which swings up when he runs.
  */
 export function skirtWeights(top, hem) {
     return (p) => {
-        const share = 0.49 * smoothstep(-0.05, 0.5, (top - p[1]) / (top - hem));
+        const down = (top - p[1]) / (top - hem);
+        const share = 0.49 * smoothstep(0, 0.5, down);
         const left = smoothstep(-0.13, 0.13, p[0]);
-        return tidyWeights([["hips", 1 - share], ["upperleg.l", share * left], ["upperleg.r", share * (1 - left)]]);
+        const shin = 0.6 * smoothstep(-0.02, -0.2, p[2]) * smoothstep(0.35, 1, down);
+        const legs = [["l", left], ["r", 1 - left]].flatMap(([side, w]) => [["upperleg." + side, share * w * (1 - shin)], ["lowerleg." + side, share * w * shin]]);
+        return tidyWeights([...spineWeights([0, p[1], 0]).map(([bone, w]) => [bone, w * (1 - share)]), ...legs]);
     };
 }
 
@@ -112,12 +118,15 @@ const ANKLE = joint["foot.l"];
 /** The middle of what his left hand holds, and which way it runs: forward. */
 export const GRIP = joint["handslot.l"];
 
+/** Where the sleeves end. */
+const CUFF = WRIST[0] - 0.008;
+
 /** The torso with the neck, the shoulders and the arms down to the wrists. `bulk` widens it. */
 function torsoField(bulk) {
     const w = bulk;
     const d = 1 + (bulk - 1) * 0.6;
     const arm = 1 + (bulk - 1) * 0.8;
-    return mirrored(union([
+    const flesh = union([
         { field: ellipsoid([0, 0.94, -0.005], [0.285 * w, 0.25, 0.205 * d]), soft: 0 },
         // the belly, and the hips it rests on
         { field: ellipsoid([0, 0.7, 0.035], [0.28 * w, 0.22, 0.225 * d]), soft: 0.1 },
@@ -132,8 +141,10 @@ function torsoField(bulk) {
         { field: cone(SHOULDER, ELBOW, 0.106 * arm, 0.09 * arm), soft: 0.03 },
         { field: ellipsoid(add(mix(SHOULDER, ELBOW, 0.62), [0, 0.02, 0.012]), [0.1, 0.092 * arm, 0.1 * arm]), soft: 0.03 },
         { field: cone(ELBOW, mix(ELBOW, WRIST, 0.36), 0.09 * arm, 0.112 * arm), soft: 0.03 },
-        { field: cone(mix(ELBOW, WRIST, 0.36), mix(ELBOW, WRIST, 0.95), 0.112 * arm, 0.072 * arm), soft: 0.03 },
-    ]));
+        { field: cone(mix(ELBOW, WRIST, 0.36), mix(ELBOW, WRIST, 1), 0.112 * arm, 0.078 * arm), soft: 0.03 },
+    ]);
+    // the sleeve ends in a clean edge, out of which the hand comes
+    return mirrored((p) => Math.max(flesh(p), p[0] - CUFF));
 }
 
 /** The hips and the legs down into the boots. */
@@ -149,7 +160,7 @@ const headField = (() => {
         { field: ellipsoid([0, 1.5, -0.012], [0.158, 0.15, 0.178]), soft: 0 },
         { field: ellipsoid([0, 1.37, 0.035], [0.135, 0.13, 0.135]), soft: 0.06 },
         // brow, cheekbones, nose
-        { field: cone([0, 1.484, 0.158], [0.1, 1.478, 0.122], 0.036, 0.032), soft: 0.02 },
+        { field: cone([0, 1.48, 0.16], [0.1, 1.475, 0.124], 0.037, 0.033), soft: 0.016 },
         { field: ellipsoid([0.084, 1.405, 0.112], [0.05, 0.04, 0.05]), soft: 0.025 },
         { field: cone([0, 1.47, 0.16], [0, 1.4, 0.212], 0.022, 0.042), soft: 0.015 },
         { field: ellipsoid([0.036, 1.391, 0.182], [0.026, 0.024, 0.03]), soft: 0.014 },
@@ -161,7 +172,7 @@ const headField = (() => {
     return mirrored((p) => -blend(-flesh(p), socket(p), 0.012));
 })();
 /** Where his left eye sits. */
-export const EYE = [0.06, 1.437, 0.126];
+export const EYE = [0.06, 1.434, 0.124];
 
 /** His left fist round what lies along GRIP, a little larger than life. */
 const handField = (() => {
@@ -169,7 +180,7 @@ const handField = (() => {
     const palm = [x - 0.075, y + 0.052, 0];
     const parts = [
         { field: ellipsoid(palm, [0.1, 0.054, 0.102]), soft: 0 },
-        { field: cone([WRIST[0] - 0.03, WRIST[1], 0], [x - 0.09, y + 0.054, 0], 0.066, 0.06), soft: 0.03 },
+        { field: cone([CUFF - 0.02, WRIST[1], 0], [x - 0.09, y + 0.054, 0], 0.055, 0.06), soft: 0.03 },
     ];
     for (const [k, z] of [-0.075, -0.025, 0.025, 0.075].entries()) {
         const long = [0.9, 1, 1.03, 0.97][k];
@@ -234,10 +245,10 @@ export class DwarfBody extends Sculpture {
         this.weapons = {};
     }
 
-    /** Torso, neck and arms. `paint(p)` may answer by region: an arm starts at |x| = 0.3. `press(p)` draws the skin in under armour. */
-    addTorso({ paint, triangles = 850, press }) {
+    /** Torso, neck and arms. `paint(p)` may answer by region: an arm starts at |x| = 0.3. `cuts` and `press` as for skin. */
+    addTorso({ paint, triangles = 850, cuts, press }) {
         const reach = 0.36 + 0.08 * this.bulk;
-        this.skin(this.torso, { min: [-0.74, 0.38, -reach], max: [0.74, 1.3, reach], cell: 0.013, triangles, paint, press });
+        this.skin(this.torso, { min: [-0.74, 0.38, -reach], max: [0.74, 1.3, reach], cell: 0.013, triangles, paint, cuts, press });
     }
 
     /** Hips and legs, which go down into the boots. A skirt hides them above `top`: what is left out there cannot come through it when he runs. */
@@ -247,7 +258,7 @@ export class DwarfBody extends Sculpture {
 
     /** Both boots: `sole` paints the lowest 0.034. */
     addBoots({ paint, sole = paint, triangles = 260 }) {
-        this.skin(this.boot, { min: [0.02, -0.03, -0.2], max: [0.38, 0.37, 0.34], cell: 0.011, triangles, paint: (p) => (p[1] < 0.034 ? sole : paint), weights: bootWeights, both: true });
+        this.skin(this.boot, { min: [0.02, -0.03, -0.2], max: [0.38, 0.37, 0.34], cell: 0.011, triangles, paint: (p) => (p[1] < 0.034 ? sole : paint), cuts: sole === paint ? [] : [(p) => p[1] - 0.034], weights: bootWeights, both: true });
         // the grid and the thinning leave the soles a hair off the ground
         for (const v of this.vertices) if (Math.abs(v.p[1]) < 0.007) v.p[1] = 0;
     }
@@ -263,7 +274,7 @@ export class DwarfBody extends Sculpture {
      * The bare head with its ears and eyes. A helmet that covers most of it wants few triangles.
      * `skin` is its paint, `iris` the colour of the eyes.
      */
-    addHead({ paint, triangles = 700, iris = rgb("#6d8794"), eyes = true }) {
+    addHead({ paint, triangles = 700, iris = rgb("#5a6a70"), eyes = true }) {
         this.skin(this.head, { min: [-0.22, 1.2, -0.22], max: [0.22, 1.69, 0.28], cell: 0.009, triangles, paint: () => paint, weights: rigid("head") });
         if (eyes) this.addEyes(iris);
     }
@@ -348,7 +359,7 @@ export class DwarfBody extends Sculpture {
                 lay([sweep(0.006, 1.362, 0.2), sweep(0.05, 1.355, 0.2), sweep(0.098, 1.31, 0.188), sweep(0.125, 1.235, 0.205), sweep(0.128, 1.17, 0.225)], 0.034, 0.024, tones[0]);
                 lay([sweep(0.012, 1.355, 0.195), sweep(0.045, 1.33, 0.212), sweep(0.07, 1.27, 0.222), sweep(0.075, 1.19, 0.245)], 0.03, 0.022, tones[tones.length - 1]);
             }
-        if (brows) this.lock([[0.012, 1.468, 0.19], [0.055, 1.486, 0.182], [0.1, 1.482, 0.15], [0.135, 1.455, 0.118]], 0.02, 0.018, tones[0], { up: [0, 0, 1], weights: rigid("head") });
+        if (brows) this.lock([[0.01, 1.459, 0.196], [0.052, 1.475, 0.188], [0.1, 1.476, 0.156], [0.137, 1.45, 0.12]], 0.022, 0.018, tones[0], { up: [0, 0, 1], weights: rigid("head") });
     }
 
     /**
@@ -382,7 +393,7 @@ export class DwarfBody extends Sculpture {
      * the dome they lie on ([sideways, up, forward and back]) and `spreadOut` how far round the arm
      * they reach, in radians to each side of its top.
      */
-    addPauldrons({ paint, rim, layers = 3, size = [0.165, 0.155, 0.17], centre = [0.225, 1.1, 0], spreadOut = 1.75, from = -0.85, to = 1.1, thickness = 0.018, columns = 7, ...options }) {
+    addPauldrons({ paint, rim, layers = 3, size = [0.165, 0.155, 0.17], centre = [0.225, 1.1, 0], spreadOut = 1.6, from = -0.85, to = 1.1, thickness = 0.018, columns = 7, ...options }) {
         const each = (to - from) / (layers - 0.35);
         for (let i = 0; i < layers; i++) {
             const start = from + i * each * 0.95;
@@ -391,11 +402,12 @@ export class DwarfBody extends Sculpture {
                 const tilt = Math.min(to + 0.12, start + t * each * 1.2);
                 return spread(-spreadOut, spreadOut, columns).map((turn) => {
                     // each plate stands off a little at its lower edge, over the next one
-                    const k = shrink + 0.055 * t;
+                    // and draws in to the body at its front and back
+                    const k = shrink + 0.055 * t - 0.07 * (turn / spreadOut) ** 4;
                     return add(scale(centre, 1), [size[0] * k * Math.sin(tilt) + i * 0.018, size[1] * k * Math.cos(tilt) * Math.cos(turn), size[2] * k * Math.cos(tilt) * Math.sin(turn)].map((x, axis) => (axis === 0 ? x * Math.max(1, this.bulk) : x)));
                 });
             });
-            const arm = lerp(0.42, 0.9, i / Math.max(1, layers - 1));
+            const arm = lerp(0.5, 0.85, i / Math.max(1, layers - 1));
             this.plate(rows, paint, { rim, thickness, facingFrom: add(centre, [-0.05, -0.05, 0]), weights: tidyWeights([["chest", 1 - arm], ["upperarm.l", arm]]), ...options });
         }
     }
@@ -432,6 +444,9 @@ export class DwarfBody extends Sculpture {
         if (triangles > MOST_TRIANGLES) faults.push(`${triangles} triangles, more than ${MOST_TRIANGLES}`);
         const lost = this.vertices.filter((v) => [...v.p, ...v.n, ...v.colour].some((x) => !Number.isFinite(x))).length;
         if (lost) faults.push(`${lost} vertices have no place, normal or colour`);
+        const strongest = new Set(this.vertices.map((v) => v.weights.reduce((a, b) => (b[1] > a[1] ? b : a))[0]));
+        const missing = BODY_PARTS.filter((bone) => !strongest.has(bone));
+        if (missing.length) faults.push(`nothing hangs mainly from ${missing.join(", ")}, so the ragdoll of his death has no such limb`);
         const loose = this.vertices.filter((v) => v.weights.some(([bone]) => !joint[bone])).length;
         if (loose) faults.push(`${loose} vertices hang from bones he does not have`);
         return faults;

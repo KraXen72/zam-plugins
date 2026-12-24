@@ -157,18 +157,29 @@ export class Sculpture {
     /**
      * The surface of `field` (see field.mjs) inside the box from `min` to `max`, sampled every
      * `cell` and thinned out to `triangles`. `paint` is a function (point) => paint, asked once for
-     * the middle of each triangle, so two materials meet in a clean line. `press(p)` draws the
-     * skin back by so much where something lies on top of it.
+     * the middle of each triangle. Where two paints meet, give the line between them as one of
+     * `cuts`, a function of a point that is 0 there, or the seam is as ragged as the triangles are.
+     * `press(p)` draws the skin back by so much where something lies on top of it.
      */
-    skin(field, { min, max, cell = 0.012, triangles, paint, press = null, both = false, ...options }) {
+    skin(field, { min, max, cell = 0.012, triangles, paint, cuts = [], press = null, both = false, ...options }) {
         const surface = polygonize(field, min, max, cell);
         const [kept] = MeshoptSimplifier.simplify(surface.indices, surface.positions, 3, triangles * 3, 1);
-        const at = (i) => [...surface.positions.subarray(i * 3, i * 3 + 3)];
+        const places = [];
+        const placeOf = new Map();
+        let triples = [];
+        for (let i = 0; i < kept.length; i += 3)
+            triples.push(
+                [kept[i], kept[i + 1], kept[i + 2]].map((old) => {
+                    if (!placeOf.has(old)) placeOf.set(old, places.push([...surface.positions.subarray(old * 3, old * 3 + 3)]) - 1);
+                    return placeOf.get(old);
+                }),
+            );
+        for (const cut of cuts) triples = cutAlong(cut, places, triples);
+        const at = (i) => places[i];
         const known = new Map();
         const points = [];
         const faces = [];
-        for (let i = 0; i < kept.length; i += 3) {
-            const corners = [kept[i], kept[i + 1], kept[i + 2]];
+        for (const corners of triples) {
             const middle = scale(corners.map(at).reduce(add), 1 / 3);
             const coat = paint(middle);
             if (!known.has(coat)) known.set(coat, new Map());
@@ -424,7 +435,7 @@ export class Sculpture {
             const turn = i * Math.PI * (3 - Math.sqrt(5));
             return new THREE.Vector3(Math.cos(turn) * Math.sqrt(1 - y * y), y, Math.sin(turn) * Math.sqrt(1 - y * y));
         });
-        for (const v of this.vertices) {
+        const darkness = this.vertices.map((v) => {
             ray.origin.set(...add(v.p, scale(v.n, 0.004)));
             let shade = 0;
             let sum = 0;
@@ -436,9 +447,12 @@ export class Sculpture {
                 const hit = bvh.raycastFirst(ray, THREE.DoubleSide, 0, reach);
                 if (hit) shade += facing * (1 - hit.distance / reach);
             }
-            const dark = clamp((shade / sum) * 1.5);
-            v.colour = scale(mix(v.colour, dirt, 0.55 * smoothstep(0.25, 0.9, dark)), 1 - depth * dark);
-        }
+            return clamp((shade / sum) * 1.5);
+        });
+        softened(darkness, this.vertices, this.indices).forEach((dark, i) => {
+            const v = this.vertices[i];
+            v.colour = scale(mix(v.colour, dirt, 0.65 * smoothstep(0.2, 0.85, dark)), 1 - depth * dark);
+        });
     }
 
     /**
@@ -461,6 +475,58 @@ export class Sculpture {
             indices: new Uint32Array(this.indices),
         };
     }
+}
+
+/** Splits the triangles `faces` (indices into `places`, which grows) where the function `cut` of a point passes through 0. */
+function cutAlong(cut, places, faces) {
+    // a corner almost on the line counts as on it, so no slivers come off
+    const values = places.map((p) => (Math.abs(cut(p)) < 0.004 ? 0 : cut(p)));
+    const between = new Map();
+    const crossing = (a, b) => {
+        const key = Math.min(a, b) + " " + Math.max(a, b);
+        if (!between.has(key)) {
+            between.set(key, places.push(mix(places[a], places[b], values[a] / (values[a] - values[b]))) - 1);
+            values.push(0);
+        }
+        return between.get(key);
+    };
+    return faces.flatMap((face) => {
+        if (!face.some((i) => values[i] > 0) || !face.some((i) => values[i] < 0)) return [face];
+        return [1, -1].flatMap((side) => {
+            const part = [];
+            face.forEach((i, k) => {
+                const next = face[(k + 1) % 3];
+                if (values[i] * side >= 0) part.push(i);
+                if (values[i] * values[next] < 0) part.push(crossing(i, next));
+            });
+            return part.slice(2).map((i, k) => [part[0], part[k + 1], i]);
+        });
+    });
+}
+
+/** Values of `vertices`, each half way to the middle of its neighbours', so a shadow does not end at the edge of a large triangle. */
+function softened(values, vertices, indices) {
+    // the vertices on two sides of a seam are one place
+    const places = new Map();
+    const placeOf = vertices.map(({ p }) => {
+        const key = p.map((x) => x.toFixed(4)).join();
+        if (!places.has(key)) places.set(key, { sum: 0, count: 0, near: new Set() });
+        return places.get(key);
+    });
+    values.forEach((value, i) => {
+        placeOf[i].sum += value;
+        placeOf[i].count++;
+    });
+    for (let i = 0; i < indices.length; i += 3)
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+            placeOf[indices[i + a]].near.add(placeOf[indices[i + b]]);
+            placeOf[indices[i + b]].near.add(placeOf[indices[i + a]]);
+        }
+    const own = (place) => place.sum / place.count;
+    return values.map((value, i) => {
+        const { near } = placeOf[i];
+        return near.size ? lerp(value, [...near].reduce((sum, place) => sum + own(place), 0) / near.size, 0.5) : value;
+    });
 }
 
 /** The points of `rows` with their normals, and the faces between them; see Sculpture.sheet for how the rows run. */

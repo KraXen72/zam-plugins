@@ -19,10 +19,10 @@ export const CROWN = 1.65;
  */
 export const DETAILS = {
     skin: { repeat: 5, bump: 0.3, shade: 0.25, rough: 0.62, metal: 0 },
-    steel: { repeat: 3.6, bump: 0.3, shade: 0.6, rough: 0.45, metal: 0.65 },
-    leather: { repeat: 5, bump: 0.7, shade: 0.6, rough: 0.66, metal: 0 },
-    mail: { repeat: 10, bump: 1.2, shade: 1.15, rough: 0.45, metal: 0.6 },
-    cloth: { repeat: 11, bump: 0.4, shade: 0.45, rough: 0.95, metal: 0 },
+    steel: { repeat: 3.6, bump: 0.25, shade: 0.55, rough: 0.48, metal: 0.65 },
+    leather: { repeat: 4.5, bump: 0.4, shade: 0.5, rough: 0.68, metal: 0 },
+    mail: { repeat: 8, bump: 0.8, shade: 0.95, rough: 0.5, metal: 0.55 },
+    cloth: { repeat: 11, bump: 0.2, shade: 0.4, rough: 0.95, metal: 0 },
     hair: { repeat: 7, bump: 0.7, shade: 0.75, rough: 0.8, metal: 0 },
     wood: { repeat: 3, bump: 0.6, shade: 0.6, rough: 0.75, metal: 0 },
 };
@@ -66,29 +66,32 @@ const HEIGHTS = {
             const [dx, dy] = [Math.cos(turn * 7), Math.sin(turn * 7)];
             for (let s = 0; s < 14 + 60 * long * long; s++) {
                 const at = ((Math.round(y * SIZE + dy * s) + SIZE * 2) % SIZE) * SIZE + ((Math.round(x * SIZE + dx * s) + SIZE * 2) % SIZE);
-                scratches[at] = 0.15 + 0.3 * deep;
+                scratches[at] = 0.08 + 0.22 * deep;
             }
         }
         return (x, y) => 0.2 + 0.35 * dents(x, y) + 0.2 * spots(x, y) + 0.12 * fine(x, y) - 0.9 * Math.max(0, spots(x, y) - 0.8) + scratches[y * SIZE * SIZE + x * SIZE];
     },
     leather() {
-        const [grain, fine, folds] = [tilingNoise(26, 26, 7), tilingNoise(61, 61, 8), tilingNoise(5, 9, 9)];
-        return (x, y) => 0.25 + 0.35 * grain(x, y) + 0.15 * fine(x, y) + 0.35 * folds(x, y) - 0.5 * Math.max(0, 0.12 - Math.abs(folds(x, y) - 0.5)) * 4;
+        // pebbled, rubbed in patches, with a few cracks
+        const [grain, fine, worn, cracks] = [tilingNoise(26, 26, 7), tilingNoise(61, 61, 8), tilingNoise(6, 6, 9), tilingNoise(8, 8, 17)];
+        return (x, y) => 0.2 + 0.25 * grain(x, y) + 0.12 * fine(x, y) + 0.45 * worn(x, y) - 7 * Math.max(0, 0.03 - Math.abs(cracks(x, y) - 0.5)) * worn(y, x);
     },
     mail() {
-        // rows of rings, each hanging through two of the row above
+        // rows of rings half a ring apart; each ring lies over the next row at its lower edge and
+        // under the last at its upper one, so it shows as a loop that hangs through its neighbours
         const RINGS = 6;
+        const ROWS = 12;
+        const [wear] = [tilingNoise(7, 7, 18)];
         return (x, y) => {
-            let height = 0;
-            for (const row of [0, 1]) {
-                const v = y * RINGS + row * 0.5;
-                const u = x * RINGS + row * 0.5;
-                const [a, b] = [u - Math.floor(u) - 0.5, v - Math.floor(v) - 0.5];
-                const ring = 1 - Math.abs(Math.hypot(a, b * 1.1) - 0.38) / 0.13;
-                // the upper half of a ring lies over the row above, the lower half under it
-                height = Math.max(height, ring * (0.75 + 0.5 * b * (row ? -1 : 1)));
+            let height = 0.12;
+            const first = Math.floor(y * ROWS);
+            for (let row = first - 1; row <= first + 2; row++) {
+                const u = x * RINGS + (((row % 2) + 2) % 2) * 0.5;
+                const [a, b] = [(u - Math.floor(u) - 0.5) / RINGS, y - (row + 0.5) / ROWS];
+                const round = Math.max(0, 1 - ((Math.hypot(a, b * 1.15) * RINGS - 0.46) / 0.13) ** 2);
+                height = Math.max(height, Math.sqrt(round) * (0.72 - b * RINGS * 0.55));
             }
-            return Math.min(1, Math.max(0, height));
+            return height * (0.75 + 0.4 * wear(x, y));
         };
     },
     cloth() {
@@ -187,7 +190,7 @@ float dLayer = float(dKind);
 float dHeight = dot(dAxis, vec3(texture(detailTex, vec3(dAt.zy, dLayer)).r, texture(detailTex, vec3(dAt.xz, dLayer)).r, texture(detailTex, vec3(dAt.xy, dLayer)).r));
 diffuseColor.rgb *= vColor.rgb * vColor.rgb * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);`,
             )
-            .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.3, 0.05, 1.0);")
+            .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.2, 0.05, 1.0);")
             .replace("#include <metalnessmap_fragment>", "float metalnessFactor = DETAIL_METAL[dKind];")
             .replace(
                 "#include <normal_fragment_maps>",
