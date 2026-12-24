@@ -130,12 +130,12 @@
         {
             "id": "com.zam.four-in-a-row",
             "name": "Four in a Row",
-            "version": "1.7.2",
+            "version": "1.7.3",
             "description": "Turn-based four in a row for two players in the room: drop discs, line up four, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.four-in-a-row/widget.html",
-            "sha256": "7b84b47d24f6fa079f17ee4d4afad7ff7ffa846b85d25ef0163ed2a4aded99da",
-            "size": 236379,
+            "sha256": "40effa6ddf7f414c2de39ca44f59f509f277dfe8978fcc5de980f71e4d24d1b4",
+            "size": 295727,
             "icon": {
                 "path": "widgets/com.zam.four-in-a-row/icon.png",
                 "sha256": "74837e24e133111e3ec4189e0cf4019558a2e0e2e7b8b6ce6ff2ddc4aa4ca294",
@@ -145,12 +145,12 @@
         {
             "id": "com.zam.last-card",
             "name": "Last Card",
-            "version": "1.2.2",
+            "version": "1.2.3",
             "description": "A colour-matching shedding card game for 2 to 6 players in the room, with skips, reverses, draw cards and wilds. Shed your hand first, and call your last card before someone catches you.",
             "author": "Zam",
             "path": "widgets/com.zam.last-card/widget.html",
-            "sha256": "80121a920a27996a607c52e546cc24011f02ea83cf82d37dd22c43f58134d38a",
-            "size": 205033,
+            "sha256": "04a3b71d65f281a191bd3755b9c27b1329b63e3d7314afb8619a06207da9385d",
+            "size": 331749,
             "icon": {
                 "path": "widgets/com.zam.last-card/icon.png",
                 "sha256": "fbc73269aa89e20fda539c73815d42b4e52c1d3b6b01f5ebcbe9817123f16f02",
@@ -160,12 +160,12 @@
         {
             "id": "com.zam.mahjong",
             "name": "Mahjong",
-            "version": "1.2.2",
+            "version": "1.2.3",
             "description": "Four-player Hong Kong style Mahjong for one to four people in the room, with chow, pung and kong claims and fan scoring. Empty seats are taken by computer players.",
             "author": "Zam",
             "path": "widgets/com.zam.mahjong/widget.html",
-            "sha256": "5ce60df07588be7b0e66b508ddd877b013d1e30a9124623d4abfaaf05adae890",
-            "size": 376611,
+            "sha256": "0e9727b4123815e26c3fc04b770ad959fe74c3d03a3661829465e545aa5f48ee",
+            "size": 496687,
             "icon": {
                 "path": "widgets/com.zam.mahjong/icon.png",
                 "sha256": "a17db1b74ac02d205288e5720eecfbcbb0e087db24e17d1adca7740c85d8ea0f",
@@ -175,12 +175,12 @@
         {
             "id": "com.zam.mancala",
             "name": "Mancala",
-            "version": "1.7.2",
+            "version": "1.7.3",
             "description": "Turn-based Mancala (Kalah rules) for two players in the room, with an invite card you can post to the chat.",
             "author": "Zam",
             "path": "widgets/com.zam.mancala/widget.html",
-            "sha256": "242f3940c6043a576c4647bb19ffa397959830717e00e3150212b52cc75d4375",
-            "size": 261157,
+            "sha256": "d5bf692d2426b4efb8f8dba95d0f57d3bc8c9962728db89789d28b063a8a1fcc",
+            "size": 361189,
             "icon": {
                 "path": "widgets/com.zam.mancala/icon.png",
                 "sha256": "7588a248a27cc5820facf36fc0dbb22dc952d0996a442846fb9c908e8c88ec8e",
