@@ -87,6 +87,7 @@ export const lightMethods = {
         // lights would make three.js compile every material again.
         this.fireLight = new THREE.PointLight(FIRE, 0, FIRE_REACH);
         this.scene.add(this.hemi, sun, this.fill, this.fireLight);
+        this.mist = mist;
         this.lightFigures();
     },
 
@@ -190,7 +191,7 @@ void main() {
 
     /** Lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
-        mist.time = this.time;
+        this.mist.time = this.time;
         const { position } = this.fireLight;
         this.fireLight.intensity = FIRE_STRENGTH * this.fire.glow(position);
         position.y = Math.max(position.y, FIRE_HEIGHT);
