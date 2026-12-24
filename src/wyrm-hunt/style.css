@@ -1685,7 +1685,6 @@ button.lrow.pick[aria-pressed="true"] {
     color: var(--ink);
     text-align: left;
     cursor: pointer;
-    filter: var(--lift-1);
     flex: none;
 }
 .card.dwarves {
@@ -1705,6 +1704,42 @@ button.lrow.pick[aria-pressed="true"] {
     color: inherit;
     text-align: inherit;
     cursor: inherit;
+}
+/* the shadow on the table: `near` is the tight one of a card that lies there, `far` the wide,
+   soft one of a raised card. view/handMotion.js crosses from one to the other. Each is a layer
+   of its own, drawn once: moving and fading it repaints nothing */
+.card .near,
+.card .far {
+    position: absolute;
+    inset: 0 0 -2px;
+    pointer-events: none;
+}
+.card .near {
+    border-radius: 0.8em;
+    box-shadow:
+        0 1px 1px rgba(30, 16, 6, 0.7),
+        0 3px 6px rgba(0, 0, 0, 0.45);
+    will-change: opacity;
+}
+.card .far {
+    will-change: transform, opacity;
+    opacity: 0;
+}
+.card .far::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 0.8em;
+    background: rgba(0, 0, 0, 0.6);
+    filter: blur(0.8em);
+}
+/* the cut edge of the thick stock, seen below the card */
+.card .edge {
+    position: absolute;
+    inset: 0;
+    translate: 0 2px;
+    clip-path: var(--torn, inset(0 round 0.8em));
+    background: linear-gradient(to top, #7d6440, #cdb48a 4px);
 }
 .card .stock {
     position: absolute;
@@ -1841,14 +1876,15 @@ button.lrow.pick[aria-pressed="true"] {
 .card.dim {
     cursor: not-allowed;
 }
+.card.dim .edge,
 .card.dim .stock,
 .card.dim .face,
 .card.dim .cost {
     filter: grayscale(0.85) brightness(0.78);
 }
 /* a picked card glows gold */
-.card.sel {
-    filter: drop-shadow(0 0 0.2em var(--gilt-hi)) drop-shadow(0 0 0.6em rgba(244, 216, 138, 0.7)) var(--lift-1);
+.card.sel .card-press {
+    filter: drop-shadow(0 0 0.2em var(--gilt-hi)) drop-shadow(0 0 0.6em rgba(244, 216, 138, 0.7));
 }
 /* a picked card with two options: a glowing square for each above it, edge to edge across the
    card's width. The light gathers at the gap between them and fades outwards; the hovered one
@@ -1956,8 +1992,8 @@ button.lrow.pick[aria-pressed="true"] {
     animation: stamp-in 0.3s var(--ease-settle) both;
 }
 /* a Guard or Shield a block would spend: a blue glow */
-.card.spend {
-    filter: drop-shadow(0 0 0.25em #9fd0ff) drop-shadow(0 0 0.7em rgba(106, 156, 192, 0.8)) var(--lift-1);
+.card.spend .card-press {
+    filter: drop-shadow(0 0 0.25em #9fd0ff) drop-shadow(0 0 0.7em rgba(106, 156, 192, 0.8));
 }
 @keyframes stamp-in {
     from {
@@ -1966,8 +2002,10 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 
-/* the hand: the layout (view/handLayout.js) sets each card's transform; a raised card grows */
-.game .hand {
+/* the hand, and the layer in the same place for the cards that leave it. view/handLayout.js
+   says where each card belongs, and view/handMotion.js moves it there */
+.game .hand,
+.game .leaving {
     position: absolute;
     /* above the deck, so the option squares of a picked card at the right end are not hidden by it */
     z-index: 1;
@@ -1978,26 +2016,35 @@ button.lrow.pick[aria-pressed="true"] {
     translate: -50% 0;
     pointer-events: none;
 }
-.hand .card {
+.hand .card,
+.leaving .card {
     position: absolute;
     left: 50%;
     bottom: 0;
     margin-left: calc(var(--cw) / -2);
     transform-origin: 50% 100%;
+    /* each card is its own compositor layer: moving, turning or fading it repaints nothing */
+    will-change: transform, opacity;
+}
+.hand .card {
     pointer-events: auto;
     touch-action: none;
-    /* the layout sets each card's place; the card glides there. A hovered card rises and grows
-       quickly, then eases into place, and its neighbours slide aside the same way */
-    transition:
-        transform 0.5s var(--ease-glide),
-        scale 0.4s var(--ease-glide),
-        opacity 0.25s;
-    /* each card is its own compositor layer: moving, turning or fading it repaints nothing */
-    will-change: transform, scale, opacity;
 }
-/* the hovered or picked card grows; `scale` applies before the layout's transform */
-.hand .card.raised {
-    scale: 1.14;
+/* the room a card rose from still belongs to it: else it would drop from under a pointer near
+   its lower edge, and rise again, and so on */
+.hand .card.raised::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: calc(var(--cw) * 0.4);
+}
+#app > section.game > .leaving {
+    pointer-events: none;
+}
+.leaving .card::after {
+    animation: none !important;
 }
 /* while the player picks a hex the hand sinks by as much as the picked card rises, so the card
    stays off the board */
@@ -2008,16 +2055,11 @@ button.lrow.pick[aria-pressed="true"] {
 .game:has(.tray.aiming):not(:has(.tray.placing)):not(:has(.dragon.choosing)) .hand {
     translate: -50% var(--sink);
 }
-/* a drawn card flies in from the deck along one smooth curve, slowing as it lands */
-.hand .card.arriving {
-    transition:
-        transform 0.55s var(--ease-paper),
-        scale 0.4s var(--ease-glide),
-        opacity 0.3s;
-}
-/* while a finger turns the wheel, the cards follow it directly */
-.hand.turning .card {
-    transition: scale 0.4s var(--ease-glide);
+@media (prefers-reduced-motion: reduce) {
+    .card .choices,
+    .card.discard::after {
+        animation-timing-function: var(--ease-paper);
+    }
 }
 .hand .empty {
     position: absolute;
@@ -2945,6 +2987,9 @@ button.lrow.pick[aria-pressed="true"] {
     }
     .game .hand {
         --sink: calc(var(--cw) * 0.24);
+    }
+    .game .hand,
+    .game .leaving {
         width: calc(100vw - 16px);
         bottom: 10px;
     }
