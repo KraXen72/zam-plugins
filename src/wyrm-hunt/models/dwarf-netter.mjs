@@ -10,7 +10,7 @@ const RUST = rgb("#6b3a20");
 
 /** Soaked and smeared, in patches large enough to show from the game's camera. */
 const grimy = (colour) => (p) => mix(colour(p), rgb("#28221c"), 0.8 * smoothstep(0.5, 0.75, patches([p[2], p[1], p[0]], 0.08)));
-const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#6a665f"), 0.8, MUD)) };
+const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#716d66"), 0.8, MUD)) };
 const COAT = { kind: "cloth", colour: grimy(battered(rgb("#574a3a"), 0.6, MUD)) };
 const BREECHES = { kind: "cloth", colour: toned(COAT.colour, 0.75) };
 const HIDE = { kind: "leather", colour: grimy(battered(rgb("#5c4c3b"), 0.5, MUD)) };

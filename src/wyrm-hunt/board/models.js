@@ -435,7 +435,7 @@ function addWornNet(bones) {
 }
 
 /** Tarred and muddy, darker than the ropes of the net in the air. */
-const WORN_ROPE = new THREE.Color("#6e5f41");
+const WORN_ROPE = new THREE.Color("#5f5442");
 /** Its weights. */
 const STONE = new THREE.Color("#4f4c47");
 
@@ -600,11 +600,12 @@ diffuseColor.rgb *= mix(1.0, mix(0.5, 1.4, hScale), vColor.a);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.25 * (1.0 - hGrime));`,
         )
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, mix(1.0, hScale, vColor.a) * hGrime);")
-        // the thin skin of the wings (alpha 0.18) hardly shines, or it turns grey where the sky grazes it
+        // the hide shines less than horn, or its red turns to salmon in the light; the thin skin of the
+        // wings (alpha 0.18) hardly shines, or it turns grey where the sky grazes it
         .replace(
             "#include <lights_physical_fragment>",
             `#include <lights_physical_fragment>
-float hShine = mix(1.0, 0.25, smoothstep(0.1, 0.15, vColor.a) * (1.0 - smoothstep(0.2, 0.3, vColor.a)));
+float hShine = mix(1.0, mix(0.25, 0.5, smoothstep(0.2, 0.3, vColor.a)), smoothstep(0.1, 0.15, vColor.a));
 material.specularColor *= hShine;
 material.specularColorBlended *= hShine;
 material.specularF90 *= hShine;`,
@@ -620,6 +621,16 @@ float hSize = dot(hRight, hAcross);
 vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
 float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, vColor.a);
 normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * hSlope);`,
+        )
+        // on the board, where the figures have a strong light of their own (see lightFigures in light.js), light and
+        // shade lie closer together: red has no room to get brighter, so the lit side would turn to salmon
+        .replace(
+            "#include <opaque_fragment>",
+            `#ifdef USE_ENVMAP
+vec3 hLit = outgoingLight - totalEmissiveRadiance;
+outgoingLight = hLit * 1.7 / (1.0 + 1.8 * max(hLit.r, max(hLit.g, hLit.b))) + totalEmissiveRadiance;
+#endif
+#include <opaque_fragment>`,
         );
 }
 

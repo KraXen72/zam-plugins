@@ -26,14 +26,14 @@ const joint = Object.fromEntries(bones.map((b) => [b.name, b.at]));
 // ---- colours -------------------------------------------------------------------------------
 
 const rgb = (hex) => new THREE.Color(hex).toArray();
-const HIDE = rgb("#8b2f1c");
-const HIDE_DARK = rgb("#3d1b15");
-const HIDE_BACK = rgb("#532419");
-const HIDE_PALE = rgb("#8f5338");
+const HIDE = rgb("#8b2415");
+const HIDE_DARK = rgb("#471a13");
+const HIDE_BACK = rgb("#5c1f15");
+const HIDE_PALE = rgb("#843f2c");
 const SCUTE = rgb("#988159");
 const SCUTE_DARK = rgb("#5f4837");
-const PLATE = rgb("#3a1e17");
-const PLATE_EDGE = rgb("#775a40");
+const PLATE = rgb("#45281e");
+const PLATE_EDGE = rgb("#86684a");
 const SPIKE = rgb("#662618");
 const SPIKE_EDGE = rgb("#7d583f");
 const SPIKE_TIP = rgb("#2a1f1c");

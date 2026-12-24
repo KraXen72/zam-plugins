@@ -8,14 +8,14 @@ import { longSkirtWeights, trunkWeights } from "./dwarf-skirt.mjs";
 const MUD = rgb("#3a3026");
 const BARE_STEEL = rgb("#d3d8de");
 
-const STEEL = rubbed({ kind: "steel", colour: battered(rgb("#808892")) });
-const DARK_STEEL = { kind: "steel", colour: battered(rgb("#5b616a")) };
+const STEEL = rubbed({ kind: "steel", colour: battered(rgb("#6c6f74")) });
+const DARK_STEEL = { kind: "steel", colour: battered(rgb("#53555a")) };
 const EDGE = chipped(BARE_STEEL);
 const BRASS_EDGE = chipped(rgb("#b08a49"), rgb("#4a3a20"));
-const BRASS = { kind: "steel", colour: battered(rgb("#7d6236"), 0.35) };
-const MAIL = { kind: "mail", colour: battered(rgb("#5f6368"), 0.6) };
+const BRASS = { kind: "steel", colour: battered(rgb("#94733c"), 0.35) };
+const MAIL = { kind: "mail", colour: battered(rgb("#6b6f74"), 0.6) };
 /** Muddy towards its hem. */
-const CLOTH = { kind: "cloth", colour: (p) => mix(battered(rgb("#3b4654"), 0.7, MUD)(p), MUD, 0.8 * smoothstep(0.36, 0.25, p[1] - 0.05 * patches(p, 0.05))) };
+const CLOTH = { kind: "cloth", colour: (p) => mix(battered(rgb("#435062"), 0.7, MUD)(p), MUD, 0.8 * smoothstep(0.36, 0.25, p[1] - 0.05 * patches(p, 0.05))) };
 const LEATHER = { kind: "leather", colour: battered(rgb("#5c412f"), 0) };
 const SOLE = { kind: "leather", colour: rgb("#1f1813") };
 /** His gloves and boots. */
@@ -23,7 +23,7 @@ const BLACK_LEATHER = { kind: "leather", colour: battered(rgb("#3c332e"), 0) };
 const HAIR = { kind: "hair", colour: rgb("#2c211d") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#4b3a32") };
 /** Grown dark, and worn pale at the tip. */
-const HORN = { kind: "wood", colour: (p) => mix(mix(rgb("#4a4038"), MUD, patches(p, 0.03)), rgb("#968a78"), smoothstep(1.7, 1.82, p[1])) };
+const HORN = { kind: "wood", colour: (p) => mix(mix(rgb("#7a6b57"), MUD, 0.7 * patches(p, 0.03)), rgb("#b3a68e"), smoothstep(1.7, 1.82, p[1])) };
 const WOOD = { kind: "wood", colour: rgb("#4a3627") };
 const DARKNESS = { kind: "leather", colour: rgb("#050505") };
 
