@@ -13,7 +13,8 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  * throws and keeping, for each dwarf, one that ends beside the middle of his hex, where another
  * dwarf can step, with his limbs lying as they would. By dwarf, so that they end differently: the
  * Archer crumples on his side, the Warden is spun round onto his face, his shield beside his head,
- * and the Netter ends on his back, his net spread out under him.
+ * and the Netter ends on his back, sprawled askew over his net: lying straight, he would look like
+ * a living dwarf from his feet.
  */
 const FALLS = [
     {
@@ -36,13 +37,13 @@ const FALLS = [
         },
     },
     {
-        velocity: vec(0.01, 1.49, -0.35),
-        spin: vec(-0.12, -2.91, -2.69),
-        kicks: { head: vec(-0.07, 0.08, -0.25), lowerlegl: vec(0.53, 0.33, -0.31), lowerlegr: vec(-0.43, 0.05, -0.33) },
-        slack: 0.29,
+        velocity: vec(-0.02, 1.64, -0.31),
+        spin: vec(-1.06, -2.98, -1.64),
+        kicks: { head: vec(-0.59, 0.02, -0.46), lowerlegl: vec(0.25, 0.22, 0.14), lowerlegr: vec(0.11, 0.31, 0.27) },
+        slack: 0.34,
         drops: {
-            handslotr: { at: 0.12, velocity: vec(0.48, 0.25, 0.87), spin: vec(1.02, 2.86, -3.16) },
-            handslotl: { at: 0.16, velocity: vec(0, -0.37, 0.12), spin: vec(2.39, -1.03, -1.71) },
+            handslotr: { at: 0.12, velocity: vec(0.63, 0.15, 0.59), spin: vec(1, 3.15, -2.9) },
+            handslotl: { at: 0.16, velocity: vec(-0.35, -0.18, 0.86), spin: vec(1.67, -0.69, -1.64) },
         },
     },
 ].map(({ slack, ...fall }) => ({ ...fall, clip: "Hit_B", clipFrom: 0.1, length: 2.4, muscle: (t) => 16 * Math.exp(-t / slack) + 0.1, ground: fallGround }));
