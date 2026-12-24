@@ -22,6 +22,7 @@
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
+//     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
 //     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, `contacts`, the
 //                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
