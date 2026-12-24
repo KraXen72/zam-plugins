@@ -836,7 +836,7 @@ body:has(.game.ended) #stage canvas.board3d {
     height: 100%;
     object-fit: cover;
     object-position: 50% 35%;
-    filter: saturate(0.8) brightness(0.72);
+    filter: saturate(0.85) brightness(0.92);
     transition: filter 0.3s;
 }
 .side-card .text {
@@ -877,7 +877,7 @@ body:has(.game.ended) #stage canvas.board3d {
 }
 .side-card:hover img,
 .side-card.chosen img {
-    filter: saturate(0.95) brightness(0.9);
+    filter: saturate(1) brightness(1.12);
 }
 .side-card.chosen {
     border-color: var(--gilt-hi);

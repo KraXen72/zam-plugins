@@ -11,6 +11,9 @@ const DRAGON_LIGHT = 1.65;
 /** How bright the light on the place behind the figures is, next to the light on the dwarves. */
 const BACKDROP_LIGHT = 0.28;
 
+/** How much ground a side's picture shows below its figures, next to their height. */
+const SIDE_FOOT = 0.3;
+
 /** Draws the scene with its lights `strength` times as bright, except the glow of fire. */
 function renderLit(r, scene, cam, strength) {
     const lights = scene.children.filter((o) => o.isLight && !o.isPointLight);
@@ -60,7 +63,7 @@ export const cardArtMethods = {
         scene.add(key, rim, glow);
         const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
         const clips = {};
-        for (const c of m.barbarian.animations) clips[c.name] = c;
+        for (const c of m.clips) clips[c.name] = c;
 
         const dwarf = (i, clip, t, x = 0, yaw = 0) => {
             const { root } = buildDwarf(m, i);
@@ -124,7 +127,7 @@ export const cardArtMethods = {
         // crossbow aimed, a dwarf crouched behind his shield.
         const shots = {
             side0: [() => [dragon("roar", 1.5)], [0.55, 0.25, 1]],
-            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -0.65, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 0.65, -0.25)], [0.15, 0.15, 1]],
+            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -0.57, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 0.57, -0.25)], [0.15, 0.15, 1]],
             move: [() => [dragon("land", 0.3)], [1, 0.3, 0.6]],
             flight: [() => [dragon("fly", 0.1)], [0.45, -0.05, 1], { air: true }],
             // seen from above the head, so its eye shows open
@@ -176,12 +179,15 @@ export const cardArtMethods = {
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
         // the dragon's bones reach all through it, a dwarf's stop at his neck and know nothing of his helmet
         const box = dragonSide ? boundsOf(group) : new THREE.Box3().setFromObject(group, true);
-        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : side ? 0.22 : 0);
+        // in the lobby the text covers the foot of a side's picture: its figures stand higher in it
+        const ground = box.min.y;
+        if (side) box.min.y -= (box.max.y - box.min.y) * SIDE_FOOT;
+        else if (dragonSide) box.max.y += (box.max.y - box.min.y) * 0.06;
         const centre = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
         // a card starts well back so nothing is cut off, then closes in on the outline
-        const dist = (span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * (side ? 1.25 : 1.8);
+        const dist = (span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * (side ? 1.12 : 1.8);
         cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
         cam.lookAt(centre);
         cam.updateProjectionMatrix();
@@ -194,7 +200,7 @@ export const cardArtMethods = {
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
-        const backdrop = this.artBackdrop(box, cam, dragonSide, air);
+        const backdrop = this.artBackdrop(box, ground, cam, dragonSide, air);
         scene.add(backdrop);
         // the camera may stand behind the cliffs or a rock on its own side of the valley: look past them
         const { near } = cam;
@@ -216,12 +222,12 @@ export const cardArtMethods = {
         return out2d.toDataURL("image/jpeg", 0.9);
     },
 
-    /** The board's own valley and a coloured sky behind a card's figures. */
-    artBackdrop(box, cam, dragonSide, air) {
+    /** The board's own valley, with its floor at the height `ground`, and a coloured sky behind a card's figures, which fill `box`. */
+    artBackdrop(box, ground, cam, dragonSide, air) {
         const group = this.copyValley();
         const size = box.getSize(new THREE.Vector3());
         // a flying figure soars well above the valley floor
-        group.position.y = air ? box.min.y - Math.max(size.x, size.z) * 1.4 : box.min.y;
+        group.position.y = air ? ground - Math.max(size.x, size.z) * 1.4 : ground;
         // whichever way the camera looks, the highest cliffs stand behind the figures, and it stands in the
         // valley itself: for a wide picture the figures step back towards the cliffs
         const away = box.getCenter(new THREE.Vector3()).sub(cam.position).setY(0);

@@ -1,14 +1,14 @@
-// The sculpted dwarves' models (models/dwarf-*.mjs) on the board: how they load, and the one
+// The dwarves' models (models/dwarf-*.mjs) on the board: their names, and the
 // material all of them share. The colours and soft shadows come with the vertices; the grain of
 // steel, leather, mail and cloth are small tiling pictures made here, laid on without texture
 // coordinates.
 
 import * as THREE from "three";
 
-/** The names of the dwarves' own models, by dwarf index. One that the build did not find is not among the loaded models. */
+/** The names of the dwarves' models, by dwarf index. */
 export const DWARF_MODELS = ["dwarfArcher", "dwarfWarden", "dwarfNetter"];
 
-/** How high the crown of a sculpted dwarf's bare head is in his model's units; helmets, crests and horns rise above it. */
+/** How high the crown of a dwarf's bare head is in his model's units; helmets, crests and horns rise above it. */
 export const CROWN = 1.65;
 
 /**
@@ -214,11 +214,10 @@ normal = normalize(abs(dSize) * normal - dTilt);`,
     }
 }
 
-let material = null;
+let materials = null;
 
-/** Gives a loaded dwarf's model the material that all dwarves share. */
-export function dressDwarf(model) {
-    material ||= new DwarfMaterial();
-    model.scene.traverse((o) => o.isMesh && (o.material = material));
-    return model;
+/** Gives a loaded dwarf the materials that all dwarves share: one for skins and one for weapons, since three.js looks a shared one's shader up again at every change between the two. */
+export function dressDwarf(root) {
+    materials ||= { skin: new DwarfMaterial(), weapons: new DwarfMaterial() };
+    root.traverse((o) => o.isMesh && (o.material = o.isSkinnedMesh ? materials.skin : materials.weapons));
 }

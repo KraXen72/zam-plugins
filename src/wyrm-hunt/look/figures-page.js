@@ -29,7 +29,7 @@ studio.environment = generator.fromScene(new RoomEnvironment()).texture;
 studio.environmentIntensity = 0.3;
 
 const models = await loadModels();
-const dwarfClip = (name) => models.barbarian.animations.find((clip) => clip.name === name);
+const dwarfClip = (name) => models.clips.find((clip) => clip.name === name);
 
 /** Dwarf i as the board shows him, in his idle stance or, with `bind`, as he was modelled. */
 function dwarf(i, bind = false) {
