@@ -11,7 +11,7 @@ const DECAY = (Math.PI * 2 * DAMPING) / Math.sqrt(1 - DAMPING * DAMPING);
 const PEAK_AT = Math.acos(DAMPING) / (Math.PI * 2);
 const PEAK = Math.exp(-DECAY * PEAK_AT) * Math.sin(Math.PI * 2 * PEAK_AT);
 /** How long the lightest and the heaviest blow (size 0 and 1) take to spring back, in seconds. */
-const SPRING_TIME = [0.32, 0.54];
+const SPRING_TIME = [0.32, 0.58];
 /** At most this many blows show at once; another takes the place of the oldest. */
 const MOST_BLOWS = 4;
 
@@ -36,15 +36,15 @@ export const recoilTime = (size) => SPRING_TIME[0] + (SPRING_TIME[1] - SPRING_TI
  *   height  where it lands, 0 at the hips .. 1 at the head
  *   late    how many seconds it takes to come through the closed wings
  *   time    how long the body takes to spring back, if not as long as a blow of its size does
- *   spin    how much it also turns the head aside, to the dragon's left (negative: right), 0..1
+ *   spin    how much it also turns the body aside, to the dragon's left (negative: right), 0..1
  *   wings   how much of it the closed wings catch, 0..1
  *
- * An axe drives the whole body back. A bolt is over at once: it snaps the head up and aside, and hardly
- * moves the body. A blow on the guard jolts the wings, and pushes the body behind them less than an
+ * An axe drives the whole body back and turns it. A bolt is over at once: it snaps the head up and to
+ * the other side, and hardly moves the body. A blow on the guard jolts the wings, and pushes the body behind them less than an
  * open one. A bite that meets a guard jars the dragon through its teeth.
  */
 export const DRAGON_BLOWS = {
-    weapon: (wounds) => ({ size: Math.min(1, 0.7 + 0.15 * wounds), height: 0.5 }),
+    weapon: (wounds) => ({ size: Math.min(1, 0.8 + 0.1 * wounds), height: 0.6, spin: -0.4 }),
     bolt: (wounds) => ({ size: Math.min(1, 0.7 + 0.15 * wounds), height: 1, time: 0.28, spin: 0.6 }),
     guarded: { size: 0.55, height: 0, late: 0.03, time: 0.34, wings: 1 },
     parried: { size: 0.3, height: 0.3 },
@@ -73,9 +73,9 @@ export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spi
 export const DRAGON_BODY = {
     shift: { bone: "Root", reach: 0.14, low: 1, high: 0.4 },
     chain: [
-        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.29, twist: 0.06, lag: 0, low: 0.7, high: 0.8 },
-        { bones: DRAGON_NECK.slice(0, -1), lean: 0.16, twist: 0.12, lag: 0.02, low: 0.3, high: 1 },
-        { bones: DRAGON_NECK.slice(-1), lean: 0.05, twist: 0.12, lag: 0.045, low: 0.25, high: 1 },
+        { bones: ["Spine002", "Spine003", "Spine004"], lean: 0.29, twist: 0.14, lag: 0, low: 0.7, high: 0.8 },
+        { bones: DRAGON_NECK.slice(0, -1), lean: 0.16, twist: 0.1, lag: 0.02, low: 0.3, high: 1 },
+        { bones: DRAGON_NECK.slice(-1), lean: 0.05, twist: 0.06, lag: 0.045, low: 0.25, high: 1 },
         ...["L", "R"].flatMap((side) => [
             { bones: ["Arm" + side], lean: 0.24, twist: 0, lag: 0, wings: 1 },
             ...[1, 2, 3, 4].map((finger) => ({ bones: [`Finger${finger}${side}001`], lean: -0.4, twist: 0, lag: 0.03, wings: 1 })),
