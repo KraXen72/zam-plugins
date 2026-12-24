@@ -1,6 +1,6 @@
 // The page look.mjs opens to measure the fights: the film page's board plays every blow, bite, guard,
-// dive and high five of the game, and at the moment the board lets one land, this says how far what
-// strikes is from what it strikes, and draws the moment from two sides.
+// dive and high five of the game, and the Archer's reload, and at the moment the board lets one land, or he takes
+// hold of something, this says how far the two are from each other, and draws the moment from two sides.
 import * as THREE from "three";
 import { SCENES } from "../anim/film-scenes.js";
 import { isHeld, measure, meshesIn, surface } from "../anim/contact.js";
@@ -128,7 +128,9 @@ function situations({ sides, waits }) {
     const string = archer.root.getObjectByName(BOWSTRING);
     const inBow = (x, y, z) => crossbow.localToWorld(new THREE.Vector3(x, y, z));
     const onString = (side) => inBow(side * GRIP_APART, STRING_MIDDLE.y, STRING_MIDDLE.z - STRING_DRAW * string.morphTargetInfluences[0]);
-    // the middle of each fist, before the clip moves the slot of the right one to keep the crossbow in its place
+    // as they are before the clip moves them: the bolt, and the slots in his fists, of which the right one keeps the crossbow in its place
+    const loaded = archer.root.getObjectByName(LOADED_BOLT);
+    const onDeck = loaded.position.clone();
     const palms = { l: archer.bones.handslotl.position.clone(), r: archer.bones.handslotr.position.clone() };
     const fist = (side) => archer.bones["hand" + side].localToWorld(palms[side].clone());
     const fromFist = (side, to) => fist(side).distanceTo(to);
@@ -145,11 +147,8 @@ function situations({ sides, waits }) {
             const { at, up } = quiverBolt(archer.root);
             return onBolt(at, up);
         }],
-        "bolt laid on the deck": ["deck", () => {
-            const bolt = archer.root.getObjectByName(LOADED_BOLT);
-            const up = new THREE.Vector3(0, 0, -1).transformDirection(bolt.matrixWorld);
-            return onBolt(bolt.localToWorld(new THREE.Vector3(0, 0, -BOLT_LENGTH / 2)), up);
-        }],
+        "left hand on the bolt": ["deck", () => onBolt(loaded.localToWorld(new THREE.Vector3(0, 0, -BOLT_LENGTH / 2)), new THREE.Vector3(0, 0, -1).transformDirection(loaded.matrixWorld))],
+        "bolt in its place on the deck": ["deck", () => crossbow.localToWorld(onDeck.clone()).distanceTo(crossbow.localToWorld(loaded.position.clone()))],
     };
     for (const [label, [hold, distance]] of Object.entries(holds))
         list.push({

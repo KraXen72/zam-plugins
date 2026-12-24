@@ -24,8 +24,8 @@ const LAID = 2.52;
 export const RELOAD_HOLDS = { stirrup: PULL, string: PULL, catch: CATCH, quiver: DRAWN, deck: LAID };
 
 /** The planted crossbow: where its nose stands, ahead of his right foot, and which way its stock leans from there: away from him while he bends over it, and upright again as he hauls the string up. */
-const NOSE = new THREE.Vector3(-0.105, 0.006, 0.255);
-const LEANS_AWAY = new THREE.Vector3(0.04, 1, 0.16);
+const NOSE = new THREE.Vector3(-0.105, 0.013, 0.255);
+const LEANS_AWAY = new THREE.Vector3(0.04, 1, 0.24);
 const STANDS_UP = new THREE.Vector3(0.08, 1, 0.02);
 /** How far ahead of its middle the crossbow's nose is, in its own units. */
 const BOW_NOSE = 1;
@@ -50,6 +50,12 @@ function plantedBow(unit, lean) {
     return { at, turned };
 }
 
+/** Where the bone `name` is in the space he is modelled in, with his arms stretched out. */
+function modelledFrom(root, name) {
+    const { skeleton } = root.getObjectByProperty("isSkinnedMesh", true);
+    return skeleton.boneInverses[skeleton.bones.findIndex((bone) => bone.name === name)].clone().invert();
+}
+
 /** The bolt he draws, as it stands in his quiver and moves with his hips: { at (its feathered end), up (which way that points) }, in the world. */
 export function quiverBolt(root) {
     const { skeleton, bindMatrix } = root.getObjectByProperty("isSkinnedMesh", true);
@@ -62,8 +68,8 @@ export function quiverBolt(root) {
 const drawAt = (t) =>
     keys(t, [
         [PULL, 0],
-        [PULL + 0.2, 0.32],
-        [PULL + 0.34, 0.24],
+        [PULL + 0.14, 0.24],
+        [PULL + 0.24, 0.19],
         [CATCH - 0.05, 1.06],
         [CATCH + 0.06, 1],
     ]);
@@ -99,6 +105,8 @@ export function reloadClip({ root, bones }, idle) {
     const palmRest = { l: bones.handslotl.position.clone(), r: slot.position.clone() };
     // which way each fist closes, in the hand's own frame
     const fistRest = { l: Y.clone().applyQuaternion(bones.handslotl.quaternion), r: Y.clone().applyQuaternion(slot.quaternion) };
+    // and how the hands lie when they go straight on from the arms, as he was modelled
+    const straightHand = Object.fromEntries(["l", "r"].map((side) => [side, new THREE.Quaternion().setFromRotationMatrix(modelledFrom(root, "wrist" + side).invert().multiply(modelledFrom(root, "hand" + side)))]));
     const crossbow = slot.children.find((o) => o.getObjectByName(BOWSTRING));
     const held = { at: at(crossbow), turned: crossbow.getWorldQuaternion(new THREE.Quaternion()) };
     const unit = crossbow.getWorldScale(new THREE.Vector3()).x;
@@ -114,7 +122,6 @@ export function reloadClip({ root, bones }, idle) {
     const values = moved.map(() => []);
     const hipsAt = [];
     const slotAt = [];
-    const boltTimes = [];
     const boltAt = [];
     const boltTurned = [];
     const times = [];
@@ -122,15 +129,16 @@ export function reloadClip({ root, bones }, idle) {
     /**
      * Bends an arm so its palm reaches `target`, as far as `weight` says; the elbow points out and
      * down. The fist closes round each of `round`, lines [direction to his thumb, weight] in the world.
+     * `loose` says how far the hand has given up the turn it has as he stands and goes straight on from the arm.
      */
-    const reach = (side, target, weight, round) => {
+    const reach = (side, target, weight, round, loose = 0) => {
         if (weight <= 0) return;
         const wrist = bones["wrist" + side];
         const hand = bones["hand" + side];
         const palm = () => hand.localToWorld(palmRest[side].clone());
         const goal = palm().lerp(target, weight);
         const elbow = new THREE.Vector3(side === "l" ? 0.8 : -0.8, -0.35, -0.65);
-        const straight = hand.quaternion.clone();
+        const straight = hand.quaternion.clone().slerp(straightHand[side], loose);
         // the palm lies beyond the wrist and turns with the hand, so both are found in small steps
         const wristTo = at(wrist);
         for (let pass = 0; pass < 40; pass++) {
@@ -157,19 +165,20 @@ export function reloadClip({ root, bones }, idle) {
         // the crossbow swings down onto its nose, and up again at the end
         const down = keys(t, [[0.05, 0], [0.55, 1], [LAID + 0.12, 1], [RELOAD_TIME - 0.08, 0]]);
         // he sinks down to the string, and stands up with it
-        const crouch = keys(t, [[0.1, 0], [0.8, 1], [PULL, 1], [PULL + 0.2, 0.8], [PULL + 0.34, 0.9], [CATCH - 0.05, 0.25], [CATCH + 0.3, 0.25], [LAID, 0.4], [RELOAD_TIME - 0.2, 0]]);
-        const lean = keys(t, [[0.1, 0], [0.8, 0.84], [PULL, 0.86], [PULL + 0.2, 0.72], [PULL + 0.34, 0.78], [CATCH - 0.05, 0.42], [CATCH + 0.3, 0.15], [LAID, 0.35], [RELOAD_TIME - 0.15, 0]]);
+        const crouch = keys(t, [[0.1, 0], [0.8, 1], [PULL, 1], [PULL + 0.14, 0.86], [PULL + 0.24, 0.94], [CATCH - 0.05, 0.25], [CATCH + 0.3, 0.25], [LAID, 0.4], [RELOAD_TIME - 0.2, 0]]);
+        const lean = keys(t, [[0.1, 0], [0.8, 0.84], [PULL, 0.86], [PULL + 0.14, 0.76], [PULL + 0.24, 0.82], [CATCH - 0.05, 0.42], [CATCH + 0.3, 0.15], [LAID, 0.35], [RELOAD_TIME - 0.15, 0]]);
         const yaw = keys(t, [[0.1, 0], [0.6, -0.2], [LAID, -0.2], [RELOAD_TIME - 0.1, 0]]);
-        const strain = keys(t, [[PULL + 0.3, 0], [PULL + 0.45, 1], [CATCH - 0.1, 1], [CATCH, 0]]) * Math.sin(t * 60) * 0.012;
+        const strain = keys(t, [[PULL + 0.2, 0], [PULL + 0.35, 1], [CATCH - 0.1, 1], [CATCH, 0]]) * Math.sin(t * 60) * 0.014;
 
         const drop = root.worldToLocal(new THREE.Vector3(0, -0.095 * crouch, -0.03 * Math.max(0, lean)));
         bones.hips.position.add(drop.applyQuaternion(bones.hips.parent.quaternion.clone().invert()));
         root.updateMatrixWorld(true);
         turn(bones.hips, Y, 0.4 * yaw);
         turn(bones.spine, Y, 0.6 * yaw);
-        turn(bones.hips, X, 0.3 * lean);
-        turn(bones.spine, X, 0.4 * lean + strain);
-        turn(bones.chest, X, 0.3 * lean);
+        // more from the hips than from the chest, or the belt of his quiver comes out through his beard
+        turn(bones.hips, X, 0.42 * lean);
+        turn(bones.spine, X, 0.42 * lean + strain);
+        turn(bones.chest, X, 0.16 * lean);
         // he looks down at his hands, and up again as he heaves
         turn(bones.head, X, -0.55 * lean);
 
@@ -189,7 +198,7 @@ export function reloadClip({ root, bones }, idle) {
 
         // where the crossbow is, and the points on it that his hands go to
         const draw = drawAt(t);
-        const hauled = keys(t, [[PULL + 0.34, 0], [CATCH - 0.05, 1]]);
+        const hauled = keys(t, [[PULL + 0.24, 0], [CATCH - 0.05, 1]]);
         const planted = plantedBow(unit, LEANS_AWAY.clone().lerp(STANDS_UP, hauled));
         const bow = new THREE.Matrix4().compose(held.at.clone().lerp(planted.at, down), held.turned.clone().slerp(planted.turned, down), new THREE.Vector3().setScalar(unit));
         const string = (side) => new THREE.Vector3(side * GRIP_APART, STRING_MIDDLE.y, STRING_MIDDLE.z - STRING_DRAW * draw).applyMatrix4(bow);
@@ -204,8 +213,8 @@ export function reloadClip({ root, bones }, idle) {
         const inQuiver = { at: spare.at.clone().addScaledVector(spare.up, 0.17 * lifted - BOLT_LENGTH / 2), turned: new THREE.Quaternion().setFromUnitVectors(Z, spare.up.clone().negate()) };
         const onDeck = { at: boltRest.at.clone().applyMatrix4(bow), turned: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(bow)).multiply(boltRest.turned) };
         const boltNow = { at: inQuiver.at.clone().lerp(onDeck.at, toDeck), turned: inQuiver.turned.clone().slerp(onDeck.turned, toDeck) };
-        // round the front of the stock
-        boltNow.at.add(new THREE.Vector3(0.02, 0, 0.06).multiplyScalar(4 * toDeck * (1 - toDeck)));
+        // clear of his skirt, and round the front of the stock
+        boltNow.at.add(new THREE.Vector3(0.05, 0, 0.09).multiplyScalar(4 * toDeck * (1 - toDeck)));
         const boltLine = new THREE.Vector3(0, 0, -1).applyQuaternion(boltNow.turned);
         // on the deck only his fingers are round it
         const holdsBolt = boltNow.at.clone().addScaledVector(boltLine, BOLT_LENGTH / 2 - BOLT_HOLD).addScaledVector(Y.clone().transformDirection(bow), 0.028 * toDeck);
@@ -222,7 +231,7 @@ export function reloadClip({ root, bones }, idle) {
             [alongStock, 1 - leftOnString + toStock],
             [toTheRight, leftOnString * (1 - toBolt)],
             [boltLine, toBolt * (1 - toStock)],
-        ]);
+        ], leftOnString * (1 - toStock));
 
         // the crossbow stays where it stands while the hand that holds it moves
         const inHand = bones.handr.matrixWorld.clone().invert().multiply(slotWorld);
@@ -232,11 +241,10 @@ export function reloadClip({ root, bones }, idle) {
         moved.forEach((bone, i) => values[i].push(...bone.quaternion.toArray()));
         hipsAt.push(...bones.hips.position.toArray());
         slotAt.push(...slot.position.toArray());
-        // it shows from the moment he has it in his hand
-        if (t < DRAWN) continue;
-        boltTimes.push(t);
-        boltAt.push(...boltNow.at.applyMatrix4(bow.clone().invert()).toArray());
-        boltTurned.push(...new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(bow)).invert().multiply(boltNow.turned).toArray());
+        // until he draws it, it is unseen and has its place on the deck, where a move that cuts the reload short leaves it
+        const isDrawn = t >= DRAWN - 1 / FPS;
+        boltAt.push(...(isDrawn ? boltNow.at.applyMatrix4(bow.clone().invert()) : boltRest.at).toArray());
+        boltTurned.push(...(isDrawn ? new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(bow)).invert().multiply(boltNow.turned) : boltRest.turned).toArray());
     }
 
     mixer.stopAllAction();
@@ -252,7 +260,7 @@ export function reloadClip({ root, bones }, idle) {
     const tracks = moved.map((bone, i) => new THREE.QuaternionKeyframeTrack(bone.name + ".quaternion", times, values[i]));
     tracks.push(new THREE.VectorKeyframeTrack("hips.position", times, hipsAt), new THREE.VectorKeyframeTrack("handslotr.position", times, slotAt));
     tracks.push(new THREE.NumberKeyframeTrack(BOWSTRING + ".morphTargetInfluences", times, times.map(drawAt)));
-    tracks.push(new THREE.VectorKeyframeTrack(LOADED_BOLT + ".position", boltTimes, boltAt), new THREE.QuaternionKeyframeTrack(LOADED_BOLT + ".quaternion", boltTimes, boltTurned));
+    tracks.push(new THREE.VectorKeyframeTrack(LOADED_BOLT + ".position", times, boltAt), new THREE.QuaternionKeyframeTrack(LOADED_BOLT + ".quaternion", times, boltTurned));
     tracks.push(new THREE.VectorKeyframeTrack(LOADED_BOLT + ".scale", times, times.flatMap((t) => Array(3).fill(t < DRAWN ? 0 : boltRest.size))));
     // the bones he does not move keep the idle's pose
     for (const track of idle.tracks) {

@@ -230,8 +230,9 @@ async function measure(browser, out) {
 
 /* ---- where blows land -------------------------------------------------------------------------------- */
 
-/** At a contact the gap, or how far the one is in the other, is at most this; as he reloads he has time to take hold properly. */
+/** At a contact the gap, or how far the one is in the other, is at most this. */
 const CLOSE = 0.04;
+/** As he reloads, the Archer has time to take hold properly. */
 const CLOSE_HOLD = 0.03;
 /**
  * How far a contact is off. Weapons, shields and wings are so thin that nothing is ever deep in them, so
