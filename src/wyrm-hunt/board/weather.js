@@ -147,7 +147,10 @@ void main() {
 		* ( 0.35 + 0.65 * gustAt( middle ) )
 		* mix( 0.45, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
 	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
-	gl_Position = projectionMatrix * viewMatrix * vec4( at.x, ground.r + 0.05 + 0.16 * arch, at.y, 1.0 );
+	vec3 place = vec3( at.x, ground.r + 0.05 + 0.1 * arch, at.y );
+	// seen along the ground, a strip would be a hard line
+	vThick *= smoothstep( 0.05, 0.65, normalize( cameraPosition - place ).y );
+	gl_Position = projectionMatrix * viewMatrix * vec4( place, 1.0 );
 }`,
         fragmentShader: `
 uniform vec3 earth;
@@ -166,8 +169,8 @@ void main() {
 	float edge = ( 1.0 - vOn.x * vOn.x ) * ( 1.0 - vOn.y * vOn.y );
 	float ragged = 0.55 * noise( vRagged ) + 0.3 * noise( vRagged * vec2( 2.3, 2.7 ) + 7.0 ) + 0.15 * noise( vRagged * vec2( 5.1, 6.3 ) + 3.0 );
 	// its edges fray first
-	float dust = smoothstep( 0.0, 0.45, ragged - 0.62 + 0.45 * edge ) * smoothstep( 0.0, 0.5, edge ) * vThick;
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.55 * dust );
+	float dust = smoothstep( 0.0, 0.45, ragged - 0.7 + 0.45 * edge ) * smoothstep( 0.0, 0.5, edge ) * vThick;
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.75 * dust );
 }`,
         transparent: true,
         depthWrite: false,
