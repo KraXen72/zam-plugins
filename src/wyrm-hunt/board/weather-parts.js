@@ -59,13 +59,14 @@ vec3 landAt( vec2 at ) { return mapAt( land, at ).rgb; }
 
 /**
  * For shaders, after WIND and LAND: how the world shows who is winning at the place `at`, by the weather's
- * uniforms `burning` and `clearing`, of which one is always 0. `firesAt` is how strongly fire lights the
+ * uniforms `burning` and `clearing`, of which one is always 0, and how bright the `cinders` glow. `firesAt` is how strongly fire lights the
  * place, how far the ground there is burnt, and how much of what stands there is in flames. `sunAt` is how
  * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex.
  */
 export const TIDE = /* glsl */ `
 uniform float burning;
 uniform float clearing;
+uniform float cinders;
 uniform sampler2D fires;
 vec3 firesAt( vec2 at ) {
 	if ( burning == 0.0 ) return vec3( 0.0 );
@@ -78,12 +79,12 @@ float sunAt( vec2 at ) {
 	if ( clearing == 0.0 ) return 0.0;
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );
-	return clearing * ( 0.28 + 0.72 * smoothstep( - 0.05, 0.7, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
+	return clearing * ( 0.22 + 0.78 * smoothstep( - 0.05, 0.7, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
 }
 `;
 
 /** Those of the board's `weather.uniforms` that WIND, LAND and TIDE read. */
-export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, fires }) => ({ windTime, windStrength, land, burning, clearing, fires });
+export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires });
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 
@@ -109,6 +110,11 @@ vec3 chanceOf( float turn ) { return fract( sin( vec3( 12.9898, 78.233, 37.719 )
  * `seen` is the corner as the camera sees it, and IN_PLACE in the fragment shader, which then asks it for `vPlace`.
  */
 export const SET_PLACE = "vPlace = transpose( mat3( viewMatrix ) ) * seen.xyz + cameraPosition;";
+/** Draws the corner `seen` where it is, but over what stands up to `by` before it, or ground and trees would cut fire and smoke off along straight lines. */
+export const drawOver = (by) => /* glsl */ `
+gl_Position = projectionMatrix * seen;
+vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ${by.toFixed(1)} / length( seen.xyz ) ), 1.0 );
+gl_Position.z = nearer.z / nearer.w * gl_Position.w;`;
 export const IN_PLACE = "varying vec3 vPlace;\n" + LAND + CLEAR;
 
 /** For shaders: `noise(p)`, smooth and from 0 to 1. */

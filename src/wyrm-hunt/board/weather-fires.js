@@ -3,9 +3,9 @@
 // The thorns catch first, and the tall trees last.
 
 import * as THREE from "three";
-import { THORNS, TREES, chance, offBoard } from "../models/valley-land.mjs";
+import { THORNS, TREES, chance, cliffAt, offBoard } from "../models/valley-land.mjs";
 import { FIRE } from "./palette.js";
-import { IN_PLACE, NOISE, PARS, SET_PLACE, copies, groundMap, weatherMesh } from "./weather-parts.js";
+import { IN_PLACE, NOISE, PARS, SET_PLACE, copies, drawOver, groundMap, weatherMesh } from "./weather-parts.js";
 
 /** How high the trees are that burn (see SHAPES in valley-remains.mjs). The fallen ones lie too wet. */
 const HEIGHTS = { crooked: 2.8, swept: 2.9, young: 2.0, burnt: 2.2, snapped: 1.6 };
@@ -31,7 +31,9 @@ export const fireMap = () =>
             flames = Math.max(flames, 1 - smooth(0.6, 1.2, far));
         }
         const off = offBoard(x, z);
-        return [Math.min(1.2, light) * smooth(0, 0.7, off), catches / light, Math.min(1, 0.45 + 1.4 * light) * smooth(0.1, 0.7, off), flames];
+        // the heaps under the cliffs are earth and stones: less of them burns
+        const burnt = Math.min(0.9, 0.45 + 0.9 * light) * smooth(0.1, 0.7, off) * (1 - 0.45 * smooth(-1.1, -0.1, cliffAt(x, z).behind));
+        return [Math.min(1.2, light) * smooth(0, 0.7, off), catches / light, burnt, flames];
     });
 
 /** The point of `wood`, the corners of a mesh, that is nearest to (x, y, z); how high it lies counts double. */
@@ -88,7 +90,7 @@ void main() {
 	wide = min( wide, 0.5 * tall );
 	seen.xy += up * tall * ( vOn.y - 0.12 ) + vec2( up.y, - up.x ) * wide * position.x;
 	${SET_PLACE}
-	gl_Position = projectionMatrix * seen;
+	${drawOver(0.5)}
 }`,
         fragmentShader: `
 uniform float windTime;
@@ -104,11 +106,14 @@ void main() {
 	// the tongues sway more the higher they reach
 	float x = vOn.x + ( noise( vec2( y * 1.6 - windTime * 1.3, vSeed.x ) ) - 0.5 ) * 1.1 * y;
 	float body = 1.0 - abs( x ) / ( 0.12 + 0.72 * pow( 1.0 - y, 0.7 ) * smoothstep( - 0.25, 0.2, y ) );
-	float heat = body * 0.85 + ( licks - 0.6 ) * ( 1.0 + 2.0 * y ) - 0.25 * y;
-	heat = smoothstep( 0.0, 0.5, heat ) * smoothstep( 0.0, 0.12, y ) * smoothstep( 1.0, 0.8, y ) * smoothstep( 1.0, 0.85, abs( vOn.x ) ) * vHeat * clearOfHexes( vPlace );
-	vec3 colour = mix( fire * vec3( 0.7, 0.22, 0.1 ), fire * vec3( 1.1, 0.7, 0.25 ), smoothstep( 0.15, 0.85, heat ) );
-	colour = mix( colour, fire * vec3( 1.25, 1.4, 1.1 ), smoothstep( 0.8, 1.0, heat ) );
-	gl_FragColor = vec4( colour * heat * 1.1, 0.6 * heat );
+	float heat = body * 0.78 + ( licks - 0.6 ) * ( 1.0 + 2.0 * y ) - 0.25 * y;
+	heat = smoothstep( 0.0, 0.5, heat ) * smoothstep( 0.0, 0.26, y ) * smoothstep( 1.0, 0.8, y ) * smoothstep( 1.0, 0.85, abs( vOn.x ) ) * vHeat * clearOfHexes( vPlace );
+	// dark red at the edges and in the smoke of its tongues, pale only at its heart
+	float hot = heat * smoothstep( 0.1, 0.62, body * 0.55 + 0.75 * ( licks - 0.3 ) - 0.1 * y );
+	vec3 colour = mix( fire * vec3( 0.5, 0.12, 0.04 ), fire * vec3( 1.0, 0.55, 0.16 ), smoothstep( 0.15, 0.75, hot ) );
+	colour = mix( colour, fire * vec3( 1.3, 1.35, 0.9 ), smoothstep( 0.75, 1.0, hot ) );
+	float streaks = noise( at * vec2( 3.1, 1.5 ) + 11.0 );
+	gl_FragColor = vec4( colour * heat * mix( 0.35, 1.35, streaks ), 0.7 * heat );
 }`,
         transparent: true,
         premultipliedAlpha: true,
@@ -138,21 +143,21 @@ varying vec3 vPlace;
 void main() {
 	bool far = lot.y > ${(NEAR_SMOKE / SMOKES).toFixed(4)};
 	float tall = far ? 6.5 : mix( 2.2, 3.2, lot.z );
-	float wide = far ? 1.7 : mix( 1.0, 1.5, lot.x );
+	float wide = far ? 1.7 : mix( 1.3, 2.0, lot.x );
 	float up = 0.5 + 0.5 * position.y;
 	vOn = vec2( position.x, up );
 	vSeed = lot.xz * 53.0;
 	// the higher it is, the more the wind takes it, and all of it drifts away from the board
-	vec2 drift = 0.45 * downwind + 0.6 * normalize( place.xz );
+	vec2 drift = 0.45 * downwind + 0.35 * normalize( place.xz );
 	vec3 at = place.xyz + vec3( drift.x * up * up, up, drift.y * up * up ) * tall;
-	vec3 along = vec3( drift.x * 2.0 * up, 1.0, drift.y * 2.0 * up );
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
-	vec2 across = ( viewMatrix * vec4( along, 0.0 ) ).xy;
+	// as wide as if it went straight up its way, or it would fold where it bends towards the camera
+	vec2 across = ( viewMatrix * vec4( drift.x, 1.0, drift.y, 0.0 ) ).xy;
 	across = normalize( vec2( across.y, - across.x ) + 0.0001 );
 	vThick = smoothstep( place.w, place.w + 0.35, burning );
 	seen.xy += across * position.x * wide * ( 0.35 + 0.9 * up );
 	${SET_PLACE}
-	gl_Position = projectionMatrix * seen;
+	${drawOver(1.6)}
 }`,
         fragmentShader: `
 uniform float windTime;
@@ -167,7 +172,7 @@ void main() {
 	float rolls = 0.55 * noise( at * 1.7 ) + 0.3 * noise( at * 3.9 + 3.0 ) + 0.15 * noise( at * 8.3 + 9.0 );
 	float body = ( 1.0 - vOn.x * vOn.x ) * smoothstep( 0.0, 0.14, y ) * smoothstep( 1.0, 0.45, y );
 	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * body * vThick * clearOfHexes( vPlace );
-	vec3 colour = mix( vec3( 0.016, 0.011, 0.008 ), vec3( 0.085, 0.052, 0.034 ), smoothstep( 0.35, 0.75, rolls ) );
+	vec3 colour = mix( vec3( 0.016, 0.011, 0.008 ), vec3( 0.1, 0.055, 0.03 ), smoothstep( 0.35, 0.75, rolls ) );
 	colour += fire * 0.4 * exp( - 5.5 * y ) * rolls;
 	gl_FragColor = vec4( colour, 0.88 * smoke );
 }`,
