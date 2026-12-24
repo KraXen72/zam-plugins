@@ -8,6 +8,7 @@ import { lessMotion } from "../motion.js";
 import { GROUND } from "./effects.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Sway } from "./sway.js";
+import { hurtOf } from "./wounds.js";
 import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
@@ -203,7 +204,7 @@ export const dwarfMethods = {
         const clips = {};
         for (const clip of m.clips) clips[clip.name] = clip;
         const build = (i, info) => {
-            const { figure, root, bones, base } = buildDwarfFigure(m, i, info.colour);
+            const { figure, root, bones, base, hurt } = buildDwarfFigure(m, i, info.colour);
             figure.visible = false;
             makeRestable(figure);
             this.scene.add(figure);
@@ -220,7 +221,7 @@ export const dwarfMethods = {
             idle.play();
             idle.timeScale = IDLE_PACE[i];
             idle.time = Math.random() * idle.getClip().duration;
-            return { figure, root, base, bones, mixer, actions, blender: new Blender(idle), current: idle };
+            return { figure, root, base, bones, hurt, mixer, actions, blender: new Blender(idle), current: idle };
         };
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
@@ -290,6 +291,8 @@ export const dwarfMethods = {
                 // how far his head has turned to the dragon's, and how much his chest turns along
                 gaze: { yaw: 0, up: 0, chest: 1 },
                 dead: false,
+                // how many blows are on their way that will hurt him (see showHurt)
+                blowsDue: 0,
                 move: null,
                 label: this.makeLabel("dwarf", info),
             });
@@ -354,7 +357,7 @@ export const dwarfMethods = {
         this.dwarves.forEach((d, i) => {
             d.move = d.knock = d.shake = d.lunge = d.swing = d.blow = d.duck = d.parry = d.guardTurn = d.brace = d.meet = d.highFive = null;
             d.dead = d.stepping = false;
-            d.turnSpeed = 0;
+            d.turnSpeed = d.blowsDue = 0;
             d.pulseT = -1;
             d.pulse.visible = false;
             d.fadeUntil = 0;
@@ -372,6 +375,12 @@ export const dwarfMethods = {
             d.blender.start(idle);
             d.current = idle;
         });
+    },
+
+    /** Shows on dwarf i how little health he has left, unless a blow is still on its way: then he shows it when that lands. */
+    showHurt(i) {
+        const d = this.dwarves[i];
+        if (!d.blowsDue && this.view) d.hurt.value = d.preview.hurt.value = hurtOf(this.view.dwarves[i].hp);
     },
 
     faceDragon(i, now) {

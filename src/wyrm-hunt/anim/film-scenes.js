@@ -228,10 +228,10 @@ export const SCENES = {
     },
     "dragon-dies": {
         title: "The dragon falls and the dwarves cheer",
-        game: { dragon: { pos: [0, 0], left: 1 }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1] }, { pos: [-1, 0] }] },
+        game: { dragon: { pos: [0, 0], left: 1, wounds: [4, 2, 2, 2] }, dwarves: [{ pos: [-2, 1], hp: 1 }, { pos: [0, 1], hp: 2 }, { pos: [-1, 0] }] },
         moves: [
             { at: 0.4, fx: [strike([1, 2])] },
-            { at: 1.6, fx: [{ t: "wound", area: 0 }], winner: DWARVES, reason: "wounds", change: (g) => (g.dragon.left = 0) },
+            { at: 1.6, fx: [{ t: "wound", area: 3 }], winner: DWARVES, reason: "wounds", change: (g) => (g.dragon.left = 0) },
         ],
         length: 10.5,
         views: { front: { eye: [1.8, 3.0, 6.4], at: [0, 0.6, 0.6] }, side: { eye: [6.4, 2.4, 2.2], at: [0, 0.6, 0.7] } },

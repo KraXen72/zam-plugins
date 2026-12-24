@@ -65,7 +65,7 @@ let now = 0;
 function viewOf(game, snap) {
     return {
         snap,
-        dragon: { netted: false, left: 11, ...game.dragon },
+        dragon: { netted: false, left: 11, wounds: [0, 0, 0, 0], ...game.dragon },
         dwarves: game.dwarves.map((d) => ({ hp: 3, alive: true, ...d })),
         targetHexes: [],
         targetDwarves: [],
@@ -121,6 +121,7 @@ export function advance(draw) {
     while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
         const move = scene.moves[running.next++];
         move.change?.(game);
+        for (const f of move.fx) if (f.t === "wound") (game.dragon.wounds ??= [0, 0, 0, 0])[f.area]++;
         board.play(move.fx, move.winner, move.reason, () => {});
         board.update(viewOf(game, false));
     }

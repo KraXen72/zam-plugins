@@ -43,7 +43,7 @@ function showBoard(board, { netted = false } = {}) {
     const corners = [[-2, 0], [2, 0], [0, 2]];
     board.update({
         snap: true,
-        dragon: { pos: [0, 0], netted, left: 11 },
+        dragon: { pos: [0, 0], netted, left: 11, wounds: [0, 0, 0, 0] },
         dwarves: corners.map((pos) => ({ pos, hp: 3, alive: true })),
         targetHexes: [],
         targetDwarves: [],

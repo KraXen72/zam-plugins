@@ -6,6 +6,7 @@ import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
 import { strongestBone } from "../board/geometry.js";
 import { DWARF_HEIGHT, DWARF_IDLE, WORN_NET, buildDragon, buildDwarfFigure, loadModels, miniBase } from "../board/models.js";
+import { hurtOf } from "../board/wounds.js";
 
 const NAMES = ["Archer", "Warden", "Netter"];
 /** As in the game (ui/state.js). */
@@ -33,18 +34,18 @@ const dwarfClip = (name) => models.clips.find((clip) => clip.name === name);
 
 /** Dwarf i as the board shows him, in his idle stance or, with `bind`, as he was modelled. */
 function dwarf(i, bind = false) {
-    const { figure, root } = buildDwarfFigure(models, i, BASE_COLOURS[i]);
+    const { figure, root, hurt } = buildDwarfFigure(models, i, BASE_COLOURS[i]);
     if (!bind) pose(root, dwarfClip(DWARF_IDLE[i]), IDLE_AT);
-    return ready(figure, root);
+    return { ...ready(figure, root), hurt };
 }
 
 /** The dragon as the board shows it, at `seconds` into its clip `name`. */
 function dragon(name, seconds) {
-    const { model, root } = buildDragon(models);
+    const { model, root, wounds } = buildDragon(models);
     pose(root, readClip(name, recorded.dragon[name]), seconds);
     const figure = new THREE.Group();
     figure.add(miniBase(0.8, "#7a1d14"), model);
-    return ready(figure, root);
+    return { ...ready(figure, root), wounds };
 }
 
 function pose(root, clip, seconds) {
@@ -62,7 +63,9 @@ function ready(figure, root) {
 /* ---- close-ups ---------------------------------------------------------------------------------- */
 
 /** Where the camera stands, seen from the figure, which looks along +Z. */
-const VIEWS = { front: [0, 0.06, 1], side: [1, 0.06, 0], back: [0, 0.06, -1], quarter: [0.75, 0.35, 1] };
+const VIEWS = { front: [0, 0.06, 1], side: [1, 0.06, 0], back: [0, 0.06, -1], quarter: [0.75, 0.35, 1], right: [-1, 0.06, 0], above: [0.6, 1.5, 0.75], "above, behind": [-0.6, 1.5, -0.75] };
+/** The first four of them. */
+const ROUND = ["front", "side", "back", "quarter"];
 
 /** Draws the studio from `view`, showing `span` units round `at`. */
 function shoot(view, size, at, span) {
@@ -95,7 +98,7 @@ function sheet(figure, name, size, shots) {
 /** Dwarf i from all sides and his face; with `bind`, in the pose he was modelled in. */
 window.dwarfSheet = (i, bind) => {
     const { figure } = dwarf(i, bind);
-    const all = Object.keys(VIEWS).map((view) => ({ label: view, view, at: [0, 0.6, 0], span: 1.75 }));
+    const all = ROUND.map((view) => ({ label: view, view, at: [0, 0.6, 0], span: 1.75 }));
     return sheet(figure, NAMES[i], 700, [...all, { label: "face", view: "front", at: [0, 0.8, 0], span: 0.85 }]);
 };
 
@@ -103,7 +106,23 @@ window.dwarfSheet = (i, bind) => {
 window.dragonSheet = (flying) => {
     const { figure } = flying ? dragon("fly", 0.1) : dragon("idle", 0.5);
     const [at, span] = flying ? [[0, 1.4, -0.2], 4.4] : [[0, 0.75, 0], 2.7];
-    return sheet(figure, "Dragon", 900, Object.keys(VIEWS).map((view) => ({ label: view, view, at, span })));
+    return sheet(figure, "Dragon", 900, ROUND.map((view) => ({ label: view, view, at, span })));
+};
+
+/** The dragon with these numbers of wounds to its armour, flight, fire and legs, from six sides; the last two are about where the game's camera is. With `flying` it is in the air. */
+window.woundedDragonSheet = (wounds, flying) => {
+    const { figure, wounds: shown } = flying ? dragon("fly", 0.1) : dragon("idle", 0.5);
+    const [at, span] = flying ? [[0, 1.4, -0.2], 4.4] : [[0, 0.75, 0], 2.7];
+    shown.value.fromArray(wounds);
+    const views = ["front", "side", "right", "quarter", "above", "above, behind"];
+    return sheet(figure, wounds.join(" "), 700, views.map((view) => ({ label: view, view, at, span })));
+};
+
+/** Dwarf i with `hp` health left, from all sides and as about from the game's camera. */
+window.hurtDwarfSheet = (i, hp) => {
+    const { figure, hurt } = dwarf(i);
+    hurt.value = hurtOf(hp);
+    return sheet(figure, `${NAMES[i]}, ${hp} left,`, 600, [...ROUND, "above"].map((view) => ({ label: view, view, at: [0, 0.6, 0], span: 1.75 })));
 };
 
 /* ---- outlines ----------------------------------------------------------------------------------- */
