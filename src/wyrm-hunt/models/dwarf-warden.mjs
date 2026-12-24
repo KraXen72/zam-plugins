@@ -189,8 +189,11 @@ function addSkirts(dwarf) {
             // none behind the tabard, which they would come through; one is lost, and some hang lower than others
             if (Math.min(first % 12, 12 - (first % 12)) < 2 || first === 16) continue;
             const drop = 0.016 * (random() - 0.5);
+            // those beside the tabard begin at its edge
+            const middle = 12 * Math.round(first / 12);
+            const column = (aside) => middle + Math.sign(first - middle) * Math.max(1.95, Math.abs(first + aside - middle));
             const rows = [[from, 0.006, toned(STEEL.colour, 0.45)], [lerp(from, to, 0.84), lift * 0.9, STEEL.colour], [to, lift, EDGE]].map(([y, out, colour], r) => ({
-                row: [-0.94, 0, 0.94].map((aside) => on(first + aside, y - (r ? drop + (aside ? 0 : 0.008) : 0), out + (aside ? 0.002 : 0.012))),
+                row: [-0.94, 0, 0.94].map((aside) => on(column(aside), y - (r ? drop + (aside ? 0 : 0.008) : 0), out + (aside ? 0.002 : 0.012))),
                 colour,
             }));
             // each swings in one piece: steel does not fold
@@ -198,7 +201,7 @@ function addSkirts(dwarf) {
         }
     // a long tabard under the belt, in front and behind. It hangs between his legs and follows both, so it swings but does not twist
     const between = (p) => weights([p[0] * 0.3, p[1], p[2]]);
-    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.5, to: middle + 0.5, columns: 8, rows: 4, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.105, lift: 0.056, seed: 4 + middle, weights: between });
+    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.5, to: middle + 0.5, columns: 8, rows: 4, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.13, lift: 0.065, seed: 4 + middle, weights: between });
 }
 
 function addLegs(dwarf) {
