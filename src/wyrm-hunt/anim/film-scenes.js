@@ -22,6 +22,13 @@ const DWARF = { eye: [2.6, 1.3, 3.6], at: [0, 0.55, 1.6] };
 /** About where the game's camera stands. */
 const GAME = { eye: [0, 8.6, 6.4], at: [0, 0, 0.3] };
 
+/** Dwarf `i` strikes the dragon and wounds it. */
+const struckBy = (i) => [
+    { at: 0.4, fx: [strike([i])] },
+    { at: 1.4, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
+];
+const STRUCK_VIEWS = { front: { eye: [0, 2.6, 5.6], at: [0, 0.8, 0] }, side: { eye: [-4.6, 2, 1.8], at: [0, 0.8, 0.3] }, game: GAME };
+
 export const SCENES = {
     idle: {
         title: "Standing watch",
@@ -121,6 +128,28 @@ export const SCENES = {
         ],
         length: 4.5,
         views: { side: SIDE, front: FRONT, dwarf: DWARF },
+    },
+    // one dwarf strikes while another holds the dragon's eye, so the blow comes from its left or right
+    "strike-front": {
+        reel: false,
+        game: FACE_OFF,
+        moves: struckBy(1),
+        length: 3.6,
+        views: STRUCK_VIEWS,
+    },
+    "strike-left": {
+        reel: false,
+        game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1] }, { pos: [1, 0] }] },
+        moves: struckBy(2),
+        length: 3.6,
+        views: STRUCK_VIEWS,
+    },
+    "strike-right": {
+        reel: false,
+        game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [2, 0] }, { pos: [0, 1] }, { pos: [-1, 1] }] },
+        moves: struckBy(2),
+        length: 3.6,
+        views: STRUCK_VIEWS,
     },
     "strike-guard": {
         title: "Strike on the dragon's guard",

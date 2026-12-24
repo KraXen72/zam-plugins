@@ -7,6 +7,7 @@
 //   node src/wyrm-hunt/anim/run.mjs falls [0-2]           makes the dwarves' deaths (falls.js) with a contact sheet of each; without a number it also records them in dwarf-falls.json
 //   node src/wyrm-hunt/anim/run.mjs record                records the dragon's clips and the Archer's reload in clips.json, which the game plays; run it after changing them
 //   node src/wyrm-hunt/anim/run.mjs check [clip]          clipping, ground, sliding and jerk faults, worst first (no clip: every clip; env LIMIT=n faults each)
+//   node src/wyrm-hunt/anim/run.mjs blows [clip]          strikes the dragon from up to eight sides in every clip a blow can land in (reaction.js), and lists how far that turns a bone and moves a standing foot, and the clipping it adds; env SIDES=0,90,-90 (0 in front, 90 its left, -90 its right)
 //   node src/wyrm-hunt/anim/run.mjs viewer                writes the live viewer page and prints its address on the dev server
 //
 // The game build (pnpm build:wyrm-hunt) must have run once: it caches the models.
@@ -54,17 +55,25 @@ export async function writePage(entry, file) {
     return file;
 }
 
+/** How many blows `blows` checks at a time: each takes most of a minute, on one core. */
+const BLOWS_AT_ONCE = 6;
+
 const writeHarness = () => writePage(join(here, "harness.js"), join(out, "harness.html"));
 
 /** Opens the harness and returns the page, once the models are built. */
 export async function openHarness() {
     const file = await writeHarness();
     const browser = await launchBrowser();
-    const page = await browser.newPage();
+    return { browser, page: await openPage(browser, "file://" + file) };
+}
+
+async function openPage(browser, url) {
+    // a page in a context of its own has its own process
+    const page = await (await browser.newContext()).newPage();
     page.on("pageerror", (e) => console.error("page error:", e.message));
-    await page.goto("file://" + file);
-    await page.waitForFunction(() => window.harnessReady, null, { timeout: 60000 });
-    return { browser, page };
+    await page.goto(url);
+    await page.waitForFunction(() => window.harnessReady, null, { timeout: 120000 });
+    return page;
 }
 
 /** Writes a PNG data URL to _artifacts/anim/<name>.png and returns its path. */
@@ -119,7 +128,28 @@ async function main() {
                 if (!faults.length) console.log("no faults");
                 for (const f of faults.slice(0, limit)) console.log(`${f.fault}  ${f.value}  at ${f.t}s`);
             }
-        } else console.error("commands: rig, sheet, dwarf, falls, record, check");
+        } else if (command === "blows") {
+            const struck = (await page.evaluate(() => window.harness.struck)).filter(({ name }) => !clip || name === clip);
+            const sides = (process.env.SIDES || "0,45,90,135,180,-135,-90,-45").split(",").map(Number);
+            // each clip once without a blow, to compare with
+            const jobs = struck.flatMap(({ name, within, kinds }) => [
+                { name, side: 0 },
+                ...kinds.flatMap((kind) => sides.filter((side) => Math.abs(side) <= within).map((side) => ({ name, kind, side }))),
+            ]);
+            const waiting = [...jobs];
+            const checkNext = async (own) => {
+                for (let job; (job = waiting.shift()); ) Object.assign(job, await own.evaluate(({ name, kind, side }) => window.harness.blowFaults(name, kind, side), job));
+            };
+            await Promise.all([checkNext(page), ...Array.from({ length: BLOWS_AT_ONCE - 1 }, async () => checkNext(await openPage(browser, page.url())))]);
+            const unstruck = Object.fromEntries(jobs.filter((job) => !job.kind).map((job) => [job.name, job.faults]));
+            for (const { name, kind, side, most, faults } of jobs.filter((job) => job.kind)) {
+                console.log(`== ${name} ${kind} ${side}: ${most.bone} turns ${most.turn.toFixed(1)} degrees, ${most.foot || "no foot"} drifts ${most.drift.toFixed(4)}`);
+                for (const [fault, value] of Object.entries(faults)) {
+                    const before = unstruck[name][fault] || 0;
+                    if (/^(clipping|ground)/.test(fault) && value > before) console.log(`   ${fault}  ${before} -> ${value}`);
+                }
+            }
+        } else console.error("commands: rig, sheet, dwarf, falls, record, check, blows");
     } finally {
         await browser.close();
     }

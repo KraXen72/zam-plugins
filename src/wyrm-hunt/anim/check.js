@@ -94,9 +94,11 @@ const childOf = (bone) => bone.children.find((c) => c.isBone);
 
 /**
  * Checks `clip` played on `dragon` through `mixer`. Returns the faults found, each with the
- * time it is worst at, sorted worst first.
+ * time it is worst at, sorted worst first. `from` and `to` limit the check to a part of the clip.
+ * `layer(t)` poses something on top of it at time `t` (a blow's reaction, say) and returns a
+ * function that takes it off again.
  */
-export function checkClip(dragon, mixer, clip) {
+export function checkClip(dragon, mixer, clip, { from = 0, to = clip.duration, layer = null } = {}) {
     const bones = Object.values(dragon.bones);
     const hops = hierarchy(bones);
     const verts = vertices(dragon);
@@ -117,16 +119,17 @@ export function checkClip(dragon, mixer, clip) {
         capsules.push({ bone, child, r: dists[Math.floor(dists.length / 2)] * 0.5 });
     }
     const pairs = [];
-    for (const c of capsules)
-        for (const v of verts) if (hops(v.bone, c.bone) > 3 && regionOf(v.bone.name) !== regionOf(c.bone.name)) pairs.push({ v, c });
+    for (const c of capsules) {
+        const far = new Set(bones.filter((bone) => hops(bone, c.bone) > 3 && regionOf(bone.name) !== regionOf(c.bone.name)));
+        for (const v of verts) if (far.has(v.bone)) pairs.push({ v, c, key: regionOf(v.bone.name) + " into " + c.bone.name });
+    }
     const frame = () => {
         const a = new Map();
         const ends = new Map(capsules.map((c) => [c, [c.bone.getWorldPosition(new THREE.Vector3()), c.child.getWorldPosition(new THREE.Vector3())]]));
-        for (const { v, c } of pairs) {
+        for (const { v, c, key } of pairs) {
             const [x, y] = ends.get(c);
             const depth = c.r - segmentDistance(v.point, x, y);
             if (depth <= 0) continue;
-            const key = regionOf(v.bone.name) + " into " + c.bone.name;
             if (!a.has(key) || a.get(key) < depth) a.set(key, depth);
         }
         return a;
@@ -168,7 +171,7 @@ export function checkClip(dragon, mixer, clip) {
         action.clampWhenFinished = true;
     }
     action.play();
-    const frames = Math.round(clip.duration * FPS);
+    const frames = Math.round(Math.min(to, clip.duration) * FPS);
     const planted = ["FootL", "FootR", "ClawL", "ClawR"].map((n) => dragon.bones[n]);
     // each foot's track on the ground: the clip's travel speed carries the body forward, so a
     // foot on the ground should move back by as much as the body moves on
@@ -180,9 +183,10 @@ export function checkClip(dragon, mixer, clip) {
     };
     const prevQ = new Map();
     const prevW = new Map();
-    for (let f = 0; f <= frames; f++) {
+    for (let f = Math.round(from * FPS); f <= frames; f++) {
         const t = f / FPS;
         mixer.setTime(t);
+        const takeOff = layer?.(t);
         dragon.model.updateMatrixWorld(true);
         updateVertices(verts);
         for (const [set, a, b] of crossings()) {
@@ -227,6 +231,7 @@ export function checkClip(dragon, mixer, clip) {
             }
             prevQ.set(bone, wq);
         }
+        takeOff?.();
     }
     // a foot is on the ground while it is within 1.5 cm of its lowest point; within one such
     // contact it must not move along the ground (moving up or down is not sliding)
