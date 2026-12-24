@@ -12,6 +12,7 @@
 //   green  how much dry grass grows there
 //   blue   how thickly small stones lie there
 //   alpha  on the ground water: 1 in the pool, less in the mud around it; on rock loose earth and rubble
+//   u      (a texture coordinate, on the ground only) how far fire has burnt it
 //
 // The trees and remains do carry colours (see valley-remains.mjs).
 
@@ -25,7 +26,7 @@ import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferG
 import { MeshBVH } from "three-mesh-bvh";
 import { blend, clamp, lerp, polygonize, smoothstep } from "./field.mjs";
 import { POOL, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough } from "./valley-land.mjs";
-import { makeRemains } from "./valley-remains.mjs";
+import { makeRemains, underThorns } from "./valley-remains.mjs";
 
 // ---- the rock --------------------------------------------------------------------------------
 
@@ -166,15 +167,15 @@ function makeGround() {
     return geometry;
 }
 
-/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes. */
+/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes and before the rubble. */
 const SCORCHED = [
-    [5.5, -2.6, 1.25],
-    [-3.5, -4.9, 1.2],
-    [-5.3, 0.2, 1.0],
-    [0.9, 5.5, 1.1],
+    [5.05, -0.2, 0.95],
+    [-2.5, 5.0, 1.15],
+    [-3.8, -4.05, 1.1],
+    [2.4, -4.6, 0.85],
 ];
 /** How burnt the ground is at (x, z), from 0 to 1. */
-const scorched = (x, z) => Math.max(...SCORCHED.map(([cx, cz, r]) => 1 - smoothstep(0.45, 1, Math.hypot(x - cx, z - cz) / r + 0.35 * rough(x, z, 1.6, 161)))) * smoothstep(0.1, 0.5, offBoard(x, z));
+const scorched = (x, z) => clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + 0.4 * rough(x, z, 1.3, 161)))) * smoothstep(0.05, 0.4, offBoard(x, z));
 
 /** Grass, stones and water at a place on the ground, from 0 to 1. */
 function groundPaint(x, z) {
@@ -183,7 +184,7 @@ function groundPaint(x, z) {
     const shore = poolward(x, z);
     const trampled = 1 - smoothstep(-0.6, 1.4, off);
     let grass = 0.5 + 0.75 * rough(x, z, 0.5, 101) + 0.35 * noise(x, z, 1.7, 104) - 0.16 * trampled - 0.7 * smoothstep(-1.6, 0, behind);
-    grass = Math.min(grass, smoothstep(1, 1.45, shore), 1 - scorched(x, z));
+    grass = Math.min(grass, smoothstep(1, 1.45, shore), 1 - 2 * scorched(x, z));
     const stones = 0.16 + 0.3 * noise(x, z, 0.7, 111) + 0.2 * noise(x, z, 2.1, 112) + 0.75 * smoothstep(-1.9, -0.2, behind);
     // all of it in the pool, thinning out into the mud around it
     const water = 1 - smoothstep(0.96, 1.5, shore);
@@ -255,6 +256,8 @@ function makeBoulders() {
 /** How far a shadow reaches, and how dark the deepest one is. */
 const SHADE_REACH = 1.6;
 const SHADE_DEPTH = 0.75;
+/** How much darker the ground is in the middle of a thorn bush. */
+const THICKET_SHADE = 0.45;
 const DIRECTIONS = Array.from({ length: 48 }, (_, i) => {
     const y = 1 - (2 * (i + 0.5)) / 48;
     const turn = i * Math.PI * (3 - Math.sqrt(5));
@@ -278,9 +281,6 @@ function openness(bvh, at, n) {
     }
     return 1 - SHADE_DEPTH * clamp((shade / sum) * 1.35);
 }
-
-/** How much darker burnt ground is. */
-const SOOT = 0.42;
 
 /** Paints every corner of `geometry`: `paint(position, normal)` gives green, blue and alpha as `values`, and how much `lighter` the corner is than its baked shadow. */
 function addPaint(geometry, bvh, paint) {
@@ -307,8 +307,7 @@ function rockPaint({ x, y, z }, n) {
     const thin = sculpted ? clamp(1 + rock([x - n.x * 0.16, y - n.y * 0.16, z - n.z * 0.16]) / 0.16) : 0.4;
     const loose = sculpted || behind <= 0.2 ? smoothstep(-0.02, 0.1, solidRock([x, y, z]) - rubble([x, y, z])) : clamp(0.5 + rough(x, z, 0.9, 143));
     const stones = Math.max(flat, loose) * clamp(0.62 - 0.14 * Math.max(0, behind) + 0.5 * noise(x, z, 1.3, 142));
-    const burnt = scorched(x, z);
-    return { values: [grass * (1 - burnt), stones, loose], lighter: 0.14 * thin - 0.04 - SOOT * burnt };
+    return { values: [grass, stones, loose], lighter: 0.14 * thin - 0.04 - THICKET_SHADE * underThorns(x, z) };
 }
 
 /** Dry grass on top of a boulder, and worn edges all over it. */
@@ -328,9 +327,9 @@ function placeTufts(bvh) {
         const shore = poolward(x, z);
         if (off < 0.28 || behind > 0.1 || shore < 1.02) continue;
         const [grass] = groundPaint(x, z);
-        // fewer on the far bank, where they would stand pale in the mist before the dark water
-        const reeds = shore < 1.4 ? (x < POOL.x + 0.2 ? 0.55 : 0.08) : 0;
-        if (chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
+        // none on the far bank, where they would stand pale in the mist before the dark water
+        const reeds = shore < 1.4 && x < POOL.x + 0.2 ? 0.55 : 0;
+        if ((shore < 1.4 && !reeds) || chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
         // on top of whatever lies there; not on boulders
         const hit = bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 3, z), up.clone().negate()), THREE.DoubleSide);
         if (!hit || hit.point.y > groundHeight(x, z) + 0.05) continue;
@@ -390,7 +389,9 @@ async function sculptValley() {
     const down = new THREE.Vector3(0, -1, 0);
     const remains = makeRemains((x, z) => land.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 9, z), down), THREE.DoubleSide).point.y);
     const bvh = boundsOf([ground, cliffs, boulders, ...remains.flatMap(({ geometry, places }) => places.map((place) => plain(geometry).applyMatrix4(place)))]);
-    addPaint(ground, bvh, ({ x, z }) => ({ values: groundPaint(x, z), lighter: -SOOT * scorched(x, z) }));
+    addPaint(ground, bvh, ({ x, z }) => ({ values: groundPaint(x, z), lighter: -THICKET_SHADE * underThorns(x, z) }));
+    const { position } = ground.attributes;
+    ground.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(Array.from({ length: position.count }, (_, i) => [scorched(position.getX(i), position.getZ(i)), 0]).flat()), 2));
     addPaint(cliffs, bvh, rockPaint);
     addPaint(boulders, bvh, boulderPaint);
     for (const { geometry } of remains) shadeRemain(geometry);
@@ -409,6 +410,7 @@ export async function valleyModel() {
     const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
     const addMesh = (name, { attributes, index }) => {
         const primitive = doc.createPrimitive().setAttribute("POSITION", accessor("VEC3", attributes.position.array)).setAttribute("COLOR_0", accessor("VEC4", attributes.color.array));
+        if (attributes.uv) primitive.setAttribute("TEXCOORD_0", accessor("VEC2", attributes.uv.array));
         if (index) primitive.setIndices(accessor("SCALAR", new Uint32Array(index.array)));
         else primitive.setMode(0); // points
         return doc.createMesh(name).addPrimitive(primitive);

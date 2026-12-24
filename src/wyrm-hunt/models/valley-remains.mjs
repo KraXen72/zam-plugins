@@ -11,7 +11,7 @@
 // paint. Its alpha says how far the wind moves it (see `swaying` in board/valley-material.js).
 
 import * as THREE from "three";
-import { add, clamp, cross, lerp, mix, normalize, scale, sub } from "./field.mjs";
+import { add, clamp, cross, lerp, mix, normalize, scale, smoothstep, sub } from "./field.mjs";
 import { HEXES, POOL, chance, offBoard, poolward } from "./valley-land.mjs";
 
 /** Nothing comes closer to the middle of a playable hex than this. */
@@ -26,13 +26,13 @@ const CHARRED = rgb("#2a2625");
 const THORN = rgb("#5c4a3a");
 const THORN_TIP = rgb("#93795b");
 const WOOD = rgb("#7b664e");
-const WOOD_BROKEN = rgb("#c0a67e");
+const WOOD_BROKEN = rgb("#93866e");
 const IRON = rgb("#8d8b8a");
 const RUST = rgb("#7d5540");
-const BONE = rgb("#c9bd9f");
+const BONE = rgb("#b5a98c");
 const BONE_DIRTY = rgb("#6d604c");
 const REED = rgb("#8d8059");
-const REED_DARK = rgb("#4a4129");
+const REED_DARK = rgb("#3a3322");
 const BULRUSH = rgb("#33231a");
 
 /** Numbers in [0, 1) that come out the same every time. */
@@ -199,9 +199,9 @@ function makeTree(seed, { height = 2.6, lean = 1, branches = 6, charred = false,
     for (let k = 0; k < 5; k++) {
         const turn = k * 1.257 + random();
         const [x, z] = [Math.cos(turn), Math.sin(turn)];
-        const reach = trunk * (3.4 + 2.4 * random());
+        const reach = trunk * (2.5 + 1.5 * random());
         const bend = 0.5 * (random() - 0.5);
-        tree.tube([[x * trunk * 0.5, trunk * 1.9, z * trunk * 0.5], [x * trunk * 1.9, trunk * 0.5, z * trunk * 1.9], [(x - z * bend) * reach, -0.07, (z + x * bend) * reach]], [trunk * 0.62, trunk * 0.5, 0], 4, bark(0.05));
+        tree.tube([[x * trunk * 0.5, trunk * 1.9, z * trunk * 0.5], [x * trunk * 1.9, trunk * 0.5, z * trunk * 1.9], [(x - z * bend) * reach, -trunk * 1.3, (z + x * bend) * reach]], [trunk * 0.62, trunk * 0.52, trunk * 0.16], 5, bark(0.05));
     }
     return tree;
 }
@@ -216,35 +216,36 @@ function makeFallenTree(seed, options) {
     return lying;
 }
 
-/** A thorn bush about 1.2 across: a tangle of canes that arch over each other and back to the ground, and their spines. */
-function makeThorns(seed, canes = 13) {
+/** A thorn bush about 1.2 across: canes that arch low over each other, dark near the ground, and their spines. */
+function makeThorns(seed, canes = 20) {
     const bush = new Piece();
     const random = seeded(seed);
-    const steps = 6;
+    const steps = 5;
+    const sway = (p) => clamp(0.35 * p[1] * p[1]);
     for (let n = 0; n < canes; n++) {
         let heading = n * 2.4 + 0.9 * random();
-        const curl = (random() < 0.5 ? -1 : 1) * (0.5 + 1.9 * random());
-        const reach = 0.75 + 0.6 * random();
-        const high = 0.22 + 0.42 * random();
+        const curl = (random() < 0.5 ? -1 : 1) * (1 + 2.4 * random());
+        const reach = 0.6 + 0.65 * random();
+        const high = 0.12 + 0.4 * random();
         // the middle of each lies somewhere near the middle of the bush, so the canes cross in many places
-        let [x, z] = [0.5 * (random() - 0.5) - Math.cos(heading) * reach * 0.42, 0.5 * (random() - 0.5) - Math.sin(heading) * reach * 0.42];
+        let [x, z] = [0.55 * (random() - 0.5) - Math.cos(heading) * reach * 0.42, 0.55 * (random() - 0.5) - Math.sin(heading) * reach * 0.42];
         const path = [];
         for (let i = 0; i <= steps; i++) {
             const t = i / steps;
-            path.push([x, high * Math.sin(Math.PI * Math.min(1, 0.04 + 0.92 * t)) ** 0.8 - 0.05 + 0.07 * (random() - 0.5), z]);
+            // both ends root in the ground
+            path.push([x, high * Math.sin(Math.PI * t) ** 0.7 - 0.06 + 0.09 * (random() - 0.5) * Math.sin(Math.PI * t), z]);
             heading += curl / steps;
             x += (Math.cos(heading) * reach) / steps;
             z += (Math.sin(heading) * reach) / steps;
         }
-        const sway = (p) => clamp(0.35 * p[1] * p[1]);
-        const tone = 0.75 + 0.5 * random();
-        bush.tube(path, [0.027, 0.027, 0.024, 0.021, 0.017, 0.012, 0], 3, (p) => scale(mix(THORN, THORN_TIP, clamp(p[1] * 1.6)), tone), { sway });
-        for (let k = 0; k < steps; k++) {
-            const at = mix(path[k], path[k + 1], random());
-            const along = normalize(sub(path[k + 1], path[k]));
+        const tone = 0.7 + 0.6 * random();
+        bush.tube(path, [0.024, 0.023, 0.021, 0.018, 0.014, 0], 3, (p) => scale(mix(THORN, THORN_TIP, clamp(p[1] * 2.2)), tone * clamp(0.35 + 3 * p[1])), { sway });
+        for (let k = 1; k < steps; k++) {
+            const at = mix(path[k - 1], path[k], random());
+            const along = normalize(sub(path[k], path[k - 1]));
             const spin = random() * 2 * Math.PI;
             const out = add(scale(across(along), Math.cos(spin)), scale(cross(along, across(along)), Math.sin(spin)));
-            bush.tube([at, add(at, add(scale(out, 0.1), scale(along, 0.04)))], [0.016, 0], 3, THORN_TIP, { sway });
+            bush.tube([at, add(at, add(scale(out, 0.09), scale(along, 0.04)))], [0.016, 0], 3, THORN_TIP, { sway });
         }
     }
     return bush;
@@ -258,7 +259,7 @@ function makeBulrush(seed) {
     const sway = (p) => clamp(0.5 * p[1] * p[1]);
     const shade = (p) => mix(REED_DARK, REED, clamp(p[1] * 1.2));
     const stalk = (t) => [x * t * t, t, z * t * t];
-    rush.tube([stalk(-0.08), stalk(0.5), stalk(1)], [0.016, 0.013, 0], 3, shade, { sway });
+    rush.tube([stalk(-0.08), stalk(0.5), stalk(1)], [0.02, 0.018, 0.008], 3, shade, { sway });
     if (random() < 0.65) rush.tube([stalk(0.72), stalk(0.75), stalk(0.88), stalk(0.92)], [0, 0.032, 0.032, 0], 4, BULRUSH, { sway });
     for (let k = 0; k < 3; k++) {
         const turn = 2.1 * k + random() * 2;
@@ -305,21 +306,21 @@ function makeShield(seed, { r = 0.36, lost = 2, colour = WOOD } = {}) {
     const iron = (p, i) => mix(IRON, RUST, chance(seed, i, 5));
     shield.tube(rim, rim.map(() => 0.028), 4, iron, { capped: lost > 0 });
     shield.tube([[0, 0, 0], [0, 0, 0.05], [0, 0, 0.085]], [0.3 * r, 0.22 * r, 0], 7, iron);
-    // a strap of iron holds the planks together, and sticks out where they are gone
-    shield.tube([[-0.9 * r, 0, 0.02], [0.62 * r, 0.02, 0.02], [0.9 * r, 0.02, lost ? 0.12 * r : 0.02]], [0.018, 0.018, 0.014], 4, iron, { capped: true });
+    // a strap of iron holds the planks together
+    shield.tube([[-0.9 * r, 0, 0.02], [0.9 * r - lost * wide, 0.01, 0.02]], [0.018, 0.016], 4, iron, { capped: true });
     return shield;
 }
 
 /** A sharpened pole, 1 long, along +y from the origin; `splintered` ones have lost their point. */
-function makeStake(seed, { radius = 0.06, splintered = false } = {}) {
+function makeStake(seed, { radius = 0.06, splintered = false, charred = false } = {}) {
     const stake = new Piece();
     const random = seeded(seed);
     const bend = 0.06 * (random() - 0.5);
     const top = splintered ? 0.55 + 0.25 * random() : 1;
     const path = [[0, -0.2, 0], [bend, 0.4 * top, 0], [0, top - 0.17, 0]];
-    const wood = (p, i) => scale(mix(WOOD, BARK, 0.7 * chance(seed, i, 9)), 0.75 + 0.45 * chance(seed, i, 10));
+    const wood = (p, i) => scale(charred ? CHARRED : mix(WOOD, BARK, 0.7 * chance(seed, i, 9)), 0.75 + 0.45 * chance(seed, i, 10));
     stake.tube(path, [radius, radius * 0.96, radius * 0.86], 5, wood, { uneven: 0.25, seed });
-    if (splintered) for (let k = 0; k < 3; k++) stake.tube([[0.5 * radius * Math.cos(k * 2.1), top - 0.2, 0.5 * radius * Math.sin(k * 2.1)], [0.9 * radius * Math.cos(k * 2.1), top - 0.05 + 0.16 * random(), 0.9 * radius * Math.sin(k * 2.1)]], [radius * 0.7, 0], 3, WOOD_BROKEN);
+    if (splintered) for (let k = 0; k < 3; k++) stake.tube([[0.5 * radius * Math.cos(k * 2.1), top - 0.2, 0.5 * radius * Math.sin(k * 2.1)], [0.9 * radius * Math.cos(k * 2.1), top - 0.05 + 0.16 * random(), 0.9 * radius * Math.sin(k * 2.1)]], [radius * 0.7, 0], 3, charred ? CHARRED : WOOD_BROKEN);
     else stake.tube([[0, top - 0.18, 0], [0, top, 0]], [radius * 0.88, 0], 5, blotched(WOOD_BROKEN, seed, 0.2));
     return stake;
 }
@@ -429,6 +430,7 @@ const SHAPES = {
     fallen: makeFallenTree(52, { height: 2.2, branches: 5, thick: 1.25 }),
     // a tangle of thorns, and what grows in the pool
     thorns: makeThorns(201),
+    thornsLow: makeThorns(214, 17),
     bulrush: makeBulrush(301),
     bulrushBent: makeBulrush(304),
     // animals that died here
@@ -440,46 +442,48 @@ const SHAPES = {
     wheel: makeWheel(71),
     plank: makePlank(73, 1),
     // what the hunters before these left behind
-    shieldRed: makeShield(81, { lost: 2, colour: rgb("#7d5c4e") }),
+    shieldRed: makeShield(81, { lost: 3, colour: rgb("#6b5546") }),
     shieldTorn: makeShield(82, { lost: 3 }),
-    shieldWhole: makeShield(83, { lost: 1, colour: rgb("#8d8570") }),
+    shieldWhole: makeShield(83, { lost: 2, colour: rgb("#8d8570") }),
     spear: makeSpear(91),
     stake: makeStake(101),
     stakeBroken: makeStake(103, { splintered: true }),
+    stakeBurnt: makeStake(107, { splintered: true, charred: true }),
 };
 
 const flat = -Math.PI / 2;
 /** What stands where: the shape, its place (x, z), how it is turned and how large it is (see `placed`), and how high `above` the ground. */
 const PLACES = [
     // the corners behind the board
-    ["crooked", [-5.75, -3.1], { turn: 0 }],
+    ["crooked", [-6.1, -3.4], { size: 0.9 }],
     ["swept", [5.0, -3.9], {}],
     ["burnt", [-3.5, -5.3], {}],
     ["snapped", [2.4, -5.6], { turn: 0.5 }],
     ["fallen", [3.3, -5.4], { turn: 0.3, size: 0.9 }],
     // the sides
-    ["swept", [-7.3, 0.7], { turn: 0.5 }],
+    ["swept", [-7.9, 0.5], { turn: 0.5, size: 0.9 }],
     ["snapped", [-6.2, 3.3], {}],
     ["fallen", [-6.7, 2.3], { turn: 1.05 }],
-    ["crooked", [8.2, 1.9], { turn: -0.4 }],
-    ["young", [6.0, 4.2], {}],
+    ["crooked", [8.2, 1.7], { turn: 0.6 }],
+    ["young", [6.3, 4.6], {}],
+    ["fallen", [7.5, 2.9], { turn: Math.PI + 0.4 }],
     // behind the player's back
     ["young", [-3.4, 6.2], { turn: 0.5, size: 0.95 }],
 
     ...[
         [-4.95, -4.75, 1.1], [-5.8, -2.0, 1.25], [-6.4, -0.6, 1.0], [-5.5, 0.1, 0.7], [-6.0, 1.7, 1.15], [-5.0, 3.7, 1.0], [-4.1, 4.7, 0.9],
-        [-1.9, -5.5, 0.95], [0.5, -5.5, 0.8], [4.0, -4.6, 1.1], [5.7, -2.9, 1.2], [6.6, 2.0, 1.2], [5.5, 2.9, 0.95], [4.6, 4.3, 0.9], [7.7, 0.9, 1.0], [1.8, 5.6, 0.9],
+        [-1.9, -5.5, 0.95], [0.5, -5.5, 0.8], [4.0, -4.6, 1.1], [5.7, -2.9, 1.2], [6.6, 1.9, 1.2], [5.2, 4.8, 1.0], [7.7, 0.9, 1.0], [1.8, 5.6, 0.9],
         // out in the mist
         [-7.5, -1.0, 1.25], [-7.7, 2.7, 1.15], [7.5, 3.3, 1.25],
-    ].map(([x, z, size], n) => ["thorns", [x, z], { size, turn: n * 1.9 }]),
+    ].map(([x, z, size], n) => [n % 2 ? "thorns" : "thornsLow", [x, z], { size, turn: n * 1.9 }]),
 
     // a beast that died on the left, long ago
     ["ribs", [-5.35, 1.55], { turn: 1.25, size: 0.95 }],
     ["skull", [-5.05, 0.75], { turn: 1.9, size: 1.05, roll: 0.1 }],
     ["bone", [-5.55, 2.55], { turn: 0.6 }],
     // another one in the corner on the right
-    ["fewRibs", [4.75, 3.2], { turn: -0.6, size: 0.8 }],
-    ["skull", [5.35, 2.35], { turn: -2.4, size: 0.9, pitch: 0.25 }],
+    ["fewRibs", [4.4, 3.3], { turn: 0.35, above: 0.05 }],
+    ["skull", [5.3, 2.3], { turn: -1.9, size: 1.1, roll: -0.15 }],
     ["bone", [4.6, 2.6], { turn: 2.2, size: 0.9 }],
     ["bone", [3.2, -4.75], { turn: 0.9 }],
     // the cart
@@ -489,11 +493,11 @@ const PLACES = [
     ["plank", [-2.2, -4.45], { turn: -0.5, pitch: flat, roll: 0.05, size: 0.9, above: 0.06 }],
     ["plank", [-3.6, -3.75], { turn: 2.2, pitch: flat, size: 0.8, above: 0.06 }],
 
-    ["shieldRed", [5.0, -1.15], { turn: 0.4, pitch: -1.2, size: 1.15, above: 0.14 }],
+    ["shieldRed", [5.0, -1.15], { turn: 0.4, pitch: -1.0, above: 0.12 }],
     ["shieldTorn", [-5.0, 2.75], { turn: 0.6, pitch: -1.25, size: 1.15, above: 0.12 }],
-    ["shieldWhole", [5.15, 1.5], { turn: -0.7, pitch: -0.95, size: 1.1, above: 0.2 }],
+    ["shieldWhole", [5.15, 1.35], { turn: -0.7, pitch: -0.8, roll: 0.4, above: 0.14 }],
     ["shieldTorn", [-3.3, 4.75], { turn: -1.2, pitch: flat + 0.1, above: 0.05 }],
-    ["shieldRed", [1.35, -4.75], { turn: -0.8, pitch: -1.2, above: 0.14 }],
+    ["shieldRed", [1.6, -4.8], { turn: -0.8, pitch: -1.0, roll: -0.4, above: 0.12 }],
     ["spear", [4.75, -2.75], { turn: 0.7, pitch: 0.35, size: 0.95 }],
     ["spear", [-4.85, -2.6], { turn: 2.6, pitch: 0.5, size: 0.95 }],
     ["spear", [5.0, 0.55], { turn: 1.1, pitch: 1.5, above: 0.02 }],
@@ -502,7 +506,12 @@ const PLACES = [
     ...stakes([4.55, -3.05], [5.35, -1.75], 5, 101),
     ...stakes([-5.15, -2.55], [-5.25, -0.75], 6, 111),
     ...stakes([-4.75, 3.05], [-3.75, 4.25], 5, 121),
-    ...stakes([3.5, 4.6], [4.7, 3.75], 4, 131),
+    ...stakes([2.6, 5.1], [3.9, 4.65], 4, 131),
+
+    // what burnt with the ground (see SCORCHED in valley.mjs)
+    ["stakeBurnt", [4.95, -0.35], { turn: 1.2, pitch: 0.5 }],
+    ["stakeBurnt", [-2.75, 4.95], { turn: 2.6, pitch: 0.7 }],
+    ["stakeBurnt", [-2.3, 5.25], { turn: -0.6, pitch: 0.3, size: 0.8 }],
 
     ...bulrushes(),
 ];
@@ -517,15 +526,15 @@ function stakes(from, to, count, seed) {
     });
 }
 
-/** The places of bulrushes, in clumps in the shallows of the pool. */
+/** The places of bulrushes, in clumps in the shallows of the pool, on the side of the board and the player: beyond the water they would stand pale in the mist. */
 function bulrushes() {
     const places = [];
-    for (let n = 0; places.length < 34 && n < 900; n++) {
+    for (let n = 0; places.length < 26 && n < 900; n++) {
         const turn = chance(n, 1, 301) * 2 * Math.PI;
         const far = lerp(0.8, 1.35, chance(n, 2, 301));
         const [x, z] = [POOL.x + Math.cos(turn) * POOL.rx * far, POOL.z + Math.sin(turn) * POOL.rz * far];
         const shore = poolward(x, z);
-        if (shore < 0.86 || shore > 1.22 || Math.sin(turn * 3 + 1) < 0.1 || offBoard(x, z) < 0.35) continue;
+        if (shore < 0.86 || shore > 1.22 || Math.sin(turn * 3 + 1) < 0.1 || x > POOL.x + 0.35 || z < POOL.z - 0.8 || offBoard(x, z) < 0.35) continue;
         places.push([n % 2 ? "bulrush" : "bulrushBent", [x, z], { turn: chance(n, 4, 301) * 6.3, size: 0.55 + 0.35 * chance(n, 3, 301) }]);
     }
     return places;
@@ -539,6 +548,9 @@ function geometryOf({ points, colours, sways, faces }) {
     geometry.computeVertexNormals();
     return geometry;
 }
+
+/** How deep the thorns shade the ground at (x, z), from 0 to 1: their canes are too thin for the baked shadows. */
+export const underThorns = (x, z) => Math.max(...PLACES.filter(([name]) => name.startsWith("thorns")).map(([, [cx, cz], { size }]) => 1 - smoothstep(0.15, 0.75, Math.hypot(x - cx, z - cz) / size)));
 
 /**
  * All of it as a list: { geometry, places }, a shape with its colours and the matrices that put it where
