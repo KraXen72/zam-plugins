@@ -16,8 +16,7 @@ const SHADOW_LENGTH = 1.85;
 export const valleyMethods = {
     /** Puts the valley in the scene. The camera keeps clear of its cliffs and trees. */
     addValley(m) {
-        this.windTime = { value: 0 };
-        const materials = valleyMaterials(this.renderer, this.windTime);
+        const materials = valleyMaterials(this.renderer, this.weather.uniforms);
         m.valley.updateMatrixWorld(true);
         const meshOf = (name) => {
             // the trees and remains are many meshes, some of them in several places

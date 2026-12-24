@@ -30,6 +30,8 @@
 //   REFRESH=1      prints the drawn frames' gaps too
 //   ALLOC=1        samples the JavaScript heap: bytes allocated per drawn frame
 //   PROFILE=1      prints the functions with the most own time
+//   SETUP='<js>'   runs the script in the page once the game has started, e.g. to try a change
+//                  without rebuilding, or 'wyrmBoard.setWorld(1, 1)' for the world at its busiest
 //   BOARD=0        stops the 3D board, to tell its cost from the interface's
 //
 // Like handperf.mjs, each case stages a practice game, plays a fixed burst of
@@ -350,6 +352,7 @@ async function measure(page, name, scene) {
     await sleep(page, 2500);
     // BOARD=0 stops the 3D board, to tell its cost from the interface's
     if (process.env.BOARD === "0") await page.eval("window.wyrmBoard.setActive(false)");
+    if (process.env.SETUP) await page.eval(process.env.SETUP);
     if (process.env.THROTTLE) await page.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
 
     await page.send("Performance.enable");

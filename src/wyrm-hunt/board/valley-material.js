@@ -9,6 +9,7 @@
 
 import * as THREE from "three";
 import { VALLEY } from "./palette.js";
+import { WIND, windUniforms } from "./weather.js";
 
 /** World units covered by one repeat of the detail texture, and its pixels across. */
 const TILE = 6;
@@ -236,6 +237,12 @@ diffuseColor.rgb = paint * open;
 `;
 
 const SHINE_GROUND = /* glsl */ `
+// cinders still glow deep in the charcoal, and each gust fans them
+if ( vBurnt > 0.01 && cinders > 0.0 ) {
+	float bed = smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
+	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
+	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
+}
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );
 	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
@@ -304,29 +311,31 @@ diffuseColor.rgb = vColor.rgb * vColor.rgb * ( 0.6 + 0.9 * grain );
 float high = 0.03 * grain;
 `;
 
-/** Has the wind move what the model's alpha says, one way over the whole valley. */
+/** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `
-float gust = windTime * 1.3 + position.x * 0.5 + position.z * 0.4;
-transformed += vec3( sin( gust ) + 0.4 * sin( gust * 2.3 ) + 0.5, 0.0, 0.5 * cos( gust * 0.8 ) ) * 0.13 * color.a;
+float gust = gustAt( position.xz );
+float tremble = sin( windTime * 3.4 + position.x * 1.1 + position.z * 0.8 ) + 0.4 * sin( windTime * 7.9 + position.y * 3.0 );
+transformed.xz += downwind * ( windStrength * 0.15 + gust * ( 1.1 + 0.33 * tremble ) ) * 0.13 * color.a;
 `;
 
 /**
  * A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light
- * `shine`, and fades into the mist with `fog`. With `time`, the board's clock as a uniform, the wind moves it.
- * `burns` gives the paint `vBurnt`, how far fire has burnt the place.
+ * `shine`, and fades into the mist with `fog`. With `sways`, the wind moves it. `burns` gives the paint
+ * `vBurnt`, how far fire has burnt the place, and its shine `cinders`, how brightly it still glows. `weather` has the
+ * uniforms of the weather (see weather.js).
  */
-function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>", time = null, burns = false }, parameters) {
+function paintedMaterial(detail, weather, { paint, shine = "", fog = "#include <fog_fragment>", sways = false, burns = false }, parameters) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } });
+        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } }, windUniforms(weather));
         if (burns) {
             shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBurnt = uv.x;");
-            shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;");
+            shader.uniforms.cinders = weather.cinders;
+            shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;\nuniform float cinders;" + WIND);
         }
-        if (time) {
-            shader.uniforms.windTime = time;
-            shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime;").replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY);
+        if (sways) {
+            shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + WIND).replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY);
         }
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
         shader.fragmentShader = shader.fragmentShader
@@ -340,54 +349,50 @@ function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragm
     return material;
 }
 
-/**
- * Has the wind bend an instanced material's tufts and bushes: the more, the higher above the foot of its
- * instance a point lies. `time` is the board's clock, as a uniform. `more(shader)` changes the shader further.
- */
-export function windy(material, time, more) {
-    material.onBeforeCompile = (shader) => {
-        shader.uniforms.windTime = time;
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime;").replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>
-vec3 stands = instanceMatrix[3].xyz;
-float gust = windTime * 1.6 + stands.x * 0.9 + stands.z * 0.7;
-float bend = transformed.y * transformed.y;
+/** Has the wind bend the tufts of grass: the more, the higher above its foot a point lies. A gust lays them down, and shows as it passes over them. */
+const BEND = /* glsl */ `
+#include <begin_vertex>
+vUp = position.y;
+vec3 stands = instanceMatrix[ 3 ].xyz;
+vGust = gustAt( stands.xz );
+float tremble = sin( windTime * 4.1 + stands.x * 2.9 + stands.z * 2.3 ) + 0.5 * sin( windTime * 9.7 + stands.x * 5.0 );
+vec2 blown = downwind * ( 0.15 * windStrength + 1.25 * vGust + 0.12 * ( 0.3 * windStrength + vGust ) * tremble );
+float bend = position.y * position.y;
+transformed.y *= 1.0 - 0.3 * vGust * bend;
 // the instances are turned: the wind blows one way over all of them
-transformed += transpose(mat3(instanceMatrix)) * vec3((sin(gust) + 0.4 * sin(gust * 2.3)) * 0.35, 0.0, cos(gust * 0.8) * 0.2) * bend;`,
-        );
-        more?.(shader);
-    };
-    // the key three.js makes itself does not tell one `more` from another
-    material.customProgramCacheKey = () => "windy" + more;
-    return material;
-}
+transformed += transpose( mat3( instanceMatrix ) ) * vec3( blown.x, 0.0, blown.y ) * bend;
+`;
 
 /** Dry grass: dark at the foot, pale at the tips, and lit from both sides like the ground it stands on. */
-function grassMaterial(time) {
+function grassMaterial(weather) {
     const colours = { grassDark: { value: new THREE.Color(VALLEY.grassDark) }, grassLight: { value: new THREE.Color(VALLEY.grassLight) } };
-    return windy(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), time, (shader) => {
-        Object.assign(shader.uniforms, colours);
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vUp;").replace("#include <begin_vertex>", "vUp = position.y;\n#include <begin_vertex>");
+    const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, colours, windUniforms(weather));
+        const varyings = "\nvarying float vUp;\nvarying float vGust;";
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + varyings + WIND).replace("#include <begin_vertex>", BEND);
         shader.fragmentShader =
             "#undef DOUBLE_SIDED\n" +
             shader.fragmentShader
-                .replace("#include <common>", "#include <common>\nvarying float vUp;\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
-                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp );")
+                .replace("#include <common>", "#include <common>" + varyings + "\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
+                // laid down, it turns its pale sides up
+                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp );")
                 .replace("#include <fog_fragment>", FOG_GRASS);
-    });
+    };
+    material.customProgramCacheKey = () => "grass";
+    return material;
 }
 
 /**
- * The materials of the valley's meshes; `time` is the board's clock, as a uniform. The rock and the
- * remains are drawn with flat faces, so their models need no normals.
+ * The materials of the valley's meshes; `weather` are the uniforms of the board's weather (see weather.js).
+ * The rock and the remains are drawn with flat faces, so their models need no normals.
  */
-export function valleyMaterials(renderer, time) {
+export function valleyMaterials(renderer, weather) {
     const detail = drawDetail(renderer);
     return {
-        grass: grassMaterial(time),
-        ground: paintedMaterial(detail, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burns: true }),
-        cliffs: paintedMaterial(detail, { paint: PAINT_ROCK }, { flatShading: true }),
-        remains: paintedMaterial(detail, { paint: PAINT_REMAINS, time }, { flatShading: true }),
+        grass: grassMaterial(weather),
+        ground: paintedMaterial(detail, weather, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burns: true }),
+        cliffs: paintedMaterial(detail, weather, { paint: PAINT_ROCK }, { flatShading: true }),
+        remains: paintedMaterial(detail, weather, { paint: PAINT_REMAINS, sways: true }, { flatShading: true }),
     };
 }

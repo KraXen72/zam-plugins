@@ -243,6 +243,13 @@ export const SCENES = {
         length: 7,
         views: { front: { eye: [1.2, 2.2, 5.9], at: [0, 1.5, 0] } },
     },
+    weather: {
+        title: "Wind, embers and dust",
+        game: FACE_OFF,
+        moves: [],
+        length: 10,
+        views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, corner: { eye: [6.4, 3.6, 6.6], at: [2.2, 0.3, -0.6] } },
+    },
     game: {
         title: "A turn from the game's camera",
         reel: false,

@@ -26,6 +26,11 @@ const GROUPS = {
 window.bakePictures = async (groups) => {
     const board = window.wyrmBoard;
     board.setActive(false);
+    // the flat board shows no weather, and its valley stands still; an older build (WIDGET_FILE) has none
+    if (board.weather) {
+        for (const effect of Object.keys(board.weather.effects)) board.weather.effects[effect] = false;
+        board.animateWeather(0);
+    }
     showBoard(board);
 
     const result = { pictures: {}, previews: {}, cutOff: [] };

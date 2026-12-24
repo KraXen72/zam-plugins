@@ -50,7 +50,7 @@ uniform Mist mist;`,
         "fog_fragment",
         "gl_FragColor.rgb = mix(",
         `float mistOut = smoothstep( 0.0, 1.0, ( length( vFogAt.xz ) - ${MIST_FROM.toFixed(3)} ) / ${MIST_WIDTH.toFixed(1)} );
-	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * 0.05, mist.time * 0.02 );
+	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * - 0.05, mist.time * - 0.02 );
 	float mistDrift = 0.72 + 0.28 * sin( mistAt.x + 1.7 * sin( mistAt.y * 0.8 ) ) * sin( mistAt.y * 1.3 - mistAt.x * 0.4 );
 	float mistLow = 0.62 * mistDrift * exp( - 0.9 * max( vFogAt.y, 0.0 ) );
 	fogFactor = mistOut * mist.amount * max( fogFactor, mistLow );

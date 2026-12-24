@@ -150,7 +150,7 @@ export const hexMethods = {
             depthWrite: false,
         });
         this.hexes = new THREE.Mesh(hexBands(tiles), material);
-        // before everything else that is see-through: under the figures' shadows and rings
+        // before everything else that is see-through but the dust: under the figures' shadows and rings
         this.hexes.renderOrder = -1;
         this.scene.add(this.hexes);
     },

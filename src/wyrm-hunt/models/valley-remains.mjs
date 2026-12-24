@@ -12,7 +12,7 @@
 
 import * as THREE from "three";
 import { add, clamp, cross, lerp, mix, normalize, scale, smoothstep, sub } from "./field.mjs";
-import { HEXES, POOL, chance, offBoard, poolward } from "./valley-land.mjs";
+import { HEXES, LEEWARD, POOL, chance, offBoard, poolward } from "./valley-land.mjs";
 
 /** Nothing comes closer to the middle of a playable hex than this. */
 const CLEARANCE = 1.1;
@@ -137,9 +137,6 @@ const placed = (at, { turn = 0, pitch = 0, roll = 0, size = 1 } = {}) =>
 const blotched = (colour, seed, by = 0.35) => (p, i) => scale(colour, 1 + by * (chance(seed, i, 3) - 0.5) * 2);
 
 // ---- trees and thorns ------------------------------------------------------------------------
-
-/** The wind has blown this way for as long as the trees have stood. */
-const LEEWARD = [0.94, 0, 0.34];
 
 /**
  * A dead tree with its foot at the origin: a crooked trunk, bent by the wind, and bare branches that
@@ -515,7 +512,7 @@ const PLACES = [
     ...stakes([-4.75, 3.05], [-3.75, 4.25], 5, 121),
     ...stakes([2.6, 5.1], [3.9, 4.65], 4, 131),
 
-    // what burnt with the ground (see SCORCHED in valley.mjs)
+    // what burnt with the ground (see SCORCHED in valley-land.mjs)
     ["stakeBurnt", [4.95, -0.35], { turn: 1.2, pitch: 0.5 }],
     ["stakeBurnt", [-2.75, 4.95], { turn: 2.6, pitch: 0.7 }],
     ["stakeBurnt", [-2.3, 5.25], { turn: -0.6, pitch: 0.3, size: 0.8 }],
