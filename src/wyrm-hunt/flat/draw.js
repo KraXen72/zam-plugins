@@ -10,7 +10,33 @@ const REACH = "58, 134, 186";
 const TARGET = "108, 184, 212";
 const AIMED = "150, 220, 238";
 const HOVER = "214, 207, 192";
-const PICKED = "245, 200, 88";
+const PICKED = "232, 180, 84";
+
+/** The glows that lightHex has shown so far: few, since a pulse passes through few depths. */
+const glowPictures = new Map();
+const GLOW_SIZE = 160;
+
+/** A picture of a hex's glow, seen from straight above and 2 units across (see lightHex). */
+function glowPicture(colour, edge, depth) {
+    const rounded = Math.round(depth * 50) / 50;
+    const key = `${colour} ${edge} ${rounded}`;
+    let picture = glowPictures.get(key);
+    if (picture) return picture;
+    picture = Object.assign(document.createElement("canvas"), { width: GLOW_SIZE, height: GLOW_SIZE });
+    const c = picture.getContext("2d");
+    const pixels = c.createImageData(GLOW_SIZE, GLOW_SIZE);
+    const [red, green, blue] = colour.split(", ").map(Number);
+    for (let i = 0; i < GLOW_SIZE * GLOW_SIZE; i++) {
+        const x = Math.abs((2 * ((i % GLOW_SIZE) + 0.5)) / GLOW_SIZE - 1);
+        const z = Math.abs((2 * (Math.floor(i / GLOW_SIZE) + 0.5)) / GLOW_SIZE - 1);
+        const fromEdge = SQRT3 / 2 - Math.max(z, (z + x * SQRT3) / 2);
+        const strength = edge * Math.min(1, Math.max(0, 1 - fromEdge / rounded));
+        pixels.data.set([red, green, blue, 255 * strength], i * 4);
+    }
+    c.putImageData(pixels, 0, 0);
+    glowPictures.set(key, picture);
+    return picture;
+}
 
 export const drawMethods = {
     /** Draws a frame: the lit hexes and the shadows on the ground, then everything that stands on it. */
@@ -90,14 +116,14 @@ export const drawMethods = {
 
         const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
 
-        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.03, edge: 0.38 });
+        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.45, depth: 0.32 });
         for (const h of view.targetHexes) {
             if (isPicked(h)) continue;
-            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.14, edge: 1, middle: 0.35, from: 0.35 });
-            else this.lightHex(c, h, TARGET, { line: 0.05, edge: 0.92 + 0.04 * pulse, from: 0.44 - 0.16 * pulse });
+            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.05, edge: 1, depth: 0.7 });
+            else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.88, depth: 0.32 + 0.14 * pulse });
         }
-        if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.05, edge: 0.42 });
-        for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.17, edge: 0.6 });
+        if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });
+        for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
 
         for (const i of view.reachDwarves || []) this.drawGroundRing(c, this.dwarves[i], 0.6, "rgba(255, 211, 110, 0.45)");
         for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
@@ -105,10 +131,10 @@ export const drawMethods = {
 
     /**
      * Has a hex glow in the `colour` (its red, green and blue) from its edge inwards, like the 3D board's
-     * (see board/hexes.js): a line `line` wide along the edge, and light of the strength `edge` there, which
-     * falls to `middle` at the share `from` of the way out from the middle.
+     * (see board/hexes.js): light of the strength `edge` at the edge, gone `depth` further in, and a line
+     * `line` wide along it. `inner` draws a second, thin line that far inside.
      */
-    lightHex(c, [q, r], colour, { line, edge, middle = 0, from = 0.5 }) {
+    lightHex(c, [q, r], colour, { line, edge, depth, inner = 0 }) {
         const centre = hexCentre(q, r);
         const trace = (radius) => {
             c.beginPath();
@@ -120,22 +146,31 @@ export const drawMethods = {
             c.closePath();
         };
         const at = this.toScreen(centre.x, 0, centre.z);
-        trace(1);
+        const onGround = (paint) => {
+            c.save();
+            c.translate(at.x, at.y);
+            c.scale(at.unit, at.unit * project(0, 0, 1).y);
+            paint();
+            c.restore();
+        };
+        // a line as wide on the ground whichever way it runs
+        const stroke = (width, alpha) =>
+            onGround(() => {
+                c.lineWidth = width;
+                c.strokeStyle = `rgba(${colour}, ${alpha})`;
+                c.stroke();
+            });
         c.save();
-        c.translate(at.x, at.y);
-        c.scale(at.unit, at.unit * project(0, 0, 1).y);
-        const glow = c.createRadialGradient(0, 0, from, 0, 0, 1);
-        glow.addColorStop(0, `rgba(${colour}, ${middle})`);
-        glow.addColorStop(1, `rgba(${colour}, ${edge})`);
-        c.fillStyle = glow;
-        c.fill();
+        trace(1);
+        c.clip();
+        onGround(() => c.drawImage(glowPicture(colour, edge, depth), -1, -1, 2, 2));
+        // the outer half of it is cut off
+        stroke(2 * line, 0.55);
+        if (inner) {
+            trace(1 - (2 * inner) / SQRT3);
+            stroke(0.02, 0.5);
+        }
         c.restore();
-
-        // the line lies inside the hex: a line of the neighbour's colour lies next to it
-        trace(1 - line / SQRT3);
-        c.lineWidth = line * at.unit;
-        c.strokeStyle = `rgba(${colour}, ${Math.min(1, edge + 0.3)})`;
-        c.stroke();
     },
 
     /** A ring lying on the ground around a figure. */

@@ -13,16 +13,16 @@ const FADE = 0.05;
 
 /** The worn line around every hex, and the colours the hexes glow in. */
 const COLOURS = {
-    lineColour: "#b7a98b",
+    lineColour: "#b9ab8d",
     reachColour: "#2f8fc4",
     targetColour: "#5fb6d6",
     hoverColour: "#ece4d4",
-    pickedColour: "#ffb027",
+    pickedColour: "#e8a02c",
 };
 
 const HEX_VERTEX = /* glsl */ `
-/** The middle of the hex, and its number. */
-attribute vec3 hex;
+/** The middle of the hex, its number, and the number of the one across the edge, its own at the edge of the board. */
+attribute vec4 hex;
 /** 0 on the edge of the hex and 1 on the inside. */
 attribute float inside;
 /** Which side of the line between two hexes this one is on, 1 or -1; 0 at the edge of the board. */
@@ -32,8 +32,10 @@ varying vec4 vGlow;
 varying vec2 vAt;
 varying float vIn;
 varying float vSide;
+varying float vLit;
 void main() {
 	vGlow = glows[ int( hex.z + 0.5 ) ];
+	vLit = min( 1.0, max( dot( vGlow, vec4( 1.0 ) ), dot( glows[ int( hex.w + 0.5 ) ], vec4( 1.0 ) ) ) );
 	// only a hex that glows is painted up to its middle
 	float reach = inside * ( dot( vGlow, vec4( 1.0 ) ) > 0.0 ? ${APOTHEM.toFixed(5)} : ${LINE_REACH.toFixed(2)} );
 	vAt = mix( position.xz, hex.xy, reach / ${APOTHEM.toFixed(5)} );
@@ -55,6 +57,8 @@ varying vec2 vAt;
 /** How far the place is from the nearest edge of its hex. */
 varying float vIn;
 varying float vSide;
+/** How much the hex or the one across the edge glows. */
+varying float vLit;
 
 float chance( vec2 cell ) {
 	uvec2 v = uvec2( ivec2( cell ) + 4096 ) * uvec2( 1664525u, 1013904223u );
@@ -73,8 +77,9 @@ vec3 light = vec3( 0.0 );
 float cover = 0.0;
 /** Lays a colour over what is there; \`dense\` says how much of what lies under it is hidden, the rest shines through. */
 void lay( vec3 colour, float amount, float dense ) {
-	light = light * ( 1.0 - amount * dense ) + colour * amount;
-	cover = 1.0 - ( 1.0 - cover ) * ( 1.0 - amount * dense );
+	float left = 1.0 - min( 1.0, amount * dense );
+	light = light * left + colour * amount;
+	cover = 1.0 - ( 1.0 - cover ) * left;
 }
 /** A line along the edge, \`width\` to each side of where \`off\` is 0. */
 float line( float off, float width, float pixel ) {
@@ -91,14 +96,16 @@ void main() {
 	float grit = noise( vAt * 31.0 );
 	bool outer = vSide == 0.0;
 
-	// the resting line looks trodden into the ground: it wanders, thins and fades from place to place
+	// the resting line looks trodden into the ground: it wanders, thins and fades from place to place. On the
+	// screen it is a quarter to a third as strong as its colour, which takes much less than that in light.
 	float wander = 0.018 * ( noise( vAt * 2.6 + 9.0 ) - 0.5 );
-	float off = abs( outer ? vIn - 0.026 + wander : vIn + wander * vSide );
-	float width = ( outer ? 0.02 : 0.013 ) * ( 0.6 + 0.8 * wear );
-	float rest = line( off, width, pixel ) * ( 0.25 + 0.1 * wear ) * ( 0.65 + 0.6 * grit );
+	float off = abs( outer ? vIn - 0.016 + wander : vIn + wander * vSide );
+	float width = ( outer ? 0.017 : 0.013 ) * ( 0.7 + 0.6 * wear );
+	float rest = line( off, width, pixel + 0.008 ) * ( outer ? 0.21 : 0.145 ) * ( 0.4 + 0.75 * wear ) * ( 0.7 + 0.6 * grit );
 	float near = max( 0.0, 1.0 - vIn / ${LINE_REACH.toFixed(2)} );
-	rest += 0.05 * near * near;
-	lay( lineColour, rest * ( outer ? 1.25 : 1.0 ), 1.0 );
+	rest += 0.025 * near * near;
+	// it gives way to a glow on either side of it
+	lay( lineColour, rest * ( 1.0 - vLit ), 1.0 );
 
 	// the glows lie on uneven ground
 	float uneven = 0.72 + 0.3 * wear + 0.26 * grit;
@@ -108,15 +115,15 @@ void main() {
 	float hover = vGlow.z - aimed;
 	float picked = vGlow.w;
 
-	lay( reachColour, reached * uneven * ( 0.42 * line( vIn, 0.017, pixel ) + 0.22 * glow( 0.3 ) ), 0.8 );
+	lay( reachColour, reached * uneven * ( 0.4 * line( vIn, 0.017, pixel ) + 0.23 * glow( 0.3 ) ), 0.8 );
 	// a target breathes: its light swells from the edge towards the middle and draws back
-	lay( targetColour, target * uneven * ( 0.6 * line( vIn, 0.03, pixel ) + ( 0.55 + 0.02 * pulse ) * glow( 0.36 + 0.18 * pulse ) ), 0.5 );
-	// under the pointer it holds still and fills
-	lay( targetColour, aimed * uneven * ( 0.95 * line( vIn, 0.06, pixel ) + 1.05 * glow( 0.75 ) + 0.2 ), 0.5 );
-	lay( hoverColour, hover * uneven * ( 0.44 * line( vIn, 0.026, pixel ) + 0.18 * glow( 0.32 ) ), 0.4 );
-	// a picked hex has a solid band round it, and a thin line inside that
-	float band = line( vIn, 0.095, pixel ) + 0.6 * line( abs( vIn - 0.155 ), 0.012, pixel );
-	lay( pickedColour, picked * uneven * ( band + 0.42 * glow( 0.42 ) ), 0.6 );
+	lay( targetColour, target * uneven * ( 0.42 * line( vIn, 0.026, pixel ) + 0.6 * glow( 0.3 + 0.12 * pulse ) ), 0.5 );
+	// under the pointer it holds still and fills, but for the ground in the middle
+	lay( targetColour, aimed * uneven * ( 0.6 * line( vIn, 0.05, pixel ) + 1.3 * glow( 0.62 ) ), 0.5 );
+	lay( hoverColour, hover * uneven * ( 0.34 * line( vIn, 0.024, pixel ) + 0.18 * glow( 0.32 ) ), 0.4 );
+	// a picked hex has a second, thin line inside the first
+	float lines = 0.5 * line( vIn, 0.042, pixel ) + 0.5 * line( abs( vIn - 0.14 ), 0.01, pixel + 0.006 );
+	lay( pickedColour, picked * uneven * ( lines + 0.9 * glow( 0.46 ) ), 0.7 );
 
 	gl_FragColor = vec4( light, cover );
 }`;
@@ -226,20 +233,21 @@ function hexBands(tiles) {
     const inside = [];
     const side = [];
     const index = [];
-    const isBoard = new Set(tiles.map((t) => t.q + "," + t.r));
+    const numbers = new Map(tiles.map((t, number) => [t.q + "," + t.r, number]));
     // the neighbour across the edge from corner k to corner k + 1
     const across = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
     tiles.forEach(({ q, r }, number) => {
         const { x, z } = hexCentre(q, r);
         across.forEach(([dq, dr], k) => {
+            const next = numbers.get(q + dq + "," + (r + dr));
             const first = inside.length;
             for (const at of [0, 1]) {
                 for (const corner of [k, k + 1]) {
                     const angle = (corner * Math.PI) / 3;
                     position.push(x + Math.cos(angle), 0.012, z + Math.sin(angle));
-                    hex.push(x, z, number);
+                    hex.push(x, z, number, next ?? number);
                     inside.push(at);
-                    side.push(!isBoard.has(q + dq + "," + (r + dr)) ? 0 : k < 3 ? 1 : -1);
+                    side.push(next === undefined ? 0 : k < 3 ? 1 : -1);
                 }
             }
             index.push(first, first + 2, first + 1, first + 1, first + 2, first + 3);
@@ -247,7 +255,7 @@ function hexBands(tiles) {
     });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-    geometry.setAttribute("hex", new THREE.Float32BufferAttribute(hex, 3));
+    geometry.setAttribute("hex", new THREE.Float32BufferAttribute(hex, 4));
     geometry.setAttribute("inside", new THREE.Float32BufferAttribute(inside, 1));
     geometry.setAttribute("side", new THREE.Float32BufferAttribute(side, 1));
     geometry.setIndex(index);
