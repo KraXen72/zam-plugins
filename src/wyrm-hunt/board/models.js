@@ -537,15 +537,15 @@ const BEARD_TUCK = { below: 0.3, behind: 0.6, pull: 0.6 };
 export const WORN_NET = "worn-net";
 
 /**
- * The Netter's throwing net, worn like a cloak so it is clear who throws it: two cords hold it on
- * his shoulders, and it spreads behind him down to stone weights at his knees, in larger meshes
- * than the net that lands on the dragon (see buildNet), which still show at the board's distance.
- * It flares wider than he is, to show from the front too. One mesh, in units of the chest bone.
+ * The Netter's throwing net, worn like a cloak so it is clear who throws it: it spreads behind him
+ * from his shoulders down to stone weights at his knees, in larger meshes than the net that lands
+ * on the dragon (see buildNet), which still show at the board's distance. One mesh, in units of the
+ * chest bone.
  */
 function addWornNet(bones) {
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
-    const MESHES = 6; // meshes across
-    const ROPE = 0.021;
+    const MESHES = 5; // meshes across
+    const ROPE = 0.019;
     const random = seededRandom(11);
     const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -553,9 +553,9 @@ function addWornNet(bones) {
     const knotAt = (across, down) => {
         const angle = across * (1.2 + 0.18 * down);
         // it hangs in folds, and sags between his shoulders
-        const fold = 0.05 * down * Math.cos(across * 10 + 0.6);
-        const wide = 0.37 + 0.36 * down ** 0.85 + fold;
-        const deep = 0.335 + 0.3 * down ** 0.75 + fold;
+        const fold = 0.06 * down * Math.cos(across * 10 + 0.6);
+        const wide = 0.37 + 0.33 * down ** 0.85 + fold;
+        const deep = 0.335 + 0.2 * down ** 0.7 + fold;
         const y = 0.27 - 0.9 * down - 0.05 * Math.cos((across * Math.PI) / 2) * (1 - down) - 0.05 * down * Math.abs(across);
         const loose = () => (random() - 0.5) * 0.035 * smooth(Math.min(1, down * 2));
         return new THREE.Vector3(Math.sin(angle) * wide + loose(), y + loose(), -Math.cos(angle) * deep);
@@ -566,23 +566,35 @@ function addWornNet(bones) {
         return Array.from({ length: count }, (_, k) => knotAt(((k + (row % 2) * 0.5) / MESHES) * 2 - 1, row / ROWS));
     });
 
+    // no rope of it is tight
+    const sagging = (a, b) => a.clone().lerp(b, 0.5).add(new THREE.Vector3((random() - 0.5) * 0.02, -0.022, 0));
+
     const net = netGeometry();
     for (let row = 0; row < ROWS; row++) {
         const shift = row % 2 ? 0 : -1;
         rows[row].forEach((knot, k) => {
-            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) net.rope([knot, next], ROPE, 3);
+            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) net.rope([knot, sagging(knot, next), next], ROPE, 3);
         });
     }
     // the edges: a cord along the shoulders, down both sides and round the hem
     const sides = [0, -1].map((at) => rows.filter((_, row) => row % 2 === 0 || row === ROWS).map((knots) => knots.at(at)));
     for (const knots of [rows[0], rows[ROWS], ...sides]) net.rope(knots, ROPE * 1.35, 4);
-    // over his shoulders and under his beard
+    // two strips of it hang forward over his shoulders and hold it there, so it shows from the front too
     for (const side of [-1, 1]) {
-        const corner = rows[0].at(side < 0 ? 0 : -1);
-        net.rope([corner, ...[[0.235, 0.335, -0.05], [0.185, 0.29, 0.13], [0.11, 0.13, 0.285]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.5, 4);
+        const strip = [[0.312, 0.02, 0.15], [0.225, 0.2, 0.15], [0.07, 0.295, 0.155], [-0.09, 0.305, 0.165]].map(([y, z, x], row) =>
+            [0, 1].map((outer) => new THREE.Vector3(side * (x + outer * 0.17), y - outer * (0.03 + 0.015 * row), z - outer * 0.075)),
+        );
+        const behind = side < 0 ? rows[0] : [...rows[0]].reverse();
+        for (const outer of [0, 1]) net.rope([behind[1 - outer], ...strip.map((knots) => knots[outer])], ROPE * 1.2, 3);
+        for (let row = 0; row < strip.length - 1; row++) {
+            const corners = [...strip[row], ...strip[row + 1]];
+            const middle = corners.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(0.25);
+            middle.z += 0.015;
+            for (const corner of corners) net.rope([corner, middle], ROPE, 3);
+        }
+        for (const knot of strip.at(-1)) net.stone(knot, 0.042, STONE);
     }
-    rows.slice(0, ROWS).flat().forEach((knot) => net.lump(knot, ROPE * 1.9, new THREE.OctahedronGeometry(1), WORN_ROPE.clone().multiplyScalar(0.8)));
-    rows[ROWS].forEach((knot) => net.lump(knot, 0.062 + 0.012 * random(), new THREE.IcosahedronGeometry(1), new THREE.Color("#77726a").multiplyScalar(0.8 + 0.4 * random())));
+    rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random(), STONE));
 
     const worn = new THREE.Mesh(net.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     worn.name = WORN_NET;
@@ -590,9 +602,11 @@ function addWornNet(bones) {
 }
 
 /** Tarred and muddy, darker than the ropes of the net in the air. */
-const WORN_ROPE = new THREE.Color("#a08a62");
+const WORN_ROPE = new THREE.Color("#756850");
+/** The weights at its hem. */
+const STONE = new THREE.Color("#77726a");
 
-/** Collects ropes and lumps, each in a colour of its own, for one geometry. */
+/** Collects ropes and stones, each in a colour of its own, for one geometry. */
 function netGeometry() {
     const [positions, normals, colours, index] = [[], [], [], []];
     const random = seededRandom(5);
@@ -603,31 +617,36 @@ function netGeometry() {
         colours.push(r, g, b);
     };
     return {
-        /** A rope of `sides` sides through `points`, open at its ends. */
+        /** A twisted rope of `sides` sides through `points`, open at its ends and thicker and darker there, where it is knotted. */
         rope(points, radius, sides) {
-            const colour = WORN_ROPE.clone().multiplyScalar(0.7 + 0.45 * random());
+            const tone = 0.75 + 0.5 * random();
             const first = positions.length / 3;
+            const last = points.length - 1;
             points.forEach((p, i) => {
-                const ahead = points[Math.min(points.length - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+                const ahead = points[Math.min(last, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
                 const turn = new THREE.Quaternion().setFromUnitVectors(up, ahead);
+                const isKnot = i === 0 || i === last;
+                const colour = WORN_ROPE.clone().multiplyScalar(isKnot ? 0.5 * tone : tone);
                 for (let k = 0; k < sides; k++) {
-                    const angle = (k / sides) * Math.PI * 2;
+                    const angle = ((k + i * 0.5) / sides) * Math.PI * 2;
                     const n = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)).applyQuaternion(turn);
-                    vertex(p.clone().addScaledVector(n, radius), n, colour);
+                    vertex(p.clone().addScaledVector(n, isKnot ? radius * 1.6 : radius), n, colour);
                 }
             });
-            for (let i = 0; i < points.length - 1; i++)
+            for (let i = 0; i < last; i++)
                 for (let k = 0; k < sides; k++) {
                     const [a, b] = [first + i * sides + k, first + i * sides + ((k + 1) % sides)];
                     index.push(a, b + sides, a + sides, a, b, b + sides);
                 }
         },
-        /** `shape`, a geometry of radius 1, as large as `radius` at `centre`. */
-        lump(centre, radius, shape, colour) {
-            const { position, normal } = shape.attributes;
+        /** A rough stone about `radius` large at `centre`. */
+        stone(centre, radius, colour) {
+            const tone = colour.clone().multiplyScalar(0.8 + 0.4 * random());
+            const { position, normal } = new THREE.IcosahedronGeometry(radius).attributes;
+            const squash = new THREE.Vector3(1, 0.8 + 0.4 * random(), 0.75 + 0.2 * random());
             for (let i = 0; i < position.count; i++) {
                 index.push(positions.length / 3);
-                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiplyScalar(radius).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
+                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), tone);
             }
         },
         build() {
