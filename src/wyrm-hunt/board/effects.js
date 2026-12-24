@@ -32,7 +32,7 @@ export const IMPACTS = {
     /** Steel, or a bolt, in the dragon's hide. The scales must clear the dragon and its base to show from the game's camera. */
     hide: [
         { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
-        { kind: scale, count: 16, speed: [1.3, 3.6], up: [1.4, 3.6], spread: 2.4 },
+        { kind: scale, count: 16, speed: [1.8, 4.2], up: [1.6, 3.8], spread: 1.9 },
     ],
     /** The dragon's teeth in a dwarf. */
     teeth: [{ kind: blood, count: 13, speed: [0, 1], up: [0.6, 2.2], spread: 1.9 }],

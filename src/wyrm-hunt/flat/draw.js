@@ -102,9 +102,9 @@ export const drawMethods = {
         }
     },
 
-    /** A widening ring around a dwarf, for "pick one of these". */
+    /** A widening ring around a dwarf, for "pick one of these"; for less motion it only fades. */
     drawPulse(c, { figure }, progress) {
-        this.drawGroundRing(c, figure, 0.5 + 0.9 * progress, `rgba(127, 224, 255, ${0.9 * (1 - progress)})`);
+        this.drawGroundRing(c, figure, 0.5 + 0.9 * (lessMotion() ? 0.5 : progress), `rgba(127, 224, 255, ${0.9 * (1 - progress)})`);
     },
 
     /** Lights the hexes the player can pick, points at, or could reach. */

@@ -36,7 +36,7 @@ export const PARTICLES = {
     stone: { shape: STONE, colours: [VALLEY.stoneColour, VALLEY.mudLight, VALLEY.rockLight], size: [0.018, 0.04], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
     blood: { shape: DROP, colours: ["#7a100b", "#5c0a07", "#96190f"], size: [0.01, 0.024], grows: 1, life: [0.6, 1.4], gravity: 9.8, drag: 0.4, bounces: 0, spin: 0, alpha: 1 },
     // the colour of horn, or nobody would see them before the red hide
-    scale: { shape: SCALE, colours: ["#e0b67c", "#b98a54", "#efd3a4"], size: [0.04, 0.074], grows: 1, life: [1.1, 2], gravity: 6.5, drag: 1.1, bounces: 0.3, spin: 15, alpha: 1 },
+    scale: { shape: SCALE, colours: ["#dcc196", "#aa8860", "#ead9b6"], size: [0.055, 0.096], grows: 1, life: [0.9, 1.6], gravity: 7.5, drag: 1.4, bounces: 0.3, spin: 15, alpha: 1 },
     scrap: { shape: SCRAP, colours: ["#7d5540", "#5a3d2e", "#96705a"], size: [0.04, 0.085], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
 };
 for (const kind of Object.values(PARTICLES)) kind.colours = kind.colours.map((colour) => new THREE.Color(colour).toArray());
@@ -205,7 +205,7 @@ void main() {
 		if ( shape == ${DROP}.0 ) wide.x = min( wide.x, ${ROUND}.0 * place.w );
 	} else if ( shape != ${PUFF}.0 ) {
 		// tumbling, it shows its edge and its face in turn
-		wide.y *= ( shape == ${SPLINTER}.0 ? 0.19 : shape == ${SCRAP}.0 ? 0.42 : 0.8 ) * mix( shape == ${STONE}.0 ? 0.8 : 0.4, 1.0, vFacing );
+		wide.y *= ( shape == ${SPLINTER}.0 ? 0.19 : shape == ${SCRAP}.0 ? 0.42 : shape == ${SCALE}.0 ? 0.7 : 0.8 ) * mix( shape == ${STONE}.0 ? 0.8 : 0.4, 1.0, vFacing );
 	}
 	if ( shape != ${PUFF}.0 ) wide = max( wide, vec2( ${LEAST_PIXELS} * pixel * - seen.z ) * min( 1.0, place.w * 90.0 ) );
 	float c = cos( turn );
@@ -254,17 +254,20 @@ void main() {
 		gl_FragColor = vec4( vTint.rgb * cooled * core * vTint.a, 0.0 );
 	} else {
 		float edge = 1.0 - from;
+		// its lower side is in the shade, and it flashes as it turns
+		float lit = 0.75 + 0.55 * vRises + 0.45 * vFacing * vFacing;
 		if ( vShape == ${SPLINTER}.0 ) edge = min( 1.0 - abs( vOn.x ), 1.0 - 0.75 * vOn.x * vOn.x - abs( vOn.y ) );
 		else if ( vShape != ${DROP}.0 ) {
 			float around = atan( vOn.y, vOn.x );
-			// a scale comes to a point, a stone has corners, a scrap is torn off a wing
-			if ( vShape == ${SCALE}.0 ) edge = 1.0 - from * ( 1.0 + 0.4 * smoothstep( 0.3, 1.6, abs( around ) ) );
-			else if ( vShape == ${STONE}.0 ) edge = 0.86 - from + 0.08 * ( sin( around * 3.0 + vSeed.x ) + 0.6 * sin( around * 5.0 + vSeed.y ) );
+			// a scale has a broad, dark root and curved sides that meet in a point; a stone has corners, a scrap is torn off a wing
+			if ( vShape == ${SCALE}.0 ) {
+				float along = ( vOn.x + 0.8 ) / 1.8;
+				edge = min( vOn.x + 0.8 - 0.5 * vOn.y * vOn.y, 0.85 * ( 1.0 - along * along ) - abs( vOn.y ) );
+				lit = ( 0.85 + 0.45 * vRises + 0.4 * vFacing * vFacing ) * mix( 0.5, 1.0, smoothstep( -0.6, -0.1, vOn.x ) );
+			} else if ( vShape == ${STONE}.0 ) edge = 0.86 - from + 0.08 * ( sin( around * 3.0 + vSeed.x ) + 0.6 * sin( around * 5.0 + vSeed.y ) );
 			else edge = 0.8 - from + 0.5 * ( noise( vOn * 4.0 + vSeed ) - 0.5 ) + 0.1 * sin( vOn.x * 9.0 + vSeed.x );
 		}
 		float solid = smoothstep( 0.0, max( fwidth( edge ), 0.02 ), edge );
-		// its lower side is in the shade, and it flashes as it turns
-		float lit = 0.75 + 0.55 * vRises + 0.45 * vFacing * vFacing;
 		gl_FragColor = vec4( vTint.rgb * lit * solid, solid );
 	}
 	#include <tonemapping_fragment>

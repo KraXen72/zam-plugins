@@ -84,9 +84,9 @@ describe("IMPACTS", () => {
         afterEach(() => (motion.isLess = false));
 
         it.each(Object.keys(IMPACTS))("%s: less than half as much flies, but something, and nothing flashes", (name) => {
-            const flying = () => {
+            const flying = (share) => {
                 const here = board();
-                here.impact(name, AT, TOWARD);
+                here.impact(name, AT, TOWARD, share);
                 const { count, data } = here.particles;
                 return { count, largest: Math.max(...Array.from({ length: count }, (_, i) => data[i * 16 + 3])) };
             };
@@ -94,7 +94,8 @@ describe("IMPACTS", () => {
             motion.isLess = true;
             const fewer = flying();
 
-            expect(fewer.count).toBeGreaterThan(0);
+            // also where only a part of it flies
+            expect(flying(0.4).count).toBeGreaterThan(0);
             expect(fewer.count).toBeLessThan(all.count / 2);
             // the flash is by far the largest thing that a guard sends off
             if (IMPACTS[name].some(({ kind }) => kind === PARTICLES.flash)) expect(fewer.largest).toBeLessThan(PARTICLES.flash.size[0]);
