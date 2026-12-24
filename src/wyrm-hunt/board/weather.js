@@ -147,9 +147,10 @@ void main() {
 	vRagged = vec2( along * 1.3 - windTime * 0.5, position.y * size.y * 4.5 + 0.6 * along ) + lot.xw * 60.0;
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
 		* ( 0.35 + 0.65 * gustAt( middle ) )
-		* mix( 0.3, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
+		* mix( 0.24, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
 	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
-	vec3 place = vec3( at.x, ground.r + 0.05 + 0.1 * arch, at.y );
+	// over the pool it stays as high as the bank, which would cut it off
+	vec3 place = vec3( at.x, max( ground.r, 0.0 ) + 0.06 + 0.1 * arch, at.y );
 	// seen along the ground, a strip would be a hard line
 	vThick *= smoothstep( 0.05, 0.65, normalize( cameraPosition - place ).y );
 	gl_Position = projectionMatrix * viewMatrix * vec4( place, 1.0 );
@@ -177,13 +178,13 @@ void main() {
 	float dust = smoothstep( 0.0, 0.5, ragged - 0.64 + 0.4 * edge ) * smoothstep( 0.0, 0.7, edge ) * vThick;
 	// and it has gaps along its length
 	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.56 * dust );
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.7 * dust );
 }`,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
     });
-    // under the hexes' lines (see hexes.js) and the figures' shadows, which stay as clear as without it
+    // under the hexes' lines (see hexes.js) and the figures' shadows: it never covers them
     return weatherMesh(copies(WISPS, 14, 4, 501), material, -2);
 }
 
