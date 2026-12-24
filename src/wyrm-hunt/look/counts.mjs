@@ -9,6 +9,8 @@
 //   jolts    the five hardest jolts of every film scene (JOLTS=5 of anim/film.mjs)
 //   check    the faults of every clip of the dragon (`check` of anim/run.mjs)
 //
+// `jolts` and `check` always measure this checkout, whatever WIDGET_FILE says.
+//
 // Times mean something only next to those of another build on the same computer (WIDGET_FILE=<its
 // widget.html>), taken in turn with nothing else running. `start`, `frames` and `alloc` need the
 // graphics card (WYRM_GPU=1).
@@ -19,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openHarness } from "../anim/run.mjs";
 import { launchBrowser, usesGraphicsCard } from "../browser.mjs";
-import { DESKTOP, serveWidget } from "../jig.mjs";
+import { DESKTOP, root, serveWidget } from "../jig.mjs";
 import { eachStill } from "./still.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -143,7 +145,10 @@ async function frames() {
                 scriptMs: numberIn(part, /\(([\d.]+) per drawn frame\)/),
             };
         });
-        return { medianMs: summary(runs.map((r) => r.medianMs)), runs };
+        // the board lowers its resolution when it is slow: times compare only at the same one
+        const resolutions = [...new Set(runs.map((r) => r.resolution))].sort((a, b) => a - b);
+        const at = (resolution) => runs.filter((r) => r.resolution === resolution).map((r) => r.medianMs);
+        return { medianMs: Object.fromEntries(resolutions.map((r) => [`at resolution ${r}`, { ...summary(at(r)), runs: at(r).length }])), runs };
     };
     return { camera: of("camera"), action: of("action") };
 }
@@ -173,7 +178,8 @@ async function hand() {
 }
 
 async function jolts() {
-    const text = await run("anim/film.mjs", [], { JOLTS: "5" });
+    // film.mjs takes OUT for a folder of its own, and leaves its page there
+    const text = await run("anim/film.mjs", [], { JOLTS: "5", OUT: join(root, "_artifacts", "film") });
     const scenes = {};
     let scene = null;
     for (const line of text.split(/\r?\n/)) {

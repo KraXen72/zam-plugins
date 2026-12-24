@@ -32,7 +32,7 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm phoneperf:wyrm-hunt [case ...]` | The same kind of measurement in the browser of a connected Android phone. The one-time setup is in the script's header. |
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
 
-The commands that draw use a software renderer, which works everywhere but needs minutes. `WYRM_GPU=1` draws on the graphics card instead (on Windows). Run `handperf` without it: its budgets are the software renderer's. `WIDGET_FILE=<path>` has the commands that open the built widget open another one.
+The commands that draw use a software renderer, which works everywhere but needs minutes. `WYRM_GPU=1` draws on the graphics card instead (on Windows). Run `handperf` without it: its budgets are the software renderer's. `WIDGET_FILE=<path>` has the commands that open the built widget open another one; those that draw the models or clips by themselves still show this checkout.
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 

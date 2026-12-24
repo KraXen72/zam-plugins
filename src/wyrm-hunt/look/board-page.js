@@ -10,7 +10,8 @@ const MOMENT = 1000;
 /**
  * Stops the board at the same moment every time: whatever is still going on is over, the figures
  * have turned to each other, and they breathe in step with a clock of their own. It then stands
- * still at its full resolution, until something draws it again.
+ * still at its full resolution, until something draws it again. Whatever moves on the board by
+ * another clock than board.time or a figure's mixer has to be set here too, or no two pictures of it agree.
  */
 function settle(board) {
     const { renderer, composer, resolution, dragon, dwarves } = board;
@@ -117,7 +118,8 @@ function figureMask(board) {
     };
     // pure red, green and blue come through every step of the drawing unchanged
     const paint = ([r, g, b]) => {
-        const material = new Material({ fog: false, toneMapped: false });
+        // three.js's DoubleSide: the hide and the cloth show their backs too
+        const material = new Material({ fog: false, toneMapped: false, side: 2 });
         material.color.setRGB(r, g, b);
         return material;
     };

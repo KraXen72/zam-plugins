@@ -17,8 +17,8 @@
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
-//     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines` and the
-//                         proportions always show this checkout's models.
+//     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, the
+//                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
 //
 // The widget must be built first (pnpm build:wyrm-hunt).
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -145,7 +145,7 @@ async function measure(browser, out) {
 
     for (const [name, d] of Object.entries(figures.dwarves))
         console.log(
-            `${name}: ${d.heads.toFixed(1)} heads tall, shoulders ${d.shoulders.toFixed(2)} of his height, ` +
+            `${name}: ${d.heads.toFixed(1)} heads tall (chin at ${d.chin.toFixed(2)}, top at ${d.top.toFixed(2)}, headgear included), shoulders ${d.shoulders.toFixed(2)} of his height, ` +
                 `head ${percent(d.headShare.withoutGear)} of the figure from the game's camera (${percent(d.headShare.withGear)} with what he carries), ` +
                 `${d.triangles} triangles, ${d.draws} draws, ${d.skeletons} skeleton${d.skeletons === 1 ? "" : "s"}`,
         );

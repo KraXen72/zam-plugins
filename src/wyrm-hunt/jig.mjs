@@ -88,7 +88,7 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
     st.dragon.pos = pieces.dragon;
     st.dragon.netted = !!netted;
     st.dragon.w = wounds;
-    st.dwarves = pieces.dwarves.map((pos, i) => ({ pos, hp: health[i], alive: true }));
+    st.dwarves = pieces.dwarves.map((pos, i) => ({ pos, hp: health[i], alive: health[i] > 0 }));
     g.log = log;
     w.refresh();
 }
@@ -96,7 +96,7 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
 /**
  * Stages `scene` in the page's open practice game: `side` plays with `hand` and the computer holds
  * `foeHand` (card specs; none: what it was dealt), the figures stand on `pieces`, the dragon has
- * `wounds` per area and may be `netted`, the dwarves have `health` left, and `pending` is an
+ * `wounds` per area and may be `netted`, the dwarves have `health` left (0: dead), and `pending` is an
  * attack waiting for its answer.
  */
 export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending, netted, wounds = [0, 0, 0, 0], health = DWARF_INFO.map((d) => d.hp) }) {

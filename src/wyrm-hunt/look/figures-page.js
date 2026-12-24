@@ -201,13 +201,13 @@ function kindOfBone(bone) {
     return BODY;
 }
 
-/** What a mesh without a skeleton of its own belongs to: the net, or whatever the bone it hangs from does. */
-function kindOfRigid(mesh) {
+/** What a whole mesh belongs to: the net, or what the bone it hangs from does. Null when each of its vertices has bones of its own. */
+function kindOfMesh(mesh) {
     for (let o = mesh; o; o = o.parent) {
         if (o.name === WORN_NET) return GEAR;
         if (o.isBone) return kindOfBone(o);
     }
-    return BODY;
+    return mesh.isSkinnedMesh ? null : BODY;
 }
 
 /** The bone with the most weight on vertex `v`. */
@@ -242,17 +242,28 @@ function cost(figure) {
     return { triangles, draws: calls, skeletons: skeletons.size };
 }
 
-/** How many heads tall dwarf i is, from his soles to his crown; `chin` is the lowest point of his head in the pose he was modelled in. */
+/**
+ * How many heads tall dwarf i is, in the pose he was modelled in. The crown of his bare head should
+ * stand DWARF_HEIGHT above his soles; under a helmet or a hood nothing shows whether it does, so
+ * `top` and `chin` say where the head with all that is on it ends.
+ */
 function headsTall(i) {
     const { figure, root } = dwarf(i, true);
     const soles = root.getWorldPosition(new THREE.Vector3()).y;
-    let chin = Infinity;
-    eachSkinnedVertex(figure, (point, bone) => kindOfBone(bone) === HEAD && (chin = Math.min(chin, point.y - soles)));
-    // his crown stands DWARF_HEIGHT above his soles; crests and horns may rise above it
-    return { heads: DWARF_HEIGHT / (DWARF_HEIGHT - chin), chin };
+    let [chin, top] = [Infinity, -Infinity];
+    eachSkinnedVertex(figure, (point, bone) => {
+        if (kindOfBone(bone) !== HEAD) return;
+        chin = Math.min(chin, point.y - soles);
+        top = Math.max(top, point.y - soles);
+    });
+    return { heads: DWARF_HEIGHT / (DWARF_HEIGHT - chin), chin, top };
 }
 
-/** How wide dwarf i is at his shoulders in his idle stance, as a share of his height: along the line through his shoulder joints, since he stands half turned. */
+/**
+ * How wide dwarf i is at the height of his shoulders in his idle stance, as a share of his height:
+ * his armour, and his arms as far as they are up there. It is taken along the line through his
+ * shoulder joints, since he stands half turned.
+ */
 function shoulderShare(i) {
     const { root } = dwarf(i);
     const [left, right] = ["upperarml", "upperarmr"].map((name) => root.getObjectByName(name).getWorldPosition(new THREE.Vector3()));
@@ -260,11 +271,8 @@ function shoulderShare(i) {
     const across = left.clone().sub(right).normalize();
     let [least, most] = [Infinity, -Infinity];
     eachSkinnedVertex(root, (point, bone) => {
-        // the forearms hang further out, and may be held up in front
-        if (!/^(chest|spine|upperarm)/.test(bone.name)) return;
-        point.sub(middle);
-        const along = point.dot(across);
-        if (point.addScaledVector(across, -along).length() > 0.13) return;
+        if (kindOfBone(bone) === HEAD || Math.abs(point.y - middle.y) > 0.07) return;
+        const along = point.sub(middle).dot(across);
         least = Math.min(least, along);
         most = Math.max(most, along);
     });
@@ -273,8 +281,8 @@ function shoulderShare(i) {
 
 /**
  * How much of dwarf i is head and headgear from the game's camera, averaged over his front, side
- * and back: of everything that shows, and of the figure without what it carries. Each vertex counts to the
- * bone that moves it most.
+ * and back: with what he carries, and with that taken away. Each vertex counts to the bone that
+ * moves it most.
  */
 function headShare(i) {
     const { root } = dwarf(i);
@@ -284,7 +292,8 @@ function headShare(i) {
     const scene = flatScene(
         root,
         (mesh) => {
-            if (!mesh.isSkinnedMesh) return plain[kindOfRigid(mesh)];
+            const kind = kindOfMesh(mesh);
+            if (kind !== null) return plain[kind];
             const count = mesh.geometry.attributes.position.count;
             const data = new Float32Array(count * 3);
             for (let v = 0; v < count; v++) colours[kindOfBone(strongestBone(mesh, v))].toArray(data, v * 3);
@@ -298,18 +307,22 @@ function headShare(i) {
     renderer.setSize(size, size);
     const gl = renderer.getContext();
     const pixels = new Uint8Array(size * size * 4);
-    const seen = [0, 0, 0];
-    for (const [, turn] of TURNS) {
-        renderer.render(scene, gameCamera(turn, 1));
-        gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-        for (let k = 0; k < pixels.length; k += 4) {
-            const [r, g, b] = [pixels[k], pixels[k + 1], pixels[k + 2]];
-            const most = Math.max(r, g, b);
-            if (most > 100) seen[most === r ? HEAD : most === g ? BODY : GEAR]++;
+    const shareNow = () => {
+        const seen = [0, 0, 0];
+        for (const [, turn] of TURNS) {
+            renderer.render(scene, gameCamera(turn, 1));
+            gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            for (let k = 0; k < pixels.length; k += 4) {
+                const [r, g, b] = [pixels[k], pixels[k + 1], pixels[k + 2]];
+                const most = Math.max(r, g, b);
+                if (most > 100) seen[most === r ? HEAD : most === g ? BODY : GEAR]++;
+            }
         }
-    }
-    const [head, body, gear] = seen;
-    return { withGear: head / (head + body + gear), withoutGear: head / (head + body) };
+        return seen[HEAD] / (seen[HEAD] + seen[BODY] + seen[GEAR]);
+    };
+    const withGear = shareNow();
+    root.traverse((o) => o.isMesh && kindOfMesh(o) === GEAR && (o.visible = false));
+    return { withGear, withoutGear: shareNow() };
 }
 
 const round = (value) => (typeof value === "number" ? +value.toFixed(3) : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, round(v)])));

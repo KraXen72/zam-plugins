@@ -1,6 +1,6 @@
 // Plays the built widget once through: a practice game for each side on each board, from the start
-// hand to one move of every kind, with real clicks. It fails on an error in the page, on a move
-// that is not taken, and on a board that never comes to rest.
+// hand to one move of every kind and a victory, with real clicks. It fails on an error in the page, on
+// a move that is not taken, on a board that never comes to rest, and on one that draws nothing.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DESKTOP, DRAGON, DWARVES, cardIds, openScene, serveWidget, stageScene } from "../jig.mjs";
@@ -24,8 +24,8 @@ const biteOnWarden = { attacker: DRAGON, defender: DWARVES, k: "bite", by: [], h
  * The moves of each side. `hand` is what the player holds; the first card is played, with its
  * option number `option` if it has two to choose from, on the hexes `taps`. `press` clicks
  * buttons instead, one after another, for the move `act` of the rules, and `pending` is the attack
- * a move answers. `foeHand` is the computer's hand: with a Shield or Guard in it, it is asked
- * whether to block.
+ * a move answers. `foeHand` is a hand for the computer with a Shield or Guard in it: it has to be
+ * asked whether to block. A move that `wins` ends the game.
  */
 const MOVES = {
     [DRAGON]: {
@@ -38,7 +38,7 @@ const MOVES = {
         guard: { hand: ["guard"], pending: strikeOnDragon, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
         "draw and discard": { hand: ["guard", "move 2", "flight", "bite 3", "fire 2", "fire 1"], press: DRAW_AND_DISCARD, act: { t: "discard" } },
         "break free": { hand: ["guard"], netted: true, press: [".tray .btn.primary"], act: { t: "breakfree" } },
-        "the last bite": { hand: ["bite 3"], taps: [[0, 1]], health: [5, 3, 4] },
+        "the last bite": { hand: ["bite 3"], taps: [[0, 1]], health: [0, 3, 0], wins: true },
     },
     [DWARVES]: {
         step: { hand: ["step 1/shield"], taps: [[0, 1], [1, 1]] },
@@ -51,7 +51,7 @@ const MOVES = {
         shield: { hand: ["shield"], pending: biteOnWarden, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
         fury: { hand: ["shield"], press: [".btn.fury"], act: { t: "fury" } },
         "draw and discard": { hand: ["shield", "march 1", "strike 1", "strike 2", "rally 1", "crossbow 1"], press: DRAW_AND_DISCARD, act: { t: "discard" } },
-        "the last strike": { hand: ["strike 1"], taps: [[0, 1]], wounds: [4, 2, 2, 2] },
+        "the last strike": { hand: ["strike 1"], taps: [[0, 1]], wounds: [4, 2, 2, 2], wins: true },
     },
 };
 
@@ -66,12 +66,41 @@ async function clickHex(page, [q, r]) {
     await page.mouse.click(x, y);
 }
 
-/** The player's last move in the open game, as the rules took it; null before the first. */
-const lastMove = (page) =>
+/**
+ * Keeps the open game's moves from now on in window.smokeMoves, as the rules took them, with
+ * whether each waited for an answer: the computer may have answered before anyone looks.
+ */
+const recordMoves = (page) =>
     page.evaluate(() => {
-        const { last } = window.wyrm.curGame();
-        return last && { n: last.n, ...last.act };
+        const g = window.wyrm.curGame();
+        const moves = (window.smokeMoves = []);
+        let { last } = g;
+        Object.defineProperty(g, "last", {
+            configurable: true,
+            enumerable: true,
+            get: () => last,
+            set(value) {
+                last = value;
+                moves.push({ ...value.act, asks: !!g.state.pending });
+            },
+        });
     });
+
+/** Fails when a canvas of the board shows one colour only. */
+async function checkPicture(page) {
+    const isBlank = await page.evaluate(() => {
+        const board = window.wyrmBoard;
+        // the 3D board's canvas can be read only right after it is drawn; the flat board has one for the valley too
+        board.composer?.render(0);
+        return [board.canvas, board.valley].filter(Boolean).some((canvas) => {
+            const small = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }).getContext("2d");
+            small.drawImage(canvas, 0, 0, 64, 64);
+            const pixels = new Uint32Array(small.getImageData(0, 0, 64, 64).data.buffer);
+            return new Set(pixels).size < 8;
+        });
+    });
+    if (isBlank) throw new Error("the board draws nothing");
+}
 
 /** Waits until every attack is answered and the board has played out what happened. */
 const playedOut = (page) =>
@@ -90,14 +119,14 @@ async function playOpening(page, side) {
     await page.waitForFunction(() => window.wyrm.curGame().state.phase === "play", null, { timeout: PLAYS_OUT_WITHIN });
 }
 
-async function playMove(page, side, { hand, option, taps, press, act, foeHand = FOE_HAND[side], pieces = NEAR, ...situation }) {
-    await stageScene(page, { side, hand, foeHand, pieces, ...situation });
+async function playMove(page, side, { hand, option, taps, press, act, foeHand, wins, pieces = NEAR, ...situation }) {
+    await stageScene(page, { side, hand, foeHand: foeHand || FOE_HAND[side], pieces, ...situation });
     if (situation.pending) {
         // the attacker rears up or draws back while it waits for the answer
         const { k, by, hits } = situation.pending;
         await page.evaluate((fx) => window.wyrm.playFx(fx), [{ t: "attack", k, by, targets: hits.map((h) => h.target) }]);
     } else await playedOut(page);
-    const before = await lastMove(page);
+    await recordMoves(page);
 
     if (press) for (const selector of press) await click(page, selector);
     else {
@@ -107,11 +136,14 @@ async function playMove(page, side, { hand, option, taps, press, act, foeHand = 
         // a play that leaves a choice waits for the Play button
         if ((await page.evaluate(() => window.wyrm.turnState())) === "confirm") await click(page, ".tray .btn.primary");
     }
-    const taken = await lastMove(page);
-    if (taken?.n === before?.n) throw new Error(`the game did not take the move; it waits in "${await page.evaluate(() => window.wyrm.turnState())}"`);
-    const meant = act || { t: "play", card: cardIds(hand)[0], opt: option ?? 0 };
-    for (const [key, value] of Object.entries(meant)) if (String(taken[key]) !== String(value)) throw new Error(`the game took another move: ${JSON.stringify(taken)}`);
+    const moves = await page.evaluate(() => window.smokeMoves);
+    if (!moves.length) throw new Error(`the game did not take the move; it waits in "${await page.evaluate(() => window.wyrm.turnState())}"`);
+    const meant = Object.entries(act || { t: "play", card: cardIds(hand)[0], opt: option ?? 0 });
+    const taken = moves.find((move) => meant.every(([key, value]) => String(move[key]) === String(value)));
+    if (!taken) throw new Error(`the game took another move: ${JSON.stringify(moves)}`);
+    if (foeHand && !taken.asks) throw new Error("the computer was not asked whether to block");
     await playedOut(page);
+    if (wins && (await page.evaluate(() => window.wyrm.curGame().state.winner)) !== side) throw new Error("the game is not won");
 }
 
 /** Plays `side` on the board `kind`; returns what went wrong. */
@@ -134,6 +166,7 @@ async function playSide(browser, url, kind, side, out) {
     const isFlat = await page.evaluate(() => !window.wyrmBoard.renderer);
     if (isFlat !== (kind === "flat")) faults.push(`${name}: the page shows the other board`);
     await attempt("opening", () => playOpening(page, side));
+    await attempt("picture", () => checkPicture(page));
     for (const [move, details] of Object.entries(MOVES[side])) await attempt(move, () => playMove(page, side, details));
     // the closing scene
     await page.waitForTimeout(3000);

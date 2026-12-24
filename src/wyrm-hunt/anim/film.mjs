@@ -9,8 +9,8 @@
 //     PLAIN=1 shows the figures on bare ground, brightly lit: several times quicker,
 //     STRIP=n also writes a contact sheet of n frames a second, FROM=s TO=s limit the strip,
 //     JOLTS=n films nothing and lists each scene's n hardest jolts instead (see film-page.js),
-//     PAGES=n films that many scenes of a reel at once with the software renderer (default 3),
-//     SOFTWARE=1 films with the software renderer even where Windows' browser could use the graphics card,
+//     PAGES=n films that many scenes of a reel at once in Playwright's Chromium (default 3),
+//     SOFTWARE=1 films in Playwright's Chromium even where WSL could use Windows' browser,
 //     SOURCE=folder films another checkout's src/wyrm-hunt with these same scenes, to compare,
 //     WYRM_GPU=1 films on the graphics card (see ../browser.mjs).
 //
