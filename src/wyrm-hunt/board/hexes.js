@@ -109,13 +109,13 @@ void main() {
 
 	lay( reachColour, reached * uneven * ( 0.42 * line( vIn, 0.017, pixel ) + 0.22 * glow( 0.3 ) ), 0.8 );
 	// a target breathes: its light swells from the edge towards the middle and draws back
-	lay( targetColour, target * uneven * ( 0.6 * line( vIn, 0.03, pixel ) + ( 0.53 + 0.02 * pulse ) * glow( 0.36 + 0.18 * pulse ) ), 0.5 );
+	lay( targetColour, target * uneven * ( 0.6 * line( vIn, 0.03, pixel ) + ( 0.55 + 0.02 * pulse ) * glow( 0.36 + 0.18 * pulse ) ), 0.5 );
 	// under the pointer it holds still and fills
 	lay( targetColour, aimed * uneven * ( 0.95 * line( vIn, 0.06, pixel ) + 1.05 * glow( 0.75 ) + 0.2 ), 0.5 );
-	lay( hoverColour, hover * uneven * ( 0.43 * line( vIn, 0.026, pixel ) + 0.17 * glow( 0.32 ) ), 0.4 );
+	lay( hoverColour, hover * uneven * ( 0.44 * line( vIn, 0.026, pixel ) + 0.18 * glow( 0.32 ) ), 0.4 );
 	// a picked hex has a solid band round it, and a thin line inside that
 	float band = line( vIn, 0.095, pixel ) + 0.6 * line( abs( vIn - 0.155 ), 0.012, pixel );
-	lay( pickedColour, picked * uneven * ( band + 0.4 * glow( 0.42 ) ), 0.6 );
+	lay( pickedColour, picked * uneven * ( band + 0.42 * glow( 0.42 ) ), 0.6 );
 
 	gl_FragColor = vec4( light, cover );
 }`;

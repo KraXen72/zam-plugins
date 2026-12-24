@@ -90,11 +90,11 @@ export const drawMethods = {
 
         const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
 
-        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.03, edge: 0.4 });
+        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.03, edge: 0.38 });
         for (const h of view.targetHexes) {
             if (isPicked(h)) continue;
-            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.12, edge: 0.95, middle: 0.35 });
-            else this.lightHex(c, h, TARGET, { line: 0.05, edge: 0.7 + 0.1 * pulse, from: 0.56 - 0.2 * pulse });
+            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.14, edge: 1, middle: 0.35, from: 0.35 });
+            else this.lightHex(c, h, TARGET, { line: 0.05, edge: 0.92 + 0.04 * pulse, from: 0.44 - 0.16 * pulse });
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.05, edge: 0.42 });
         for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.17, edge: 0.6 });
