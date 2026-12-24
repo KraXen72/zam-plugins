@@ -28,10 +28,10 @@ describe("LateBones", () => {
         const late = new LateBones([bone]);
         bone.rotation.y = 1;
         late.keep(5, 0.4);
+        // the clip has the bone at rest at once, and a mixer does not write it again as it does not change
+        bone.rotation.y = 0;
         const shown = Array.from({ length: 31 }, (_, frame) => {
             late.release();
-            // the clip has the bone at rest at once
-            bone.rotation.y = 0;
             late.pose(5 + frame / 60);
             return bone.quaternion.angleTo(new Object3D().quaternion);
         });

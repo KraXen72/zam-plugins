@@ -272,7 +272,7 @@ const neck = new LateBones(DRAGON_NECK.map((name) => dragon.bones[name]));
  */
 function blowFaults(name, kind, degrees, glance) {
     const { at, blows } = STRUCK_CLIPS[name];
-    const { size, height } = blows[kind] || { size: 0, height: 0 };
+    const { size, height, late = 0 } = blows[kind] || { size: 0, height: 0 };
     const angle = (degrees * Math.PI) / 180;
     reaction.clear();
     neck.clear();
@@ -280,7 +280,7 @@ function blowFaults(name, kind, degrees, glance) {
         pose("idle", glance);
         neck.keep(at, NECK_LATE);
     }
-    reaction.hit(at, new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), size, height);
+    reaction.hit(at + late, new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), size, height);
     const bones = Object.entries(dragon.bones);
     const most = { turn: 0, bone: "", drift: 0, foot: "" };
     const layer = (t) => {
