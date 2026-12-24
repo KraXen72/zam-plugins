@@ -165,6 +165,9 @@ const MEDIA_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".avif": "image
 /** The files for the widget's loader to unpack (see packScript), by name; a build adds those the script imports. */
 const packedFiles = { compressed: PACKED ? unpackedModels() : {}, stored: {} };
 
+/** `files` sorted by name. esbuild reads them in another order each time, and the same sources should always give the same widget. */
+const sorted = (files) => Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
+
 function unpackedModels() {
     const files = {};
     for (const [name, bytes] of Object.entries(cachedModelBytes(models))) {
@@ -333,7 +336,7 @@ async function writeWidget(bundle, inputs) {
         const addPage =
             `document.body.insertAdjacentHTML("afterbegin",${JSON.stringify(markup)});` +
             `document.head.appendChild(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(css)}}));`;
-        const script = packScript(await minifyScript(addPage + bundle), packedFiles);
+        const script = packScript(await minifyScript(addPage + bundle), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
         html = page.replace("<!-- build:style -->", "").replace("<!-- build:page -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
     }
 
