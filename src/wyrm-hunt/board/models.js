@@ -94,7 +94,7 @@ function mergeParts(root) {
     const rigid = [];
     root.traverse((o) => {
         if (o.isSkinnedMesh) skinned.push(o);
-        else if (o.isMesh && o.parent.isBone && !o.parent.name.startsWith("handslot")) rigid.push(o);
+        else if (o.isMesh && o.parent.isBone && !o.parent.name.startsWith("handslot") && o.name !== WORN_NET) rigid.push(o);
     });
     mergeSkinned(root, skinned, rigid, (material) => {
         // a material of their own: one shared with the loose weapons would make three.js
@@ -373,23 +373,30 @@ const BEARD_TUCK = { below: 0.3, behind: 0.6, pull: 0.6 };
 export const WORN_NET = "worn-net";
 
 /**
- * The Netter's throwing net, hung open from his shoulders so it is clear who throws it: the
- * ropes and stone weights of the net that lands on the dragon (see buildNet), in larger meshes
- * that still show at the board's distance. It flares wider than he is, to show from the front too.
+ * The Netter's throwing net, worn like a cloak so it is clear who throws it: it spreads behind him
+ * from his shoulders down to stone weights at his knees, in larger meshes than the net that lands
+ * on the dragon (see buildNet), which still show at the board's distance. One mesh, in units of the
+ * chest bone.
  */
 function addWornNet(bones) {
-    const chest = bones.chest;
-    if (!chest) return;
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
-    const MESHES = 6; // meshes across
-    const ROPE = 0.034;
+    const MESHES = 5; // meshes across
+    const ROPE = 0.014;
+    const random = seededRandom(11);
+    const smooth = (t) => t * t * (3 - 2 * t);
 
     // a knot `across` (-1 his right .. 1 his left) and `down` (0 the shoulders .. 1 the hem), round his back
     const knotAt = (across, down) => {
-        const angle = across * (0.95 + 0.35 * down);
-        const fold = 0.05 * down * Math.cos(across * 9);
-        const radius = 0.56 + 0.5 * down ** 0.8 + fold;
-        return new THREE.Vector3(Math.sin(angle) * radius, 0.44 - 1.02 * down, -Math.cos(angle) * radius);
+        // it lies on his shoulders and spreads behind his elbows, wider than he is, so that its open
+        // meshes show from the front too
+        const angle = across * (1.18 - 0.9 * down * (1 - down) + 0.17 * down);
+        const fold = 0.05 * down * Math.cos(across * 10 + 0.6);
+        const wide = 0.34 + 0.52 * down ** 0.75 + fold;
+        const deep = 0.325 + 0.24 * down ** 0.6 + fold;
+        const boxy = (x) => Math.sign(x) * Math.abs(x) ** 0.75;
+        const y = 0.225 - 0.85 * down + 0.13 * down ** 2 * across ** 4;
+        const loose = () => (random() - 0.5) * 0.035 * smooth(Math.min(1, down * 2));
+        return new THREE.Vector3(boxy(Math.sin(angle)) * wide + loose(), y + loose(), -boxy(Math.cos(angle)) * deep);
     };
     // odd rows sit half a mesh over, and reach the edges with a knot more
     const rows = Array.from({ length: ROWS + 1 }, (_, row) => {
@@ -397,25 +404,92 @@ function addWornNet(bones) {
         return Array.from({ length: count }, (_, k) => knotAt(((k + (row % 2) * 0.5) / MESHES) * 2 - 1, row / ROWS));
     });
 
-    const ropes = [];
+    // no rope of it is tight
+    const sagging = (a, b) => a.clone().lerp(b, 0.5).add(new THREE.Vector3((random() - 0.5) * 0.02, -0.022, 0));
+
+    const net = netGeometry();
     for (let row = 0; row < ROWS; row++) {
         const shift = row % 2 ? 0 : -1;
         rows[row].forEach((knot, k) => {
-            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) ropes.push([knot, next]);
+            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) net.rope([knot, sagging(knot, next), next], ROPE);
         });
     }
     // the edges: a cord along the shoulders, down both sides and round the hem
-    const edges = [rows[0], rows[ROWS]];
-    for (const last of [false, true]) edges.push(rows.filter((_, row) => row % 2 === 0).map((knots) => knots[last ? knots.length - 1 : 0]));
-    const cords = edges.flatMap((knots) => knots.slice(1).map((knot, k) => [knots[k], knot]));
+    const sides = [0, -1].map((at) => rows.filter((_, row) => row % 2 === 0 || row === ROWS).map((knots) => knots.at(at)));
+    // between two knots a cord also draws in, towards his back
+    const slack = (knots) => knots.flatMap((knot, k) => (k ? [sagging(knots[k - 1], knot).multiply(new THREE.Vector3(0.95, 1, 0.97)), knot] : [knot]));
+    for (const knots of [rows[0], rows[ROWS], ...sides]) net.rope(slack(knots), ROPE * 1.15);
+    // a rope over each shoulder and under his beard holds it
+    for (const side of [-1, 1]) {
+        const corner = rows[0].at(side < 0 ? 0 : -1);
+        net.rope([corner, ...[[0.3, 0.278, 0], [0.27, 0.215, 0.15], [0.19, 0.075, 0.262], [0.09, -0.02, 0.25]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.15);
+    }
+    rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
-    const rope = new THREE.MeshStandardMaterial({ color: "#dcc48e", roughness: 1 });
-    const stone = new THREE.MeshStandardMaterial({ color: "#8b857a", roughness: 0.9 });
-    const net = new THREE.Group();
-    net.name = WORN_NET;
-    net.add(instancedRopes(ropes, ROPE, rope), instancedRopes(cords, ROPE * 1.5, rope), instancedBalls(rows.flat(), ROPE * 1.7, rope));
-    net.add(instancedBalls(rows[ROWS], 0.1, stone));
-    chest.add(net);
+    const worn = new THREE.Mesh(net.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    worn.name = WORN_NET;
+    bones.chest.add(worn);
+}
+
+/** Tarred and muddy, darker than the ropes of the net in the air. */
+const WORN_ROPE = new THREE.Color("#6e5f41");
+/** Its weights. */
+const STONE = new THREE.Color("#4f4c47");
+
+/** Collects ropes and stones, each in a colour of its own, for one geometry. */
+function netGeometry() {
+    const [positions, normals, colours, index] = [[], [], [], []];
+    const random = seededRandom(5);
+    const up = new THREE.Vector3(0, 1, 0);
+    const vertex = (p, n, { r, g, b }) => {
+        positions.push(p.x, p.y, p.z);
+        normals.push(n.x, n.y, n.z);
+        colours.push(r, g, b);
+    };
+    return {
+        /** A twisted rope with three sides through `points`, thicker and darker at its ends, where it is knotted. */
+        rope(points, radius) {
+            const sides = 3;
+            const tone = 0.75 + 0.5 * random();
+            const first = positions.length / 3;
+            const last = points.length - 1;
+            points.forEach((p, i) => {
+                const ahead = points[Math.min(last, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize();
+                const turn = new THREE.Quaternion().setFromUnitVectors(up, ahead);
+                const isKnot = i === 0 || i === last;
+                const colour = WORN_ROPE.clone().multiplyScalar(isKnot ? 0.5 * tone : tone);
+                for (let k = 0; k < sides; k++) {
+                    const angle = ((k + i * 0.5) / sides) * Math.PI * 2;
+                    const n = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)).applyQuaternion(turn);
+                    vertex(p.clone().addScaledVector(n, isKnot ? radius * 1.5 : radius), n, colour);
+                }
+            });
+            for (let i = 0; i < last; i++)
+                for (let k = 0; k < sides; k++) {
+                    const [a, b] = [first + i * sides + k, first + i * sides + ((k + 1) % sides)];
+                    index.push(a, b, a + sides, b, b + sides, a + sides);
+                }
+            const end = first + last * sides;
+            index.push(first, first + 2, first + 1, end, end + 1, end + 2);
+        },
+        /** A rough stone about `radius` large at `centre`. */
+        stone(centre, radius) {
+            const colour = STONE.clone().multiplyScalar(0.8 + 0.4 * random());
+            const { position, normal } = new THREE.IcosahedronGeometry(radius).attributes;
+            const squash = new THREE.Vector3(1, 0.8 + 0.4 * random(), 0.75 + 0.2 * random());
+            for (let i = 0; i < position.count; i++) {
+                index.push(positions.length / 3);
+                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
+            }
+        },
+        build() {
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+            geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+            return geometry.setIndex(index);
+        },
+    };
 }
 
 /** The parts in the hand slots; a sculpted dwarf takes those his model lacks from the old ones. */
