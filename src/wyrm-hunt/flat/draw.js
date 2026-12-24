@@ -8,7 +8,7 @@ import { HURT_TIME, newState } from "./figures.js";
 /** What the hexes glow in, as red, green and blue: within reach, a target, a target under the pointer, any other hex there, and a picked dwarf's. */
 const REACH = "58, 134, 186";
 const TARGET = "108, 184, 212";
-const AIMED = "150, 220, 238";
+const AIMED = "172, 233, 248";
 const HOVER = "214, 207, 192";
 const PICKED = "232, 180, 84";
 
@@ -119,7 +119,7 @@ export const drawMethods = {
         for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.43, depth: 0.32 });
         for (const h of view.targetHexes) {
             if (isPicked(h)) continue;
-            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.05, edge: 1, depth: 0.7 });
+            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.05, edge: 1, depth: 0.8 });
             else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.95, depth: 0.32 + 0.14 * pulse });
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });

@@ -171,7 +171,6 @@ void main() {
     },
 
     setTheme(dark) {
-        this.dark = dark;
         const mood = MOODS[dark ? "dark" : "light"];
         const { top, horizon } = this.sky.material.uniforms;
         top.value.set(mood.zenith);

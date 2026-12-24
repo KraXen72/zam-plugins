@@ -5,7 +5,7 @@
 //   node src/wyrm-hunt/look.mjs dragon     the dragon from four sides, on watch and in the air
 //   node src/wyrm-hunt/look.mjs outlines   the dwarves as black outlines 20 pixels tall, shuffled, and who is who (outlines.json)
 //   node src/wyrm-hunt/look.mjs game       the game on a desktop and a phone in both themes, and each dwarf turned three ways at that distance
-//   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json)
+//   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json); fails when two are too alike
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
@@ -149,6 +149,7 @@ async function hexes(browser, out) {
     });
     for (const [screen, { worst, luma }] of Object.entries(all)) {
         console.log(`hexes, ${screen}: luma along the edge ${Object.entries(luma).map(([state, l]) => `${state} ${l.edge}`).join(", ")}`);
+        if (worst.some(({ clear }) => clear < 1)) process.exitCode = 1;
         for (const { states, hex, luma, hue, clear } of worst) console.log(`  ${states}: at least ${luma} of luma or ${hue} degrees of hue apart (hex ${hex})${clear < 1 ? ", UNCLEAR" : ""}`);
     }
     saveJson(out, "hexes.json", all);

@@ -122,7 +122,6 @@ class Board {
         this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
-        this.dark = true;
         // effects still to come, in the order of the board time they are due (see later)
         this.timers = [];
         this.pendingAttack = null;

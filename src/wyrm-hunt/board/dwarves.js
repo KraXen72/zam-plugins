@@ -455,7 +455,7 @@ export const dwarfMethods = {
             m.transparent = on || base.transparent;
             m.opacity = base.opacity * (on ? opacity : 1);
         }
-        // drawn after the glowing hex fill, which would otherwise wash the preview out
+        // drawn after the hexes' glow, which would otherwise wash the preview out
         d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
     },
 

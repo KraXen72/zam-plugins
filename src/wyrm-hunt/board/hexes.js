@@ -119,7 +119,7 @@ void main() {
 	// a target breathes: its light swells from the edge towards the middle and draws back
 	lay( targetColour, target * uneven * ( 0.42 * line( vIn, 0.026, pixel ) + 0.6 * glow( 0.3 + 0.12 * pulse ) ), 0.5 );
 	// under the pointer it holds still and fills, but for the ground in the middle
-	lay( targetColour, aimed * uneven * ( 0.6 * line( vIn, 0.05, pixel ) + 1.3 * glow( 0.62 ) ), 0.5 );
+	lay( targetColour, aimed * uneven * ( 0.6 * line( vIn, 0.05, pixel ) + 1.4 * glow( 0.62 ) ), 0.5 );
 	lay( hoverColour, hover * uneven * ( 0.34 * line( vIn, 0.024, pixel ) + 0.18 * glow( 0.32 ) ), 0.4 );
 	// a picked hex has a second, thin line inside the first
 	float lines = 0.5 * line( vIn, 0.042, pixel ) + 0.5 * line( abs( vIn - 0.14 ), 0.01, pixel + 0.006 );
@@ -150,8 +150,8 @@ export const hexMethods = {
             depthWrite: false,
         });
         this.hexes = new THREE.Mesh(hexBands(tiles), material);
-        // on the ground, under the figures' shadows
-        this.hexes.renderOrder = 0.75;
+        // before everything else that is see-through: under the figures' shadows and rings
+        this.hexes.renderOrder = -1;
         this.scene.add(this.hexes);
     },
 
