@@ -112,7 +112,7 @@ const ANSWER_HOLD = 0.6;
 
 export const dragonMethods = {
     addDragon(m) {
-        const { model, root, bones } = buildDragon(m);
+        const { model, root, bones, wounds } = buildDragon(m);
         const mixer = new THREE.AnimationMixer(root);
         const actions = {};
         for (const [name, recording] of Object.entries(recorded.dragon)) {
@@ -179,6 +179,8 @@ export const dragonMethods = {
             holdUntil: 0,
             act: null,
             flash: 0, // how much of a wound's red flash is left, in seconds
+            wounds, // the wounds its body shows, and how many blows are still on their way that will add one (see showDragonWounds)
+            woundsDue: 0,
             netAt: 0, // board time at which the net leaves the Netter's hand
             cast: null, // the net on its way (see animateNet)
             burst: null, // the net torn off
@@ -237,7 +239,7 @@ export const dragonMethods = {
         D.exit = null;
         D.act = D.alert = null;
         D.nextFly = false;
-        D.flash = 0;
+        D.flash = D.woundsDue = 0;
         D.reaction.clear();
         D.neck.clear();
         D.netAt = D.blowAt = 0;
@@ -822,9 +824,20 @@ export const dragonMethods = {
         this.dragon.reaction.hit(this.time + (blow.late || 0), from, blow);
     },
 
-    /** A wound: the dragon recoils in pain and flashes red. */
-    dragonWounded() {
+    /** Shows on the dragon's body the wounds it has, unless a blow is still on its way: then each wound shows as it lands (see dragonWounded). */
+    showDragonWounds() {
         const D = this.dragon;
+        if (!D.woundsDue && this.view?.dragon) D.wounds.value.fromArray(this.view.dragon.wounds);
+    },
+
+    /** A wound to `area` (an index into AREAS): it shows, and the dragon recoils in pain and flashes red. */
+    dragonWounded(area) {
+        const D = this.dragon;
+        const shown = D.wounds.value.getComponent(area);
+        // the room may have taken the move back since
+        if (shown < this.view.dragon.wounds[area]) D.wounds.value.setComponent(area, shown + 1);
+        D.woundsDue = Math.max(0, D.woundsDue - 1);
+        this.showDragonWounds();
         D.flash = FLASH_TIME;
         if (!D.states.send("hurt")) return;
         D.reaction.release();

@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
+import { noWounds } from "./wounds.js";
 
 /** How bright the light on the figures is: dark steel and deep red have to stand out on a card the size of a thumb. */
 const DWARF_LIGHT = 1.4;
@@ -166,6 +167,10 @@ export const cardArtMethods = {
      */
     bakeShot(r, scene, cam, m, kind, { build, dir, air = false, close = false }, sideW) {
         this.calmWorld();
+        // a game may be open already while the pictures bake: they show the dragon without its wounds all the same
+        const { wounds } = this.dragon;
+        const shown = wounds.value;
+        wounds.value = noWounds().value;
         const side = kind.startsWith("side");
         // cards show the picture a little wider than tall (from about 1.1:1 in the hand to 1.35:1 enlarged)
         const w = side ? sideW : 480;
@@ -211,6 +216,7 @@ export const cardArtMethods = {
         // the figures already have their picture: only what stands behind them gets darker
         renderLit(r, scene, cam, BACKDROP_LIGHT);
         cam.near = near;
+        wounds.value = shown;
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");

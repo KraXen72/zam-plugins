@@ -223,6 +223,7 @@ export function draw() {
             pos: st.dragon.pos,
             netted: st.dragon.netted,
             left: WOUNDS - totalWounds(st),
+            wounds: st.dragon.w,
         },
         dwarves: st.dwarves.map((d, i) => {
             // while placing, the next dwarf shows see-through on the hovered hex

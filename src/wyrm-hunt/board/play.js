@@ -33,6 +33,11 @@ export const playMethods = {
      */
     play(fx, winner, reason, onStart) {
         const list = fx || [];
+        // the figures show their wounds only as the blows land
+        for (const f of list) {
+            if (f.t === "wound") this.dragon.woundsDue++;
+            if (f.t === "hit") this.dwarves[f.target].blowsDue++;
+        }
         const move = list.find((f) => f.t === "dragon");
         if (move) this.dragon.nextFly = !!move.fly;
         const start = () => {
@@ -131,7 +136,7 @@ export const playMethods = {
                     this.later(delay, () => this.dragonStruck(pa, list.filter((x) => x.t === "wound").length));
                 }
                 this.later(delay + n * 0.18, () => {
-                    this.dragonWounded();
+                    this.dragonWounded(f.area);
                     this.cue("strike");
                     this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[f.area].name, "hurt");
                 });
@@ -163,6 +168,8 @@ export const playMethods = {
     /** A blow lands on dwarf `i`, deals him `wounds` and throws him back; the one that kills him (`dies`) fells him. */
     strikeDwarf(i, dies, wounds) {
         this.cue("strike");
+        this.dwarves[i].blowsDue = Math.max(0, this.dwarves[i].blowsDue - 1);
+        this.showHurt(i);
         if (dies) this.fellDwarf(i);
         else this.throwDwarf(i, wounds);
     },

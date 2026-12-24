@@ -10,10 +10,11 @@ import { dwarfClips, modelBytes } from "wyrm-assets";
 import recorded from "../anim/clips.json";
 import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
-import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
+import { CROWN, DWARF_MODELS, dressDwarf, dressToBeHurt } from "./dwarf-model.js";
 import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 import { SUN_AT } from "./palette.js";
 import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
+import { dragonWoundShader, noWounds } from "./wounds.js";
 
 /**
  * Loads every model: the dragon, the dwarves by dwarf index, the clips all three of them play, and
@@ -81,9 +82,10 @@ export function buildDwarf(m, i) {
     return { root, bones };
 }
 
-/** Dwarf `i` as the board shows him, standing on his miniature base. */
+/** Dwarf `i` as the board shows him, standing on his miniature base. `hurt.value` says how battered he looks (see hurtOf in wounds.js). */
 export function buildDwarfFigure(m, i, colour) {
     const { root, bones } = buildDwarf(m, i);
+    const hurt = dressToBeHurt(root, i);
     // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
     root.rotation.order = "YXZ";
     root.position.y = 0.09;
@@ -91,7 +93,7 @@ export function buildDwarfFigure(m, i, colour) {
     const base = miniBase(0.4, colour);
     figure.add(base);
     figure.add(root);
-    return { figure, root, bones, base };
+    return { figure, root, bones, base, hurt };
 }
 
 /** The names of the crossbow's string and of the bolt that lies on it, which the Archer's clips move (see anim/reload.js). */
@@ -366,33 +368,38 @@ const HIDE_RELIEF = 0.004;
  * The alpha of the vertex colours says how strongly the scales show (see models/sculpt.mjs).
  * The same picture, many times larger, spreads old grime over the hide; the scales stand out in
  * relief where they are large enough on the screen, and only their worn tops have a dull shine.
+ * `wounds` are painted over it, where `units` turns a point of the model into the units it is sculpted in (see wounds.js).
  */
-function scaleHide(shader) {
+function scaleHide(shader, wounds, units) {
     hideTexture ||= scalesTexture();
     shader.uniforms.hideTex = { value: hideTexture };
+    shader.uniforms.wounds = wounds;
+    shader.uniforms.woundUnits = { value: units };
     shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vHidePos;\nvarying vec3 vHideNormal;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHidePos = position;\nvHideNormal = normal;");
+        .replace("#include <common>", "#include <common>\nuniform mat4 woundUnits;\nvarying vec3 vHidePos;\nvarying vec3 vHideNormal;\nvarying vec3 vWoundPos;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHidePos = position;\nvHideNormal = normal;\nvWoundPos = (woundUnits * vec4(position, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D hideTex;\nvarying vec3 vHidePos;\nvarying vec3 vHideNormal;")
+        .replace("#include <common>", dragonWoundShader.pars)
         .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
+float hScaly = vColor.a;
 vec3 hAt = vHidePos * ${HIDE_REPEATS}.0;
 vec3 hAxis = pow(abs(vHideNormal), vec3(4.0));
 hAxis /= hAxis.x + hAxis.y + hAxis.z;
 float hScale = dot(hAxis, vec3(texture2D(hideTex, hAt.zy).r, texture2D(hideTex, hAt.xz).r, texture2D(hideTex, hAt.xy).r));
 float hGrime = smoothstep(0.35, 0.75, texture2D(hideTex, hAt.zy * 0.07 + hAt.x * 0.05).r);
 diffuseColor.rgb *= mix(1.0, mix(0.5, 1.4, hScale), vColor.a);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.25 * (1.0 - hGrime));`,
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.25 * (1.0 - hGrime));
+${dragonWoundShader.paint}`,
         )
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, mix(1.0, hScale, vColor.a) * hGrime);")
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, mix(1.0, hScale, hScaly) * hGrime);")
         // the hide shines less than horn, or its red turns to salmon in the light; the thin skin of the
         // wings (alpha 0.18) hardly shines, or it turns grey where the sky grazes it
         .replace(
             "#include <lights_physical_fragment>",
             `#include <lights_physical_fragment>
-float hShine = mix(1.0, mix(0.25, 0.5, smoothstep(0.2, 0.3, vColor.a)), smoothstep(0.1, 0.15, vColor.a));
+float hShine = mix(1.0, mix(0.25, 0.5, smoothstep(0.2, 0.3, hScaly)), smoothstep(0.1, 0.15, hScaly));
 material.specularColor *= hShine;
 material.specularColorBlended *= hShine;
 material.specularF90 *= hShine;`,
@@ -406,7 +413,7 @@ vec3 hAcross = cross(hUp, normal);
 vec3 hAlong = cross(normal, hRight);
 float hSize = dot(hRight, hAcross);
 vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
-float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, vColor.a);
+float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, hScaly);
 normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * hSlope);`,
         )
         // on the board the figures have a strong light of their own (see lightFigures in light.js). On the dragon it is
@@ -468,16 +475,22 @@ function scalesTexture() {
 /** How brightly the dragon's eyes glow while it lives: a little, so their colours still show. */
 export const EYE_GLOW = 0.3;
 
-/** Gives the dragon materials of its own: its scaly hide, and eyes that glow. */
+/** Gives the dragon materials of its own: its scaly hide, and eyes that glow. Returns the wounds that its hide shows. */
 function dressDragon(root) {
+    const wounds = noWounds();
+    // the bones still stand in the pose it is sculpted in: from the compressed model's units to those
+    root.updateMatrixWorld(true);
+    const { skeleton, bindMatrix } = root.getObjectByProperty("isSkinnedMesh", true);
+    const units = root.matrixWorld.clone().invert().multiply(skeleton.bones[0].matrixWorld).multiply(skeleton.boneInverses[0]).multiply(bindMatrix);
     root.traverse((o) => {
         if (!o.isMesh) return;
         o.material = o.material.clone();
         if (o.material.name === "Eyes") {
             o.material.emissive.set("#ff9a1f");
             o.material.emissiveIntensity = EYE_GLOW;
-        } else o.material.onBeforeCompile = scaleHide;
+        } else o.material.onBeforeCompile = (shader) => scaleHide(shader, wounds, units);
     });
+    return wounds;
 }
 
 export const DRAGON_LENGTH = 1.95;
@@ -502,7 +515,8 @@ export function mouthTip(bones, out = new THREE.Vector3()) {
 /**
  * The game's dragon: with its hide and eyes, posed like the miniature and scaled to
  * DRAGON_LENGTH, standing on the ground at the origin and facing +Z. `model` is the group
- * to move and turn; `root` is the skinned scene inside it; `bones` maps bone names to bones.
+ * to move and turn; `root` is the skinned scene inside it; `bones` maps bone names to bones;
+ * `wounds.value` has the number of wounds it shows on its armour, wings, throat and legs.
  */
 export function buildDragon(m) {
     const root = cloneSkinned(m.dragon.scene);
@@ -510,7 +524,7 @@ export function buildDragon(m) {
     root.traverse((o) => {
         if (o.isBone) bones[o.name] = o;
     });
-    dressDragon(root);
+    const wounds = dressDragon(root);
     // both meshes, the hide and the eyes, move with one skeleton
     const [hide, eyes] = root.getObjectsByProperty("isSkinnedMesh", true);
     eyes.bind(hide.skeleton, hide.bindMatrix);
@@ -529,7 +543,7 @@ export function buildDragon(m) {
     const k = DRAGON_LENGTH / size.z;
     root.scale.setScalar(k);
     root.position.set(-spine.x * k, -box.min.y * k + BASE_HEIGHT, -((box.min.z + box.max.z) / 2) * k - 0.15);
-    return { model, root, bones };
+    return { model, root, bones, wounds };
 }
 
 /** A copy of a geometry's attribute with numbers of its own, in an array of the kind `Numbers`. */

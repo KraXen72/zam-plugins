@@ -4,6 +4,7 @@
 // coordinates.
 
 import * as THREE from "three";
+import { DWARF_HURT, DWARF_PARS } from "./wounds.js";
 
 /** The names of the dwarves' models, by dwarf index. */
 export const DWARF_MODELS = ["dwarfArcher", "dwarfWarden", "dwarfNetter"];
@@ -147,12 +148,21 @@ const perDetail = (key) => `float[](${Object.values(DETAILS).map((d) => d[key].t
 
 /**
  * The dwarves' material. A class of its own because clone() leaves out onBeforeCompile, and the
- * see-through copies of the dwarves are clones.
+ * see-through copies of the dwarves are clones. `hurt.value` says how battered he looks (see
+ * wounds.js) and `who.value` which dwarf he is; clones share both.
  */
 class DwarfMaterial extends THREE.MeshStandardMaterial {
     constructor() {
         super({ vertexColors: true, side: THREE.DoubleSide });
         this.name = "Dwarf";
+        this.hurt = { value: 0 };
+        this.who = { value: 0 };
+    }
+
+    copy(source) {
+        this.hurt = source.hurt;
+        this.who = source.who;
+        return super.copy(source);
     }
 
     customProgramCacheKey() {
@@ -161,15 +171,22 @@ class DwarfMaterial extends THREE.MeshStandardMaterial {
 
     onBeforeCompile(shader) {
         shader.uniforms.detailTex = { value: detailTexture() };
+        shader.uniforms.hurt = this.hurt;
+        shader.uniforms.who = this.who;
         shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;")
+            .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vWorn;")
             .replace(
                 "#include <begin_vertex>",
                 // the pose he was modelled in, in the size he has on the board, so the grain stays
                 // put when he moves and is as fine on his weapons as on him
                 `#include <begin_vertex>
 vDetailPos = position * length(modelMatrix[0].xyz);
-vDetailNormal = normal;`,
+vDetailNormal = normal;
+#ifdef USE_SKINNING
+vWorn = 1.0;
+#else
+vWorn = 0.0;
+#endif`,
             );
         shader.fragmentShader = shader.fragmentShader
             .replace(
@@ -183,7 +200,8 @@ const float DETAIL_REPEAT[${Object.keys(DETAILS).length}] = ${perDetail("repeat"
 const float DETAIL_BUMP[${Object.keys(DETAILS).length}] = ${perDetail("bump")};
 const float DETAIL_SHADE[${Object.keys(DETAILS).length}] = ${perDetail("shade")};
 const float DETAIL_ROUGH[${Object.keys(DETAILS).length}] = ${perDetail("rough")};
-const float DETAIL_METAL[${Object.keys(DETAILS).length}] = ${perDetail("metal")};`,
+const float DETAIL_METAL[${Object.keys(DETAILS).length}] = ${perDetail("metal")};
+${DWARF_PARS}`,
             )
             .replace(
                 "#include <color_fragment>",
@@ -194,10 +212,11 @@ vec3 dAxis = pow(abs(vDetailNormal), vec3(4.0));
 dAxis /= dAxis.x + dAxis.y + dAxis.z;
 float dLayer = float(dKind);
 float dHeight = dot(dAxis, vec3(texture(detailTex, vec3(dAt.zy, dLayer)).r, texture(detailTex, vec3(dAt.xz, dLayer)).r, texture(detailTex, vec3(dAt.xy, dLayer)).r));
-diffuseColor.rgb *= vColor.rgb * vColor.rgb * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);`,
+diffuseColor.rgb *= vColor.rgb * vColor.rgb * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);
+${DWARF_HURT}`,
             )
-            .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.2, 0.05, 1.0);")
-            .replace("#include <metalnessmap_fragment>", "float metalnessFactor = DETAIL_METAL[dKind];")
+            .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.2, 0.05, 1.0), 0.45, dBlood);")
+            .replace("#include <metalnessmap_fragment>", "float metalnessFactor = DETAIL_METAL[dKind] * (1.0 - dBlood);")
             .replace(
                 "#include <normal_fragment_maps>",
                 // the relief: the surface tilts by how fast the height changes across the screen (as three.js's bump maps)
@@ -206,7 +225,7 @@ vec3 dUp = dFdy(-vViewPosition);
 vec3 dAcross = cross(dUp, normal);
 vec3 dAlong = cross(normal, dRight);
 float dSize = dot(dRight, dAcross) * faceDirection;
-vec3 dTilt = sign(dSize) * DETAIL_BUMP[dKind] * 0.012 * (dFdx(dHeight) * dAcross + dFdy(dHeight) * dAlong);
+vec3 dTilt = sign(dSize) * (DETAIL_BUMP[dKind] * 0.012 * (dFdx(dHeight) * dAcross + dFdy(dHeight) * dAlong) - 0.03 * (dFdx(dDent) * dAcross + dFdy(dDent) * dAlong));
 // never by more than a half: in a fold seen nearly edge on, the rates are only noise
 dTilt *= min(1.0, 0.5 * abs(dSize) / max(length(dTilt), 1e-12));
 normal = normalize(abs(dSize) * normal - dTilt);`,
@@ -220,4 +239,13 @@ let materials = null;
 export function dressDwarf(root) {
     materials ||= { skin: new DwarfMaterial(), weapons: new DwarfMaterial() };
     root.traverse((o) => o.isMesh && (o.material = o.isSkinnedMesh ? materials.skin : materials.weapons));
+}
+
+/** Gives dwarf `i`, dressed already, materials that no other dwarf shares, so that he can look hurt by himself. Returns their `hurt` (see DwarfMaterial). */
+export function dressToBeHurt(root, i) {
+    const own = { skin: new DwarfMaterial(), weapons: new DwarfMaterial() };
+    own.skin.who.value = i;
+    Object.assign(own.weapons, { hurt: own.skin.hurt, who: own.skin.who });
+    root.traverse((o) => o.material instanceof DwarfMaterial && (o.material = o.isSkinnedMesh ? own.skin : own.weapons));
+    return own.skin.hurt;
 }

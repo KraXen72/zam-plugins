@@ -8,6 +8,7 @@
 //   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json); fails when two are too alike
 //   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game,
 //                                          and how the storm grows from the start to the end of a game, without and with a flash of lightning
+//   node src/wyrm-hunt/look.mjs wounds     how the dragon and the dwarves show their wounds: every state close up, and in the game on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone, and the invite card
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
@@ -19,7 +20,7 @@
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// Several of the first eleven can run at once: look.mjs dwarves game measure.
+// Several of the first twelve can run at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
@@ -34,7 +35,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writePage } from "./anim/run.mjs";
 import { launchBrowser } from "./browser.mjs";
-import { openScene, root, saveArtSheet, serveWidget } from "./jig.mjs";
+import { DRAGON, DRAGON_HAND, openScene, root, saveArtSheet, serveWidget, stageScene } from "./jig.mjs";
 import { compare } from "./look/compare.mjs";
 import { COUNTS, counts } from "./look/counts.mjs";
 import { smoke } from "./look/smoke.mjs";
@@ -185,6 +186,32 @@ async function world(browser, out) {
     });
 }
 
+/** What the dragon has lost in the pictures of each area: the number of wounds to its armour, flight, fire and legs. */
+const LOST = {
+    armour: [[1, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0], [4, 0, 0, 0]],
+    flight: [[0, 1, 0, 0], [0, 2, 0, 0]],
+    fire: [[0, 0, 1, 0], [0, 0, 2, 0]],
+    move: [[0, 0, 0, 1], [0, 0, 0, 2], [0, 0, 0, 3]],
+    all: [[4, 1, 1, 1], [4, 2, 2, 3]],
+};
+/** The wounds and the dwarves' health in the pictures of the game. */
+const HURT_GAMES = { unhurt: [[0, 0, 0, 0], [5, 6, 4]], early: [[2, 0, 0, 0], [2, 2, 2]], middle: [[4, 0, 0, 1], [5, 2, 1]], late: [[4, 2, 1, 3], [1, 1, 1]] };
+
+async function wounds(browser, out) {
+    const page = await openFigures(browser);
+    for (const [area, states] of Object.entries(LOST)) for (const state of states) savePicture(out, `dragon-${area}-${state.join("")}.png`, await page.evaluate((w) => window.woundedDragonSheet(w), state));
+    // with both its wings lost it no longer flies, but for its leaving a valley it has won
+    for (const state of LOST.flight) savePicture(out, `dragon-flying-${state.join("")}.png`, await page.evaluate((w) => window.woundedDragonSheet(w, true), state));
+    for (const [i, name] of DWARVES.entries()) for (const hp of [3, 2, 1]) savePicture(out, `${name}-${hp}-left.png`, await page.evaluate(([i, hp]) => window.hurtDwarfSheet(i, hp), [i, hp]));
+    await eachStill(browser, async (page, device, theme) => {
+        for (const [name, [lost, health]] of Object.entries(HURT_GAMES)) {
+            await stageScene(page, { side: DRAGON, hand: DRAGON_HAND, wounds: lost, health });
+            await page.evaluate(() => window.look.settle(window.wyrmBoard));
+            await screenshot(page, out, `game-${device}-${theme}-${name}.png`);
+        }
+    });
+}
+
 /** Opens the lobby on `device` and calls `visit(page)`. */
 async function inLobby(browser, device, visit) {
     const { url, close } = await serveWidget();
@@ -297,7 +324,7 @@ async function contacts(browser, out) {
 
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, smoke };
 const [first, ...rest] = process.argv.slice(2);
 const known = [...Object.keys(COMMANDS), "counts", "compare"];
 const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);

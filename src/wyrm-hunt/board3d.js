@@ -8,7 +8,8 @@
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
 // texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
-// light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js and effects.js.
+// light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
+// wounds.js, how the hurt ones look) and effects.js.
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
@@ -314,12 +315,13 @@ class Board {
     /**
      * Shows a game state.
      *
-     * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
+     * @param {{dragon: {pos: number[], netted: boolean, left: number, wounds: number[]} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
      *          reachHexes?: number[][], reachDwarves?: number[],
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
      *          hover: number[] | null, tide?: number, progress?: number}} view
+     *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
      *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
      *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
@@ -349,6 +351,8 @@ class Board {
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
+            if (first) D.woundsDue = 0;
+            this.showDragonWounds();
             // it falls when the killing blow lands (see dragonFallsWith), or lies there already
             if (view.dragon.left > 0) {
                 D.fall = 0;
@@ -362,6 +366,8 @@ class Board {
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
             d.figure.visible = !!v.pos;
+            if (first) d.blowsDue = 0;
+            this.showHurt(i);
             // a dead dwarf lies without his name and health over him
             setHidden(d.label, !v.pos || !v.alive);
             this.showPreview(i, v.pos && v.preview);
