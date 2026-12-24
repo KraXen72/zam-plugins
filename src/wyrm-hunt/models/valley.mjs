@@ -119,7 +119,7 @@ function cliffAt(x, z) {
 
 /** The rock breaks into blocks about this wide. */
 const BLOCK_WIDTH = 1.9;
-/** The thickness of its layers. */
+/** The thickness of its layers, more or less. */
 const LAYER = 0.42;
 /** The layers dip a little, all the same way. */
 const dip = (x, z) => 0.06 * x + 0.04 * z + 0.2 * noise(x, z, 0.16, 31);
@@ -161,9 +161,10 @@ function columnAt(x, z) {
             // every other layer is soft and has crumbled away, which leaves a ledge right along the cliff: seen
             // from above, the ledges and the slope of the faces are what shows that the rock lies in layers
             set += 0.04 + 0.12 * chance(a, b, 60 + j) + (j % 2 === 1 ? 0.3 + 0.4 * chance(a, b, 100 + j) : 0);
-            layers.push({ out: set - behind, top: (j + 1) * LAYER });
+            layers.push({ out: set - behind, top: (j + 1 + 0.7 * (chance(j, 0, 70) - 0.5)) * LAYER });
         }
-        return { crack: -0.02 - depth, layers };
+        // the blocks run into each other a little: a slit narrower than the grid of the mesher would come out as a row of holes
+        return { crack: -0.1 - depth, layers };
     });
     const ground = groundHeight(x, z);
     // broken rock lies against the foot
