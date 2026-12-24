@@ -5,6 +5,7 @@
 //   node src/wyrm-hunt/look.mjs dragon     the dragon from four sides, on watch and in the air
 //   node src/wyrm-hunt/look.mjs outlines   the dwarves as black outlines 20 pixels tall, shuffled, and who is who (outlines.json)
 //   node src/wyrm-hunt/look.mjs game       the game on a desktop and a phone in both themes, and each dwarf turned three ways at that distance
+//   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json); fails when two are too alike
 //   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
@@ -13,7 +14,7 @@
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// Several of the first nine can run at once: look.mjs dwarves game measure.
+// Several of the first ten can run at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
@@ -38,6 +39,11 @@ const looks = join(root, "_artifacts", "look");
 const DWARVES = ["archer", "warden", "netter"];
 /** A figure reads well when it is at least this much lighter or darker than the ground around it (luma, of 100). */
 const CLEAR_DIFFERENCE = 15;
+
+/** Two states of a hex are told apart by this much difference in luma (of 100) or by this much in hue (degrees). */
+const CLEAR_STATES = { luma: 20, hue: 30 };
+/** A colour this near to grey has no hue that anyone sees (the range of its red, green and blue, of 100). */
+const GREYISH = 5;
 
 /** The folder a name or a path stands for. */
 const folderOf = (name) => (isAbsolute(name) || /[\\/]/.test(name) ? resolve(name) : join(looks, name));
@@ -103,6 +109,51 @@ async function game(browser, out) {
         savePicture(out, name + "-turns.png", large);
         savePicture(out, name + "-turns-real-size.png", real);
     });
+}
+
+const lumaOf = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** The hue of a colour in degrees, or null for one that is nearly grey. */
+function hueOf([r, g, b]) {
+    const most = Math.max(r, g, b);
+    const range = most - Math.min(r, g, b);
+    if (range < GREYISH) return null;
+    const sixth = most === r ? (g - b) / range : most === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+    return (sixth * 60 + 360) % 360;
+}
+/** How far apart two colours are in luma and in hue, and how clearly: 1 or more is clear. */
+function difference(a, b) {
+    const luma = Math.abs(lumaOf(a) - lumaOf(b));
+    const hues = [hueOf(a), hueOf(b)];
+    const turn = hues.includes(null) ? 0 : Math.abs(hues[0] - hues[1]);
+    const hue = Math.min(turn, 360 - turn);
+    return { luma: Math.round(luma), hue: Math.round(hue), clear: Math.max(luma / CLEAR_STATES.luma, hue / CLEAR_STATES.hue) };
+}
+
+async function hexes(browser, out) {
+    const all = {};
+    await eachStill(browser, async (page, device, theme) => {
+        await page.evaluate(() => window.look.showHexStates(window.wyrmBoard));
+        await screenshot(page, out, `hexes-${device}-${theme}.png`);
+        const colours = await page.evaluate(() => window.look.hexColours(window.wyrmBoard));
+        const states = Object.keys(colours);
+        // of every two states, the hex on which they are most alike
+        const pairs = states.flatMap((a, i) => states.slice(i + 1).map((b) => [a, b]));
+        const worst = pairs
+            .filter(([a, b]) => a.split(",")[0] !== b.split(",")[0])
+            .map(([a, b]) => {
+                const onHexes = Object.keys(colours[a]).map((hex) => ({ hex, ...difference(colours[a][hex].edge, colours[b][hex].edge) }));
+                return { states: `${a} / ${b}`, ...onHexes.reduce((least, d) => (d.clear < least.clear ? d : least)) };
+            });
+        const lumas = Object.fromEntries(states.map((s) => [s, Object.values(colours[s]).map((c) => [lumaOf(c.edge), lumaOf(c.whole)])]));
+        const mean = (list) => +(list.reduce((sum, x) => sum + x, 0) / list.length).toFixed(1);
+        all[`${device} ${theme}`] = { worst, luma: Object.fromEntries(states.map((s) => [s, { edge: mean(lumas[s].map(([edge]) => edge)), whole: mean(lumas[s].map(([, whole]) => whole)) }])) };
+    });
+    for (const [screen, { worst, luma }] of Object.entries(all)) {
+        console.log(`hexes, ${screen}: luma along the edge ${Object.entries(luma).map(([state, l]) => `${state} ${l.edge}`).join(", ")}`);
+        if (worst.some(({ clear }) => clear < 1)) process.exitCode = 1;
+        for (const { states, hex, luma, hue, clear } of worst) console.log(`  ${states}: at least ${luma} of luma or ${hue} degrees of hue apart (hex ${hex})${clear < 1 ? ", UNCLEAR" : ""}`);
+    }
+    saveJson(out, "hexes.json", all);
 }
 
 /** How a game can stand (see board/tide.js): who is winning, early and late. */
@@ -175,7 +226,7 @@ async function measure(browser, out) {
 
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, game, world, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, game, hexes, world, cards, lobby, measure, smoke };
 const [first, ...rest] = process.argv.slice(2);
 const known = [...Object.keys(COMMANDS), "counts", "compare"];
 const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);

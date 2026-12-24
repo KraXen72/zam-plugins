@@ -123,7 +123,6 @@ class Board {
         this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
-        this.dark = true;
         // effects still to come, in the order of the board time they are due (see later)
         this.timers = [];
         this.pendingAttack = null;
@@ -402,7 +401,6 @@ class Board {
             tile.reach = reach.has(key);
             tile.picked = pickedHexes.has(key);
             tile.hover = key === hover;
-            tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
         }
     }
 
@@ -479,7 +477,7 @@ class Board {
         const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
         if (dragonStep) this.animateDragon(dragonStep);
         this.animateDwarves(dt, idleDue);
-        this.animateHexes();
+        this.animateHexes(dt);
         this.fire.tick(dt);
         this.animateLight();
         this.animateBolts(dt);

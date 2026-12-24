@@ -220,4 +220,95 @@ function widen(set, width, height, reach) {
     return along(rows, width, height, width, 1);
 }
 
-window.look = { settle, world, turns, frameCost, luma };
+/* ---- what the hexes show ------------------------------------------------------------------------- */
+
+/** Everything a hex can show, as the marks of its tile (see update in board3d.js). */
+const HEX_STATES = {
+    "at rest": {},
+    "within reach": { reach: true },
+    "under the pointer": { hover: true },
+    target: { target: true },
+    "target under the pointer": { target: true, hover: true },
+    picked: { picked: true },
+};
+/** The hexes of the picture with every state at once; the others are at rest. The Archer and the Warden stand on the picked ones. */
+const SHOWN_STATES = {
+    "within reach": ["-1,0", "-1,1", "-2,1", "0,-2"],
+    "under the pointer": ["-1,-1"],
+    target: ["1,-1", "1,0", "0,2"],
+    "target under the pointer": ["2,-1"],
+    picked: ["-2,2", "0,1"],
+};
+/** Where the glow is: this near the edge of a hex. */
+const GLOW_WIDTH = 0.2;
+
+/** Marks the hexes as `stateOf(key)` says and draws the board with the pulse at its lowest (0), its middle or its highest (1). */
+function markHexes(board, stateOf, pulse) {
+    for (const [key, tile] of board.tiles) Object.assign(tile, { reach: false, hover: false, target: false, picked: false }, HEX_STATES[stateOf(key)]);
+    board.time = (Math.round((MOMENT * 4) / (2 * Math.PI)) * 2 * Math.PI + Math.asin(2 * pulse - 1)) / 4;
+    // long enough for every glow to have come up
+    board.animateHexes(10);
+    board.composer.render(0);
+}
+
+/** Shows every state of a hex at once. */
+function showHexStates(board) {
+    const shown = Object.fromEntries(Object.entries(SHOWN_STATES).flatMap(([state, keys]) => keys.map((key) => [key, state])));
+    markHexes(board, (key) => shown[key] || "at rest", 0.5);
+}
+
+/**
+ * The colour of every hex in every state on the empty board, as red, green and blue from 0 to 100: the average
+ * of `edge`, the part where the glow is, and of the `whole` hex. A target pulses: it comes at its darkest and at its brightest.
+ */
+function hexColours(board) {
+    const { canvas, dragon, dwarves } = board;
+    const figures = [dragon, ...dwarves].map(({ figure }) => figure);
+    const visible = figures.map((figure) => figure.visible);
+    for (const figure of figures) figure.visible = false;
+
+    // evenly spread points of a hex, and how far each is from its edge
+    const points = [];
+    for (let x = -1; x <= 1; x += 0.02) {
+        for (let z = -1; z <= 1; z += 0.02) {
+            const depth = Math.sqrt(3) / 2 - Math.max(Math.abs(z), Math.abs(z / 2 + (x * Math.sqrt(3)) / 2), Math.abs(z / 2 - (x * Math.sqrt(3)) / 2));
+            if (depth > 0) points.push({ x, z, depth });
+        }
+    }
+    const colours = {};
+    for (const [name, state, pulse] of [
+        ["at rest", "at rest", 0],
+        ["within reach", "within reach", 0],
+        ["under the pointer", "under the pointer", 0],
+        ["target, dark", "target", 0],
+        ["target, bright", "target", 1],
+        ["target under the pointer", "target under the pointer", 0],
+        ["picked", "picked", 0],
+    ]) {
+        markHexes(board, () => state, pulse);
+        const picture = readPixels(canvas);
+        colours[name] = {};
+        for (const [key, { q, r }] of board.tiles) {
+            const middle = { position: dragon.figure.position.clone().set(1.5 * q, 0, Math.sqrt(3) * (r + q / 2)) };
+            const at = { position: middle.position.clone() };
+            const sums = { edge: [0, 0, 0, 0], whole: [0, 0, 0, 0] };
+            for (const { x, z, depth } of points) {
+                at.position.copy(middle.position);
+                at.position.x += x;
+                at.position.z += z;
+                const [left, top] = onCanvas(board, at, 0).map(Math.floor);
+                if (left < 0 || top < 0 || left >= canvas.width || top >= canvas.height) continue;
+                const p = (top * canvas.width + left) * 4;
+                for (const sum of depth < GLOW_WIDTH ? [sums.edge, sums.whole] : [sums.whole]) {
+                    for (let c = 0; c < 3; c++) sum[c] += picture[p + c] / 2.55;
+                    sum[3]++;
+                }
+            }
+            colours[name][key] = Object.fromEntries(Object.entries(sums).map(([part, [r, g, b, n]]) => [part, [r / n, g / n, b / n]]));
+        }
+    }
+    figures.forEach((figure, i) => (figure.visible = visible[i]));
+    return colours;
+}
+
+window.look = { settle, world, turns, frameCost, luma, showHexStates, hexColours };
