@@ -58,7 +58,8 @@ class FlatBoard {
         this.lastDrawn = 0;
         this.active = false;
         this.changed = true;
-        // the card pictures come ready-made
+        // the pictures of the cards and sides, by kind as on the 3D board, come ready-made
+        this.art = Object.fromEntries(Object.entries(PICTURES).filter(([name]) => name.startsWith("card-")).map(([name, url]) => [name.slice("card-".length), url]));
         this.artDone = true;
         // effects still to come, and the ones showing now
         this.timers = [];
@@ -115,7 +116,7 @@ class FlatBoard {
 
     /** The picture for a card option or a side ("side0", "side1"). */
     cardArt(kind) {
-        return PICTURES["card-" + kind] || null;
+        return this.art[kind] || null;
     }
 
     /* ---- where things are on screen ------------------------------------------------------------ */

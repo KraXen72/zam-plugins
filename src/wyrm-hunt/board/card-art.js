@@ -6,9 +6,10 @@ import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 
-/** How bright the light on the dragon is, next to the light on the dwarves: its dark red needs more to stand out. */
+/** How bright the light on the figures is: dark steel and deep red have to stand out on a card the size of a thumb. */
+const DWARF_LIGHT = 1.4;
 const DRAGON_LIGHT = 1.65;
-/** How bright the light on the place behind the figures is, next to the light on the dwarves. */
+/** How bright the light on the place behind them is. */
 const BACKDROP_LIGHT = 0.28;
 
 /** How much ground a side's picture shows below its figures, next to their height. */
@@ -194,7 +195,7 @@ export const cardArtMethods = {
         if (close) closeOnMouth(group, cam);
         else if (!side) fitToOutline(r, scene, cam, centre, w, h);
         // first the figures alone, to outline them; then the backdrop behind them
-        renderLit(r, scene, cam, dragonSide ? DRAGON_LIGHT : 1);
+        renderLit(r, scene, cam, dragonSide ? DRAGON_LIGHT : DWARF_LIGHT);
         const figures = document.createElement("canvas");
         figures.width = w;
         figures.height = h;

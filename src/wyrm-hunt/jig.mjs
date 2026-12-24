@@ -133,7 +133,10 @@ export async function openScene(browser, url, scene, name = "page") {
     await page.waitForFunction(() => window.wyrmBoard && window.wyrmBoard.artDone, null, { timeout: 240000 });
 
     // a lobby scene shows the screen before any game
-    if (scene.lobby) return { context, page };
+    if (scene.lobby) {
+        await page.waitForFunction(() => !document.getElementById("loading"));
+        return { context, page };
+    }
     if (scene.side === DWARVES) await page.click("text=The Dwarves", { force: true });
     await page.click("text=Practice", { force: true });
     await page.waitForFunction(() => window.wyrm.curGame() && window.wyrm.curGame().state);
