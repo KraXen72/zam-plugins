@@ -1,0 +1,292 @@
+// The Netter: a hunter in furs and rags under a pointed hood, with a long grey beard in braids and
+// two axes. The net on his back is added by the board (addWornNet in ../board/models.js). See README.md.
+import { DwarfBody, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cross, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spline, spread, sub, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+
+/* ---- what he is made of ------------------------------------------------------------------------- */
+
+const MUD = rgb("#3a3025");
+const RUST = rgb("#6b3a20");
+
+/** Soaked and smeared, in patches large enough to show from the game's camera. */
+const grimy = (colour) => (p) => mix(colour(p), rgb("#2b231c"), 0.75 * smoothstep(0.55, 0.82, patches([p[2], p[1], p[0]], 0.08)));
+const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#7d7468"), 0.6, MUD)) };
+const COAT = { kind: "cloth", colour: grimy(battered(rgb("#66503f"), 0.6, MUD)) };
+const HIDE = { kind: "leather", colour: grimy(battered(rgb("#6d5140"), 0.5, MUD)) };
+const HIDE_EDGE = chipped(rgb("#927460"), rgb("#4d3a2d"));
+const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#4d3d32"), 0.4, MUD) };
+const SOLE = { kind: "leather", colour: rgb("#241d17") };
+const SASH = { kind: "cloth", colour: battered(rgb("#86382f"), 0.7, rgb("#3f2620")) };
+const RAG = { kind: "cloth", colour: battered(rgb("#8d8271"), 0.7, MUD) };
+const FUR = { kind: "hair", colour: battered(rgb("#a09a90"), 0.6, rgb("#5a5047")) };
+const DARK_FUR = { kind: "hair", colour: battered(rgb("#6f675e"), 0.5, rgb("#3f3730")) };
+const HAIR = { kind: "hair", colour: rgb("#8f8a82") };
+const HAIR_DARK = { kind: "hair", colour: rgb("#6b655e") };
+const HAIR_LIGHT = { kind: "hair", colour: rgb("#aba59b") };
+const IRON = { kind: "steel", colour: battered(rgb("#8c8e90"), 0.9, RUST) };
+const DARK_IRON = { kind: "steel", colour: battered(rgb("#66676a"), 0.9, RUST) };
+const IRON_EDGE = chipped(rgb("#d2d3d2"), rgb("#5e5a56"));
+const BONE = { kind: "wood", colour: rgb("#a89a80") };
+const WOOD = { kind: "wood", colour: battered(rgb("#5f4a3a"), 0.4, MUD) };
+const CORD = { kind: "leather", colour: battered(rgb("#8a7455"), 0.5, MUD) };
+const DARKNESS = { kind: "cloth", colour: rgb("#17130f") };
+
+/** Old and weathered, dark round the eyes and with soot in the furrows. */
+const SKIN = {
+    kind: "skin",
+    colour: (p) => {
+        const flushed = mix(rgb("#8a6a5a"), rgb("#7d4f42"), 0.5 * smoothstep(0.2, 0.24, p[2]));
+        const eyes = 1 - smoothstep(0.02, 0.06, Math.hypot(Math.abs(p[0]) - 0.06, (p[1] - 1.434) * 1.4));
+        const underHood = smoothstep(1.44, 1.52, p[1]);
+        return mix(flushed, rgb("#2a1f19"), clamp(0.6 * smoothstep(0.35, 0.75, patches(p, 0.03)) + 0.65 * eyes + 0.6 * underHood));
+    },
+};
+
+/* ---- his coat ----------------------------------------------------------------------------------- */
+
+const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
+const onTrunk = trunkOf([[1.215, 0.16, 0.14, 0.165], [1.1, 0.27, 0.212, 0.222], [0.97, 0.304, 0.255, 0.244], [0.84, 0.3, 0.27, 0.235], [0.72, 0.292, 0.274, 0.216], [0.62, 0.284, 0.268, 0.208], [0.56, 0.286, 0.266, 0.21]]);
+const outwards = (p, lift) => add(p, scale(normalize([p[0], 0, p[2]]), lift));
+
+function addCoat(dwarf) {
+    const angles = allRound(18);
+    const row = (y, lift = 0) => angles.map((a) => onTrunk(a, y, lift));
+    dwarf.sheet([row(1.215), row(1.1), row(0.97), row(0.83), row(0.7), row(0.56)], COAT, { closed: true, both: false, weights: trunkWeights });
+    // a strap for the net across his chest, from each shoulder to the other hip
+    for (const side of [1, -1]) dwarf.strap(onTrunk, spread(0, 1, 6).map((t) => [side * lerp(-0.72, 1.0, t), lerp(1.13, 0.68, t)]), 0.027, side > 0 ? 0.018 : 0.026, HIDE, { weights: trunkWeights });
+
+    // the sash: wound round him twice, and knotted at his left hip
+    const wound = [[0.745, 0.004, 0.45], [0.715, 0.034, 1], [0.672, 0.03, 0.8], [0.66, 0.02, 0.4], [0.645, 0.04, 1], [0.59, 0.042, 0.95], [0.565, 0.012, 0.5]];
+    dwarf.tonedSheet(wound.map(([y, lift, tone]) => ({ row: angles.map((a) => onTrunk(a, y + 0.014 * Math.sin(a + 0.6), lift + 0.006 * Math.sin(a * 5 + y * 40))), colour: toned(SASH.colour, tone) })), "cloth", { closed: true, both: false, crease: 0.9, weights: trunkWeights });
+}
+
+/** Two ragged ends of the sash, hanging from its knot. */
+function addSashEnds(dwarf, weights) {
+    const turn = 0.62;
+    const knot = onTrunk(turn, 0.64, 0.058);
+    dwarf.tube([add(knot, [-0.055, 0.012, 0.012]), knot, add(knot, [0.055, -0.014, -0.02])], (t) => lerp(0.03, 0.05, Math.sin(Math.PI * clamp(t, 0.1, 0.9))), SASH, { both: false, sides: 6, blunt: true, squash: [1, 0.8], weights: trunkWeights });
+    for (const [from, low, half, aside] of [[0.02, 0.27, 0.052, 0.04], [-0.05, 0.36, 0.042, -0.05]]) {
+        const rows = [0, 0.35, 0.7, 1].map((t) => {
+            const y = lerp(0.625, low, t);
+            const middle = add(outwards([knot[0] + from + aside * t, y, knot[2]], 0.045 * smoothstep(0, 0.5, t)), [0, 0, -0.01]);
+            const wide = half * lerp(0.6, 1.15, t);
+            return [-1, -0.3, 0.35, 1].map((s, k) => add(middle, [s * wide * Math.cos(turn), t === 1 ? [0.0, 0.05, -0.02, 0.035][k] : 0, -s * wide * Math.sin(turn) + 0.012 * (k % 2) * t]));
+        });
+        dwarf.sheet(rows, { kind: "cloth", colour: (p) => mix(SASH.colour(p), MUD, 0.6 * smoothstep(0.42, 0.28, p[1])) }, { both: false, weights });
+    }
+}
+
+/** Tufts of fur all along `points`, standing out from the middle of him. */
+const furLine = (points) => points.map((p) => ({ p, out: normalize([p[0], 0, p[2]]) }));
+
+function addSkirts(dwarf) {
+    const [top, hem] = [0.6, 0.29];
+    const legs = skirtWeights(top, hem);
+    // in front the legs share it over a wider stretch than a skirt's, or it splits up to the belt as he walks
+    const weights = ([x, y, z]) => legs([x * lerp(1, 0.55, smoothstep(0, 0.2, z)), y, z]);
+    // a torn coat to his knees, darker with mud at the hem
+    const muddy = { kind: "cloth", colour: (p) => mix(COAT.colour(p), MUD, 0.7 * smoothstep(0.42, 0.28, p[1])) };
+    dwarf.addSkirt({ top, hem, columns: 26, rows: 4, paint: muddy, folds: 0.014, torn: 0.09, flare: 0.075, lift: 0.014, seed: 6, weights });
+    // a hide over it, open in front, with fur along its hem
+    const hide = dwarf.addSkirt({ top, hem: 0.4, from: 0.42, to: 2 * Math.PI - 0.42, columns: 17, rows: 3, paint: HIDE, folds: 0.01, torn: 0.035, flare: 0.07, lift: 0.036, seed: 3, weights });
+    dwarf.fur(furLine(hide.at(-1).map((p) => outwards(p, 0.002))), { length: 0.1, width: 0.058, rows: 2, droop: 1.7, seed: 4, paint: FUR, both: false, weights });
+    // a leather flap in front, with a worn edge and iron nails
+    const flap = [[0.585, 0.095, 0.05], [0.46, 0.105, 0.085], [0.37, 0.07, 0.115]].map(([y, half, lift], r) => [-1, 0, 1].map((s) => add(onTrunk(0, 0.57, lift), [s * half, y - 0.57 - (r === 2 && !s ? 0.055 : 0), -0.02 * s * s])));
+    const between = (p) => weights([p[0] * 0.3, p[1], p[2]]);
+    dwarf.plate(flap, HIDE, { both: false, rim: HIDE_EDGE, thickness: 0.016, bevel: 0.012, facingFrom: [0, 0.5, 0], weights: between });
+    dwarf.rivets([[-0.07, 0.5], [0.07, 0.5], [-0.065, 0.43], [0.065, 0.43], [0, 0.365]].map(([x, y]) => ({ p: add(onTrunk(0, 0.57, lerp(0.115, 0.066, clamp((y - 0.37) / 0.2))), [x, y - 0.57, -0.008]), n: [0, 0, 1] })), 0.012, IRON, { both: false, weights: between });
+    addSashEnds(dwarf, weights);
+    addCoil(dwarf);
+}
+
+/** A coil of spare rope at his right hip. */
+function addCoil(dwarf) {
+    const turn = -1.75;
+    const centre = onTrunk(turn, 0.5, 0.085);
+    const out = [Math.sin(turn), 0, Math.cos(turn)];
+    const along = [Math.cos(turn), 0, -Math.sin(turn)];
+    for (const [r, up, off] of [[0.098, 0, 0], [0.088, -0.006, 0.026]]) {
+        const ring = Array.from({ length: 10 }, (_, k) => {
+            const a = (k / 9) * Math.PI * 2 + 0.4;
+            return add(add(centre, scale(out, off)), add(scale(along, Math.cos(a) * r * 0.85), [0, Math.sin(a) * r * 1.15 + up, 0]));
+        });
+        dwarf.tube(ring, () => 0.021, CORD, { both: false, sides: 4, blunt: true, up: out, weights: rigid("hips") });
+    }
+    dwarf.tube([add(centre, [0, 0.14, 0]), add(centre, [0, 0.06, 0])].map((p) => add(p, scale(out, 0.012))), () => 0.036, DARK_LEATHER, { both: false, sides: 5, blunt: true, up: out, weights: rigid("hips") });
+}
+
+/* ---- arms and shoulders -------------------------------------------------------------------------- */
+
+const shoulderWeights = [["chest", 0.4], ["upperarm.l", 0.6]];
+
+function addArms(dwarf) {
+    const wrist = joint["wrist.l"];
+    const elbow = joint["lowerarm.l"];
+    // bare, dirty forearms; the torso under the coat is left out
+    const bare = (p) => Math.abs(p[0]) - 0.45;
+    dwarf.skin((p) => Math.max(dwarf.torso(p), 0.19 - p[0]), { min: [0.17, 0.9, -0.2], max: [0.74, 1.3, 0.2], cell: 0.013, triangles: 150, paint: (p) => (bare(p) > 0 ? ARM : COAT), cuts: [bare], both: true });
+    // a torn sleeve that hangs from the upper arm
+    const random = seededRandom(23);
+    const sleeve = (x, r, drop, ragged = 0) => allRound(10).map((a) => [x + ragged * random(), elbow[1] - drop + Math.cos(a) * r, elbow[2] + 0.012 + Math.sin(a) * r * 1.05]);
+    dwarf.tonedSheet([{ row: sleeve(0.3, 0.118, 0), colour: toned(COAT.colour, 0.6) }, { row: sleeve(0.43, 0.132, 0.012), colour: COAT.colour }, { row: sleeve(0.475, 0.146, 0.022, 0.075), colour: toned(COAT.colour, 0.85) }], "cloth", { closed: true, crease: 1.2, weights: (p) => blendWeights(rigid("upperarm.l"), rigid("lowerarm.l"), 0.5 * smoothstep(0.4, 0.5, p[0])) });
+    // the forearms are bound with strips of rag, and leather over that
+    const cuff = { zero: [0, 1, 0], angles: allRound(9) };
+    const bound = wrap(dwarf.torso, elbow, wrist, { ...cuff, rows: [0.3, 0.42, 0.5, 0.62, 0.7, 0.83, 0.98], lift: (r) => 0.012 + 0.007 * Math.cos(r * Math.PI * 6) });
+    dwarf.tonedSheet(bound.map((row, r) => ({ row: row.map(([x, y, z]) => [x + 0.022 * Math.sin((z / 0.1) * 1.5), y, z]), colour: toned(RAG.colour, r % 2 ? 0.5 : 0.95) })).reverse(), "cloth", { closed: true, crease: 0.9, weights: rigid("lowerarm.l") });
+    dwarf.addHands({ paint: DARK_LEATHER, triangles: 180 });
+
+    // fur over both shoulders
+    const centre = [0.222, 1.095, 0];
+    const dome = (tilt, turn, r = 1) => add(centre, [0.17 * r * Math.sin(tilt) * 1.05, 0.165 * r * Math.cos(tilt) * Math.cos(turn), 0.18 * r * Math.max(0.6, Math.cos(tilt)) * Math.sin(turn)]);
+    const turns = spread(-1.75, 1.75, 7);
+    dwarf.sheet([-0.95, -0.35, 0.35, 0.95].map((tilt) => turns.map((turn) => dome(tilt, turn))).reverse(), DARK_FUR, { weights: shoulderWeights });
+    for (const [tilt, long, seed] of [[0.9, 0.12, 5], [0.35, 0.11, 6], [-0.25, 0.1, 7]]) {
+        const line = turns.map((turn) => {
+            const p = dome(tilt, turn, 1.01);
+            const up = normalize(sub(p, centre));
+            return { p, out: normalize(add(up, [1.1, 0, 0])) };
+        });
+        dwarf.fur(line, { length: long, width: 0.066, rows: 1, droop: 0.55, seed, paint: FUR, weights: shoulderWeights });
+    }
+    // an iron plate on the left one alone: his right arm throws the net
+    const plate = [-0.72, -0.12, 0.42].map((tilt) => spread(-1.15, 1.15, 6).map((turn) => dome(tilt, turn, 1.17)));
+    dwarf.plate(plate, IRON, { both: false, rim: IRON_EDGE, thickness: 0.024, crease: 0.6, facingFrom: centre, weights: shoulderWeights });
+    for (const turn of [-0.75, 0, 0.75]) {
+        const root = dome(0.2, turn, 1.17);
+        const out = normalize(sub(root, centre));
+        dwarf.tube([sub(root, scale(out, 0.01)), add(root, scale(out, 0.062))], () => 0.021, IRON, { both: false, sides: 5, up: [0, 0, 1], weights: shoulderWeights });
+    }
+}
+const ARM = { kind: "skin", colour: battered(rgb("#8a6a5a"), 0.8, rgb("#4a3a2f")) };
+
+/* ---- legs --------------------------------------------------------------------------------------- */
+
+function addLegs(dwarf) {
+    dwarf.addLegs({ paint: () => ({ ...COAT, colour: toned(COAT.colour, 0.75) }), top: 0.38, triangles: 120 });
+    dwarf.addBoots({ paint: DARK_LEATHER, sole: SOLE, triangles: 170 });
+    const shin = joint["lowerleg.l"];
+    // rags wound round the shins, under a cuff of fur
+    const ring = (y, r) => allRound(8).map((a) => [shin[0] + Math.sin(a) * r, y + 0.012 * Math.sin(a + 1), Math.cos(a) * r - 0.008]);
+    dwarf.tonedSheet([[0.275, 0.112, 0.9], [0.235, 0.116, 0.5], [0.225, 0.112, 0.95], [0.185, 0.113, 0.5], [0.175, 0.109, 0.9], [0.14, 0.104, 0.45]].map(([y, r, tone]) => ({ row: ring(y, r), colour: toned(RAG.colour, tone) })), "cloth", { closed: true, crease: 0.9, weights: rigid("lowerleg.l") });
+    const cuff = allRound(8).concat(0).map((a) => ({ p: [shin[0] + Math.sin(a) * 0.1, 0.29, Math.cos(a) * 0.1 - 0.008], out: [Math.sin(a), 0, Math.cos(a)] }));
+    dwarf.fur(cuff, { length: 0.085, width: 0.06, rows: 1, droop: 1.1, seed: 9, paint: FUR, weights: rigid("lowerleg.l") });
+}
+
+/* ---- head --------------------------------------------------------------------------------------- */
+
+const onHead = { weights: rigid("head") };
+
+function addFace(dwarf) {
+    // only what the hood leaves open
+    dwarf.skin(dwarf.head, { min: [-0.2, 1.24, 0.03], max: [0.2, 1.55, 0.29], cell: 0.008, triangles: 330, paint: () => SKIN, ...onHead });
+    dwarf.addEyes(rgb("#8b9890"));
+    // heavy brows drawn down over his nose
+    dwarf.lock([[0.004, 1.448, 0.204], [0.042, 1.462, 0.206], [0.088, 1.482, 0.186], [0.135, 1.478, 0.15]], 0.032, 0.03, HAIR, { up: [0, 0, 1], ...onHead });
+    dwarf.addBeard({ paint: HAIR_DARK, tones: [HAIR, HAIR_DARK, HAIR_LIGHT], end: 0.8, lift: 0.05, width: 1.12, triangles: 230, locks: 8, brows: false, seed: 14 });
+    // it ends in braids tied with cord and bone, the middle one down to his belt
+    for (const [x, y, low, thick, both] of [[0, 0.93, 0.62, 0.043, false], [0.082, 1.0, 0.7, 0.038, true], [0.155, 1.12, 0.83, 0.034, true]]) {
+        const on = (y) => {
+            const inside = Math.max(y, 0.8);
+            const [, , z] = surfaceFrom(dwarf.beard, [x * 0.72, inside, 0.14], [0, 0, 1], thick * 0.35);
+            return [x * lerp(0.95, 1.1, smoothstep(1.1, 0.75, y)), y, Math.max(z, onTrunk(0, y, 0.045 + thick)[2] - 1.2 * x * x)];
+        };
+        addPlait(dwarf, [0, 0.33, 0.66, 1].map((t) => on(lerp(y, low, t))), thick, x ? (x < 0.1 ? HAIR : HAIR_LIGHT) : HAIR_LIGHT, x === 0.082 ? BONE : CORD, { both, weights: beardWeights });
+    }
+}
+
+/** A thick plait: one tube that swells with every turn of its strands and leans from side to side, tied above its tuft. Cheaper than Sculpture.braid. */
+function addPlait(dwarf, path, radius, paint, tie, options) {
+    const points = spline(path, 4);
+    const end = points[points.length - 1];
+    const ahead = normalize(sub(end, points[points.length - 2]));
+    const across = normalize(cross(ahead, [0, 0, 1]));
+    const last = points.length - 1;
+    const waved = points.map((p, i) => add(p, scale(across, (i % 4 < 2 ? 1 : -1) * radius * 0.22)));
+    const swell = (t) => radius * (t < 0.05 ? 0.55 : Math.round(t * (last + 0)) % 2 ? 1.05 : 0.72) * lerp(1.05, 0.8, t);
+    const shaded = { ...paint, colour: (p) => scale(paint.colour, 0.75 + 0.4 * patches(p, 0.016)) };
+    dwarf.tube(waved, swell, shaded, { sides: 5, up: [0, 0, 1], blunt: true, crease: 0.7, ...options });
+    const at = (d) => add(end, scale(ahead, d * radius));
+    dwarf.tube([at(-0.35), at(0.5)], () => radius * 0.82, tie, { sides: 6, up: [0, 0, 1], blunt: true, ...options });
+    dwarf.tube([at(0.4), at(1.4), at(3)], (t) => radius * (t < 0.2 ? 0.55 : 0.95), paint, { sides: 5, up: [0, 0, 1], ...options });
+}
+
+/** The hood: arches from the rim round his face to a seam behind, the tallest drawn up into the point. */
+function addHood(dwarf) {
+    const random = seededRandom(31);
+    /** An arch of points from his left shoulder over his head to the right one. `pointed` runs from 0, round, to 1. */
+    const arch = ({ top, z, wide, side, sideZ, foot, footWide, footZ, pointed = 0 }) =>
+        spread(1, -1, 15).map((s, k) => {
+            const u = Math.abs(s);
+            const wrinkle = 0.008 * Math.sin(k * 2.3 + z * 40);
+            if (u <= 0.5) {
+                const q = (u / 0.5) * (Math.PI / 2);
+                const down = lerp(1 - Math.cos(q), Math.sin(q), pointed);
+                return [Math.sign(s) * wide * Math.sin(q), top - (top - side) * down, lerp(z, sideZ, Math.sin(q) ** 2) + wrinkle];
+            }
+            const t = (u - 0.5) / 0.5;
+            return [Math.sign(s) * (lerp(wide, footWide, t ** 1.4) + wrinkle), lerp(side, foot, t), lerp(sideZ, footZ, t)];
+        });
+    const arches = [
+        // the lining goes back into the dark
+        { top: 1.545, z: 0.1, wide: 0.172, side: 1.42, sideZ: 0.02, foot: 1.22, footWide: 0.17, footZ: 0.06 },
+        { top: 1.555, z: 0.255, wide: 0.185, side: 1.42, sideZ: 0.165, foot: 1.2, footWide: 0.2, footZ: 0.165, pointed: 0.12 },
+        { top: 1.59, z: 0.272, wide: 0.214, side: 1.42, sideZ: 0.17, foot: 1.19, footWide: 0.232, footZ: 0.15, pointed: 0.22 },
+        { top: 1.695, z: 0.16, wide: 0.236, side: 1.44, sideZ: 0.07, foot: 1.185, footWide: 0.268, footZ: 0.06, pointed: 0.3 },
+        { top: 1.785, z: 0.02, wide: 0.236, side: 1.45, sideZ: -0.04, foot: 1.185, footWide: 0.278, footZ: -0.04, pointed: 0.45 },
+        { top: 1.86, z: -0.13, wide: 0.216, side: 1.46, sideZ: -0.135, foot: 1.185, footWide: 0.25, footZ: -0.14, pointed: 0.72 },
+        { top: 1.75, z: -0.225, wide: 0.15, side: 1.45, sideZ: -0.225, foot: 1.18, footWide: 0.15, footZ: -0.24, pointed: 0.6 },
+        { top: 1.66, z: -0.24, wide: 0.012, side: 1.42, sideZ: -0.262, foot: 1.18, footWide: 0.012, footZ: -0.275 },
+    ].map(arch);
+    const worn = (p) => mix(HOOD.colour(p), rgb("#a2988a"), 0.35 * smoothstep(1.7, 1.86, p[1]));
+    const rows = arches.map((row, i) => ({ row, colour: i === 0 ? DARKNESS.colour : i === 1 ? toned(HOOD.colour, 0.45) : worn }));
+    const neck = (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.16, 1.36, p[1]));
+    dwarf.tonedSheet(rows.map(({ row, colour }) => ({ row, colour: typeof colour === "function" ? colour : () => colour })), "cloth", { both: false, crease: 1.0, weights: neck });
+    // fur round the opening
+    const rim = arches[2].slice(1, -1).map((p) => ({ p: add(p, [0, 0, -0.012]), out: normalize([p[0] * 1.6, (p[1] - 1.42) * 1.2, 0.17]) }));
+    dwarf.fur(rim, { length: 0.07, width: 0.044, rows: 2, droop: 0.35, seed: 12, paint: FUR, both: false, weights: neck });
+    // the stitched patch on its crown
+    const patch = [[0.3, 0.45], [0.75, 0.55], [0.7, 0.9], [0.25, 0.8]].map(([across, back]) => {
+        const at = 7 - across * 4;
+        const [i, t] = [Math.floor(at), at % 1];
+        const [front, behind] = [arches[3], arches[4]].map((row) => mix(row[i], row[i + 1], t));
+        return add(mix(front, behind, back), scale(normalize([0.5, 0.8, 0.2]), 0.006));
+    });
+    dwarf.add(patch.map((p) => ({ p, colour: scale(rgb("#5b4334"), 0.9), kind: "leather" })), [[0, 1, 2], [0, 2, 3]], { both: false, shadows: false, ...onHead });
+
+    // its cowl lies over his shoulders and chest, and ends in rags
+    const angles = allRound(22);
+    const row = (y, wide, front, back, ragged = 0) => angles.map((a, k) => {
+        const p = around(a, y, wide, front, back);
+        return [p[0], p[1] - ragged * (k % 2 ? 0.3 + 0.7 * random() : 0), p[2]];
+    });
+    const cowl = [[row(1.27, 0.205, 0.17, 0.235), 0.6], [row(1.205, 0.262, 0.2, 0.275), 1], [row(1.11, 0.312, 0.248, 0.292), 1], [row(1.03, 0.336, 0.278, 0.3, 0.13), 0.8]];
+    const resting = (p) => blendWeights(rigid("chest"), rigid("upperarm.l"), 0);
+    dwarf.tonedSheet(cowl.map(([row, tone]) => ({ row, colour: toned(HOOD.colour, tone) })), "cloth", { closed: true, both: false, crease: 1.1, weights: (p) => (p[1] > 1.18 ? neck(p) : resting(p)) });
+}
+
+/* ---- his axes ----------------------------------------------------------------------------------- */
+
+/** A rough bearded axe, lashed to its haft. `seed` varies the notches in its edge. */
+function buildAxe(axe, seed) {
+    const random = seededRandom(seed);
+    const single = { both: false };
+    axe.tube([[0, -0.18, 0], [0.006, 0.12, 0], [-0.004, 0.4, 0], [0, 0.64, 0]], (t) => lerp(0.028, 0.025, t), WOOD, { ...single, sides: 6, blunt: true, up: [0, 0, 1] });
+    axe.tube([[0, -0.06, 0], [0, 0.1, 0]], () => 0.033, HIDE, { ...single, sides: 6, blunt: true, up: [0, 0, 1] });
+    axe.tube([[0, 0.375, 0], [0, 0.43, 0]], () => 0.034, CORD, { ...single, sides: 6, blunt: true, up: [0, 0, 1] });
+    // the edge from its beard to its upper corner, with a notch or two
+    const edge = [[-0.19, 0.275], [-0.232, 0.36], [-0.25, 0.44], [-0.248, 0.52], [-0.225, 0.62]].reverse().flatMap(([x, y], i) => (i === 1 + (seed % 3) ? [[x, y + 0.016, 0], [x + 0.024, y, 0], [x, y - 0.018, 0]] : [[x + 0.008 * random(), y, 0]]));
+    axe.slab([[0.05, 0.445], [0.062, 0.5], [0.05, 0.575], [-0.05, 0.57], [-0.13, 0.585, 0.5], ...edge, [-0.14, 0.38, 0.5], [-0.05, 0.445]], 0.034, DARK_IRON, { ...single, rim: IRON_EDGE, bevel: 0.026 });
+}
+
+export default function netter() {
+    const dwarf = new DwarfBody({ bulk: 1.05 });
+    addCoat(dwarf);
+    addArms(dwarf);
+    addSkirts(dwarf);
+    addLegs(dwarf);
+    addFace(dwarf);
+    addHood(dwarf);
+    dwarf.addDirt({ colour: rgb("#3b3024"), strength: 0.75, height: 0.32 });
+    dwarf.addWeapon("1H_Axe", (axe) => buildAxe(axe, 3));
+    dwarf.addWeapon("1H_Axe_Offhand", (axe) => buildAxe(axe, 5));
+    return dwarf;
+}
