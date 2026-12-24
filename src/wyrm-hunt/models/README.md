@@ -28,7 +28,7 @@ All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<n
 
 Two things belong to one dwarf but lie in `../board/models.js`:
 
-- **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE` and `STRING_DRAW`. They are `STRING` in `dwarf-archer.mjs`, but not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. Work them out again after every change of the crossbow's outline, or the string floats beside the bow. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `GRIP_APART`).
+- **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE` and `STRING_DRAW`. They are `STRING` in `dwarf-archer.mjs`, but not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. Work them out again after every change of the crossbow's outline, or the string floats beside the bow. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `STIRRUP`, `GRIP_APART`), and on where his quiver is (`QUIVER`, `BOLT_UP`). `look.mjs contacts` with `KINDS=reload` tells whether his hands still find them.
 - **The worn net** (Netter) is added by `addWornNet`, in units of the chest bone, as one mesh of about 1,000 triangles. It hangs clear of the cowl and the furs on his shoulders, so look at it again when you change those. It is not part of his model because the board hides it while the net lies on the dragon.
 
 | File | Contents |

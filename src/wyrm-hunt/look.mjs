@@ -10,8 +10,8 @@
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
-//   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands
-//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,dive,run
+//   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands, or as the Archer reloads
+//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,run
 //                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
 //                                          WAITS=0,1.5 how many seconds later into the dragon's idle
 //   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
@@ -230,8 +230,9 @@ async function measure(browser, out) {
 
 /* ---- where blows land -------------------------------------------------------------------------------- */
 
-/** At a contact the gap, or how far the one is in the other, is at most this. */
+/** At a contact the gap, or how far the one is in the other, is at most this; as he reloads he has time to take hold properly. */
 const CLOSE = 0.04;
+const CLOSE_HOLD = 0.03;
 /**
  * How far a contact is off. Weapons, shields and wings are so thin that nothing is ever deep in them, so
  * there it counts how far a blow has gone past where it touched; only jaws in a dwarf's body and hand in hand go by depth.
@@ -250,7 +251,7 @@ async function contacts(browser, out) {
     const wants = (kind) => !kinds.length || kinds.includes(kind);
     const options = { sides: (listOf(process.env.SIDES) || [0, 60, 120, 180, -120, -60]).map(Number), waits: (listOf(process.env.WAITS) || [0, 0.44, 1.56, 3.19]).map(Number), pictures: true };
     const found = await page.evaluate(([k, o]) => window.contacts(k, o), [kinds, options]);
-    const line = (c) => (c.missed ? `${c.label}: never landed` : `${c.label}: ${c.gap ? "gap " + c.gap : `${c.deep} deep, free ${c.back} further back`}${offBy(c) > CLOSE ? "  OFF" : ""}`);
+    const line = (c) => (c.missed ? `${c.label}: never landed` : `${c.label}: ${c.gap ? "gap " + c.gap : `${c.deep} deep, free ${c.back} further back`}${offBy(c) > (c.kind === "reload" ? CLOSE_HOLD : CLOSE) ? "  OFF" : ""}`);
     for (const contact of found) console.log(line(contact));
     const dives = {};
     if (wants("dive"))

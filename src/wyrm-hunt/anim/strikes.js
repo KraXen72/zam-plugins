@@ -10,12 +10,12 @@ import recorded from "./clips.json";
  * brings both axes down. `raise` is when in the clip the weapon is drawn back and `lands` when it
  * strikes, on its way down: past that it would be through the dragon, so the board holds the clip
  * there. As he swings he turns by one of `turns` (radians, to his left), the first of them that
- * brings the weapon to the dragon before the rest of him.
+ * brings the weapon to the dragon before the rest of him (see landings.js).
  */
 export const DWARF_STRIKES = [
-    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.35, turns: [-0.2, 0, -0.45, 0.25] },
-    { clip: "1H_Melee_Attack_Chop", raise: 0.5, lands: 0.58, turns: [0.6, 0.45, 0.25, 0, -0.25] },
-    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, turns: [0, 0.25, -0.25, 0.5] },
+    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.35, turns: [-0.2, 0, -0.45, 0.25, 0.45, -0.7, 0.7, -0.1, -0.33, 0.12] },
+    { clip: "1H_Melee_Attack_Chop", raise: 0.5, lands: 0.58, turns: [0.6, 0.45, 0.25, 0, -0.25, 0.8, -0.5, -0.7, 0.35, 0.7, 0.12] },
+    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, turns: [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7, 0.12, -0.12, 0.37, -0.37] },
 ];
 
 /** How long after the dragon starts to guard a blow lands on its wings, in seconds: they are shut and still by then. */
@@ -37,7 +37,8 @@ const every = (step, count) => Array.from({ length: count }, (_, k) => k * step)
  */
 export const STRUCK = {
     idle: { sides: every(60, 6), times: every(0.25, 24), loop: 6 },
-    netted: { sides: every(60, 6), times: every(0.125, 32), loop: 4 },
+    // it throws its head about, so what is right at one moment is off a tenth of a second later
+    netted: { sides: every(60, 6), times: every(1 / 30, 120), loop: 4 },
     // the clip is a frame or two further by the time the blow shows
     guard: { sides: [0, 30, 60, 180, 300, 330], times: [GUARD_COVERED + 0.025] },
 };

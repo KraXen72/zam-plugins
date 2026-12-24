@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { SCENES } from "../anim/film-scenes.js";
 import { isHeld, measure, meshesIn, surface } from "../anim/contact.js";
 import { advance } from "../anim/film-page.js";
-import { DWARF_SHIELD, WORN_NET } from "../board/models.js";
+import { GRIP_APART, RELOAD_HOLDS, STIRRUP, quiverBolt } from "../anim/reload.js";
+import { BOLT_LENGTH, BOWSTRING, DWARF_SHIELD, LOADED_BOLT, STRING_DRAW, STRING_MIDDLE, WORN_NET } from "../board/models.js";
 
 const { board } = window;
 const NAMES = ["Archer", "Warden", "Netter"];
@@ -121,6 +122,45 @@ function situations({ sides, waits }) {
                 measure: () => ({ gap: hide().boundsTree.closestPointToPoint(boltTip, {}).distance, deep: 0, back: 0 }),
             });
     }
+    // the Archer's reload: what takes hold of what, as he comes to it (RELOAD_HOLDS)
+    const archer = board.dwarves[0];
+    const crossbow = archer.root.getObjectByName(BOWSTRING).parent;
+    const string = archer.root.getObjectByName(BOWSTRING);
+    const inBow = (x, y, z) => crossbow.localToWorld(new THREE.Vector3(x, y, z));
+    const onString = (side) => inBow(side * GRIP_APART, STRING_MIDDLE.y, STRING_MIDDLE.z - STRING_DRAW * string.morphTargetInfluences[0]);
+    // the middle of each fist, before the clip moves the slot of the right one to keep the crossbow in its place
+    const palms = { l: archer.bones.handslotl.position.clone(), r: archer.bones.handslotr.position.clone() };
+    const fist = (side) => archer.bones["hand" + side].localToWorld(palms[side].clone());
+    const fromFist = (side, to) => fist(side).distanceTo(to);
+    const onBolt = (at, up) => {
+        // the nearest place on its shaft or its feathers
+        const along = THREE.MathUtils.clamp(fist("l").sub(at).dot(up), -BOLT_LENGTH, 0);
+        return fromFist("l", at.clone().addScaledVector(up, along));
+    };
+    const holds = {
+        "right foot in the stirrup": ["stirrup", () => body(0, /^(toes|foot)r$/).boundsTree.closestPointToPoint(inBow(...STIRRUP), {}).distance],
+        "both hands on the string": ["string", () => Math.max(fromFist("l", onString(1)), fromFist("r", onString(-1)))],
+        "both hands on the string at the catch": ["catch", () => Math.max(fromFist("l", onString(1)), fromFist("r", onString(-1)))],
+        "left hand at the quiver": ["quiver", () => {
+            const { at, up } = quiverBolt(archer.root);
+            return onBolt(at, up);
+        }],
+        "bolt laid on the deck": ["deck", () => {
+            const bolt = archer.root.getObjectByName(LOADED_BOLT);
+            const up = new THREE.Vector3(0, 0, -1).transformDirection(bolt.matrixWorld);
+            return onBolt(bolt.localToWorld(new THREE.Vector3(0, 0, -BOLT_LENGTH / 2)), up);
+        }],
+    };
+    for (const [label, [hold, distance]] of Object.entries(holds))
+        list.push({
+            kind: "reload",
+            label: `reload: ${label}`,
+            i: 0,
+            game: SCENES.crossbow.game,
+            moves: SCENES.crossbow.moves,
+            lands: () => archer.current === archer.actions.Reload && archer.current.time >= RELOAD_HOLDS[hold],
+            measure: () => (archer.figure.updateMatrixWorld(true), { gap: distance(), deep: 0, back: 0 }),
+        });
     // where they stand when the dragon falls: next to each other, in a row away from it, and (two) with it between them
     const beside = [[-1, 1], [0, 1], [1, 0]];
     const row = [[0, 1], [0, 2], [0, 3]];
