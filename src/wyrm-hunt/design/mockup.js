@@ -235,9 +235,6 @@
             bookClose() {
                 Sound.file("book-close", 0.5);
             },
-            draw() {
-                Sound.file("draw", 0.5);
-            },
             spend() {
                 Sound.file("spend", 0.5);
             },

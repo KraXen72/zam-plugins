@@ -32,9 +32,25 @@ let beforeFrame = null;
 let calmQuery = null;
 let isCalm = false; // prefers-reduced-motion: no lean, no overshoot, no stagger
 let followsFinger = false;
+let onStep = null;
 
 /** The rate a card settles with: thrown at speed v, it comes to rest about v / rate further on. */
 export const SETTLE_RATE = SETTLE.rate;
+
+/**
+ * Calls `callback(step, speed)` whenever a card does something: "draw", "pick", "putBack",
+ * "play" or "discard", as it sets off, with its speed on the way in px per second.
+ */
+export function onCardStep(callback) {
+    onStep = callback;
+}
+
+/** Tells the step a card takes now. A card that stands still is as fast as its spring will make it. */
+function tell(pose, step) {
+    const { now, speed, to } = pose;
+    const ahead = (Math.hypot(to.x - now.x, to.y - now.y) * (pose.isFlying ? FLIGHT : SETTLE).rate) / Math.E;
+    onStep?.(step, Math.max(Math.hypot(speed.x, speed.y), ahead));
+}
 
 /** Moves the part `key` of a card along its spring for `dt` seconds. The exact solution, so it holds for frames of any length. */
 export function pull(now, speed, key, goal, { rate, damping }, dt) {
@@ -71,9 +87,10 @@ function poseOf(card, place) {
             speed: { x: 0, y: 0, turn: 0, size: 0, height: 0, flip: 0, show: 0, lean: 0 },
             to: { ...place },
             wait: 0,
-            started: null, // called once the wait is over
+            next: null, // the step to tell once the wait is over
             isFlying: false, // on its way from the deck, or making room for one that is
             isPicked: false,
+            isTaken: false, // picked, or chosen to be thrown away or to block
             order: 0,
             isRaised: false,
             showAt: null,
@@ -90,10 +107,10 @@ function poseOf(card, place) {
 
 /**
  * Sends a card to `place`, in the hand's stacking order `order`. A raised card (hovered or
- * picked) lies over the others, and one just picked gives a little under the finger. With
- * `showAt`, the card's opacity follows from where it is on its way: `showAt(x)`.
+ * picked) lies over the others, and one just picked gives a little under the finger. `isTaken`
+ * says that the player has chosen it, for whatever purpose. With `showAt`, the card's opacity follows from where it is on its way: `showAt(x)`.
  */
-export function moveCard(card, place, { order, isRaised, isPicked, showAt = null }) {
+export function moveCard(card, place, { order, isRaised, isPicked, isTaken, showAt = null }) {
     const pose = poseOf(card, place);
     let isNew = pose.order !== order || pose.isRaised !== isRaised;
     for (const key of PARTS) if (pose.to[key] !== place[key]) isNew = true;
@@ -103,10 +120,14 @@ export function moveCard(card, place, { order, isRaised, isPicked, showAt = null
     }
     Object.assign(pose.to, place);
     Object.assign(pose, { order, isRaised, isPicked, showAt });
-    // the player has taken it up: it comes at once
-    if (isRaised) {
+    // the player has taken it up or chosen it: it comes at once
+    if (isRaised || (isTaken && !pose.isTaken)) {
         begin(pose);
         pose.isFlying = false;
+    }
+    if (isTaken !== pose.isTaken) {
+        pose.isTaken = isTaken;
+        tell(pose, isTaken ? "pick" : "putBack");
     }
     if (isNew || !pose.written.card.transform) {
         write(card, pose);
@@ -114,11 +135,11 @@ export function moveCard(card, place, { order, isRaised, isPicked, showAt = null
     }
 }
 
-/** Starts a new card at the deck, as the `nth` of its draw. `started` is called when it leaves the deck. */
-export function arriveFrom(card, deck, nth, started) {
+/** Starts a new card at the deck, as the `nth` of its draw. */
+export function arriveFrom(card, deck, nth) {
     const pose = poseOf(card, deck);
     pose.isFlying = true;
-    pose.started = started;
+    pose.next = "draw";
     pose.wait = calm() ? 0 : nth * STAGGER;
     // it is thrown up a little, so it comes in on a shallow curve
     if (!isCalm) pose.speed.y = -900;
@@ -137,11 +158,10 @@ export function keepPace(card) {
 /** The wait is over: the card sets off. */
 function begin(pose) {
     pose.wait = 0;
-    if (!pose.started) return;
-    pose.now.show = 1;
-    const { started } = pose;
-    pose.started = null;
-    started();
+    if (!pose.next) return;
+    if (pose.next === "draw") pose.now.show = 1;
+    tell(pose, pose.next);
+    pose.next = null;
 }
 
 /**
@@ -153,7 +173,7 @@ export function leaveHand(card, how, place, nth) {
     if (!pose) return card.remove();
     pose.leaving = how;
     pose.wait = calm() ? 0 : nth * STAGGER;
-    pose.started = null;
+    pose.next = { play: "play", discard: "discard", deck: "putBack" }[how] || null;
     pose.age = 0;
     pose.isFlying = true;
     Object.assign(pose.to, pose.now, place);
