@@ -29,7 +29,7 @@ All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<n
 Two things belong to one dwarf but lie in `../board/models.js`:
 
 - **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE` and `STRING_DRAW`. They are `STRING` in `dwarf-archer.mjs`, but not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. Work them out again after every change of the crossbow's outline, or the string floats beside the bow. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `GRIP_APART`).
-- **The worn net** (Netter) is added by `addWornNet`, in units of the chest bone. It was made for the old, narrower shoulders, and takes 4,400 triangles and 4 draws.
+- **The worn net** (Netter) is added by `addWornNet`, in units of the chest bone, as one mesh of about 1,000 triangles. It hangs clear of the cowl and the furs on his shoulders, so look at it again when you change those. It is not part of his model because the board hides it while the net lies on the dragon.
 
 | File | Contents |
 | --- | --- |
@@ -38,6 +38,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
 | `dwarf-archer.mjs` | The Archer: open helmet with a bristle crest, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
 | `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |
+| `dwarf-netter.mjs` | The Netter: pointed hood, furs and rags, a long grey beard in braids, a red sash, and his two axes. Only the front of his head is there, and no body under the coat. |
 | `dwarf-body-plain.mjs` | A dwarf in plain clothes that uses every tool once: the example to start from. It is not in the game. |
 | `dwarf-body-skeleton.json` | The bones in the pose he is sculpted in, and where each weapon sits in his hands. From KayKit's Adventurers (CC0), whose clips the dwarves play. |
 | `../board/dwarf-model.js` | The material all dwarves share. `DETAILS` lists what a dwarf can be made of. |
