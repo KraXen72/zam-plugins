@@ -435,7 +435,7 @@ function addWornNet(bones) {
 }
 
 /** Tarred and muddy, darker than the ropes of the net in the air. */
-const WORN_ROPE = new THREE.Color("#5f5442");
+const WORN_ROPE = new THREE.Color("#64533b");
 /** Its weights. */
 const STONE = new THREE.Color("#4f4c47");
 
@@ -622,13 +622,14 @@ vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
 float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, vColor.a);
 normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * hSlope);`,
         )
-        // on the board, where the figures have a strong light of their own (see lightFigures in light.js), light and
-        // shade lie closer together: red has no room to get brighter, so the lit side would turn to salmon
+        // on the board, where the figures have a strong light of their own (see lightFigures in light.js), its lit and
+        // its dark side lie closer together: red has no room to get brighter, so the lit one would turn to salmon.
+        // Only the light on it is evened out, not its colours, so the scales stay as clear
         .replace(
             "#include <opaque_fragment>",
             `#ifdef USE_ENVMAP
-vec3 hLit = outgoingLight - totalEmissiveRadiance;
-outgoingLight = hLit * 1.7 / (1.0 + 1.8 * max(hLit.r, max(hLit.g, hLit.b))) + totalEmissiveRadiance;
+float hLight = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(1e-3, envMapIntensity * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+outgoingLight = (totalDiffuse + totalSpecular) * 3.1 / (1.0 + 1.4 * hLight) + totalEmissiveRadiance;
 #endif
 #include <opaque_fragment>`,
         );
