@@ -56,7 +56,7 @@ export default function warden() {
 
 ### Rules
 
-The command fails when his soles are not at 0, his top is above 1.9, he has more than 6,700 triangles with his weapons, or a limb is missing that the ragdoll needs (no vertex moves mainly with an upper leg, say). The body without clothes takes about 3,900: torso 850, head 830, beard with its locks 820, hands 600, boots 520, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
+The command fails when his soles are not at 0, his top is above 1.9, he has more than 6,700 triangles with his weapons, or a limb is missing that the ragdoll needs (no vertex moves mainly with an upper leg, say). The body without clothes takes about 3,700: torso 850, beard with its locks 820, head 770, hands 520, boots 460, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
 
 ### Trying it out
 

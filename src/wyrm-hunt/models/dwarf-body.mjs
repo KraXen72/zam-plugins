@@ -257,14 +257,14 @@ export class DwarfBody extends Sculpture {
     }
 
     /** Both boots: `sole` paints the lowest 0.034. */
-    addBoots({ paint, sole = paint, triangles = 260 }) {
+    addBoots({ paint, sole = paint, triangles = 230 }) {
         this.skin(this.boot, { min: [0.02, -0.03, -0.2], max: [0.38, 0.37, 0.34], cell: 0.011, triangles, paint: (p) => (p[1] < 0.034 ? sole : paint), cuts: sole === paint ? [] : [(p) => p[1] - 0.034], weights: bootWeights, both: true });
         // the grid and the thinning leave the soles a hair off the ground
         for (const v of this.vertices) if (Math.abs(v.p[1]) < 0.007) v.p[1] = 0;
     }
 
     /** Both fists, closed round whatever the hand slots hold. */
-    addHands({ paint, triangles = 300 }) {
+    addHands({ paint, triangles = 260 }) {
         const [x, y] = GRIP;
         const weights = (p) => blendWeights(rigid("wrist.l"), rigid("hand.l"), smoothstep(WRIST[0] - 0.02, WRIST[0] + 0.06, p[0]));
         this.skin(this.hand, { min: [x - 0.27, y - 0.13, -0.15], max: [x + 0.14, y + 0.16, 0.17], cell: 0.0085, triangles, paint: () => paint, weights, both: true });
@@ -274,7 +274,7 @@ export class DwarfBody extends Sculpture {
      * The bare head with its ears and eyes. A helmet that covers most of it wants few triangles.
      * `skin` is its paint, `iris` the colour of the eyes.
      */
-    addHead({ paint, triangles = 700, iris = rgb("#5a6a70"), eyes = true }) {
+    addHead({ paint, triangles = 640, iris = rgb("#5a6a70"), eyes = true }) {
         this.skin(this.head, { min: [-0.22, 1.2, -0.22], max: [0.22, 1.69, 0.28], cell: 0.009, triangles, paint: () => paint, weights: rigid("head") });
         if (eyes) this.addEyes(iris);
     }
