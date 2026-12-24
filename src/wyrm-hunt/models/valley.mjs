@@ -327,9 +327,9 @@ function placeTufts(bvh) {
         const shore = poolward(x, z);
         if (off < 0.28 || behind > 0.1 || shore < 1.02) continue;
         const [grass] = groundPaint(x, z);
-        // none on the far bank, where they would stand pale in the mist before the dark water
-        const reeds = shore < 1.4 && x < POOL.x + 0.2 ? 0.55 : 0;
-        if ((shore < 1.4 && !reeds) || chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
+        // fewer on the far bank, where they stand pale in the mist before the dark water
+        const reeds = shore < 1.4 ? (x < POOL.x + 0.2 ? 0.55 : 0.12) : 0;
+        if (chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
         // on top of whatever lies there; not on boulders
         const hit = bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 3, z), up.clone().negate()), THREE.DoubleSide);
         if (!hit || hit.point.y > groundHeight(x, z) + 0.05) continue;

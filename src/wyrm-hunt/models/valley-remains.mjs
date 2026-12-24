@@ -389,10 +389,10 @@ function makeRibs(seed, { ribs = 7, long = 1.3, lost = [] } = {}) {
 /** The skull of an ox, 0.45 long: its nose points to +x, its horns to both sides. */
 function makeSkull(seed) {
     const skull = new Piece();
-    const paint = (p, i) => scale(mix(BONE_DIRTY, BONE, clamp(0.55 + 2 * p[1])), 0.85 + 0.3 * chance(seed, i, 8));
+    const paint = (p, i) => scale(mix(BONE_DIRTY, BONE, clamp(0.15 + 3 * p[1])), 0.8 + 0.3 * chance(seed, i, 8));
     skull.tube([[-0.13, 0.1, 0], [-0.09, 0.12, 0], [0.02, 0.115, 0], [0.12, 0.08, 0], [0.26, 0.055, 0], [0.32, 0.045, 0]], [0.06, 0.115, 0.108, 0.07, 0.06, 0.035], 6, paint, { capped: true, uneven: 0.15, seed });
     for (const side of [-1, 1]) {
-        skull.tube([[-0.08, 0.15, side * 0.08], [-0.1, 0.18, side * 0.22], [-0.05, 0.24, side * 0.36], [0.04, 0.33, side * 0.4]], [0.042, 0.038, 0.026, 0], 5, (p) => mix(BONE_DIRTY, rgb("#2b2520"), clamp(Math.abs(p[2]) * 3 - 0.3)));
+        skull.tube([[-0.08, 0.15, side * 0.08], [-0.1, 0.18, side * 0.22], [-0.05, 0.24, side * 0.36], [0.04, 0.33, side * 0.4]], [0.05, 0.046, 0.034, 0], 5, (p) => mix(BONE_DIRTY, rgb("#3a3027"), clamp(Math.abs(p[2]) * 4 - 0.8)));
         // the eye sockets
         skull.tube([[0.045, 0.125, side * 0.075], [0.05, 0.13, side * 0.112], [0.05, 0.13, side * 0.113]], [0.035, 0.034, 0], 5, rgb("#0d0b0a"));
     }
@@ -461,7 +461,7 @@ const PLACES = [
     ["snapped", [2.4, -5.6], { turn: 0.5 }],
     ["fallen", [3.3, -5.4], { turn: 0.3, size: 0.9 }],
     // the sides
-    ["swept", [-7.9, 0.5], { turn: 0.5, size: 0.9 }],
+    ["swept", [-7.9, 0.5], { turn: 0.5, size: 0.82 }],
     ["snapped", [-6.2, 3.3], {}],
     ["fallen", [-6.7, 2.3], { turn: 1.05 }],
     ["crooked", [8.2, 1.7], { turn: 0.6 }],
@@ -474,7 +474,7 @@ const PLACES = [
         [-4.95, -4.75, 1.1], [-5.8, -2.0, 1.25], [-6.4, -0.6, 1.0], [-5.5, 0.1, 0.7], [-6.0, 1.7, 1.15], [-5.0, 3.7, 1.0], [-4.1, 4.7, 0.9],
         [-1.9, -5.5, 0.95], [0.5, -5.5, 0.8], [4.0, -4.6, 1.1], [5.7, -2.9, 1.2], [6.6, 1.9, 1.2], [5.2, 4.8, 1.0], [7.7, 0.9, 1.0], [1.8, 5.6, 0.9],
         // out in the mist
-        [-7.5, -1.0, 1.25], [-7.7, 2.7, 1.15], [7.5, 3.3, 1.25],
+        [-7.5, -1.0, 1.25], [-7.7, 2.7, 1.15], [7.5, 3.3, 1.25], [5.7, 3.8, 1.0], [8.2, -1.2, 0.8],
     ].map(([x, z, size], n) => [n % 2 ? "thorns" : "thornsLow", [x, z], { size, turn: n * 1.9 }]),
 
     // a beast that died on the left, long ago
@@ -512,6 +512,7 @@ const PLACES = [
     ["stakeBurnt", [4.95, -0.35], { turn: 1.2, pitch: 0.5 }],
     ["stakeBurnt", [-2.75, 4.95], { turn: 2.6, pitch: 0.7 }],
     ["stakeBurnt", [-2.3, 5.25], { turn: -0.6, pitch: 0.3, size: 0.8 }],
+    ["stakeBurnt", [2.45, -4.6], { turn: 2.2, pitch: 0.5, size: 0.9 }],
 
     ...bulrushes(),
 ];

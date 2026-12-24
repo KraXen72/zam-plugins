@@ -221,7 +221,7 @@ high += 0.05 * stone * fine.g;
 
 // fire has left charcoal, with pale ash round it in flakes
 float burnt = vBurnt + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, vec3( 0.026, 0.024, 0.023 ) * ( 0.4 + 1.6 * fine.r ), 0.9 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, vBurnt ) );
+paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, vBurnt ) );
 float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * step( 0.01, vBurnt );
 paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
 
