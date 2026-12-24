@@ -60,21 +60,13 @@ export const ASSETS = {
         files: ["icons/uix/*.svg"],
     },
     adventurers: {
-        use: "Dwarves",
+        use: "Dwarves' skeleton and movements",
         title: "KayKit Adventurers Character Pack",
         author: "Kay Lousberg",
         url: "https://kaylousberg.com",
         license: "CC0-1.0",
-        // the dwarves' own models are ours, on this pack's skeleton
+        // the models are ours, on this pack's skeleton
         files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/**", "models/dwarf-*.glb", "flat/{dwarf*,card-*}.avif"],
-    },
-    hexagons: {
-        use: "Valley tiles and scenery",
-        title: "KayKit Medieval Hexagon Pack",
-        author: "Kay Lousberg",
-        url: "https://kaylousberg.com",
-        license: "CC0-1.0",
-        files: ["https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0/**", "flat/{valley,card-*}.avif"],
     },
     kenney: {
         use: "UI sounds",
@@ -101,6 +93,9 @@ export const ASSETS = {
         files: ["sounds/music-game.webm"],
     },
 };
+
+/** Files of the widget that show nobody else's work, in the same patterns: the scripts in models/ make the valley. */
+export const OWN = ["flat/valley.avif"];
 
 /**
  * Code and fonts from npm packages. Name, author, licence and link come from the package's

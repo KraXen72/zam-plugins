@@ -836,7 +836,7 @@ body:has(.game.ended) #stage canvas.board3d {
     height: 100%;
     object-fit: cover;
     object-position: 50% 35%;
-    filter: saturate(0.8) brightness(0.72);
+    filter: saturate(0.85) brightness(0.92);
     transition: filter 0.3s;
 }
 .side-card .text {
@@ -877,7 +877,7 @@ body:has(.game.ended) #stage canvas.board3d {
 }
 .side-card:hover img,
 .side-card.chosen img {
-    filter: saturate(0.95) brightness(0.9);
+    filter: saturate(1) brightness(1.12);
 }
 .side-card.chosen {
     border-color: var(--gilt-hi);
@@ -2843,12 +2843,12 @@ button.lrow.pick[aria-pressed="true"] {
         left: auto;
         width: 60%;
         object-position: 50% 40%;
-        mask-image: linear-gradient(90deg, transparent, #000 40%);
+        mask-image: linear-gradient(90deg, transparent, #000 24%);
     }
     /* in the flow, so a strip grows to fit its text */
     .side-card .text {
         position: relative;
-        width: 64%;
+        width: 58%;
         height: 100%;
         justify-content: center;
         padding: 12px 0 12px 16px;

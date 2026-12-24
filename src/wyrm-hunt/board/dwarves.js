@@ -200,7 +200,7 @@ function restoreLayer(layer, bone) {
 export const dwarfMethods = {
     addDwarves(m) {
         const clips = {};
-        for (const clip of m.barbarian.animations) clips[clip.name] = clip;
+        for (const clip of m.clips) clips[clip.name] = clip;
         const build = (i, info) => {
             const { figure, root, bones, base } = buildDwarfFigure(m, i, info.colour);
             figure.visible = false;

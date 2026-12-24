@@ -161,7 +161,7 @@ function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], 
     const g = out.getContext("2d");
     g.font = "bold 13px sans-serif";
     names.forEach((name, row) => {
-        const find = (n) => models.barbarian.animations.find((c) => c.name === n);
+        const find = (n) => models.clips.find((c) => c.name === n);
         const clip = name === "Reload" ? reloadClip(d, find(DWARF_IDLE[i])) : find(name);
         if (!clip) throw new Error("no dwarf clip " + name);
         d.mixer.stopAllAction();
@@ -194,7 +194,7 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     dragon.model.visible = false;
     dwarves.forEach((other) => (other.figure.visible = other === d));
     d.mixer.stopAllAction();
-    const { times, lands, frames: bones } = makeFall(d, models.barbarian.animations, i);
+    const { times, lands, frames: bones } = makeFall(d, models.clips, i);
 
     const show = (k) => {
         for (const [name, { q, p, s }] of Object.entries(bones)) {
@@ -313,7 +313,7 @@ function blowFaults(name, kind, degrees, glance) {
 function record() {
     const archer = dwarf(0);
     archer.mixer.stopAllAction();
-    const find = (name) => models.barbarian.animations.find((c) => c.name === name);
+    const find = (name) => models.clips.find((c) => c.name === name);
     // his grip first: the reload starts from it, and he strikes with it
     const grip = Object.fromEntries(GRIP_CLIPS.map((name) => [name, recordGrip(archer, find(name))]));
     for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);

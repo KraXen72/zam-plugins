@@ -61,9 +61,9 @@ function framedArt(c, img, x, y, w, h, angle, edge) {
     c.fillStyle = back;
     c.fillRect(-w / 2, -h / 2, w, h);
     if (img) {
-        // cover the frame, like object-fit: cover
+        // cover the frame, like object-fit: cover; what is too much is the empty ground at the foot of the picture
         const k = Math.max((w - 14) / img.width, (h - 14) / img.height);
-        c.drawImage(img, (-img.width * k) / 2, (-img.height * k) / 2, img.width * k, img.height * k);
+        c.drawImage(img, (-img.width * k) / 2, -h / 2 + 7, img.width * k, img.height * k);
     }
     c.restore();
     c.lineWidth = 1.5;
@@ -110,8 +110,8 @@ async function drawInviteCard() {
         c.fill();
     }
 
-    framedArt(c, dragon, 36, 70, 230, 310, -0.07, "#a8291d");
-    framedArt(c, dwarves, CARD_W - 266, 70, 230, 310, 0.07, "#3e6e8c");
+    framedArt(c, dragon, 28, 76, 254, 284, -0.06, "#a8291d");
+    framedArt(c, dwarves, CARD_W - 282, 76, 254, 284, 0.06, "#3e6e8c");
 
     // the title and the challenge between the two sides
     c.textAlign = "center";

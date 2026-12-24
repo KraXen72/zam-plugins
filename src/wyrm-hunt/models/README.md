@@ -24,7 +24,7 @@ The skeleton comes from [Dragon Rigged](https://poly.pizza/m/WIOTISRjeX) by na3e
 
 ## Dwarves
 
-All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<name>.mjs` (`archer`, `warden` or `netter`) that dresses the body, and the `dwarf-<name>.glb` made from it. As soon as the `.glb` exists, the build puts it in the game, the card pictures and the tools, in place of his old parts. For the body, the axes and the shield no other file has to change, so several dwarves can be made at the same time. A weapon he does not have yet is the old one, which is too big for him.
+All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<name>.mjs` (`archer`, `warden` or `netter`) that dresses the body, and the `dwarf-<name>.glb` made from it, which the build puts in the game, the card pictures and the tools. For the body, the axes and the shield no other file has to change.
 
 Two things belong to one dwarf but lie in `../board/models.js`:
 

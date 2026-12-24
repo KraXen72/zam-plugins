@@ -9,7 +9,7 @@
 //   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game,
 //                                          and how the storm grows from the start to the end of a game, without and with a flash of lightning
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
-//   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
+//   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone, and the invite card
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
 //   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands, or as the Archer reloads
 //                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,run
@@ -43,8 +43,10 @@ import { DEVICES, eachStill } from "./look/still.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const looks = join(root, "_artifacts", "look");
 const DWARVES = ["archer", "warden", "netter"];
-/** A figure reads well when it is at least this much lighter or darker than the ground around it (luma, of 100). */
+/** A dwarf reads well when he is at least this much lighter or darker than the ground around him (luma, of 100). */
 const CLEAR_DIFFERENCE = 15;
+/** The dragon stands out by its deep red, and only has to be this much lighter, by theme: more turns it to salmon. */
+const CLEAR_DRAGON = { dark: 6.7, light: 3.9 };
 
 /** Two states of a hex are told apart by this much difference in luma (of 100) or by this much in hue (degrees). */
 const CLEAR_STATES = { luma: 20, hue: 30 };
@@ -198,6 +200,15 @@ async function inLobby(browser, device, visit) {
 
 async function lobby(browser, out) {
     for (const device of Object.keys(DEVICES)) await inLobby(browser, device, (page) => screenshot(page, out, `lobby-${device}.png`));
+    await inLobby(browser, "desktop", async (page) => {
+        const card = await page.evaluate(async () => {
+            const reader = new FileReader();
+            reader.readAsDataURL(await window.wyrmInviteCard());
+            await new Promise((resolve) => (reader.onload = resolve));
+            return reader.result;
+        });
+        savePicture(out, "invite.png", card);
+    });
 }
 
 async function cards(browser, out) {
@@ -231,7 +242,8 @@ async function measure(browser, out) {
     console.log(`Dragon: ${figures.dragon.triangles} triangles, ${figures.dragon.draws} draws`);
     for (const [device, cost] of Object.entries(board)) console.log(`the board standing still, ${device}: ${cost.triangles} triangles, ${cost.draws} draws`);
     for (const [screen, all] of Object.entries(luma)) {
-        const parts = Object.entries(all).map(([name, l]) => `${name} ${l.figure} on ${l.ground} (${l.difference > 0 ? "+" : ""}${l.difference}${Math.abs(l.difference) < CLEAR_DIFFERENCE ? ", UNCLEAR" : ""})`);
+        const needed = (name) => (name === "Dragon" ? CLEAR_DRAGON[screen.split(" ")[1]] : CLEAR_DIFFERENCE);
+        const parts = Object.entries(all).map(([name, l]) => `${name} ${l.figure} on ${l.ground} (${l.difference > 0 ? "+" : ""}${l.difference}${Math.abs(l.difference) < needed(name) ? ", UNCLEAR" : ""})`);
         console.log(`luma, ${screen}: ${parts.join(", ")}`);
     }
     saveJson(out, "measure.json", { ...figures, board, luma });

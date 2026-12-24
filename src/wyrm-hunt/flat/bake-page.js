@@ -5,9 +5,9 @@ import { cellSize, DISTANCE, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, T
 /** The figures are drawn this many times too large and then shrunk, which smooths their edges. */
 const OVERSAMPLING = 4;
 /** The colour the valley fades into, so its picture has no hard edge on a tall or wide screen. */
-const HAZE = "#1c2a38";
-/** How bright the light in front of the figures is. The dragon is dark and needs more than the dwarves. */
-const FRONT_LIGHT = { dragon: 2.9, dwarf: 1.1 };
+const HAZE = "#212c37";
+/** Where it starts to, as a part of the way from the middle hex to the picture's edge. */
+const HAZE_FROM = 0.5;
 
 /** What each name on the command line bakes: a map of file name to canvas or data URL. */
 const GROUPS = {
@@ -20,7 +20,7 @@ const GROUPS = {
 
 /**
  * Takes the pictures of the named groups. Returns each as a PNG data URL, by file name; each
- * figure's sheet on grass with its poses labelled, to look over; and the poses that are cut off
+ * figure's sheet on mud with its poses labelled, to look over; and the poses that are cut off
  * by their cell's edge.
  */
 window.bakePictures = async (groups) => {
@@ -115,10 +115,24 @@ function bakeValley(board, { pictures }) {
     renderer.shadowMap.needsUpdate = true;
     composer.render(0.016);
 
-    pictures.valley = shrink(renderer.domElement, width, height).toDataURL("image/png");
+    const picture = shrink(renderer.domElement, width, height);
+    fadeOut(picture);
+    pictures.valley = picture.toDataURL("image/png");
 
     // the figures' pictures need a clear ground and no haze
     Object.assign(scene, { background, fog });
+}
+
+/** Hides the edges of a picture in the haze. */
+function fadeOut(canvas) {
+    const context = canvas.getContext("2d");
+    context.setTransform(canvas.width / 2, 0, 0, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+    const haze = context.createRadialGradient(0, 0, HAZE_FROM, 0, 0, 1);
+    haze.addColorStop(0, HAZE + "00");
+    haze.addColorStop(0.5, HAZE + "80");
+    haze.addColorStop(1, HAZE);
+    context.fillStyle = haze;
+    context.fillRect(-1, -1, 2, 2);
 }
 
 /* ---- the figures ------------------------------------------------------------------------------ */
@@ -131,11 +145,10 @@ function bakeDragon(board, result) {
         setClip(mixer, actions, clip, seconds);
     };
 
-    drawSheet(board, result, "dragon", DRAGON_SHEET, { figure, turning: model, frontLight: FRONT_LIGHT.dragon, setPose });
+    drawSheet(board, result, "dragon", DRAGON_SHEET, { figure, turning: model, setPose });
     drawSheet(board, result, "flight", FLIGHT_SHEET, {
         figure,
         turning: model,
-        frontLight: FRONT_LIGHT.dragon,
         setPose: (name, clip, seconds) => {
             setPose(name, clip, seconds);
             base.visible = false;
@@ -145,18 +158,21 @@ function bakeDragon(board, result) {
 }
 
 function bakeDwarves(board, result) {
-    board.dwarves.forEach(({ figure, root, base, mixer, actions }, i) => {
+    board.dwarves.forEach(({ figure, root, bones, base, mixer, actions }, i) => {
         drawSheet(board, result, "dwarf" + i, DWARF_SHEET, {
             figure,
             turning: root,
-            frontLight: FRONT_LIGHT.dwarf,
             setPose: (name, clip, seconds, angle) => {
                 showBoard(board);
                 setClip(mixer, actions, Array.isArray(clip) ? clip[i] : clip, seconds);
                 base.visible = name !== "fallen";
-                // a fallen dwarf lies behind where he stood: move his body's middle onto the hex
-                const shift = name === "fallen" ? 0.45 : 0;
-                figure.position.set(Math.sin(angle) * shift, 0, Math.cos(angle) * shift);
+                figure.position.set(0, 0, 0);
+                if (name !== "fallen") return;
+                // he lies beside where he stood: move his body's middle onto the hex
+                root.rotation.y = angle;
+                figure.updateMatrixWorld(true);
+                const body = bones.spine.getWorldPosition(figure.position.clone());
+                figure.position.set(-body.x, 0, -body.z);
             },
         });
         figure.position.set(0, 0, 0);
@@ -178,20 +194,18 @@ function setClip(mixer, actions, clip, seconds) {
  * Draws a figure's sheet (see camera.js) on a transparent ground, without the shadow on the
  * ground: the flat board draws that itself, under all the figures.
  *
- * @param {{ figure: object, turning: object, frontLight: number, setPose: (name: string, clip: string | string[], seconds: number, angle: number) => void }} subject
+ * @param {{ figure: object, turning: object, setPose: (name: string, clip: string | string[], seconds: number, angle: number) => void }} subject
  *   `turning` is the part of the figure that turns
  */
-function drawSheet(board, result, sheetName, layout, { figure, turning, frontLight, setPose }) {
+function drawSheet(board, result, sheetName, layout, { figure, turning, setPose }) {
     const { halfSize, lift, poses } = layout;
     const cell = cellSize(layout);
     const names = Object.keys(poses);
     const sheet = newCanvas(cell * FACINGS.length, cell * names.length);
     const context = sheet.getContext("2d");
-    // the figures' own front light is stronger here (see lightFigures)
-    board.scene.environment = null;
     const renderer = makeFigureRenderer(board, cell * OVERSAMPLING);
     const camera = makeCamera(board, halfSize, halfSize, lift);
-    const lights = lightFigures(board, frontLight);
+    const lights = board.scene.children.filter((object) => object.isLight);
 
     names.forEach((name, row) => {
         const [clip, seconds] = poses[name];
@@ -215,7 +229,7 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, frontLig
     result.previews[sheetName] = previewOf(sheet, cell, names);
 }
 
-/** A renderer with a transparent ground, for one square cell. */
+/** A renderer with a transparent ground, for one square cell, under the 3D board's own light on the figures (lightFigures in ../board/light.js). */
 function makeFigureRenderer(board, size) {
     const Renderer = board.renderer.constructor;
     const renderer = new Renderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -223,21 +237,9 @@ function makeFigureRenderer(board, size) {
     renderer.toneMapping = ACES_FILMIC;
     renderer.setClearColor(0x000000, 0);
     renderer.setSize(size, size, false);
+    // that light is a texture, which belongs to the renderer it was made with
+    board.lightFigures.call({ scene: board.scene, renderer });
     return renderer;
-}
-
-/**
- * The scene's lights, with a warm one in front. The 3D board has its sun behind the figures,
- * which leaves a small still picture of the dragon's front too dark to make out.
- */
-function lightFigures(board, frontLight) {
-    const lights = board.scene.children.filter((object) => object.isLight);
-    const front = lights.find((light) => light.isDirectionalLight && light !== board.sun);
-    front.color.set("#fff0dc");
-    front.position.set(0, 9, 10);
-    front.intensity = frontLight;
-    board.hemi.intensity = 1.6;
-    return lights;
 }
 
 /** Whether anything is drawn along the picture's edge, where the cell cuts it off. */
@@ -251,11 +253,11 @@ function touchesEdge(canvas) {
     });
 }
 
-/** The sheet on the green of the valley, with the poses' names. */
+/** The sheet on the colour of the valley's mud, with the poses' names. */
 function previewOf(sheet, cell, names) {
     const canvas = newCanvas(sheet.width, sheet.height);
     const context = canvas.getContext("2d");
-    context.fillStyle = "#5a7a3a";
+    context.fillStyle = "#3f382d";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(sheet, 0, 0);
     context.fillStyle = "#fff";

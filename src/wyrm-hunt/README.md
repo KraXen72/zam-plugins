@@ -39,7 +39,7 @@ The commands that draw use a software renderer, which works everywhere but needs
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
-The dragon model is in `models/`, and so are the dwarves' own models. A dwarf without one is still put together from downloaded parts. The first build downloads the other models into `node_modules/.cache/zam-plugin-build/wyrm-hunt` and compresses them (meshopt). It also makes the valley (`models/valley.mjs`), which takes a few seconds. Later builds reuse that cache until `build.mjs`, a model in `models/` or a script of the valley changes.
+The models of the dragon and the dwarves are in `models/`. The first build downloads the dwarves' clips and makes the valley (`models/valley.mjs`), which takes a few seconds, and caches both in `node_modules/.cache/zam-plugin-build/wyrm-hunt`. Later builds reuse that cache until `build.mjs`, a model in `models/` or a script of the valley changes.
 
 ## How the widget is packed
 
@@ -71,7 +71,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `motion.js` | Whether the player's system asks for less motion. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
-| `build.mjs` | Downloads, trims and compresses the models (with `model-source.mjs`), then bundles everything into the widget. |
+| `build.mjs` | Makes the valley, downloads the dwarves' clips and bundles everything into the widget. `model-source.mjs` hands the models to the script. |
 | `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `browser.mjs`, `jig.mjs` | What the scripts share: starting Chromium, and opening the built widget in a fixed situation. |
 | `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |

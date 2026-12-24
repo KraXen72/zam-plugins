@@ -21,12 +21,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const previewDir = join(root, "_artifacts", "flat");
 const GROUPS = ["valley", "dragon", "dwarves", "cards"];
 
-/** The AVIF quality (1 to 100) of a picture. The figures' sharp edges and small faces need the most. */
+/**
+ * The AVIF quality (1 to 100) of a picture. The dwarves' small faces need the most. These pictures
+ * are what gives when the widget grows over 3500 KB.
+ */
 function qualityOf(name) {
     if (name === "valley") return 45;
     // the dragon's scales hide the coding's flaws, and would double its pictures' size at 60
-    if (name === "dragon" || name === "flight") return 46;
-    return name.startsWith("card-") ? 57 : 60;
+    if (name === "dragon" || name === "flight") return 43;
+    return name.startsWith("card-") ? 57 : 55;
 }
 
 /** Takes the pictures in the widget's page (see bake-page.js). */

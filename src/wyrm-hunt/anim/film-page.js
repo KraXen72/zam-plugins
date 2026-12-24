@@ -5,10 +5,11 @@ import * as THREE from "three";
 import { create } from "wyrm-board";
 import { SCENES } from "./film-scenes.js";
 
+/** As in the game (ui/state.js). */
 const DWARVES = [
-    { name: "Archer", letter: "A", colour: "#3f7fb0" },
-    { name: "Warden", letter: "W", colour: "#b08a3f" },
-    { name: "Netter", letter: "N", colour: "#5f9a4a" },
+    { name: "Archer", letter: "A", colour: "#3f8f5a" },
+    { name: "Warden", letter: "W", colour: "#c9a227" },
+    { name: "Netter", letter: "N", colour: "#3d6fb0" },
 ];
 
 /** Replaces the page's random numbers with a fixed sequence, so every film of a scene is the same. */

@@ -170,8 +170,12 @@ export const figureMethods = {
                 t -= length;
             }
         }
-        const isNetted = figure === this.dragon && this.view.dragon && this.view.dragon.netted && this.time >= this.nettedAt;
-        return isNetted ? "netted" : "idle";
+        return figure === this.dragon && this.isUnderNet() ? "netted" : "idle";
+    },
+
+    /** Whether the net has come down on the dragon. */
+    isUnderNet() {
+        return Boolean(this.view?.dragon?.netted) && this.time >= this.nettedAt;
     },
 
     /** The pose of a movement that repeats: one of four, `name`0 to `name`3. */
