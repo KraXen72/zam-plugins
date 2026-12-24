@@ -118,7 +118,8 @@ function addSkirts(dwarf) {
         const p = mix(a, b, column - c);
         return outwards([p[0], y, p[2]], lift);
     };
-    const weights = skirtWeights(top, hem);
+    // they bend with the mail under them, or it comes through when he runs
+    const swing = { both: false, crease: 0.4, weights: skirtWeights(top, hem) };
     const random = seededRandom(5);
     for (let k = 0; k < 12; k++) {
         const middle = k * 2;
@@ -126,7 +127,6 @@ function addSkirts(dwarf) {
         const torn = k === 2;
         const low = torn ? 0.44 : 0.375 + 0.03 * random() - (k % 6 === 0 ? 0.035 : 0);
         const row = (y, out, point = 0) => [-0.82, 0, 0.82].map((s) => on(middle + s, y - (s ? 0 : point), out + (s ? 0 : 0.006)));
-        const swing = { both: false, crease: 0.4, weights: weights(on(middle, 0.47, 0)) };
         dwarf.tonedSheet([{ row: row(0.6, 0.004), colour: toned(LEATHER.colour, 0.6) }, { row: row(0.5, 0.02), colour: LEATHER.colour }, { row: row(low + (torn ? 0 : 0.05), 0.022, torn ? -0.03 : 0), colour: LEATHER.colour }], "leather", swing);
         if (torn) continue;
         dwarf.tonedSheet([{ row: row(low + 0.07, 0.024), colour: toned(BRONZE.colour, 0.8) }, { row: row(low + 0.012, 0.027), colour: BRONZE.colour }, { row: row(low, 0.024, 0.02), colour: BRONZE_EDGE }], "steel", swing);
@@ -163,16 +163,16 @@ function addQuiver(dwarf) {
 }
 
 function addArms(dwarf) {
-    // mail to the elbow; the torso under the coat is left out
+    // mail down into the bracers; the torso under the coat is left out
     const sleeve = cone([0.1, 1.105, 0], [0.8, 1.105, 0], 0.125, 0.125);
-    dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.19 - p[0]), { min: [0.17, 0.9, -0.2], max: [0.76, 1.3, 0.2], cell: 0.013, triangles: 140, paint: () => MAIL, both: true });
+    dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.19 - p[0], p[0] - 0.54), { min: [0.17, 0.9, -0.2], max: [0.6, 1.3, 0.2], cell: 0.013, triangles: 140, paint: () => MAIL, both: true });
     dwarf.addPauldrons({ paint: LEATHER, rim: LEATHER_EDGE, layers: 1, size: [0.165, 0.15, 0.165], centre: [0.235, 1.09, 0], from: 0.2, to: 0.78, spreadOut: 1.5, columns: 5 });
     dwarf.addPauldrons({ paint: BRONZE, rim: BRONZE_EDGE, layers: 2, size: [0.165, 0.165, 0.18], centre: [0.222, 1.1, 0], from: -0.85, to: 0.6, spreadOut: 1.55, columns: 6, thickness: 0.02, crease: 0.3 });
     const [elbow, wrist] = [joint["lowerarm.l"], joint["wrist.l"]];
     const cuff = { zero: [0, 1, 0] };
-    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.12, 0.96], lift: (r) => lerp(0.02, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
+    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.12, 0.96], lift: (r) => lerp(0.03, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
     // a bronze splint along the outside of the forearm, held by straps
-    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.028 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.35 });
+    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.034 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.35 });
     // his left hand holds nothing, so both fists are closed
     const [open, held] = [dwarf.hand, cone(add(GRIP, [0, 0, -0.07]), add(GRIP, [0, 0, 0.07]), 0.032, 0.032)];
     dwarf.hand = (p) => Math.min(open(p), held(p));
@@ -241,7 +241,7 @@ function addHelmet(dwarf) {
     const comb = [...turns.map((t) => arc(t, [0.2, 0.2])), ...[...turns].reverse().map((t) => arc(t, [0.25, 0.252]))];
     dwarf.slab(comb.map(([, y, z]) => [-z, y]), 0.026, DARK_BRONZE, { right: [0, 0, -1], both: false, bevel: 0.012, rim: toned(BRONZE_EDGE, 0.4), ...onHead });
     const random = seededRandom(21);
-    const bristles = { kind: "hair", colour: (p) => mix(rgb("#4a2f22"), rgb("#80502f"), patches(p, 0.035)) };
+    const bristles = { kind: "hair", colour: (p) => mix(rgb("#432c21"), rgb("#744a30"), patches(p, 0.035)) };
     const tufts = 20;
     for (let k = 0; k < tufts; k++) {
         const t = lerp(1.12, -1.7, (k + 0.5 * random()) / (tufts - 1));

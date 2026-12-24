@@ -474,7 +474,7 @@ function boltGeometry() {
     const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
     // the third feather is left out: it would lie in the groove
     const feathers = [-1, 1].map((side) => new THREE.PlaneGeometry(0.024, FEATHERS).rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15));
-    return mergeGeometries([coloured(shaft, "#94794f"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#a89c86"))]);
+    return mergeGeometries([coloured(shaft, "#7f6748"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#a89c86"))]);
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
