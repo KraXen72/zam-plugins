@@ -64,9 +64,15 @@ const HEIGHTS = {
         for (let k = 0; k < 90; k++) {
             const [x, y, turn, long, deep] = [0, 1, 2, 3, 4].map((n) => random(k / 199, n / 5));
             const [dx, dy] = [Math.cos(turn * 7), Math.sin(turn * 7)];
-            for (let s = 0; s < 14 + 60 * long * long; s++) {
-                const at = ((Math.round(y * SIZE + dy * s) + SIZE * 2) % SIZE) * SIZE + ((Math.round(x * SIZE + dx * s) + SIZE * 2) % SIZE);
-                scratches[at] = 0.08 + 0.22 * deep;
+            for (let s = 0; s < 14 + 60 * long * long; s += 0.5) {
+                // a round brush in half steps, or the line shows as a row of dots
+                const [px, py] = [x * SIZE + dx * s, y * SIZE + dy * s];
+                for (let j = -1; j <= 2; j++)
+                    for (let i = -1; i <= 2; i++) {
+                        const [u, v] = [Math.floor(px) + i, Math.floor(py) + j];
+                        const at = ((v + SIZE * 2) % SIZE) * SIZE + ((u + SIZE * 2) % SIZE);
+                        scratches[at] = Math.max(scratches[at], (0.06 + 0.18 * deep) * Math.min(1, Math.max(0, 1.5 - Math.hypot(px - u, py - v))));
+                    }
             }
         }
         return (x, y) => 0.2 + 0.35 * dents(x, y) + 0.2 * spots(x, y) + 0.12 * fine(x, y) - 0.9 * Math.max(0, spots(x, y) - 0.8) + scratches[y * SIZE * SIZE + x * SIZE];
