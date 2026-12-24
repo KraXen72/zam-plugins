@@ -43,19 +43,23 @@ const BODIES = {
     lowerlegr: { bones: ["lowerlegr", "footr", "toesr"], mass: 0.8 },
 };
 
+/** How soon, per second, the flesh round a joint has its two bodies turning together. */
+const STIFF = 9;
+
 /**
  * The joints. A `cone` joint swings its bone (its own +Y) up to `cone` radians away from
  * `middle` (in the parent bone's frame; by default the way it points in the rest pose) and
  * twists up to `twist` either way. A `hinge` turns about the axis its bone turns about in the
- * character's own clips, as far as it does there.
+ * character's own clips, as far as it does there. Arms are less `stiff` than the rest (see STIFF):
+ * they flop down.
  */
 const JOINTS = [
     { parent: "hips", child: "chest", cone: 0.55, twist: 0.45 },
     { parent: "chest", child: "head", cone: 0.5, twist: 0.7 },
-    { parent: "chest", child: "upperarml", cone: 1.35, twist: 1, middle: vec(0.75, -0.35, 0.55) },
-    { parent: "chest", child: "upperarmr", cone: 1.35, twist: 1, middle: vec(-0.75, -0.35, 0.55) },
-    { parent: "upperarml", child: "lowerarml", hinge: true },
-    { parent: "upperarmr", child: "lowerarmr", hinge: true },
+    { parent: "chest", child: "upperarml", stiff: 3, cone: 1.35, twist: 1, middle: vec(0.75, -0.35, 0.55) },
+    { parent: "chest", child: "upperarmr", stiff: 3, cone: 1.35, twist: 1, middle: vec(-0.75, -0.35, 0.55) },
+    { parent: "upperarml", child: "lowerarml", stiff: 3, hinge: true },
+    { parent: "upperarmr", child: "lowerarmr", stiff: 3, hinge: true },
     { parent: "hips", child: "upperlegl", cone: 0.95, twist: 0.4, middle: vec(0.22, -1, 0.45) },
     { parent: "hips", child: "upperlegr", cone: 0.95, twist: 0.4, middle: vec(-0.22, -1, 0.45) },
     { parent: "upperlegl", child: "lowerlegl", hinge: true },
@@ -409,9 +413,8 @@ export function dropRagdoll(dwarf, clips, fall) {
         }
         // a body lands with a dull thud: whatever still leaves the ground right after touching it is taken back
         for (const b of touching) if (b.v.y > 0) b.v.y *= 0.6;
-        // joints are stiff with flesh: neighbours soon turn together
         for (const j of joints) {
-            const difference = j.b.w.clone().sub(j.a.w).multiplyScalar(Math.min(1, 9 * h));
+            const difference = j.b.w.clone().sub(j.a.w).multiplyScalar(Math.min(1, (j.stiff || STIFF) * h));
             const ease = j.b.invInertia.length() / (j.a.invInertia.length() + j.b.invInertia.length());
             j.b.w.addScaledVector(difference, -ease);
             j.a.w.addScaledVector(difference, 1 - ease);

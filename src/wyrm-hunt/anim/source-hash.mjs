@@ -15,5 +15,5 @@ function hashOf(files) {
 /** A hash of everything the recorded clips are made from. */
 export const sourceHash = () => hashOf(CLIP_SOURCES);
 
-/** A hash of everything the dwarves' recorded deaths are made from. */
+/** A hash of everything the dwarves' recorded deaths are made from, but for the net on the Netter's back (addWornNet in ../board/models.js). */
 export const fallsHash = () => hashOf(FALL_SOURCES);
