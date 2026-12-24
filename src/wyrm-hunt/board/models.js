@@ -470,7 +470,7 @@ function boltGeometry() {
         geometry.deleteAttribute("uv");
         return geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count }, () => [r, g, b]).flat(), 3));
     };
-    const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD / 2, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 4);
+    const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 2);
     const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
     // the third feather is left out: it would lie in the groove
     const feathers = [-1, 1].map((side) => {
