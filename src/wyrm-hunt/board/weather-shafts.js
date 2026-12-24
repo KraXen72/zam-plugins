@@ -1,6 +1,6 @@
 // The dwarves are ahead: the clouds break, and shafts of pale light fall into the valley (see weather.js).
 // Each stands at a fixed place at the edge and shows while one of the bright patches that drift over the ground
-// (sunAt in weather-parts.js) is there, so beam and patch belong together.
+// (sunAt in weather-parts.js) is there, so beam and patch belong together. The storm dims both.
 
 import * as THREE from "three";
 import { SUNBEAM } from "./palette.js";
@@ -19,6 +19,7 @@ export function makeShafts(uniforms, heightAt) {
     const material = new THREE.ShaderMaterial({
         uniforms: { ...uniforms, sunbeam: { value: new THREE.Color(SUNBEAM) } },
         vertexShader: `${PARS}${TIDE}
+uniform float gloom;
 attribute vec4 place;
 varying vec2 vOn;
 varying float vSeed;
@@ -32,7 +33,7 @@ void main() {
 	vec3 at = place.xyz + along * ( 6.0 * up - 0.35 );
 	vBright = max( 0.35 * clearing, smoothstep( 0.0, 0.7, sunAt( place.xz ) ) );
 	// from above one looks along it through less of the lit haze
-	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) );
+	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.2 * gloom );
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	vec2 across = ( viewMatrix * vec4( along, 0.0 ) ).xy;
 	across = normalize( vec2( across.y, - across.x ) + 0.0001 );

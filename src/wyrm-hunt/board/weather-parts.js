@@ -62,6 +62,7 @@ vec3 landAt( vec2 at ) { return mapAt( land, at ).rgb; }
  * uniforms `burning` and `clearing`, of which one is always 0, and how bright the `cinders` glow. `firesAt` is how strongly fire lights the
  * place, how far the ground there is burnt, and how much of what stands there is in flames. `sunAt` is how
  * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex.
+ * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`).
  */
 export const TIDE = /* glsl */ `
 uniform float burning;
@@ -83,8 +84,8 @@ float sunAt( vec2 at ) {
 }
 `;
 
-/** Those of the board's `weather.uniforms` that WIND, LAND and TIDE read. */
-export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires });
+/** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read. */
+export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning });
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 

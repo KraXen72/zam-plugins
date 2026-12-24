@@ -8,8 +8,9 @@
 // that a card picture may lower them.
 
 import * as THREE from "three";
-import { FIRE, SUNBEAM, VALLEY } from "./palette.js";
+import { FIRE, LIGHTNING, SUNBEAM, VALLEY } from "./palette.js";
 import { LAND, TIDE, WIND, worldUniforms } from "./weather-parts.js";
+import { STORM } from "./weather-storm.js";
 
 /** World units covered by one repeat of the detail texture, and its pixels across. */
 const TILE = 6;
@@ -257,11 +258,14 @@ if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) *
 #endif
 `;
 
-/** The mist is thinner over the pool, or it would be as pale as the mist itself. */
+/** The mist is thinner over the pool, or it would be as pale as the mist itself. The storm's clouds still show on the water, and flash there too. */
 const FOG_GROUND = /* glsl */ `
 vec3 clear = gl_FragColor.rgb;
 #include <fog_fragment>
 gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.65 * water );
+#ifdef USE_FOG
+	gl_FragColor.rgb += water * ( gloom * outside * fogColor * ( 0.03 + 0.14 * streak ) + flash * FLASHLIGHT * ( 0.008 + 0.05 * streak + 0.2 * glance ) );
+#endif
 `;
 
 /** The mist lies thinner on pale grass, or it would stand white as frost before the dark pool. */
@@ -354,16 +358,33 @@ const LIGHT_UP = /* glsl */ `
 totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 0.7 * max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ) ) * ( lit.x * FIRELIGHT + lit.y * SUNLIGHT );
 `;
 
-/** The mist glows with it. */
+/** The storm darkens whatever lies outside the board, and its lightning falls on it from behind the cliffs and from the clouds. */
+const STORM_LIGHT = /* glsl */ `
+#ifdef USE_FOG
+	float outside = gloom > 0.0 ? stormAt( vFogAt.xz ) : 0.0;
+	float flash = 0.0;
+	if ( outside > 0.0 ) {
+		gl_FragColor.rgb *= gloomAt( vFogAt.xz, outside );
+		if ( lightning.z > 0.0 ) {
+			flash = flashAt( vFogAt.xz, outside );
+			vec3 facing = normal * mat3( viewMatrix );
+			gl_FragColor.rgb += diffuseColor.rgb * flash * FLASHLIGHT * ( 0.3 * max( 0.0, facing.y ) + max( 0.0, dot( facing, vec3( lightning.x, 0.6, lightning.y ) * 0.857 ) ) );
+		}
+	}
+#endif
+`;
+
+/** The mist glows with all of it. */
 const GLOW = /* glsl */ `
 #ifdef USE_FOG
-	gl_FragColor.rgb += fogFactor * ( 0.035 * lit.x * FIRELIGHT + 0.02 * lit.y * SUNLIGHT );
+	if ( flash > 0.0 ) gl_FragColor.rgb = outshone( gl_FragColor.rgb, flash );
+	gl_FragColor.rgb += fogFactor * ( 0.035 * lit.x * FIRELIGHT + 0.02 * lit.y * SUNLIGHT + 0.03 * flash * FLASHLIGHT );
 #endif
 `;
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
-const WORLD = WIND + LAND + TIDE + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6);
+const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `
@@ -396,7 +417,7 @@ function paintedMaterial(detail, weather, { paint, shine = "", fog = "#include <
             .replace("#include <color_fragment>", LOOK_UP + paint + REVIVE)
             .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
             .replace("#include <emissivemap_fragment>", shine + "vec2 lit = vec2( blaze.x, sunlit );" + LIGHT_UP)
-            .replace("#include <fog_fragment>", fog + GLOW);
+            .replace("#include <fog_fragment>", STORM_LIGHT + fog + GLOW);
     };
     material.customProgramCacheKey = () => paint;
     return material;
@@ -434,7 +455,7 @@ function grassMaterial(weather) {
                 // laid down, it turns its pale sides up
                 .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp ) * ( 1.0 - 0.85 * vCharred );" + REVIVE)
                 .replace("#include <emissivemap_fragment>", LIGHT_UP)
-                .replace("#include <fog_fragment>", FOG_GRASS + GLOW);
+                .replace("#include <fog_fragment>", STORM_LIGHT + FOG_GRASS + GLOW);
     };
     material.customProgramCacheKey = () => "grass";
     return material;

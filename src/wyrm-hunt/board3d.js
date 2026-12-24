@@ -159,8 +159,8 @@ class Board {
         this.obstacles = [];
         this.addControls();
         this.addLights();
-        this.addSky();
         this.addWind();
+        this.addSky();
         this.addValley(m);
         this.addBoardHexes();
         this.addDragon(m);
@@ -199,6 +199,13 @@ class Board {
         this.active = active;
         if (!active) {
             this.renderer.setAnimationLoop(null);
+            // the last picture stays behind the lobby: not one in the middle of a flash
+            if (this.weather.uniforms.lightning.value.z) {
+                this.weather.lightning.hush();
+                this.animateWeather(0);
+                this.animateLight();
+                this.composer.render(0);
+            }
             // the game is closed: nothing of it plays out later
             this.resetEnding();
             return;

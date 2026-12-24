@@ -3,7 +3,9 @@
 
 import * as THREE from "three";
 import { ShaderChunk, ShaderLib } from "three";
-import { FIRE, MOODS, SKYLIGHT, SUN, SUN_AT } from "./palette.js";
+import { FIRE, LIGHTNING, MOODS, SKYLIGHT, SUN, SUNLESS, SUN_AT } from "./palette.js";
+import { LAND, NOISE, WIND, worldUniforms } from "./weather-parts.js";
+import { STORM } from "./weather-storm.js";
 
 /** The direction the sunlight comes from. */
 const SUNWARD = new THREE.Vector3(...SUN_AT).normalize();
@@ -22,10 +24,15 @@ const FIRE_HEIGHT = 1.3;
 /** How much of the figures' own light the fire outshines, so that they take its colour. */
 const FIRE_GLARE = 0.4;
 
-/** The settings of the mist, which every material reads: `amount` from 0 to 1, how much of it has `lifted`, and the board's clock. */
+/** The settings of the mist, which every material reads: `amount` from 0 to 1, how much of it has `lifted`, and the weather's clock. */
 const mist = { amount: 1, lifted: 0, time: 0 };
 /** How much of the mist lifts when the clouds break. */
 const LIFTS = 0.5;
+/** What the storm leaves of the light of sky and mist. */
+const SUNLESS_SKY = new THREE.Color().setRGB(...SUNLESS);
+const GLOOM = new THREE.Color();
+/** How much more of their own light the figures get from the brightest lightning. For the eyes' sake their brightness may change by a tenth at most. */
+const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
 
@@ -134,12 +141,19 @@ void main() {
 
     /**
      * A dome around the valley: heavy grey overhead, paler at the horizon and palest where the sun
-     * hides behind the clouds, fading to black below it. It moves with the camera, so the camera
+     * hides behind the clouds, fading to black below it. As the storm gathers, banks of dark cloud
+     * drive over it, which lightning lights from within. It moves with the camera, so the camera
      * never reaches its edge.
      */
     addSky() {
         const material = new THREE.ShaderMaterial({
-            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunward: { value: SUNWARD } },
+            uniforms: {
+                top: { value: new THREE.Color() },
+                horizon: { value: new THREE.Color() },
+                sunward: { value: SUNWARD },
+                flashlight: { value: new THREE.Color(LIGHTNING) },
+                ...worldUniforms(this.weather.uniforms),
+            },
             vertexShader: `
                 varying vec3 vDirection;
                 void main() {
@@ -151,11 +165,21 @@ void main() {
                 uniform vec3 top;
                 uniform vec3 horizon;
                 uniform vec3 sunward;
+                uniform vec3 flashlight;
                 varying vec3 vDirection;
+                ${WIND}${LAND}${STORM}${NOISE}
                 void main() {
                     vec3 to = normalize(vDirection);
                     vec3 above = mix(horizon, top, pow(max(to.y, 0.0), 0.6));
                     above += horizon * 0.5 * pow(max(dot(to, sunward), 0.0), 8.0);
+                    if (gloom > 0.0) {
+                        vec2 over = to.xz / (max(to.y, 0.0) + 0.22) * 1.6 - downwind * 0.12 * windTime;
+                        float banks = smoothstep(0.25, 0.75, 0.6 * noise(over) + 0.28 * noise(over * 2.3 + 7.0) + 0.12 * noise(over * 5.1 + 3.0));
+                        above *= 1.0 - 0.6 * gloom * banks;
+                        float near = max(0.0, dot(to, normalize(vec3(lightning.x, 0.16, lightning.y))));
+                        above = outshone(above, lightning.z);
+                        above += flashlight * lightning.z * (0.08 + 0.55 * pow(near, 7.0)) * (0.35 + 0.65 * (1.0 - banks));
+                    }
                     gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -to.y)), 1.0);
                 }`,
             side: THREE.BackSide,
@@ -177,7 +201,8 @@ void main() {
     setTheme(dark) {
         const mood = MOODS[dark ? "dark" : "light"];
         const { top, horizon } = this.sky.material.uniforms;
-        // what changes with who is ahead: [the colour, as it is while nobody is, when the world burns, and when the clouds break]
+        // what changes with who is ahead: [the colour, as it is while nobody is, when the world burns, and when the clouds break].
+        // The last one lights the board, too: the storm leaves it alone.
         this.moods = [[top.value, "zenith"], [horizon.value, "horizon"], [this.scene.fog.color, "mist"], [this.hemi.color, "sky"]].map(([colour, name]) => [
             colour,
             ...[mood, mood.burning, mood.clearing].map((m) => new THREE.Color(m[name])),
@@ -187,6 +212,7 @@ void main() {
         this.hemi.intensity = mood.ambient;
         this.fill.intensity = mood.fill;
         this.figureLight = mood.dwarves;
+        this.weather.darkest = mood.gloom;
         // Dark red is a dark colour: the dragon needs more of the figures' light than the dwarves to stand
         // out from the ground. Its material cannot hold this light, since the card pictures use it too.
         this.dragon.model.traverse((o) => {
@@ -204,18 +230,21 @@ void main() {
 
     /** Colours sky, mist and light as the game stands, lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
-        const { burning, clearing } = this.weather.uniforms;
-        for (const [colour, calm, burnt, clear] of this.moods) colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value);
+        const { burning, clearing, gloom, lightning } = this.weather.uniforms;
+        for (const [colour, calm, burnt, clear] of this.moods) {
+            colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value);
+            if (colour !== this.hemi.color) colour.multiply(GLOOM.setRGB(1, 1, 1).lerp(SUNLESS_SKY, gloom.value));
+        }
         const [sun, burntSun, clearSun] = this.sunMoods;
         this.sun.intensity = sun + (burntSun - sun) * burning.value + (clearSun - sun) * clearing.value;
         this.mist.lifted = LIFTS * clearing.value;
-        this.mist.time = this.time;
+        this.mist.time = this.weather.time;
         const { position } = this.fireLight;
         const glow = this.fire.glow(position);
         position.y = Math.max(position.y, FIRE_HEIGHT);
         this.fireLight.intensity = FIRE_STRENGTH * glow;
         // around them it is brighter then
         const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
-        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow);
+        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
     },
 };
