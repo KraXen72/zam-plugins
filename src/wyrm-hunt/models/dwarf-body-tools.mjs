@@ -115,6 +115,46 @@ function creased(points, faces, crease) {
     return { points: corners, faces: split };
 }
 
+/* ---- worn paints ---------------------------------------------------------------------------------- */
+
+const RUST = rgb("#5a3522");
+const SOOT = rgb("#15161a");
+
+/** Soft patches between 0 and 1, about `size` apart. */
+export const patches = ([x, y, z], size) => 0.5 + 0.5 * Math.sin(x / size + 1.7 * Math.sin((y - z) / size)) * Math.sin((y + 0.6 * z) / size + 1.1 * Math.sin((x + z) / size));
+/** For a paint: old, neglected gear, `colour` with soot in some places and `rust` in others, or another `stain`. */
+export const battered = (colour, rust = 0.5, stain = RUST) => (p) => {
+    const sooty = mix(colour, SOOT, 0.7 * smoothstep(0.35, 0.9, patches(p, 0.07)));
+    return mix(sooty, stain, rust * smoothstep(0.6, 0.95, patches([p[1], p[2], p[0]], 0.045)));
+};
+/** For a rim: an edge that has been struck and rubbed, bare metal in short chips, and between them as dark as `worn`. */
+export const chipped = (colour, worn = rgb("#4a4f57")) => (p) => mix(mix(worn, RUST, 0.5 * patches(p, 0.03)), colour, smoothstep(0.34, 0.66, patches([p[2], p[0], p[1]], 0.021)));
+/** `paint` with dull light on what faces up, where hands and weather have rubbed the soot off. */
+export const rubbed = (paint) => ({ ...paint, colour: (p, n) => scale(paint.colour(p), n ? 0.85 + 0.6 * Math.max(0, n[1]) : 1) });
+/** `colour`, a function of a point, `tone` times as light. */
+export const toned = (colour, tone) => (p) => scale(colour(p), tone);
+
+/* ---- armour that needs no skin under it ------------------------------------------------------------ */
+
+/** The point at `angle` (0 is his front, growing to his left) of a body part `wide` to each side, `front` deep in front and `back` behind. */
+export function around(angle, y, wide, front, back) {
+    const [s, c] = [Math.sin(angle), Math.cos(angle)];
+    const r = (Math.abs(s / wide) ** 2.3 + Math.abs(c / (c > 0 ? front : back)) ** 2.3) ** (-1 / 2.3);
+    return [s * r, y, c * r];
+}
+
+/**
+ * The shape of armour round his trunk from `girth`, rows from the top down of its height, half
+ * width, and depth in front and behind: a function (angle, y, lift) => the point `lift` above it.
+ */
+export const trunkOf = (girth) => (angle, y, lift = 0) => {
+    const i = clamp(girth.findIndex(([low]) => low <= y), 1, girth.length - 1);
+    const [a, b] = [girth[i - 1], girth[i]];
+    const t = clamp((a[0] - y) / (a[0] - b[0]));
+    const [wide, front, back] = [1, 2, 3].map((k) => lerp(a[k], b[k], t) + lift);
+    return around(angle, y, wide, front, back);
+};
+
 const paintAt = (paint, p, n) => (typeof paint.colour === "function" ? paint.colour(p, n) : paint.colour);
 
 export class Sculpture {
@@ -206,6 +246,41 @@ export class Sculpture {
     sheet(rows, paint, { closed = false, ...options } = {}) {
         const { points, faces } = grid(rows, closed);
         this.add(points.map(({ p, n }) => ({ p, colour: paintAt(paint, p, n), kind: paint.kind })), faces, { crease: 1.2, ...options });
+    }
+
+    /**
+     * A surface through `rows` of points like `sheet`, each row in a colour of its own: { row, colour },
+     * where `colour` is a function of the point. `closed` joins the ends of the rows.
+     */
+    tonedSheet(rows, kind, { closed = false, ...options } = {}) {
+        this.add(rows.flatMap(({ row, colour }) => row.map((p) => ({ p, colour: colour(p), kind }))), gridFaces(rows.length, rows[0].row.length, closed), options);
+    }
+
+    /**
+     * A strap `half` as wide as it looks to each side, through `path`, pairs of an angle and a height
+     * on the trunk `on` (see trunkOf). It stands `lift` above it: a number, or a function of the height.
+     */
+    strap(on, path, half, lift, paint, options) {
+        const above = typeof lift === "function" ? lift : () => lift;
+        const edges = [[-half, 0], [-half * 0.9, 1], [half * 0.9, 1], [half, 0]];
+        this.sheet(edges.map(([aside, up]) => path.map(([angle, y]) => on(angle, y + aside, up * above(y + aside) + 0.004))).reverse(), paint, { both: false, ...options });
+    }
+
+    /**
+     * A claw's or a blade's mark in steel or wood: a dark groove with bright `lips` (a colour) through
+     * `path`, points on a surface that faces `out`. It lies on the surface; at this size nobody sees
+     * that it is not cut.
+     */
+    gash(path, half, out, lips, options) {
+        const last = path.length - 1;
+        const rows = [1, 0, -1].map((side) => ({
+            row: path.map((p, i) => {
+                const along = normalize(sub(path[Math.min(last, i + 1)], path[Math.max(0, i - 1)]));
+                return add(p, scale(cross(out, along), side * half * Math.sin((Math.PI * (i + 0.15)) / (last + 0.3))));
+            }),
+            colour: side ? toned(lips, 0.35) : () => rgb("#0b0a0a"),
+        }));
+        this.tonedSheet(rows, "leather", { both: false, shadows: false, ...options });
     }
 
     /**
@@ -535,11 +610,16 @@ function grid(rows, closed) {
     const at = (r, c) => rows[clamp(r, 0, height - 1)][closed ? (c + width) % width : clamp(c, 0, width - 1)];
     const normals = [];
     for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) normals.push(normalize(cross(sub(at(r + 1, c), at(r - 1, c)), sub(at(r, c + 1), at(r, c - 1)))));
+    return { points: rows.flat().map((p, i) => ({ p, n: normals[i] })), normals, faces: gridFaces(height, width, closed) };
+}
+
+/** The faces between the points of `height` rows of `width` each. */
+function gridFaces(height, width, closed) {
     const faces = [];
     for (let r = 0; r < height - 1; r++)
         for (let c = 0; c < (closed ? width : width - 1); c++) {
             const [a, b] = [r * width + c, r * width + ((c + 1) % width)];
             faces.push([a, a + width, b], [b, a + width, b + width]);
         }
-    return { points: rows.flat().map((p, i) => ({ p, n: normals[i] })), normals, faces };
+    return faces;
 }

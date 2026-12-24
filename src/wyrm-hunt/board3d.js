@@ -16,7 +16,7 @@ import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
-import { boltMesh, loadModels, DWARF_HEIGHT } from "./board/models.js";
+import { loadModels, DWARF_HEIGHT } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
@@ -231,14 +231,14 @@ class Board {
 
     /**
      * Compiles the shaders of everything the board may show later, hidden things included (a
-     * target ring, a see-through dwarf, the net, sparks, a bolt). Otherwise each would stall
+     * target ring, a see-through dwarf, the net, sparks). Otherwise each would stall
      * the frame it first appears in while the GPU compiles its shader.
      */
     precompile() {
-        // sparks and bolts get new materials each time; these copies are never disposed, so
-        // their shaders stay compiled between one burst and the next
+        // sparks get new materials each time; these copies are never disposed, so their shaders
+        // stay compiled between one burst and the next
         const keepers = new THREE.Group();
-        keepers.add(sparkPoints(1), sparkPoints(1, { dust: true }), boltMesh());
+        keepers.add(sparkPoints(1), sparkPoints(1, { dust: true }));
         keepers.visible = false;
         this.scene.add(keepers);
         // the scene renders into the composer's buffer, which picks the shader variants

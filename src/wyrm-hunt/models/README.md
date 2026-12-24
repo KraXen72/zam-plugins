@@ -8,7 +8,7 @@ Change `sculpt.mjs` and run `pnpm sculpt:wyrm-hunt`, then `pnpm build:wyrm-hunt`
 
 | File | Contents |
 | --- | --- |
-| `sculpt.mjs` | The dragon: its body, head, spikes, plates and wings, their colours, and which bones move them. |
+| `sculpt.mjs` | The dragon: its body, head, spikes, plates, scars and torn wings, their colours, and which bones move them. |
 | `skeleton.json` | The bones in the pose the dragon is sculpted in. The clips in `../anim/` pose these bones, so their names and places must stay. |
 
 The skeleton comes from [Dragon Rigged](https://poly.pizza/m/WIOTISRjeX) by na3ee1, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The model on it is our own. Its scaled hide, back plates and belly scutes were inspired by [dragon low poly](https://sketchfab.com/3d-models/dragon-low-poly-61fc5aab46ab48d49c466343d672cfd9) by PeterB3d; nothing of that model is used.
@@ -27,7 +27,7 @@ All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<n
 
 Two things belong to one dwarf but lie in `../board/models.js`:
 
-- **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE`, `STRING_DRAW` and the bolt's holder. Measure them again for a new crossbow, or the string floats beside the bow. They are not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `GRIP_APART`).
+- **The crossbow's string and bolt** (Archer) are added by the board: `addBowstring`, `STRING_TIP`, `STRING_MIDDLE` and `STRING_DRAW`. They are `STRING` in `dwarf-archer.mjs`, but not in the units you model in: compressing the model centres a weapon on its bounding box and scales it so that half its longest side is 1. Work them out again after every change of the crossbow's outline, or the string floats beside the bow. `../anim/reload.js` counts on the same frame (`BOW_NOSE`, `GRIP_APART`).
 - **The worn net** (Netter) is added by `addWornNet`, in units of the chest bone. It was made for the old, narrower shoulders, and takes 4,400 triangles and 4 draws.
 
 | File | Contents |
@@ -35,6 +35,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | `dwarf-body.mjs` | The body (`DwarfBody`): torso, head, beard, hands, legs, boots, skirt, shoulder armour and weapons, with their bone weights, and the export. |
 | `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
+| `dwarf-archer.mjs` | The Archer: open helmet with a bristle crest, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
 | `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |
 | `dwarf-body-plain.mjs` | A dwarf in plain clothes that uses every tool once: the example to start from. It is not in the game. |
 | `dwarf-body-skeleton.json` | The bones in the pose he is sculpted in, and where each weapon sits in his hands. From KayKit's Adventurers (CC0), whose clips the dwarves play. |

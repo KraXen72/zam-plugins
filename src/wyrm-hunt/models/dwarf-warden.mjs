@@ -1,25 +1,11 @@
 // The Warden, who can take the most wounds: a broad dwarf in blackened, battered plate, with a
 // closed and horned helmet, a dark beard, a plated skirt, and a round shield. See README.md.
-import { DwarfBody, GRIP, add, allRound, beardWeights, bodyWeights, clamp, cone, cross, joint, lerp, mix, normalize, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spline, spread, sub, surfaceFrom, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, skirtWeights, smoothstep, spline, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
-const RUST = rgb("#5a3522");
 const MUD = rgb("#3a3026");
-const SOOT = rgb("#15161a");
 const BARE_STEEL = rgb("#d3d8de");
-
-/** Soft patches between 0 and 1, about `size` apart. */
-const patches = ([x, y, z], size) => 0.5 + 0.5 * Math.sin(x / size + 1.7 * Math.sin((y - z) / size)) * Math.sin((y + 0.6 * z) / size + 1.1 * Math.sin((x + z) / size));
-/** Old, neglected gear: `colour` with soot in some places and `rust` in others, or another `stain`. */
-const battered = (colour, rust = 0.5, stain = RUST) => (p) => {
-    const sooty = mix(colour, SOOT, 0.7 * smoothstep(0.35, 0.9, patches(p, 0.07)));
-    return mix(sooty, stain, rust * smoothstep(0.6, 0.95, patches([p[1], p[2], p[0]], 0.045)));
-};
-/** An edge that has been struck and rubbed: bare metal in short chips, and between them as dark as `worn`. */
-const chipped = (colour, worn = rgb("#4a4f57")) => (p) => mix(mix(worn, RUST, 0.5 * patches(p, 0.03)), colour, smoothstep(0.34, 0.66, patches([p[2], p[0], p[1]], 0.021)));
-/** Dull light on what faces up, where hands and weather have rubbed the soot off. */
-const rubbed = (paint) => ({ ...paint, colour: (p, n) => scale(paint.colour(p), n ? 0.85 + 0.6 * Math.max(0, n[1]) : 1) });
 
 const STEEL = rubbed({ kind: "steel", colour: battered(rgb("#808892")) });
 const DARK_STEEL = { kind: "steel", colour: battered(rgb("#5b616a")) };
@@ -42,32 +28,6 @@ const DARKNESS = { kind: "leather", colour: rgb("#050505") };
 
 /* ---- armour ------------------------------------------------------------------------------------- */
 
-/** The point at `angle` (0 is his front, growing to his left) of a body part `wide` to each side, `front` deep in front and `back` behind. */
-function around(angle, y, wide, front, back) {
-    const [s, c] = [Math.sin(angle), Math.cos(angle)];
-    const r = (Math.abs(s / wide) ** 2.3 + Math.abs(c / (c > 0 ? front : back)) ** 2.3) ** (-1 / 2.3);
-    return [s * r, y, c * r];
-}
-
-/**
- * A surface through `rows` of points like `sheet`, each row in a colour of its own: { row, colour },
- * where `colour` is a function of the point. `closed` joins the ends of the rows.
- */
-function tonedSheet(sculpture, rows, kind, { closed = false, ...options }) {
-    const width = rows[0].row.length;
-    const points = rows.flatMap(({ row, colour }) => row.map((p) => ({ p, colour: colour(p), kind })));
-    const faces = [];
-    for (let r = 0; r < rows.length - 1; r++)
-        for (let c = 0; c < (closed ? width : width - 1); c++) {
-            const [a, b] = [r * width + c, r * width + ((c + 1) % width)];
-            faces.push([a, a + width, b], [b, a + width, b + width]);
-        }
-    sculpture.add(points, faces, options);
-}
-
-/** `colour`, a function of a point, `tone` times as light. */
-const toned = (colour, tone) => (p) => scale(colour(p), tone);
-
 /**
  * Bands of plate all round him that overlap like roof tiles, much cheaper than a plate each: from
  * the top down, each with the points of its `top` and `low` edge. The lower edge is worn bare, and
@@ -80,38 +40,14 @@ function bandsOf(dwarf, bands, paint, options) {
         { row: top.map((p, i) => mix(p, low[i], 0.8)), colour: paint.colour },
         { row: low, colour: EDGE },
     ]);
-    tonedSheet(dwarf, rows, paint.kind, { closed: true, both: false, crease: 0.55, ...options });
+    dwarf.tonedSheet(rows, paint.kind, { closed: true, both: false, crease: 0.55, ...options });
 }
 
 /** The bones that move the armour of his trunk: stiff at the arms, which the skin under it is not. */
 const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
 
 /** His armour from the neck to the belt: height, half width, depth in front and behind. */
-const GIRTH = [[1.215, 0.165, 0.145, 0.17], [1.1, 0.29, 0.23, 0.24], [0.97, 0.325, 0.282, 0.268], [0.83, 0.33, 0.29, 0.258], [0.745, 0.342, 0.304, 0.25], [0.655, 0.342, 0.302, 0.245], [0.56, 0.342, 0.3, 0.244]];
-/** The point at `angle` and height `y` of that armour, `lift` above it. */
-function onTrunk(angle, y, lift = 0) {
-    const i = clamp(GIRTH.findIndex(([low]) => low <= y), 1, GIRTH.length - 1);
-    const [a, b] = [GIRTH[i - 1], GIRTH[i]];
-    const t = clamp((a[0] - y) / (a[0] - b[0]));
-    const [wide, front, back] = [1, 2, 3].map((k) => lerp(a[k], b[k], t) + lift);
-    return around(angle, y, wide, front, back);
-}
-
-/**
- * A claw's mark in steel or wood: a dark groove with bright lips through `path`, points on a
- * surface that faces `out`. It lies on the surface; at this size nobody sees that it is not cut.
- */
-function addGash(sculpture, path, half, out, options) {
-    const last = path.length - 1;
-    const rows = [1, 0, -1].map((side) => ({
-        row: path.map((p, i) => {
-            const along = normalize(sub(path[Math.min(last, i + 1)], path[Math.max(0, i - 1)]));
-            return add(p, scale(cross(out, along), side * half * Math.sin((Math.PI * (i + 0.15)) / (last + 0.3))));
-        }),
-        colour: side ? toned(EDGE, 0.35) : () => rgb("#0b0a0a"),
-    }));
-    tonedSheet(sculpture, rows, "leather", { both: false, shadows: false, ...options });
-}
+const onTrunk = trunkOf([[1.215, 0.165, 0.145, 0.17], [1.1, 0.29, 0.23, 0.24], [0.97, 0.325, 0.282, 0.268], [0.83, 0.33, 0.29, 0.258], [0.745, 0.342, 0.304, 0.25], [0.655, 0.342, 0.302, 0.245], [0.56, 0.342, 0.3, 0.244]]);
 
 function addCuirass(dwarf) {
     const angles = allRound(20);
@@ -127,14 +63,11 @@ function addCuirass(dwarf) {
         [row(0.83, 0.016), BRASS_EDGE],
         [row(0.815, 0.004), toned(BRASS_EDGE, 0.5)],
     ];
-    tonedSheet(dwarf, breast.map(([row, colour]) => ({ row, colour })), "steel", { closed: true, both: false, crease: 0.7, weights: trunkWeights });
+    dwarf.tonedSheet(breast.map(([row, colour]) => ({ row, colour })), "steel", { closed: true, both: false, crease: 0.7, weights: trunkWeights });
     bandsOf(dwarf, [{ top: row(0.835, -0.012), low: row(0.74) }, { top: row(0.755, -0.012), low: row(0.65) }], DARK_STEEL, { weights: trunkWeights });
 
-    /** A strap of leather through `path`, pairs of an angle and a height on his trunk. It lies flat where it goes behind the belt. */
-    const strap = (path, half, lift) => {
-        const edges = [[-half, 0], [-half * 0.9, lift], [half * 0.9, lift], [half, 0]];
-        dwarf.sheet(edges.map(([aside, out]) => path.map(([angle, y]) => onTrunk(angle, y + aside, out * smoothstep(0.64, 0.74, y + aside) + 0.004))).reverse(), LEATHER, { both: false, weights: trunkWeights });
-    };
+    /** A strap that lies flat where it goes behind the belt. */
+    const strap = (path, half, lift) => dwarf.strap(onTrunk, path, half, (y) => lift * smoothstep(0.64, 0.74, y), LEATHER, { weights: trunkWeights });
     // from his right shoulder to his left hip
     strap(spread(0, 1, 7).map((t) => [lerp(-0.62, 1.05, t), lerp(1.12, 0.63, t)]), 0.034, 0.026);
     strap(spread(0, 1, 7).map((t) => [lerp(Math.PI - 1.05, Math.PI + 0.72, t), lerp(0.63, 1.17, t)]), 0.034, 0.028);
@@ -143,7 +76,7 @@ function addCuirass(dwarf) {
 
     // where the dragon caught him, on the breast beside his beard
     for (const [from, to, y, half] of [[-1.0, -0.6, 1.005, 0.009], [-1.06, -0.5, 0.95, 0.013], [-0.94, -0.66, 0.905, 0.007]])
-        addGash(dwarf, spread(0, 1, 4).map((t) => onTrunk(lerp(from, to, t), y - 0.06 * t, 0.012)), half, [-0.7, 0, 0.7], { weights: trunkWeights });
+        dwarf.gash(spread(0, 1, 4).map((t) => onTrunk(lerp(from, to, t), y - 0.06 * t, 0.012)), half, [-0.7, 0, 0.7], EDGE, { weights: trunkWeights });
 
     // the belt
     dwarf.sheet([row(0.665), row(0.655, 0.022), row(0.575, 0.03), row(0.565)], LEATHER, { closed: true, both: false, weights: trunkWeights });
@@ -164,7 +97,7 @@ function addArms(dwarf) {
     // the flared cuff of each gauntlet, and a plate over the back of the hand
     const [x, y] = GRIP;
     const cuffAt = (ahead, r) => allRound(9).map((a) => [x + ahead, wrist[1] + Math.cos(a) * r * 0.9, Math.sin(a) * r]);
-    tonedSheet(dwarf, [{ row: cuffAt(-0.115, 0.076), colour: toned(DARK_STEEL.colour, 0.7) }, { row: cuffAt(-0.19, 0.098), colour: STEEL.colour }, { row: cuffAt(-0.205, 0.103), colour: EDGE }], "steel", { closed: true, weights: rigid("wrist.l") });
+    dwarf.tonedSheet([{ row: cuffAt(-0.115, 0.076), colour: toned(DARK_STEEL.colour, 0.7) }, { row: cuffAt(-0.19, 0.098), colour: STEEL.colour }, { row: cuffAt(-0.205, 0.103), colour: EDGE }], "steel", { closed: true, weights: rigid("wrist.l") });
     dwarf.plate([-0.082, 0, 0.082].map((z) => [[-0.13, 0.115], [-0.06, 0.126], [0.012, 0.106], [0.055, 0.07]].map(([ahead, up]) => [x + ahead, y + up - 4.9 * z * z, z])), DARK_STEEL, { rim: EDGE, thickness: 0.02, facingFrom: [x - 0.05, y, 0], crease: 0.7, weights: rigid("hand.l") });
 }
 
@@ -197,7 +130,7 @@ function addSkirts(dwarf) {
                 colour,
             }));
             // each swings in one piece: steel does not fold
-            tonedSheet(dwarf, rows, "steel", { both: false, crease: 0.2, weights: weights(on(first, (from + to) / 2, 0)) });
+            dwarf.tonedSheet(rows, "steel", { both: false, crease: 0.2, weights: weights(on(first, (from + to) / 2, 0)) });
         }
     // a long tabard under the belt, in front and behind. It hangs between his legs and follows both, so it swings but does not twist
     const between = (p) => weights([p[0] * 0.3, p[1], p[2]]);
@@ -217,7 +150,7 @@ function addLegs(dwarf) {
     /** A point on his boot `forward` of the ankle, round the foot by `turn` from its upper side. */
     const onFoot = (forward, turn, lift) => surfaceFrom(dwarf.boot, add([shin[0], 0.055, -0.02], scale(ahead, forward)), add(scale(aside, Math.sin(turn)), [0, Math.cos(turn), 0]), lift);
     const plates = [[0.115, 0.01], [0.185, 0.01], [0.18, 0.016], [0.255, 0.006]].map(([forward, lift], r) => ({ row: across.map((turn) => onFoot(forward, turn, lift)), colour: r % 2 ? EDGE : toned(STEEL.colour, 0.7) }));
-    tonedSheet(dwarf, plates, "steel", { crease: 0.6, weights: (p) => (p[2] > 0.1 ? rigid("toes.l") : rigid("foot.l")) });
+    dwarf.tonedSheet(plates, "steel", { crease: 0.6, weights: (p) => (p[2] > 0.1 ? rigid("toes.l") : rigid("foot.l")) });
 }
 
 /* ---- the helmet --------------------------------------------------------------------------------- */
@@ -290,7 +223,7 @@ function buildShield(shield) {
     // an iron rim
     const ring = (count, r, z) => allRound(count).map((a) => [Math.sin(a) * r, Math.cos(a) * r, z]);
     const hoop = [[inner - 0.02, -0.022, toned(STEEL.colour, 0.4)], [radius, 0.005, STEEL.colour], [radius - 0.006, 0.03, EDGE], [inner - 0.012, 0.042, toned(STEEL.colour, 1.2)], [inner - 0.022, 0.028, toned(STEEL.colour, 0.8)]];
-    tonedSheet(shield, hoop.map(([r, z, colour]) => ({ row: ring(20, r, z), colour })), "steel", { closed: true, ...single, crease: 0.5 });
+    shield.tonedSheet(hoop.map(([r, z, colour]) => ({ row: ring(20, r, z), colour })), "steel", { closed: true, ...single, crease: 0.5 });
     // straps, boss, nails
     for (const side of [1, -1]) {
         const half = 0.026;
@@ -299,7 +232,7 @@ function buildShield(shield) {
         for (const rows of [upright, level]) shield.plate(rows, DARK_STEEL, { ...single, rim: EDGE, thickness: 0.03, facingFrom: [0, 0, -1] });
     }
     // an axe or a claw went into its rim
-    addGash(shield, spread(-0.245, -0.09, 3).map((x) => [x, 0.12 - 0.3 * (x + 0.17), Math.max(0.03, bulge(x)) + 0.008]), 0.013, [0, 0, 1]);
+    shield.gash(spread(-0.245, -0.09, 3).map((x) => [x, 0.12 - 0.3 * (x + 0.17), Math.max(0.03, bulge(x)) + 0.008]), 0.013, [0, 0, 1], EDGE);
     const dome = [[0.095, 0.056], [0.088, 0.076], [0.06, 0.112], [0.022, 0.128]].map(([r, z]) => ring(10, r, z));
     shield.plate(dome, STEEL, { ...single, closed: true, rim: EDGE, thickness: 0.01, facingFrom: [0, 0, 0] });
     shield.rivets(allRound(8).map((a) => ({ p: [Math.sin(a + 0.39) * (radius - 0.022), Math.cos(a + 0.39) * (radius - 0.022), 0.036], n: [0, 0, 1] })), 0.012, BRASS, single);

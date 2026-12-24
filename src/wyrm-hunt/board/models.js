@@ -234,15 +234,16 @@ export const LOADED_BOLT = "loaded-bolt";
 /**
  * The string in the crossbow's own frame (it points along +Z, its deck faces +Y): where it is
  * tied to the tips of the bow, where its middle crosses the deck, and how far back the catch
- * holds it when it is drawn.
+ * holds it when it is drawn. They are STRING in models/dwarf-archer.mjs, in the units of the
+ * finished model.
  */
-export const STRING_TIP = new THREE.Vector3(0.82, 0, 0);
-export const STRING_MIDDLE = new THREE.Vector3(0, 0.2, 0);
-export const STRING_DRAW = 0.42;
+export const STRING_TIP = new THREE.Vector3(0.743, 0.236, 0.229);
+export const STRING_MIDDLE = new THREE.Vector3(0, 0.289, 0.229);
+export const STRING_DRAW = 0.44;
 
 /** A string for the crossbow, whose model has none, and a bolt on its deck. The string's one morph target draws it (0 at rest, 1 on the catch). */
 function addBowstring(crossbow) {
-    const thickness = 0.022;
+    const thickness = 0.012;
     const positions = [];
     const drawn = [];
     const index = [];
@@ -272,7 +273,7 @@ function addBowstring(crossbow) {
     geometry.computeVertexNormals();
     geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(drawn, 3)];
     geometry.morphTargetsRelative = true;
-    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#e6d9b8", roughness: 0.8, side: THREE.DoubleSide }));
+    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#a08e6c", roughness: 0.8, side: THREE.DoubleSide }));
     string.name = BOWSTRING;
     string.morphTargetInfluences[0] = 1;
 
@@ -280,16 +281,41 @@ function addBowstring(crossbow) {
     const holder = new THREE.Group();
     holder.name = LOADED_BOLT;
     holder.add(bolt);
-    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight
-    holder.position.set(0, STRING_MIDDLE.y + 0.05, 0.25);
+    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight.
+    // It lies on the deck with its end against the drawn string
     holder.scale.setScalar(3);
+    holder.position.set(0, STRING_MIDDLE.y + 0.006, STRING_MIDDLE.z - STRING_DRAW + thickness + (BOLT_LENGTH / 2) * 3);
     crossbow.add(string, holder);
 }
-/** A crossbow bolt, lying along its holder's forward axis. */
+
+const BOLT_LENGTH = 0.36;
+let boltParts = null;
+
+/** A crossbow bolt with its head and feathers, lying along its holder's forward axis. */
 export function boltMesh() {
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#d8cdb8" }));
-    bolt.rotation.x = Math.PI / 2;
-    return bolt;
+    boltParts ||= { geometry: boltGeometry(), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }) };
+    return new THREE.Mesh(boltParts.geometry, boltParts.material);
+}
+
+function boltGeometry() {
+    const HEAD = 0.075;
+    const FEATHERS = 0.11;
+    const end = -BOLT_LENGTH / 2;
+    const coloured = (geometry, colour) => {
+        const { r, g, b } = new THREE.Color(colour);
+        geometry.deleteAttribute("uv");
+        return geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count }, () => [r, g, b]).flat(), 3));
+    };
+    const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 2);
+    const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
+    // the third feather is left out: it would lie in the groove
+    const feathers = [-1, 1].map((side) => {
+        const feather = new THREE.PlaneGeometry(0.024, FEATHERS);
+        // narrow in front
+        feather.attributes.position.setX(1, -0.006);
+        return feather.rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15);
+    });
+    return mergeGeometries([coloured(shaft, "#6f5a42"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#857865"))]);
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
@@ -478,11 +504,15 @@ export function poseDragon(root, bones) {
 /** How many scales wide the tiling picture of the hide is, and how often it repeats along half the model's length. */
 const HIDE_SCALES = 9;
 const HIDE_REPEATS = 9;
+/** How high the scales stand out, in the board's units. */
+const HIDE_RELIEF = 0.004;
 
 /**
  * Covers the dragon's hide in scales: a tiling picture, projected along the three axes of the
  * bind pose so the model needs no texture coordinates and the scales stay put when it moves.
  * The alpha of the vertex colours says how strongly the scales show (see models/sculpt.mjs).
+ * The same picture, many times larger, spreads old grime over the hide; the scales stand out in
+ * relief where they are large enough on the screen, and only their worn tops have a dull shine.
  */
 function scaleHide(shader) {
     hideTexture ||= scalesTexture();
@@ -499,7 +529,31 @@ vec3 hAt = vHidePos * ${HIDE_REPEATS}.0;
 vec3 hAxis = pow(abs(vHideNormal), vec3(4.0));
 hAxis /= hAxis.x + hAxis.y + hAxis.z;
 float hScale = dot(hAxis, vec3(texture2D(hideTex, hAt.zy).r, texture2D(hideTex, hAt.xz).r, texture2D(hideTex, hAt.xy).r));
-diffuseColor.rgb *= mix(1.0, mix(0.5, 1.35, hScale), vColor.a);`,
+float hGrime = smoothstep(0.35, 0.75, texture2D(hideTex, hAt.zy * 0.07 + hAt.x * 0.05).r);
+diffuseColor.rgb *= mix(1.0, mix(0.5, 1.4, hScale), vColor.a);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.25 * (1.0 - hGrime));`,
+        )
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, mix(1.0, hScale, vColor.a) * hGrime);")
+        // the thin skin of the wings (alpha 0.18) hardly shines, or it turns grey where the sky grazes it
+        .replace(
+            "#include <lights_physical_fragment>",
+            `#include <lights_physical_fragment>
+float hShine = mix(1.0, 0.25, smoothstep(0.1, 0.15, vColor.a) * (1.0 - smoothstep(0.2, 0.3, vColor.a)));
+material.specularColor *= hShine;
+material.specularColorBlended *= hShine;
+material.specularF90 *= hShine;`,
+        )
+        .replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>
+vec3 hRight = dFdx(vViewPosition);
+vec3 hUp = dFdy(vViewPosition);
+vec3 hAcross = cross(hUp, normal);
+vec3 hAlong = cross(normal, hRight);
+float hSize = dot(hRight, hAcross);
+vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
+float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, vColor.a);
+normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * hSlope);`,
         );
 }
 
