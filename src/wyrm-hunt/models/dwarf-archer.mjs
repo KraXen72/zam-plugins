@@ -1,6 +1,6 @@
 // The Archer: the leanest of the three, in bronze scales over brown leather and dull mail, with an
 // open helmet under a bristle crest, a quiver at his left hip and a long crossbow. See README.md.
-import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, skirtWeights, smoothstep, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
@@ -10,38 +10,40 @@ const VERDIGRIS = rgb("#4d5c4a");
 const RUST = rgb("#6b3a20");
 
 /** Smeared with soot and earth where nobody can reach to rub it. */
-const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.85 * smoothstep(0.48, 0.8, patches([p[2], p[1], p[0]], 0.05)));
-const BRONZE = rubbed({ kind: "steel", colour: grimy(battered(rgb("#bd9e76"), 0.6, VERDIGRIS)) });
-const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#a07d5b"), 0.6, RUST)) };
+const grimy = (colour) => (p) => mix(colour(p), rgb("#35291f"), 0.8 * smoothstep(0.5, 0.82, patches([p[2], p[1], p[0]], 0.05)));
+const BRONZE = { kind: "steel", colour: grimy(battered(rgb("#d2b48c"), 0.75, VERDIGRIS)) };
+const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#a48565"), 0.6, RUST)) };
 const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
 const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
 const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
-const MAIL = { kind: "mail", colour: battered(rgb("#bcbbb5"), 0.45, rgb("#806a55")) };
-const LEATHER = { kind: "leather", colour: battered(rgb("#8c674a"), 0.6, MUD) };
-const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#694d3a"), 0.4, MUD) };
-const LEATHER_EDGE = chipped(rgb("#ab8d70"), rgb("#69503b"));
+const MAIL = { kind: "mail", colour: battered(rgb("#b0a99e"), 0.8, rgb("#7a5b43")) };
+const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#9b7759"), 0.6, MUD)) };
+/** His gloves, boots and belts. */
+const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };
+const LEATHER_EDGE = chipped(rgb("#a08468"), rgb("#4d3a2b"));
 const SOLE = { kind: "leather", colour: rgb("#2a211a") };
-const BREECHES = { kind: "cloth", colour: battered(rgb("#6f6352"), 0.6, MUD) };
-const HAIR = { kind: "hair", colour: rgb("#6d4b36") };
-const HAIR_DARK = { kind: "hair", colour: rgb("#543928") };
-const HAIR_LIGHT = { kind: "hair", colour: rgb("#7f5f46") };
-const WOOD = { kind: "wood", colour: battered(rgb("#74563f"), 0.4, MUD) };
+const BREECHES = { kind: "cloth", colour: battered(rgb("#4b3b2d"), 0.6, MUD) };
+const HAIR = { kind: "hair", colour: rgb("#59402f") };
+const HAIR_DARK = { kind: "hair", colour: rgb("#483224") };
+const HAIR_LIGHT = { kind: "hair", colour: rgb("#6c5140") };
+const WOOD = { kind: "wood", colour: battered(rgb("#6e5b4a"), 0.4, MUD) };
 const DARKNESS = { kind: "leather", colour: rgb("#0b0908") };
 
-/** Weathered, with soot round the eyes and on the cheeks. */
+/** Weathered, with soot round the eyes, on the nose and on the cheeks. */
 const SKIN = {
     kind: "skin",
     colour: (p) => {
-        const flushed = mix(rgb("#9c735e"), rgb("#8f5644"), 0.5 * smoothstep(0.2, 0.24, p[2]));
+        const flushed = mix(rgb("#8a6756"), rgb("#7a5144"), 0.4 * smoothstep(0.2, 0.24, p[2]));
         const eyes = 1 - smoothstep(0.02, 0.06, Math.hypot(Math.abs(p[0]) - 0.06, (p[1] - 1.434) * 1.4));
-        return mix(flushed, rgb("#2b1f18"), clamp(0.55 * smoothstep(0.4, 0.8, patches(p, 0.031)) + 0.7 * eyes));
+        const underBrim = smoothstep(1.42, 1.47, p[1]);
+        return mix(flushed, rgb("#2b1f18"), clamp(0.65 * smoothstep(0.35, 0.75, patches(p, 0.028)) + 0.7 * eyes + 0.6 * underBrim));
     },
 };
 
 /* ---- his coat of scales ------------------------------------------------------------------------- */
 
 const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
-const onTrunk = trunkOf([[1.215, 0.155, 0.135, 0.155], [1.1, 0.262, 0.2, 0.21], [0.97, 0.296, 0.24, 0.232], [0.84, 0.292, 0.262, 0.224], [0.72, 0.292, 0.274, 0.212], [0.62, 0.288, 0.268, 0.206], [0.56, 0.286, 0.262, 0.206]]);
+const onTrunk = trunkOf([[1.215, 0.155, 0.135, 0.155], [1.1, 0.262, 0.2, 0.21], [0.97, 0.296, 0.24, 0.232], [0.84, 0.288, 0.256, 0.222], [0.72, 0.274, 0.26, 0.202], [0.62, 0.266, 0.254, 0.194], [0.56, 0.27, 0.252, 0.196]]);
 
 /** Rows of loose bronze scales on leather, from the top down, each row over the gaps of the next. */
 function addScales(dwarf) {
@@ -84,8 +86,8 @@ function addCoat(dwarf) {
     dwarf.block(onTrunk(Math.PI - 0.1, 0.9, 0.062), [0.042, 0.038, 0.01], BRONZE, { both: false, right: [-Math.cos(0.1), 0, -Math.sin(0.1)], bevel: 0.01, rim: BRONZE_EDGE, weights: trunkWeights });
 
     dwarf.sheet([row(0.66), row(0.65, 0.024), row(0.575, 0.032), row(0.562)], DARK_LEATHER, { closed: true, both: false, weights: trunkWeights });
-    dwarf.block([0, 0.613, 0.303], [0.058, 0.05, 0.013], BRONZE, { both: false, bevel: 0.012, rim: BRONZE_EDGE, weights: trunkWeights });
-    dwarf.block([0, 0.613, 0.312], [0.03, 0.024, 0.008], DARKNESS, { both: false, bevel: 0.004, weights: trunkWeights });
+    dwarf.block([0, 0.613, 0.289], [0.058, 0.05, 0.013], BRONZE, { both: false, bevel: 0.012, rim: BRONZE_EDGE, weights: trunkWeights });
+    dwarf.block([0, 0.613, 0.298], [0.03, 0.024, 0.008], DARKNESS, { both: false, bevel: 0.004, weights: trunkWeights });
     // a pouch behind his right hip
     const [turn, y] = [-2.15, 0.57];
     const pouch = onTrunk(turn, y, 0.075);
@@ -98,16 +100,19 @@ function addCoat(dwarf) {
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.3];
     const columns = 24;
-    const mail = dwarf.addSkirt({ top, hem, columns, rows: 4, paint: MAIL, folds: 0.009, torn: 0.02, flare: 0.07, lift: 0.02 });
+    // in front the legs share it over a wider stretch than a skirt's, or it splits up to the belt as he walks
+    const legs = skirtWeights(top, hem);
+    const weights = ([x, y, z]) => legs([x * lerp(1, 0.55, smoothstep(0, 0.2, z)), y, z]);
+    const mail = dwarf.addSkirt({ top, hem, columns, rows: 4, paint: MAIL, folds: 0.009, torn: 0.075, flare: 0.055, lift: 0.02, seed: 6, weights });
     const outwards = (p, lift) => add(p, scale(normalize([p[0], 0, p[2]]), lift));
     const last = mail.length - 1;
     dwarf.tonedSheet(
         [
-            { row: mail[last].map((p, c) => outwards(mix(p, mail[last - 1][c], 0.32), 0.008)), colour: toned(LEATHER.colour, 0.8) },
-            { row: mail[last].map((p) => outwards(add(p, [0, -0.006, 0]), 0.01)), colour: LEATHER_EDGE },
+            { row: mail[last].map((p, c) => outwards(mix(p, mail[last - 1][c], 0.32), 0.008)), colour: toned(DARK_LEATHER.colour, 0.8) },
+            { row: mail[last].map((p) => outwards(add(p, [0, -0.006, 0]), 0.01)), colour: DARK_LEATHER.colour },
         ],
         "leather",
-        { closed: true, both: false, crease: 1.2, weights: skirtWeights(top, hem) },
+        { closed: true, both: false, crease: 1.2, weights },
     );
     /** The point on the mail at `column`, which may lie between two, and height `y`, `lift` above it. */
     const on = (column, y, lift) => {
@@ -119,7 +124,7 @@ function addSkirts(dwarf) {
         return outwards([p[0], y, p[2]], lift);
     };
     // they bend with the mail under them, or it comes through when he runs
-    const swing = { both: false, crease: 0.4, weights: skirtWeights(top, hem) };
+    const swing = { both: false, crease: 0.4, weights };
     const random = seededRandom(5);
     for (let k = 0; k < 12; k++) {
         const middle = k * 2;
@@ -135,13 +140,13 @@ function addSkirts(dwarf) {
 
 /** His spare bolts, at his left hip with the feathers up. */
 function addQuiver(dwarf) {
-    const [mouth, foot] = [[0.375, 0.6, 0.0], [0.425, 0.26, -0.17]];
+    const [mouth, foot] = [[0.365, 0.6, 0.0], [0.42, 0.26, -0.17]];
     const single = { both: false, weights: rigid("hips") };
     const along = normalize(add(mouth, scale(foot, -1)));
     const at = (t) => mix(foot, mouth, t);
     const radius = (t) => lerp(0.054, 0.078, t);
     const up = [1, 0, 0];
-    dwarf.tube([at(0), at(0.5), at(1)], radius, LEATHER, { ...single, sides: 8, up, crease: 1.2 , blunt: true });
+    dwarf.tube([at(0), at(0.5), at(1)], radius, LEATHER, { ...single, sides: 8, up, crease: 1.2, blunt: true });
     for (const [t, wide] of [[0.02, 0.1], [0.62, 0.07], [0.93, 0.1]]) dwarf.tube([at(t - wide / 2), at(t + wide / 2)], () => radius(t) + 0.009, t === 0.62 ? DARK_LEATHER : BRONZE, { ...single, sides: 8, up, blunt: true });
     // the mouth is dark, and the bolts stand in it a little crooked
     dwarf.tube([at(0.97), at(1.004)], () => 0.07, DARKNESS, { ...single, sides: 8, up, blunt: true });
@@ -153,7 +158,7 @@ function addQuiver(dwarf) {
         const long = 0.155 + 0.05 * random();
         const tip = add(root, scale(lean, long));
         dwarf.tube([root, tip], () => 0.009, WOOD, { ...single, sides: 3, blunt: true, up });
-        const feather = random() < 0.35 ? rgb("#7a3526") : scale(rgb("#a99f8c"), 0.7 + 0.4 * random());
+        const feather = random() < 0.35 ? rgb("#7a3526") : scale(rgb("#998d79"), 0.7 + 0.4 * random());
         for (const turn of [0.4, 2]) {
             const out = add(scale(aside, Math.cos(turn) * 0.036), scale(ahead, Math.sin(turn) * 0.036));
             const vane = [[-0.115, 0.15], [-0.07, 1], [0.01, 0.8]].map(([down, wide]) => [-1, 1].map((s) => add(add(tip, scale(lean, down)), scale(out, s * wide))));
@@ -165,27 +170,27 @@ function addQuiver(dwarf) {
 function addArms(dwarf) {
     // mail down into the bracers; the torso under the coat is left out
     const sleeve = cone([0.1, 1.105, 0], [0.8, 1.105, 0], 0.125, 0.125);
-    dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.19 - p[0], p[0] - 0.54), { min: [0.17, 0.9, -0.2], max: [0.6, 1.3, 0.2], cell: 0.013, triangles: 140, paint: () => MAIL, both: true });
+    dwarf.skin((p) => Math.max(dwarf.torso(p), sleeve(p), 0.19 - p[0], p[0] - 0.495), { min: [0.17, 0.9, -0.2], max: [0.6, 1.3, 0.2], cell: 0.013, triangles: 130, paint: () => MAIL, both: true });
     dwarf.addPauldrons({ paint: LEATHER, rim: LEATHER_EDGE, layers: 1, size: [0.165, 0.15, 0.165], centre: [0.235, 1.09, 0], from: 0.2, to: 0.78, spreadOut: 1.5, columns: 5 });
-    dwarf.addPauldrons({ paint: BRONZE, rim: BRONZE_EDGE, layers: 2, size: [0.165, 0.165, 0.18], centre: [0.222, 1.1, 0], from: -0.85, to: 0.6, spreadOut: 1.55, columns: 6, thickness: 0.02, crease: 0.3 });
+    dwarf.addPauldrons({ paint: BRONZE, rim: BRONZE_EDGE, layers: 2, size: [0.165, 0.165, 0.18], centre: [0.222, 1.1, 0], from: -0.62, to: 0.62, spreadOut: 1.55, columns: 6, thickness: 0.02, crease: 0.75 });
     const [elbow, wrist] = [joint["lowerarm.l"], joint["wrist.l"]];
     const cuff = { zero: [0, 1, 0] };
-    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.12, 0.96], lift: (r) => lerp(0.03, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
+    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: allRound(9), rows: [0.08, 0.96], lift: (r) => lerp(0.032, 0.014, r) }), DARK_LEATHER, { closed: true, rim: LEATHER_EDGE, crease: 1 });
     // a bronze splint along the outside of the forearm, held by straps
-    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.034 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.35 });
+    dwarf.plate(wrap(dwarf.torso, elbow, wrist, { ...cuff, angles: spread(-0.95, 0.95, 4), rows: [0.1, 0.5, 0.9], lift: 0.034 }), DARK_BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.75 });
     // his left hand holds nothing, so both fists are closed
-    const [open, held] = [dwarf.hand, cone(add(GRIP, [0, 0, -0.07]), add(GRIP, [0, 0, 0.07]), 0.032, 0.032)];
+    const [open, held] = [dwarf.hand, cone(add(GRIP, [0, 0, -0.07]), add(GRIP, [-0.008, 0.002, 0.082]), 0.034, 0.038)];
     dwarf.hand = (p) => Math.min(open(p), held(p));
     dwarf.addHands({ paint: DARK_LEATHER, triangles: 170 });
 }
 
 function addLegs(dwarf) {
-    dwarf.addLegs({ paint: () => BREECHES, top: 0.35, triangles: 130 });
+    dwarf.addLegs({ paint: () => BREECHES, top: 0.39, triangles: 130 });
     dwarf.addBoots({ paint: DARK_LEATHER, sole: SOLE, triangles: 160 });
     const shin = joint["lowerleg.l"];
-    const greave = [[0.285, 0.112], [0.21, 0.108], [0.14, 0.108]].map(([y, r]) => spread(-0.75, 0.75, 4).map((a) => [shin[0] + Math.sin(a + 0.16) * r, y, Math.cos(a + 0.16) * r - 0.003]));
-    dwarf.plate(greave, BRONZE, { rim: BRONZE_EDGE, crease: 0.35, weights: rigid("lowerleg.l") });
-    // two straps over each foot and a bronze cap on the toes
+    // a plate over each knee and shin, a strap over the foot and a bronze cap on the toes
+    const greave = [[0.3, 0.098], [0.26, 0.112], [0.19, 0.104]].map(([y, r]) => spread(-0.8, 0.8, 4).map((a) => [shin[0] + Math.sin(a + 0.16) * r, y, Math.cos(a + 0.16) * r - 0.003]));
+    dwarf.plate(greave, BRONZE, { rim: BRONZE_EDGE, crease: 0.75, weights: rigid("lowerleg.l") });
     const ahead = [Math.sin(0.16), 0, Math.cos(0.16)];
     const aside = [ahead[2], 0, -ahead[0]];
     /** A point on his boot `forward` of the ankle, round the foot by `turn` from its upper side. */
@@ -193,7 +198,7 @@ function addLegs(dwarf) {
     const across = spread(-1.1, 1.1, 5);
     const cap = [[0.17, 0.012, toned(BRONZE.colour, 0.6)], [0.185, 0.014, BRONZE_EDGE], [0.24, 0.012, BRONZE.colour], [0.285, 0.006, BRONZE.colour]];
     dwarf.tonedSheet(cap.map(([forward, lift, colour]) => ({ row: across.map((turn) => onFoot(forward, turn, lift)), colour })), "steel", { crease: 0.6, weights: rigid("toes.l") });
-    dwarf.tonedSheet([[0.075, 0.004], [0.08, 0.013], [0.115, 0.013], [0.12, 0.004]].map(([forward, lift]) => ({ row: across.map((turn) => onFoot(forward, turn, lift)), colour: LEATHER.colour })), "leather", { weights: rigid("foot.l") });
+    dwarf.tonedSheet([[0.07, 0.008], [0.12, 0.01]].map(([forward, lift]) => ({ row: spread(-1.6, 1.6, 7).map((turn) => onFoot(forward, turn, lift)), colour: LEATHER.colour })), "leather", { weights: rigid("foot.l") });
 }
 
 /* ---- head --------------------------------------------------------------------------------------- */
@@ -208,8 +213,11 @@ function addFace(dwarf) {
     // brows drawn down over his nose
     dwarf.lock([[0.004, 1.446, 0.202], [0.042, 1.456, 0.2], [0.084, 1.475, 0.18], [0.12, 1.482, 0.148]], 0.025, 0.024, HAIR_DARK, { up: [0, 0, 1], ...onHead });
     // a braid on each side of the beard, held by bronze
-    const beside = [[0.12, 1.21], [0.135, 1.08], [0.115, 0.92]].map(([x, y]) => surfaceFrom(dwarf.beard, [x * 0.8, y, 0.15], [0.3, 0, 1], 0.016));
-    dwarf.braid(beside, 0.032, HAIR_LIGHT, { tie: BRONZE, weights: beardWeights });
+    const beside = [[0.12, 1.21], [0.135, 1.08], [0.115, 0.92]].map(([x, y]) => surfaceFrom(dwarf.beard, [x * 0.8, y, 0.15], [0.3, 0, 1], 0.022));
+    dwarf.braid(beside, 0.032, HAIR, { tie: BRONZE, weights: beardWeights });
+    // an old scar from his nose to his cheek
+    const scar = [[0.038, 1.424], [0.062, 1.405], [0.088, 1.378]].map(([x, y]) => surfaceFrom(dwarf.head, [x, y, 0.05], [0, 0, 1], 0.003));
+    dwarf.gash(scar, 0.007, [0.3, 0, 1], () => rgb("#a5705f"), onHead);
 }
 
 function addHelmet(dwarf) {
@@ -219,7 +227,9 @@ function addHelmet(dwarf) {
             const p = around(a, y, wide, front, back);
             return [p[0], p[1] - dip * Math.max(0, Math.cos(a)) ** 3, p[2]];
         });
-    dwarf.plate([row(1.735, 0.012, 0.012, 0.012), row(1.7, 0.112, 0.118, 0.128), row(1.615, 0.17, 0.184, 0.188), row(1.51, 0.188, 0.204, 0.207)], BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, crease: 0.3, ...onHead });
+    dwarf.plate([row(1.735, 0.012, 0.012, 0.012), row(1.7, 0.112, 0.118, 0.128), row(1.615, 0.17, 0.184, 0.188), row(1.51, 0.188, 0.204, 0.207)], BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, crease: 0.75, ...onHead });
+    // a blow that slid off it
+    dwarf.gash([[0.7, 1.665, 0.142, 0.155], [0.95, 1.625, 0.168, 0.182], [1.2, 1.575, 0.183, 0.198]].map(([a, y, wide, deep]) => around(a, y, wide, deep, deep)), 0.011, [0.8, 0.4, 0.4], BRONZE_EDGE, onHead);
     // the brim stands out over his brow and keeps his eyes in the dark
     dwarf.plate([row(1.545, 0.196, 0.214, 0.214), row(1.485, 0.214, 0.246, 0.226, 0.012)], DARK_BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, thickness: 0.03, crease: 0.4, ...onHead });
     dwarf.rivets(spread(0.5, 2.9, 5).map((a) => ({ p: around(a, 1.517, 0.207, 0.232, 0.222), n: [Math.sin(a), 0, Math.cos(a)] })), 0.011, BRONZE, onHead);
@@ -232,7 +242,7 @@ function addHelmet(dwarf) {
     dwarf.plate([[1.5, 0.198, 0.212], [1.4, 0.206, 0.222], [1.32, 0.232, 0.26]].map(([y, wide, back]) => behind.map((a) => around(a, y, wide, 0.2, back))), DARK_BRONZE, { both: false, rim: BRONZE_EDGE, crease: 0.35, ...onHead });
     // mail from under it to his shoulders
     const hanging = spread(0.75, 2 * Math.PI - 0.75, 13);
-    const mail = [[1.42, 0.186, 0.17, 0.2], [1.3, 0.2, 0.17, 0.225], [1.2, 0.235, 0.18, 0.235], [1.135, 0.262, 0.19, 0.24]].map(([y, ...girth]) => hanging.map((a) => around(a, y, ...girth)));
+    const mail = [[1.42, 0.186, 0.17, 0.2], [1.3, 0.2, 0.17, 0.225], [1.2, 0.226, 0.176, 0.23], [1.135, 0.24, 0.186, 0.235]].map(([y, ...girth]) => hanging.map((a) => around(a, y, ...girth)));
     dwarf.sheet(mail, MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
 
     // the crest, from his brow to his neck: a bronze comb with boar's bristles
@@ -241,14 +251,14 @@ function addHelmet(dwarf) {
     const comb = [...turns.map((t) => arc(t, [0.2, 0.2])), ...[...turns].reverse().map((t) => arc(t, [0.25, 0.252]))];
     dwarf.slab(comb.map(([, y, z]) => [-z, y]), 0.026, DARK_BRONZE, { right: [0, 0, -1], both: false, bevel: 0.012, rim: toned(BRONZE_EDGE, 0.4), ...onHead });
     const random = seededRandom(21);
-    const bristles = { kind: "hair", colour: (p) => mix(rgb("#432c21"), rgb("#744a30"), patches(p, 0.035)) };
-    const tufts = 20;
+    const bristles = { kind: "hair", colour: (p) => mix(rgb("#432c21"), rgb("#74482f"), patches(p, 0.035)) };
+    const tufts = 18;
     for (let k = 0; k < tufts; k++) {
         const t = lerp(1.12, -1.7, (k + 0.5 * random()) / (tufts - 1));
-        const long = lerp(0.085, 0.125, smoothstep(1.1, 0.2, t)) * lerp(0.75, 1.1, random());
-        const aside = (random() - 0.5) * 0.04;
+        const long = lerp(0.085, 0.125, smoothstep(1.1, 0.2, t)) * lerp(0.65, 1.12, random());
+        const aside = (random() - 0.5) * 0.02;
         const [root, middle, tip] = [[0.225, 0], [0.25 + long * 0.55, -0.05], [0.25 + long, -0.22]].map(([r, sweep], i) => add(arc(t + sweep, [r, r]), [aside * i, 0, 0]));
-        dwarf.lock([root, middle, tip], 0.052, 0.046, bristles, { both: false, up: [1, 0, 0], ...onHead });
+        dwarf.lock([root, middle, tip], 0.075, 0.04, bristles, { both: false, up: [1, 0, 0], ...onHead });
     }
 }
 
