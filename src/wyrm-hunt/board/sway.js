@@ -239,8 +239,8 @@ export class Sway {
     }
 
     /**
-     * How far forward the net can swing (radians) while its hem stays clear of his base as he leans back or crouches. Where even
-     * its furthest swing back leaves it too low, it is gathered up, by `gathered` of its length.
+     * How far forward the net can swing (radians) while its hem stays clear of his base as he leans back or crouches. Where
+     * that still leaves it too low, it is gathered up, by `gathered` of its length.
      */
     roomForNet() {
         const { chest } = this.bones;
@@ -252,13 +252,12 @@ export class Sway {
         const deep = long * Math.hypot(m[5], m[9]);
         const lean = Math.atan2(m[9], m[5]);
         const clear = way.y - LOWEST - HEM_BEHIND * Math.max(0, m[9]);
-        this.gathered = 0;
-        if (clear >= deep) return most;
-        const angle = -lean - Math.acos(THREE.MathUtils.clamp(clear / deep, -1, 1));
-        if (angle < least && m[5] > 0) {
-            this.gathered = Math.min(MOST_GATHERED, (deep * Math.cos(least + lean) - clear) / (long * m[5]));
-        }
-        return THREE.MathUtils.clamp(angle, least, most);
+        // from where it would hang lowest it has to swing on by this much to be clear, which begins softly
+        const more = Math.acos(THREE.MathUtils.clamp(clear / deep, -1, 1));
+        const room = THREE.MathUtils.clamp(-(lean + more) * smooth(more / 0.6), least, most);
+        const low = deep * Math.cos(room + lean) - clear;
+        this.gathered = low > 0 && m[5] > 0 ? Math.min(MOST_GATHERED, low / (long * m[5])) : 0;
+        return room;
     }
 
     /** Poses it all as it has swung. */
