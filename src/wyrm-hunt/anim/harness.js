@@ -17,7 +17,7 @@ import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js"
 import { DragonRig } from "./rig.js";
 import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
 import { FALL_RANGE } from "./dwarf-clips.js";
-import { pack, recordClip } from "./recording.js";
+import { pack, readClip, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
 import { boltStops, strikeReaches } from "./landings.js";
@@ -319,9 +319,11 @@ function record() {
     for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);
     archer.mixer.uncacheRoot(archer.root);
     const idle = find(DWARF_IDLE[0]);
-    const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
+    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]));
+    // a recording strays a little from its clip, which at the end of the neck adds up to centimetres: the blows are tried on what the game plays
+    for (const [name, recording] of Object.entries(dragonClips)) clips[name] = readClip(name, recording);
     const struck = { dragon, pose, dwarves: [0, 1, 2].map(dwarf), clipNamed: find };
-    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(struck), bolts: boltStops(struck) };
+    return { dragon: dragonClips, reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(struck), bolts: boltStops(struck) };
 }
 
 /** The live viewer (see the top of this file). */

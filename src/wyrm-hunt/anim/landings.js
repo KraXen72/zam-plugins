@@ -1,8 +1,22 @@
 // Tries the dwarves' strikes and the Archer's bolts against the dragon and finds where they land, for
 // `run.mjs record`; the game reads the result (see strikes.js).
 import * as THREE from "three";
-import { isHeld, meshesIn, surface, travelTo } from "./contact.js";
+import { gapBetween, isHeld, meshesIn, retreat, surface, travelTo } from "./contact.js";
 import { BOLT_LANES, DWARF_STRIKES, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
+
+/** How far his body may be in the hide when his weapon meets it. */
+const CLEAR = 0.03;
+/** How much a strike's reach may change over the moments it is tried at for it to count as steady. */
+const STEADY = 0.025;
+/** How far off a weapon may be at those moments, and how far the dragon has given way when the blow is first drawn: rather a little too far in than short. */
+const CLOSE = 0.03;
+const GIVES_WAY = 0.015;
+/** This far off, a blow looks like a miss: then he rather goes deeper into the hide himself. */
+const TOO_FAR = 0.04;
+/** Further off than this is all the same. */
+const FAR_OFF = 0.2;
+/** Which ways a weapon that has gone too far may come out again: the way it came, or up as well. */
+const WAYS_OUT = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 1).normalize()];
 
 /** Runs `fn` with the dragon turned so that what comes from straight ahead comes from `side` degrees to its left. */
 function turned(dragon, side, fn) {
@@ -37,29 +51,69 @@ export function strikeReaches({ dragon, pose, dwarves, clipNamed }) {
         d.root.position.z = d.root.rotation.y = 0;
         return tried;
     });
-    /** The first turn whose weapon meets the hide before his body does, or else the one that comes closest to it; null if none lands. */
-    const landing = (tried, hide) => {
+    /** The leaps to try when the weapon lands now here, now there: from the shortest to the longest. */
+    const tries = (least, most) => {
+        const steps = THREE.MathUtils.clamp(Math.ceil((most - least) / 0.02), 1, 8);
+        return Array.from({ length: steps + 1 }, (_, n) => THREE.MathUtils.lerp(least, most, n / steps));
+    };
+
+    /** How far `weapon` is off after a leap of `reach`: beside the hide or short of it, or past where it met it, whichever way is shorter out. */
+    const missesBy = (weapon, hide, reach) => {
+        const by = AHEAD.clone().multiplyScalar(SHORTEST_REACH - reach).setY(stepDown(reach));
+        const gap = gapBetween(weapon, hide, by, FAR_OFF);
+        if (gap) return gap + GIVES_WAY;
+        return Math.min(...WAYS_OUT.map((way) => retreat(weapon, hide, way, by, FAR_OFF)));
+    };
+    /**
+     * How his strike lands best on the dragon as it is at `moments`, the one it is recorded for and those
+     * close by at which it may be used and drawn: [how far he leaps, which turn he takes], or null if
+     * it never does. It is the first of his turns whose weapon meets the hide before his body does, and at each
+     * of the moments: on the edge of something, a snout that swings by, a weapon meets it now and passes
+     * it in the next moment. Where every turn has one or the other fault, he takes what lands within CLOSE at
+     * all of them with the least of him in the hide.
+     */
+    const landing = (tried, moments) => {
         let best = null;
         for (const [turn, { weapon, body }] of tried.entries()) {
-            const reach = travel(weapon, hide);
             // it misses, or is in the dragon before he sets out
-            if (reach === Infinity || reach === SHORTEST_REACH) continue;
-            const through = reach - travel(body, hide);
-            if (!best || through < best.through) best = { through, reach, turn };
-            if (through < 0.03) break;
+            const near = moments.map((hide) => travel(weapon, hide)).filter((reach) => reach !== Infinity && reach !== SHORTEST_REACH);
+            if (!near.length) continue;
+            const [least, most] = [Math.min(...near), Math.max(...near)];
+            const clear = travel(body, moments[0]) + CLEAR;
+            const steady = near.length === moments.length && most - least < STEADY;
+            for (const reach of steady ? [(least + most) / 2] : tries(least, most)) {
+                const through = Math.max(0, reach - clear);
+                if (best && best.cost <= through) continue;
+                const off = steady ? 0 : Math.max(...moments.map((hide) => missesBy(weapon, hide, reach)));
+                // a hundredth off the mark weighs as much as twenty of him in the hide
+                const cost = through + 20 * Math.max(0, off - CLOSE) + 40 * Math.max(0, off - TOO_FAR);
+                if (!best || cost < best.cost) best = { cost, reach, turn };
+            }
+            if (best?.cost === 0) break;
         }
         return best && [Math.round(best.reach * 100), best.turn];
     };
     return Object.fromEntries(
-        Object.entries(STRUCK).map(([name, { sides, times }]) => {
+        Object.entries(STRUCK).map(([name, { sides, times, loop }]) => {
             const found = DWARF_STRIKES.map(() => sides.map(() => []));
+            // the game takes the recorded moment closest to its own, and draws the blow a frame later
+            const half = loop ? loop / times.length / 2 : 0;
+            const around = loop ? [0, -half, half, half + 1 / 60] : [0];
             sides.forEach((side, s) =>
                 turned(dragon, side, () => {
+                    const hides = new Map();
+                    const hideAt = (t) => {
+                        const frame = Math.round((loop ? THREE.MathUtils.euclideanModulo(t, loop) : t) * 120);
+                        if (!hides.has(frame)) {
+                            pose(name, frame / 120);
+                            hides.set(frame, surface(meshesIn(dragon.model)));
+                        }
+                        return hides.get(frame);
+                    };
                     for (const t of times) {
-                        pose(name, t);
-                        const hide = surface(meshesIn(dragon.model));
+                        const moments = around.map((off) => hideAt(t + off));
                         poses.forEach((tried, i) => {
-                            const lands = landing(tried, hide);
+                            const lands = landing(tried, moments);
                             if (!lands) throw new Error(`dwarf ${i} cannot land his strike from ${side} degrees, ${t} s into ${name}`);
                             found[i][s].push(lands);
                         });

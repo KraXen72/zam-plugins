@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
 import { strongestBone } from "../board/geometry.js";
 
-const identity = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -44,18 +43,25 @@ export function isHeld(mesh) {
     return false;
 }
 
-/** The least distance between two surfaces, 0 when they cross. */
-export const gapBetween = (a, b) => (a.boundsTree.intersectsGeometry(b, identity) ? 0 : a.boundsTree.closestPointToGeometry(b, identity).distance);
+const HERE = new THREE.Vector3();
 
-/** How far `a` would have to be drawn back along `back` until it no longer crosses `b`. */
-export function retreat(a, b, back) {
+/** The least distance between `a` and `b` moved `by` so much, 0 when they cross and at most `most`. */
+export function gapBetween(a, b, by = HERE, most = Infinity) {
+    const moved = new THREE.Matrix4().setPosition(by);
+    if (a.boundsTree.intersectsGeometry(b, moved)) return 0;
+    return a.boundsTree.closestPointToGeometry(b, moved, {}, {}, 0, most)?.distance ?? most;
+}
+
+/** How far `a` would have to be drawn back along `back` until it no longer crosses `b` moved `by` so much, at most `most`. */
+export function retreat(a, b, back, by = HERE, most = 1) {
     const STEP = 0.005;
-    for (let far = 0; far < 1; far += STEP) {
-        const moved = new THREE.Matrix4().makeTranslation(...back.clone().multiplyScalar(-far).toArray());
+    const moved = new THREE.Matrix4();
+    for (let far = 0; far < most; far += STEP) {
         // b moved forward by as much is the same, and needs no new tree
+        moved.setPosition(by.x - back.x * far, by.y - back.y * far, by.z - back.z * far);
         if (!a.boundsTree.intersectsGeometry(b, moved)) return far;
     }
-    return 1;
+    return most;
 }
 
 const RAYS = [new THREE.Vector3(0.21, 0.93, 0.31), new THREE.Vector3(-0.83, 0.17, 0.53), new THREE.Vector3(0.37, -0.41, -0.83)].map((v) => v.normalize());
