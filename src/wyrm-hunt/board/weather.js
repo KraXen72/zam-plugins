@@ -65,7 +65,7 @@ const STORM_FULL = 0.9;
 const LIGHT_WIND = 0.8;
 const FASTER = 0.5;
 /** The sun breaks through dark clouds: around its patches there is at least this much gloom, or the edges of the valley would outshine the board. */
-const CLOUDS_BREAK = 0.65;
+const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
 

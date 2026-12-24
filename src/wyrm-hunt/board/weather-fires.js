@@ -107,6 +107,8 @@ void main() {
 	float x = vOn.x + ( noise( vec2( y * 1.6 - windTime * 1.3, vSeed.x ) ) - 0.5 ) * 1.1 * y;
 	float body = 1.0 - abs( x ) / ( 0.12 + 0.72 * pow( 1.0 - y, 0.7 ) * smoothstep( - 0.25, 0.2, y ) );
 	float heat = body * 0.78 + ( licks - 0.6 ) * ( 1.0 + 2.0 * y ) - 0.25 * y;
+	// most of the square is empty: nothing more is worked out there
+	if ( heat <= 0.0 ) discard;
 	heat = smoothstep( 0.0, 0.5, heat ) * smoothstep( 0.0, 0.26, y ) * smoothstep( 1.0, 0.8, y ) * smoothstep( 1.0, 0.85, abs( vOn.x ) ) * vHeat * clearOfHexes( vPlace );
 	// dark red at the edges and in the smoke of its tongues, pale only at its heart
 	float hot = heat * smoothstep( 0.1, 0.62, body * 0.55 + 0.75 * ( licks - 0.3 ) - 0.1 * y );
@@ -170,10 +172,14 @@ varying float vThick;
 ${IN_PLACE}${NOISE}
 void main() {
 	float y = vOn.y;
+	float body = ( 1.0 - vOn.x * vOn.x ) * smoothstep( 0.0, 0.14, y ) * smoothstep( 1.0, 0.45, y );
+	float shows = body * vThick;
+	if ( shows > 0.0 ) shows *= clearOfHexes( vPlace );
+	// no smoke yet, or a playable hex behind it: nothing more is worked out there
+	if ( shows == 0.0 ) discard;
 	vec2 at = vec2( vOn.x * ( 0.7 + 0.7 * y ), y * 2.6 - windTime * 0.42 ) + vSeed;
 	float rolls = 0.55 * noise( at * 1.7 ) + 0.3 * noise( at * 3.9 + 3.0 ) + 0.15 * noise( at * 8.3 + 9.0 );
-	float body = ( 1.0 - vOn.x * vOn.x ) * smoothstep( 0.0, 0.14, y ) * smoothstep( 1.0, 0.45, y );
-	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * body * vThick * clearOfHexes( vPlace );
+	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * shows;
 	vec3 colour = mix( vec3( 0.016, 0.011, 0.008 ), vec3( 0.1, 0.055, 0.03 ), smoothstep( 0.35, 0.75, rolls ) );
 	colour += fire * 0.4 * exp( - 5.5 * y ) * rolls;
 	gl_FragColor = vec4( colour, 0.88 * smoke );

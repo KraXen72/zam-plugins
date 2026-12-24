@@ -83,10 +83,10 @@ Sfx.define({
     // distant thunder: a dull crack, then a rumble that rolls away. The quieter, the farther off: later, deeper and longer
     thunder(o) {
         const far = 1 - o.v;
-        Sfx.noise({ f: 420 - 260 * far, f2: 70, ft: "lowpass", q: 0.5, d: 1.1 + 0.6 * far, a: 0.04 + 0.25 * far, v: 0.3 * o.v });
-        for (const [at, d, v] of [[0.25, 2.1, 0.34], [1.0 + 0.4 * far, 1.8, 0.26], [1.9 + 0.7 * far, 2.6, 0.18]])
-            Sfx.noise({ f: 150 - 50 * far, f2: 48, ft: "lowpass", q: 0.7, at, d, a: d * 0.3, v: v * o.v });
-        Sfx.tone({ f: 52, f2: 31, type: "sine", at: 0.1, d: 2.8, a: 0.5, v: 0.16 * o.v });
+        Sfx.noise({ f: 560 - 300 * far, f2: 90, ft: "lowpass", q: 0.5, d: 1.1 + 0.6 * far, a: 0.04 + 0.25 * far, v: 0.42 * o.v });
+        for (const [at, d, v] of [[0.25, 2.1, 0.38], [1.0 + 0.4 * far, 1.8, 0.3], [1.9 + 0.7 * far, 2.6, 0.22]])
+            Sfx.noise({ f: 230 - 80 * far, f2: 60, ft: "lowpass", q: 0.7, at, d, a: d * 0.3, v: v * o.v });
+        Sfx.tone({ f: 52, f2: 31, type: "sine", at: 0.1, d: 2.8, a: 0.5, v: 0.1 * o.v });
     },
     // a long swipe across paper
     swipe(o) {

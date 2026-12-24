@@ -257,6 +257,13 @@ export const SCENES = {
         length: 9,
         views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, corner: { eye: [6.4, 3.6, 6.6], at: [2.2, 0.3, -0.6] }, cliffs: { eye: [1.5, 3.4, 9.5], at: [0, 1.1, -1.5] } },
     },
+    storm: {
+        title: "The storm at the end of a game",
+        game: { ...FACE_OFF, tide: 0, progress: 0.1 },
+        moves: [{ at: 2, fx: [], change: (g) => (g.progress = 1) }],
+        length: 24,
+        views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, cliffs: { eye: [1.5, 3.4, 9.5], at: [0, 1.1, -1.5] } },
+    },
     game: {
         title: "A turn from the game's camera",
         reel: false,

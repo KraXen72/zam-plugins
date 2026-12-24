@@ -95,7 +95,7 @@ float stormAt( vec2 at ) { return smoothstep( 0.0, 1.0, ( length( at ) - ${EYE.t
 /** How much of its light the clouds of the storm leave the place. They drive over it with the wind. */
 vec3 gloomAt( vec2 at, float outside ) {
 	vec2 p = at - downwind * 0.55 * windTime;
-	float clouds = 0.5 + 0.5 * sin( p.x * 0.7 + 1.4 * sin( p.y * 0.55 + 0.04 * windTime ) ) * sin( p.y * 0.8 - 0.8 * sin( p.x * 0.45 + 2.0 ) );
+	float clouds = 0.5 + 0.5 * sin( p.x * 0.7 + 1.4 * sin( p.y * 0.55 + 0.04 * windTime ) ) * sin( p.y * 0.8 - 0.4 * p.x );
 	return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * outside * ( 0.4 + 0.6 * clouds ) );
 }
 /** How strongly the lightning lights the place: most of all the side where it strikes. */
