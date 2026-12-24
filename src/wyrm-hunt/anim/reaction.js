@@ -59,8 +59,8 @@ export const DRAGON_NECK = ["Spine005", "Spine006", "Spine007", "Spine008", "Spi
  *   shift   the bone that carries the whole body, and how far a blow slides it over the feet
  *   chain   the parts from the hips to the head. Together the bones of a part lean `lean` radians
  *           away from a blow and twist `twist` radians to the side it drives them to; `lag` is how
- *           many seconds a part trails the blow. A part turns by at most √(lean² + twist²), and
- *           the head by what its parts add up to: 34 degrees, within the limit of 35
+ *           many seconds a part trails the blow. The head turns by what its parts add up to:
+ *           at most 34.8 degrees with a spin, within the limit of 35
  *   limbs   what stands on the ground: the end of each limb stays where the clip puts it. One
  *           with a `ground` stands only while it is that close to the ground; lifted above it, it
  *           goes with the body. `skin` is the bone that spreads a wing's skin from its elbow

@@ -1117,7 +1117,7 @@ export const guard = {
     pose(t, rig) {
         const cover = keys(t, [[0.12, 0], [GUARD_COVERED, 1], [0.92, 1], [1.32, 0]]);
         // the fingers drop once the wrists are up, and fold back once the wrists have swung out again
-        const drape = keys(t, [[0.2, 0], [0.36, 1], [0.9, 1], [1.08, 0]]);
+        const drape = keys(t, [[0.22, 0], [GUARD_COVERED, 1], [0.9, 1], [1.08, 0]]);
         // first a startled lurch back, rearing and sinking, before the wings come up; it holds
         // there behind its wings, and settles slowly once they open, rocking a little past the stance
         const lurch = keys(t, [[0, 0], [0.12, 1], [0.22, 1.06], [0.4, 0.8], [0.92, 0.72], [1.15, 0.25], [1.36, -0.05], [1.5, 0]]);

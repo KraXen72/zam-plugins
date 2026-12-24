@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { DWARF_IDLE, BOLT_LENGTH, DWARF_SHIELD, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
-import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, strongestBone, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
@@ -127,14 +127,12 @@ function outermostPoints(root) {
     const found = new Map();
     const p = new THREE.Vector3();
     for (const mesh of root.getObjectsByProperty("isSkinnedMesh", true)) {
-        const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+        const { position } = mesh.geometry.attributes;
+        const inverses = new Map(mesh.skeleton.bones.map((bone, b) => [bone, mesh.skeleton.boneInverses[b]]));
         for (let v = 0; v < position.count; v++) {
-            let best = 0;
-            for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
-            const b = skinIndex.getComponent(v, best);
-            const bone = mesh.skeleton.bones[b];
+            const bone = strongestBone(mesh, v);
             if (!found.has(bone)) found.set(bone, WAYS.map(() => ({ far: -Infinity, point: new THREE.Vector3() })));
-            p.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix).applyMatrix4(mesh.skeleton.boneInverses[b]);
+            p.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverses.get(bone));
             found.get(bone).forEach((most, w) => {
                 const far = p.dot(WAYS[w]);
                 if (far > most.far) {
@@ -518,9 +516,9 @@ export const dwarfMethods = {
         d.knock = { t: 0, away: this.awayFromDragon(d), strength: 1, thrown: false };
     },
 
-    /** The direction along the ground from the dragon to dwarf `d`. */
+    /** The direction along the ground from the dragon to the hex of dwarf `d`, who may still be running there. */
     awayFromDragon(d) {
-        return d.figure.position.clone().sub(this.dragon.figure.position).setY(0).normalize();
+        return d.pos.clone().sub(this.dragon.figure.position).setY(0).normalize();
     },
 
     /**
@@ -935,10 +933,16 @@ export const dwarfMethods = {
         const walk = Math.max(0.6, ...alive.map((d) => Math.abs(reachOf(d)) / 1.6));
         for (const d of alive) {
             const i = this.dwarves.indexOf(d);
-            const toward = centre.clone().sub(d.figure.position).setY(0).normalize();
+            const toward = centre.clone().sub(d.figure.position).setY(0);
+            // one in the middle of a row stands on the very point: he steps out of the row
+            if (toward.length() < 0.01) {
+                const other = alive.find((o) => o !== d).figure.position;
+                toward.set(other.z - centre.z, 0, centre.x - other.x);
+            }
+            toward.normalize();
             const from = d.figure.position.clone();
             d.meet = { t: 0, walk, from, to: from.clone().addScaledVector(toward, reachOf(d)) };
-            d.yaw = yawTowards(d.figure.position, centre);
+            d.yaw = Math.atan2(toward.x, toward.z);
             // the arm goes up as the walk ends (see highFivePose)
             d.highFive = { t: 0.6 - walk, point: meetingPoint };
             const pace = reachOf(d) / walk / RUN_PACE;
@@ -955,9 +959,9 @@ export const dwarfMethods = {
         const d = this.dwarves[i];
         const holder = new THREE.Group();
         holder.add(boltMesh());
-        const middle = this.dragon.figure.position.clone().setY(BOLT_LANES.to.y);
-        const along = d.figure.position.clone().setY(BOLT_LANES.from.y).sub(middle).normalize();
-        const stop = boltStop(...this.dragonStruckAs(i, guarded, d.figure.position, delay + BOLT_FLIGHT));
+        const { stop, height } = boltStop(...this.dragonStruckAs(i, guarded, d.pos, delay + BOLT_FLIGHT));
+        const middle = this.dragon.figure.position.clone().setY(height);
+        const along = d.pos.clone().setY(BOLT_LANES.from.y).sub(middle).normalize();
         const to = middle.addScaledVector(along, stop + BOLT_LENGTH / 2 - BOLT_SINKS);
         holder.visible = false;
         this.scene.add(holder);
@@ -978,7 +982,8 @@ export const dwarfMethods = {
             b.holder.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
-            if (b.guarded) this.sparkBurst(b.to, b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
+            // where its head struck
+            if (b.guarded) this.sparkBurst(b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
             return false;
         });
     },

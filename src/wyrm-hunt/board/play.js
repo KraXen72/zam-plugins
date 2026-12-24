@@ -202,7 +202,7 @@ export const playMethods = {
         const D = this.dragon;
         const at = D.figure.position;
         const facing = guarded ? yawTowards(at, attackers) : D.targetYaw;
-        const side = angleBetween(facing, yawTowards(at, this.dwarves[i].figure.position));
+        const side = angleBetween(facing, yawTowards(at, this.dwarves[i].pos));
         if (guarded) return ["guard", GUARD_COVERED, side];
         const clip = this.isNetOn() ? "netted" : "idle";
         return [clip, D.actions[clip].time + lands, side];
@@ -220,7 +220,7 @@ export const playMethods = {
     attackerPosition(attack) {
         const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
         const at = new THREE.Vector3();
-        for (const i of by) at.add(this.dwarves[i].figure.position);
+        for (const i of by) at.add(this.dwarves[i].pos);
         return at.divideScalar(Math.max(1, by.length));
     },
 };

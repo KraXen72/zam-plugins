@@ -3,16 +3,10 @@
 // run.mjs record); the game itself measures nothing.
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
+import { strongestBone } from "../board/geometry.js";
 
 const identity = new THREE.Matrix4();
-
-/** The bone with the most weight on vertex `v`. */
-function strongestBone(mesh, v) {
-    const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    let best = 0;
-    for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
-    return mesh.skeleton.bones[skinIndex.getComponent(v, best)];
-}
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * The triangles of `meshes` as they are posed now, in the world, as a geometry with a tree to search
@@ -86,11 +80,11 @@ export function depthIn(a, b) {
     return deepest;
 }
 
-/** `gap` between two surfaces, how `deep` one stands in the other, and how far the first has to go `back` to come free of it. */
+/** `gap` between two surfaces, how `deep` one stands in the other, and how far the first has to go `back` to come free of it: straight back, or up as well, as a blow comes down. */
 export function measure(a, b, back) {
     const gap = gapBetween(a, b);
     if (gap) return { gap, deep: 0, back: 0 };
-    return { gap, deep: Math.max(depthIn(a, b), depthIn(b, a)), back: retreat(a, b, back) };
+    return { gap, deep: Math.max(depthIn(a, b), depthIn(b, a)), back: Math.min(retreat(a, b, back), retreat(a, b, back.clone().add(UP).normalize())) };
 }
 
 /**

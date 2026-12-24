@@ -359,19 +359,35 @@ function strikeReaches() {
     return reaches;
 }
 
-/** How far from the dragon's middle a bolt meets it, in hundredths, by the dragon's clip, the side it comes from and the moment (see strikes.js). */
+/**
+ * Where a bolt meets the dragon, in hundredths, by the dragon's clip and the side it comes from (see
+ * strikes.js): the `height` over the dragon's middle it is aimed at, and how far from there it stops at
+ * each moment. Of the heights it takes the one at which that changes least from moment to moment: a bolt
+ * at the edge of a swaying head would now meet it and now miss.
+ */
 function boltStops() {
-    const { from, to, sides } = BOLT_LANES;
-    const lane = new THREE.Ray(from.clone(), to.clone().sub(from).normalize());
+    const { from, heights, sides } = BOLT_LANES;
     const stops = {};
     for (const [name, { times }] of Object.entries(STRUCK)) {
         stops[name] = sides.map((side) => {
             dragon.model.rotation.y = -THREE.MathUtils.degToRad(side);
-            return times.map((t) => {
+            const hides = times.map((t) => {
                 pose(name, t);
-                const met = surface(meshesIn(dragon.model)).boundsTree.raycastFirst(lane, THREE.DoubleSide);
-                return Math.round((met ? to.distanceTo(met.point) : 0.2) * 100);
+                return surface(meshesIn(dragon.model));
             });
+            const tried = heights.map((height) => {
+                const aim = new THREE.Vector3(0, height, 0);
+                const lane = new THREE.Ray(from, aim.clone().sub(from).normalize());
+                const found = hides.map((hide) => {
+                    const met = hide.boundsTree.raycastFirst(lane, THREE.DoubleSide);
+                    return met ? aim.clone().sub(met.point).dot(lane.direction) : -Infinity;
+                });
+                const jumps = found.map((stop, k) => Math.abs(stop - found.at(k - 1)));
+                return { height, found, worst: found.includes(-Infinity) ? Infinity : Math.max(...jumps) };
+            });
+            const { height, found, worst } = tried.reduce((best, one) => (one.worst < best.worst ? one : best));
+            if (worst === Infinity) throw new Error(`a bolt from ${side} degrees misses the dragon in ${name}`);
+            return { height: Math.round(height * 100), stops: found.map((stop) => Math.round(stop * 100)) };
         });
     }
     dragon.model.rotation.y = 0;

@@ -25,7 +25,7 @@ export const GUARD_COVERED = 0.38;
 export const LONGEST_REACH = 0.78;
 export const SHORTEST_REACH = -0.35;
 /** How far a weapon goes into the hide. */
-const BITES_IN = 0.012;
+const BITES_IN = 0.004;
 
 /** The numbers from 0, `step` apart. */
 const every = (step, count) => Array.from({ length: count }, (_, k) => k * step);
@@ -36,15 +36,16 @@ const every = (step, count) => Array.from({ length: count }, (_, k) => k * step)
  */
 export const STRUCK = {
     idle: { sides: every(60, 6), times: every(0.25, 24), loop: 6 },
-    netted: { sides: every(60, 6), times: every(0.25, 16), loop: 4 },
-    guard: { sides: every(30, 12), times: [GUARD_COVERED] },
+    netted: { sides: every(60, 6), times: every(0.125, 32), loop: 4 },
+    // the clip is a frame or two further by the time the blow shows
+    guard: { sides: every(30, 12), times: [GUARD_COVERED + 0.025] },
 };
 
 /**
- * How the Archer's bolts fly: from the crossbow at his shoulder, two hexes from the dragon's middle,
- * to a point over it, along lines `sides` degrees to its left.
+ * How the Archer's bolts fly: from the crossbow at his shoulder, two hexes from the dragon's middle, to
+ * a point over it at one of `heights`, along lines `sides` degrees to its left.
  */
-export const BOLT_LANES = { from: new Vector3(0, 0.65, 2 * Math.sqrt(3)), to: new Vector3(0, 0.9, 0), sides: every(30, 12) };
+export const BOLT_LANES = { from: new Vector3(0, 0.65, 2 * Math.sqrt(3)), heights: [0.9, 0.8, 0.7, 0.6, 0.5], sides: every(30, 12) };
 
 /** How much lower than his base's top a dwarf stands `reach` from its middle: over its edge he comes down to the ground. */
 export const stepDown = (reach) => 0.09 * MathUtils.smoothstep(reach, 0.25, 0.4);
@@ -60,8 +61,11 @@ function atTime(row, clip, time) {
 /** The entry of `rows`, one per side all round the dragon, for `side` radians to its left. */
 const atSide = (rows, side) => rows[closest((MathUtils.radToDeg(side) / 360) * rows.length, rows.length)];
 
-/** How far from the dragon's middle a bolt from its `side` meets it (see strikeReach). */
-export const boltStop = (clip, time, side) => atTime(atSide(recorded.bolts[clip], side), clip, time) / 100;
+/** Where a bolt from the dragon's `side` meets it (see strikeReach): `stop` from the point `height` over its middle, along the way there. */
+export function boltStop(clip, time, side) {
+    const { height, stops } = atSide(recorded.bolts[clip], side);
+    return { stop: atTime(stops, clip, time) / 100, height: height / 100 };
+}
 
 /**
  * How far dwarf i leaps in (`reach`) and turns (`turn`) so that his weapon lands on the dragon, which

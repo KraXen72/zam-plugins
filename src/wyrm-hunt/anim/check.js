@@ -11,6 +11,7 @@
 // subtracted, so only what the animation adds is reported.
 import * as THREE from "three";
 import { ExtendedTriangle, MeshBVH } from "three-mesh-bvh";
+import { strongestBone } from "../board/geometry.js";
 import { FPS } from "./bake.js";
 
 /** How far from its centre the dragon may reach before it pokes into the next hex (the hex's inner radius). */
@@ -70,13 +71,7 @@ function vertices(dragon) {
     const out = [];
     dragon.root.traverse((mesh) => {
         if (!mesh.isSkinnedMesh) return;
-        const si = mesh.geometry.attributes.skinIndex;
-        const sw = mesh.geometry.attributes.skinWeight;
-        for (let i = 0; i < si.count; i++) {
-            let best = 0;
-            for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
-            out.push({ mesh, i, bone: mesh.skeleton.bones[si.getComponent(i, best)], point: new THREE.Vector3() });
-        }
+        for (let i = 0; i < mesh.geometry.attributes.position.count; i++) out.push({ mesh, i, bone: strongestBone(mesh, i), point: new THREE.Vector3() });
     });
     return out;
 }

@@ -36,7 +36,18 @@ describe("strikeReach", () => {
 });
 
 describe("boltStop", () => {
+    it("aims a bolt from any side and at any moment at the dragon's body", () => {
+        for (const [clip, { times }] of Object.entries(STRUCK))
+            for (let side = 0; side < 360; side += 30)
+                for (const time of times) {
+                    const { stop, height } = boltStop(clip, time, radians(side));
+                    expect(Math.abs(stop)).toBeLessThan(1.6);
+                    expect(height).toBeGreaterThanOrEqual(0.5);
+                    expect(height).toBeLessThanOrEqual(0.9);
+                }
+    });
+
     it("ends a bolt further out when the dragon guards than when it looks on", () => {
-        expect(boltStop("guard", 0, 0)).toBeGreaterThan(boltStop("idle", 0, 0) + 0.3);
+        expect(boltStop("guard", 0, 0).stop).toBeGreaterThan(boltStop("idle", 0, 0).stop + 0.3);
     });
 });

@@ -89,7 +89,7 @@ function situations({ sides, waits }) {
             lands: () => landed.dragonReels,
             measure: () => {
                 const [a, b] = [i, other].map((n) => measure(weapons(n), hide(), awayFromDragon(n)));
-                return Math.max(a.gap, Math.min(a.deep, a.back)) > Math.max(b.gap, Math.min(b.deep, b.back)) ? a : b;
+                return a.gap + a.back > b.gap + b.back ? a : b;
             },
         });
         const near = standing(i, 0);
@@ -105,12 +105,12 @@ function situations({ sides, waits }) {
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}'s guard`, i, game: near, moves: fire([{ t: "block", target: i }]), lands: sparks, measure: spot(() => weapons(i, guard)) });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].knock, measure: spot(() => body(i)) });
     }
-    for (const side of [0, 60, -60]) {
-        const game = { dragon: { pos: [0, 0] }, dwarves: [{ pos: ROUND[side].map((x) => x * 2) }, { pos: side ? ROUND[0] : FAR[0] }, { pos: FAR[1] }] };
-        for (const fx of [{ t: "wound", area: 0 }, ...(side ? [] : [{ t: "block", target: -1 }])])
+    for (const [side, netted] of [0, 60, -60, 120, -120, 180].flatMap((side) => [[side, false], [side, true]])) {
+        const game = { dragon: { pos: [0, 0], netted }, dwarves: [{ pos: ROUND[side].map((x) => x * 2) }, { pos: side ? ROUND[0] : FAR[0] }, { pos: FAR[1] }] };
+        for (const fx of [{ t: "wound", area: 0 }, ...(side || netted ? [] : [{ t: "block", target: -1 }])])
             list.push({
                 kind: "bolt",
-                label: `bolt ${fx.t === "block" ? "on its guard" : "from " + side}`,
+                label: `bolt ${netted ? "into the net " : ""}${fx.t === "block" ? "on its guard" : "from " + side}`,
                 i: 0,
                 game,
                 moves: [{ at: 0.4, fx: [attack("crossbow", [0], [-1])] }, { at: 1.4, fx: [fx] }],
