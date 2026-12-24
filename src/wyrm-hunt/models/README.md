@@ -27,6 +27,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | `dwarf-body.mjs` | The body (`DwarfBody`): torso, head, beard, hands, legs, boots, skirt, shoulder armour and weapons, with their bone weights, and the export. |
 | `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
+| `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |
 | `dwarf-body-plain.mjs` | A dwarf in plain clothes that uses every tool once: the example to start from. It is not in the game. |
 | `dwarf-body-skeleton.json` | The bones in the pose he is sculpted in, and where each weapon sits in his hands. From KayKit's Adventurers (CC0), whose clips the dwarves play. |
 | `../board/dwarf-model.js` | The material all dwarves share. `DETAILS` lists what a dwarf can be made of. |

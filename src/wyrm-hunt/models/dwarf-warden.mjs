@@ -5,25 +5,26 @@ import { DwarfBody, GRIP, add, allRound, beardWeights, bodyWeights, clamp, cross
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
 const RUST = rgb("#5a3522");
+const MUD = rgb("#3a3026");
 const SOOT = rgb("#15161a");
 const BARE_STEEL = rgb("#d3d8de");
 
 /** Soft patches between 0 and 1, about `size` apart. */
 const patches = ([x, y, z], size) => 0.5 + 0.5 * Math.sin(x / size + 1.7 * Math.sin((y - z) / size)) * Math.sin((y + 0.6 * z) / size + 1.1 * Math.sin((x + z) / size));
-/** Old, neglected metal: `colour` with soot in some places and rust in others. */
-const battered = (colour, rust = 0.5) => (p) => {
+/** Old, neglected gear: `colour` with soot in some places and `rust` in others, or another `stain`. */
+const battered = (colour, rust = 0.5, stain = RUST) => (p) => {
     const sooty = mix(colour, SOOT, 0.7 * smoothstep(0.35, 0.9, patches(p, 0.07)));
-    return mix(sooty, RUST, rust * smoothstep(0.6, 0.95, patches([p[1], p[2], p[0]], 0.045)));
+    return mix(sooty, stain, rust * smoothstep(0.6, 0.95, patches([p[1], p[2], p[0]], 0.045)));
 };
 /** The bare metal of an edge that has been struck and rubbed, more in some places than in others. */
 const chipped = (colour) => (p) => scale(mix(colour, RUST, 0.35 * patches(p, 0.03)), 0.45 + 0.65 * patches([p[2], p[0], p[1]], 0.021));
 
-const STEEL = { kind: "steel", colour: battered(rgb("#747b85")) };
+const STEEL = { kind: "steel", colour: battered(rgb("#788089")) };
 const DARK_STEEL = { kind: "steel", colour: battered(rgb("#5f6670")) };
 const EDGE = chipped(BARE_STEEL);
 const BRASS = { kind: "steel", colour: battered(rgb("#94723a"), 0.35) };
 const MAIL = { kind: "mail", colour: battered(rgb("#868b91"), 0.6) };
-const CLOTH = { kind: "cloth", colour: battered(rgb("#48515f"), 0.5) };
+const CLOTH = { kind: "cloth", colour: battered(rgb("#48515f"), 0.7, MUD) };
 const LEATHER = { kind: "leather", colour: battered(rgb("#5c412f"), 0) };
 const SOLE = { kind: "leather", colour: rgb("#1f1813") };
 /** His gloves. */
@@ -167,10 +168,10 @@ function addSkirts(dwarf) {
     };
     const weights = skirtWeights(top, hem);
     // two rows of loose plates with a ridge down the middle, each hanging over the gap between two of the next
-    for (const [i, [from, to, lift]] of [[0.505, 0.375, 0.016], [0.6, 0.475, 0.026]].entries())
+    for (const [i, [from, to, lift]] of [[0.492, 0.375, 0.013], [0.6, 0.472, 0.03]].entries())
         for (let first = i; first < columns; first += 2) {
-            // none in front, where the tabard hangs
-            if (Math.min(first, columns - first) < 2) continue;
+            // none in front and behind, where the tabard hangs
+            if (Math.min(first % 12, 12 - (first % 12)) < 2) continue;
             const [left, middle, right] = [-0.94, 0, 0.94];
             const rows = [[from, 0, (p) => scale(STEEL.colour(p), 0.45)], [lerp(from, to, 0.84), lift * 0.9, STEEL.colour], [to, lift, EDGE]].map(([y, out, colour], r) =>
                 [left, middle, right].map((aside) => {
@@ -187,16 +188,16 @@ function addSkirts(dwarf) {
 function addLegs(dwarf) {
     dwarf.addLegs({ paint: () => CLOTH, top: 0.35, triangles: 180 });
     dwarf.addBoots({ paint: BLACK_LEATHER, sole: SOLE, triangles: 170 });
-    // greaves over the shins, and three plates over each foot
+    // greaves over the shins, and two plates over each foot
     const shin = joint["lowerleg.l"];
-    const greave = [[0.275, 0.022], [0.2, 0.014], [0.13, 0.02]].map(([y, lift]) => spread(-1.05, 1.05, 5).map((a) => surfaceFrom(dwarf.boot, [shin[0], y, -0.005], [Math.sin(a + 0.16), 0, Math.cos(a + 0.16)], lift)));
+    const greave = [[0.275, 0.12], [0.2, 0.108], [0.135, 0.113]].map(([y, r]) => spread(-1.05, 1.05, 5).map((a) => [shin[0] + Math.sin(a + 0.16) * r, y, Math.cos(a + 0.16) * r - 0.005]));
     dwarf.plate(greave, STEEL, { rim: EDGE, crease: 0.7, weights: rigid("lowerleg.l") });
     const ahead = [Math.sin(0.16), 0, Math.cos(0.16)];
     const aside = [ahead[2], 0, -ahead[0]];
     const across = spread(-0.95, 0.95, 5);
     /** A point on his boot `forward` of the ankle, round the foot by `turn` from its upper side. */
     const onFoot = (forward, turn, lift) => surfaceFrom(dwarf.boot, add([shin[0], 0.055, -0.02], scale(ahead, forward)), add(scale(aside, Math.sin(turn)), [0, Math.cos(turn), 0]), lift);
-    const plates = [[0.07, 0.03], [0.135, 0.018], [0.13, 0.03], [0.2, 0.018], [0.195, 0.028], [0.262, 0.012]].map(([forward, lift]) => across.map((turn) => onFoot(forward, turn, lift)));
+    const plates = [[0.115, 0.014], [0.185, 0.014], [0.18, 0.024], [0.255, 0.012]].map(([forward, lift]) => across.map((turn) => onFoot(forward, turn, lift)));
     const toned = plates.flatMap((row, r) => row.map((p) => ({ p, colour: r % 2 ? EDGE(p) : scale(STEEL.colour(p), 0.7), kind: "steel" })));
     const quads = plates.slice(1).flatMap((_, r) => across.slice(1).flatMap((_, c) => [[r * 5 + c, (r + 1) * 5 + c, r * 5 + c + 1], [r * 5 + c + 1, (r + 1) * 5 + c, (r + 1) * 5 + c + 1]]));
     dwarf.add(toned, quads, { crease: 0.6 , weights: (p) => (p[2] > 0.1 ? rigid("toes.l") : rigid("foot.l")) });
@@ -244,7 +245,7 @@ function buildAxe(axe) {
     const single = { both: false };
     axe.tube([[0, -0.18, 0], [0, 0.1, 0], [0, 0.4, 0], [0, 0.64, 0]], () => 0.025, WOOD, { ...single, blunt: true, up: [0, 0, 1] });
     axe.tube([[0, -0.05, 0], [0, 0.1, 0]], () => 0.031, LEATHER, { ...single, blunt: true, up: [0, 0, 1] });
-    axe.tube([[0, -0.2, 0], [0, -0.15, 0]], () => 0.036, STEEL, { ...single, blunt: true, up: [0, 0, 1] });
+    axe.tube([[0, -0.15, 0], [0, -0.2, 0]], () => 0.036, STEEL, { ...single, blunt: true, up: [0, 0, 1] });
     const head = [[0.05, 0.44], [0.13, 0.485], [0.13, 0.555], [0.05, 0.59], [-0.06, 0.585], [-0.17, 0.655, 0.3], [-0.27, 0.7, 0], [-0.295, 0.53, 0], [-0.27, 0.36, 0], [-0.21, 0.265, 0], [-0.165, 0.39, 0.4], [-0.06, 0.44]];
     axe.slab(head, 0.036, DARK_STEEL, { ...single, rim: EDGE, bevel: 0.03 });
 }
