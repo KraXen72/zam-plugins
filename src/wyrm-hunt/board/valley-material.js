@@ -1,6 +1,7 @@
 // What the valley is made of: mud, dry grass, small stones, layered rock and dark water. The models
 // (models/valley.mjs) say what lies at each corner; the materials here paint it, with fine detail from
-// one tiling texture that the graphics card draws while the board loads.
+// one tiling texture that the graphics card draws while the board loads. Only the trees and the remains
+// bring colours of their own.
 //
 // They are Lambert materials, which do not take the light that is meant for the figures (see lightFigures
 // in light.js). They count on the meshes standing in the scene unmoved, in the board's own units, except
