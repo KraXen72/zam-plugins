@@ -18,7 +18,7 @@ export const DWARF_STRIKES = [
     { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, turns: [0, 0.25, -0.25, 0.5] },
 ];
 
-/** How long after the dragon starts to guard its wings are closed, in seconds: a blow it stops lands then. */
+/** How long after the dragon starts to guard a blow lands on its wings, in seconds: they are shut and still by then. */
 export const GUARD_COVERED = 0.38;
 
 /** How far a dwarf leaps in at most, his feet at the edge of the dragon's base then, and at least: a head that hangs over him already he strikes from a little further back. */

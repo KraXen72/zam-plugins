@@ -1100,10 +1100,13 @@ export const fall = {
     },
 };
 
+/** When in the guard its wings are shut; the fingers still swing down for a moment after it. */
+const GUARD_SHUT = 0.32;
+
 /**
  * Guarding: the dragon lurches back hard, rearing and sinking onto its haunches (by 0.12 s),
  * then bows its head and folds its wings across its front like a cloak, the right wing
- * over the left, so the blow meets membrane instead of face (covered by GUARD_COVERED). The
+ * over the left, so the blow meets membrane instead of face (shut by GUARD_SHUT, and struck at GUARD_COVERED). The
  * blow drives it back a little further and it braces against it, then holds firm and still.
  * It opens up again from 0.92 s and settles back onto its wrists slowly, its weight rocking
  * it a little past the stance before it comes to rest (1.5 s). The wrists meet above the bowed
@@ -1115,9 +1118,9 @@ export const guard = {
     duration: 1.5,
     loop: false,
     pose(t, rig) {
-        const cover = keys(t, [[0.12, 0], [GUARD_COVERED, 1], [0.92, 1], [1.32, 0]]);
+        const cover = keys(t, [[0.12, 0], [GUARD_SHUT, 1], [0.92, 1], [1.32, 0]]);
         // the fingers drop once the wrists are up, and fold back once the wrists have swung out again
-        const drape = keys(t, [[0.22, 0], [GUARD_COVERED, 1], [0.9, 1], [1.08, 0]]);
+        const drape = keys(t, [[0.2, 0], [0.36, 1], [0.9, 1], [1.08, 0]]);
         // first a startled lurch back, rearing and sinking, before the wings come up; it holds
         // there behind its wings, and settles slowly once they open, rocking a little past the stance
         const lurch = keys(t, [[0, 0], [0.12, 1], [0.22, 1.06], [0.4, 0.8], [0.92, 0.72], [1.15, 0.25], [1.36, -0.05], [1.5, 0]]);
@@ -1152,7 +1155,7 @@ export const guard = {
         for (const [side, s] of SIDES) {
             const [down, out, closed] = wrists[side];
             // the blow drives the closed wings back with the body
-            const at = V(...keys(t, [[0.12, down], [0.22, out], [GUARD_COVERED, closed], [0.92, closed], [1.07, out], [1.14, out], [1.32, down]])).add(V(0, 0, -0.05 * brace));
+            const at = V(...keys(t, [[0.12, down], [0.22, out], [GUARD_SHUT, closed], [0.92, closed], [1.07, out], [1.14, out], [1.32, down]])).add(V(0, 0, -0.05 * brace));
             // the fingers swing out and round from their folded stance to hanging down, and back;
             // both wings' slope forward alike, so the skins lie in two layers
             const hang = (i) => V(s * (-0.35 + i * 0.33), -0.6, 0.32).normalize();
