@@ -11,10 +11,10 @@ import { bakeClip } from "./bake.js";
 import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
 import { isHeld, meshesIn, surface, travelTo } from "./contact.js";
-import { DRAGON_BLOWS, NECK_LATE } from "../board/dragon.js";
+import { NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS, GUARD_COVERED } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
-import { DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
 import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
 import { FALL_RANGE } from "./dwarf-clips.js";
@@ -275,7 +275,7 @@ const neck = new LateBones(DRAGON_NECK.map((name) => dragon.bones[name]));
  */
 function blowFaults(name, kind, degrees, glance) {
     const { at, blows } = STRUCK_CLIPS[name];
-    const { size, height, late = 0 } = blows[kind] || { size: 0, height: 0 };
+    const blow = blows[kind] || { size: 0, height: 0 };
     const angle = (degrees * Math.PI) / 180;
     reaction.clear();
     neck.clear();
@@ -283,7 +283,7 @@ function blowFaults(name, kind, degrees, glance) {
         pose("idle", glance);
         neck.keep(at, NECK_LATE);
     }
-    reaction.hit(at + late, new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), size, height);
+    reaction.hit(at + (blow.late || 0), new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), blow);
     const bones = Object.entries(dragon.bones);
     const most = { turn: 0, bone: "", drift: 0, foot: "" };
     const layer = (t) => {

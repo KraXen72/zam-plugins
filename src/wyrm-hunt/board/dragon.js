@@ -14,7 +14,7 @@ import {
     FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
-import { DRAGON_BODY, DRAGON_NECK, Reaction } from "../anim/reaction.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "../anim/reaction.js";
 
 /**
  * How long a flight from hex to hex takes, in seconds: the take-off, one wing beat, and the
@@ -52,20 +52,6 @@ const FLASH_TIME = 0.4;
 const FLASH = 0.14;
 /** How long a wounded dragon's neck takes to join the hurt clip, in seconds: a blow knocks its head away from where it was looking, not from the middle. */
 export const NECK_LATE = 0.35;
-/**
- * The blows that make the dragon reel (see anim/reaction.js): how heavy each is and where it
- * lands, from 0 at the hips to 1 at the head. A weapon and a bolt are heavier with every wound
- * they deal; one that its guard stops comes `late` through the closed wings (in seconds) and
- * drives the body back, but hardly the head bowed behind them; a bite that meets a guard jars it
- * through the teeth.
- */
-export const DRAGON_BLOWS = {
-    weapon: (wounds) => ({ size: Math.min(1, 0.6 + 0.2 * wounds), height: 0.6 }),
-    bolt: (wounds) => ({ size: Math.min(1, 0.5 + 0.2 * wounds), height: 0.9 }),
-    guarded: { size: 0.7, height: 0, late: 0.03 },
-    parried: { size: 0.3, height: 0.3 },
-};
-
 /** The cubic curve through keys [[time, value, slope], ...] (slope per unit of time) at time `s`; outside the keys it holds the end values. */
 function curve(s, list) {
     if (s <= list[0][0]) return list[0][1];
@@ -784,8 +770,8 @@ export const dragonMethods = {
     },
 
     /** A blow from `from` lands on the dragon and its body gives way to it, away from there, and springs back (see DRAGON_BLOWS). */
-    dragonReels(from, { size, height, late = 0 }) {
-        this.dragon.reaction.hit(this.time + late, from, size, height);
+    dragonReels(from, blow) {
+        this.dragon.reaction.hit(this.time + (blow.late || 0), from, blow);
     },
 
     /** A wound: the dragon recoils in pain and flashes red. */
