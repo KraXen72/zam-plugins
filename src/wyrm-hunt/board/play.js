@@ -3,8 +3,8 @@
 
 import * as THREE from "three";
 import { AREAS } from "../rules.js";
-import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
-import { strikeReach } from "../anim/strikes.js";
+import { FALL_IMPACT } from "../anim/dragon-clips.js";
+import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
 import { DRAGON_BLOWS } from "../anim/reaction.js";
 import { FLIGHT_TIME, walkTime } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";

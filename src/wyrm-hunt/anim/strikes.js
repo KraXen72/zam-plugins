@@ -4,7 +4,6 @@
 // every side and moment of the clips below and records what lands (`strikes` in clips.json), and where the Archer's bolts do (`bolts`).
 import { MathUtils, Vector3 } from "three";
 import recorded from "./clips.json";
-import { GUARD_COVERED } from "./dragon-clips.js";
 
 /**
  * Each dwarf's strike: the Archer swings his crossbow like a club, the Warden chops, and the Netter
@@ -18,6 +17,9 @@ export const DWARF_STRIKES = [
     { clip: "1H_Melee_Attack_Chop", raise: 0.5, lands: 0.58, turns: [0.6, 0.45, 0.25, 0, -0.25] },
     { clip: "Dualwield_Melee_Attack_Slice", raise: 0.5, lands: 0.59, turns: [0, 0.25, -0.25, 0.5] },
 ];
+
+/** How long after the dragon starts to guard its wings are closed, in seconds: a blow it stops lands then. */
+export const GUARD_COVERED = 0.38;
 
 /** How far a dwarf leaps in at most, his feet at the edge of the dragon's base then, and at least: a head that hangs over him already he strikes from a little further back. */
 export const LONGEST_REACH = 0.78;

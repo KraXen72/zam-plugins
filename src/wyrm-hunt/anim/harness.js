@@ -12,7 +12,7 @@ import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
 import { isHeld, meshesIn, surface, travelTo } from "./contact.js";
 import { NECK_LATE } from "../board/dragon.js";
-import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS, GUARD_COVERED } from "./dragon-clips.js";
+import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
 import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
@@ -21,7 +21,7 @@ import { FALL_RANGE } from "./dwarf-clips.js";
 import { pack, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
-import { BOLT_LANES, DWARF_STRIKES, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
+import { BOLT_LANES, DWARF_STRIKES, GUARD_COVERED, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);

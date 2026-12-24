@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { keys } from "./bake.js";
 import { mouthTip } from "../board/models.js";
 import { X, Y } from "./rig.js";
+import { GUARD_COVERED } from "./strikes.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -1098,9 +1099,6 @@ export const fall = {
         rig.fallOver(DEAD_TIP * tip - 0.08 * bounce, DEAD_PIVOT, DEAD_SLIDE * tip);
     },
 };
-
-/** How long after the guard starts its wings are closed. */
-export const GUARD_COVERED = 0.38;
 
 /**
  * Guarding: the dragon lurches back hard, rearing and sinking onto its haunches (by 0.12 s),
