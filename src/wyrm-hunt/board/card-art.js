@@ -4,6 +4,10 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
+import { CARD_SKIES, MOODS, RIM, SUN } from "./palette.js";
+
+/** How much of the figures' light falls on the place behind them, so that they stand out from it as they do on the board. */
+const BACKDROP_LIGHT = 0.35;
 
 export const cardArtMethods = {
     /** Bakes the remaining pictures one at a time between frames, then tells the game. */
@@ -36,10 +40,10 @@ export const cardArtMethods = {
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
         const scene = new THREE.Scene();
-        scene.add(new THREE.HemisphereLight("#fff3dd", "#3a2a1a", 1.8));
-        const key = new THREE.DirectionalLight("#ffd9a8", 3.2);
+        scene.add(new THREE.HemisphereLight(MOODS.light.sky, MOODS.light.ground, 1.5));
+        const key = new THREE.DirectionalLight(SUN, 2.8);
         key.position.set(-3, 5, 5);
-        const rim = new THREE.DirectionalLight("#9fc4ff", 2);
+        const rim = new THREE.DirectionalLight(RIM, 2.4);
         rim.position.set(4, 3, -5);
         scene.add(key, rim);
         const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
@@ -181,7 +185,11 @@ export const cardArtMethods = {
         const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
         scene.add(backdrop);
         scene.background = backdrop.userData.sky;
+        // the figures already have their picture: only what stands behind them gets darker
+        const lights = scene.children.filter((o) => o.isLight);
+        for (const light of lights) light.intensity *= BACKDROP_LIGHT;
         r.render(scene, cam);
+        for (const light of lights) light.intensity /= BACKDROP_LIGHT;
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");
@@ -217,15 +225,7 @@ export const cardArtMethods = {
         c.height = 128;
         const g = c.getContext("2d");
         const grad = g.createLinearGradient(0, 0, 0, 128);
-        if (dragonSide) {
-            grad.addColorStop(0, "#2a0b07");
-            grad.addColorStop(0.55, "#8a2a10");
-            grad.addColorStop(1, "#e08a3a");
-        } else {
-            grad.addColorStop(0, "#0c1622");
-            grad.addColorStop(0.55, "#2c4c62");
-            grad.addColorStop(1, "#a7b9a0");
-        }
+        CARD_SKIES[dragonSide ? "dragon" : "dwarves"].forEach((colour, i) => grad.addColorStop([0, 0.55, 1][i], colour));
         g.fillStyle = grad;
         g.fillRect(0, 0, 4, 128);
         const sky = new THREE.CanvasTexture(c);

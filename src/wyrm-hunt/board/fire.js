@@ -37,6 +37,8 @@ export function fireReactions(blocked) {
     return blocked.map((b, i) => (!b ? "hit" : i < blocked.length - 1 ? "duck" : "deflect"));
 }
 
+/** How long a burst burns, in seconds. */
+const BURST_TIME = 1.3;
 /** How near the mouth a guard's face must be (metres along the ground) for the flame to strike it square and splash, instead of parting around the dwarf as it comes. */
 const CLOSE_GUARD = 1.0;
 /** How far the splash off a close guard carries at most (metres), and how far the flame would have run on by the time it has died out. */
@@ -70,6 +72,8 @@ export class FireBurst {
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
+            // flames shine through the mist at the board's edge
+            fog: false,
         });
         // each particle has its own size: PointsMaterial has one size for all of them
         material.onBeforeCompile = (shader) => {
@@ -136,8 +140,7 @@ export class FireBurst {
     tick(dt) {
         if (this.t < 0) return;
         this.t += dt;
-        const life = 1.3;
-        if (this.t > life) return this.stop();
+        if (this.t > BURST_TIME) return this.stop();
         const mouth = this.mouth();
         const side = new THREE.Vector3(-this.dir.z, 0, this.dir.x).normalize();
         const p = new THREE.Vector3();
@@ -145,7 +148,7 @@ export class FireBurst {
             const [phase, sx, sy] = this.seeds[i];
             // particles leave the mouth one after another and spread as they travel
             const age = (this.t * 1.6 - phase * 0.9 + 1) % 1;
-            const alive = this.t * 1.6 > phase * 0.9 && this.t < life - 0.15 * (1 - age);
+            const alive = this.t * 1.6 > phase * 0.9 && this.t < BURST_TIME - 0.15 * (1 - age);
             if (!alive) {
                 this.hide(i);
                 continue;
@@ -179,11 +182,7 @@ export class FireBurst {
                 rise += 0.25 * part;
             }
             p.fromArray(this.origins, i * 3);
-            const travel = splash ? splash.b.face : along;
-            if (this.legs) {
-                const s = travel * this.len;
-                p.addScaledVector(this.legs.first, Math.min(s, this.legs.length)).addScaledVector(this.legs.rest, Math.max(0, s - this.legs.length));
-            } else p.addScaledVector(this.dir, travel);
+            this.travel(p, splash ? splash.b.face : along);
             if (splash) {
                 this.splash(i, p, side, splash.past, age);
                 continue;
@@ -196,7 +195,27 @@ export class FireBurst {
         this.geo.attributes.position.needsUpdate = true;
         this.geo.attributes.color.needsUpdate = true;
         this.geo.attributes.particleSize.needsUpdate = true;
-        this.points.material.opacity = Math.min(1, (life - this.t) * 3);
+        this.points.material.opacity = Math.min(1, (BURST_TIME - this.t) * 3);
+    }
+
+    /** Moves `p` from the mouth along the burst: 0 leaves it there, 1 puts it at the burst's end. */
+    travel(p, along) {
+        if (!this.legs) return p.addScaledVector(this.dir, along);
+        const s = along * this.len;
+        return p.addScaledVector(this.legs.first, Math.min(s, this.legs.length)).addScaledVector(this.legs.rest, Math.max(0, s - this.legs.length));
+    }
+
+    /**
+     * How strongly the flames light what stands around them, from 0 (out) to about 1. Puts `at` in
+     * the middle of the flames: they run out from the mouth, and stop at a guard held up close to it.
+     */
+    glow(at) {
+        if (this.t < 0) return 0;
+        const guard = this.blockers.find((b) => b.close);
+        const front = Math.min(1, this.t * 1.7, guard ? guard.face : 1);
+        this.travel(at.copy(this.mouth()), front * 0.6);
+        const flicker = 0.88 + 0.08 * Math.sin(this.t * 43) + 0.04 * Math.sin(this.t * 71);
+        return Math.min(1, this.t * 6, (BURST_TIME - this.t) * 3) * flicker;
     }
 
     /**
