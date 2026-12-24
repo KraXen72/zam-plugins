@@ -37,6 +37,8 @@ function settle(board) {
         board.loop(now);
     };
     for (let i = 0; i < 180; i++) step();
+    // the wind's clock runs faster in a storm
+    if (board.weather) board.weather.time = MOMENT;
     composer.render = draw;
     step();
 }

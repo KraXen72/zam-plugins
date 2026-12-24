@@ -84,9 +84,13 @@ Sfx.define({
     thunder(o) {
         const far = 1 - o.v;
         Sfx.noise({ f: 560 - 300 * far, f2: 90, ft: "lowpass", q: 0.5, d: 1.1 + 0.6 * far, a: 0.04 + 0.25 * far, v: 0.42 * o.v });
-        for (const [at, d, v] of [[0.25, 2.1, 0.38], [1.0 + 0.4 * far, 1.8, 0.3], [1.9 + 0.7 * far, 2.6, 0.22]])
-            Sfx.noise({ f: 230 - 80 * far, f2: 60, ft: "lowpass", q: 0.7, at, d, a: d * 0.3, v: v * o.v });
         Sfx.tone({ f: 52, f2: 31, type: "sine", at: 0.1, d: 2.8, a: 0.5, v: 0.1 * o.v });
+        // one by one, so that no more of it begins once the player mutes the game or leaves it
+        for (const [at, d, v] of [[0.25, 2.1, 0.38], [1.0 + 0.4 * far, 1.8, 0.3], [1.9 + 0.7 * far, 2.6, 0.22]]) Sfx.later(at * 1000, "rumble", { v: v * o.v, d, far });
+    },
+    // one roll of that thunder, `d` seconds long
+    rumble(o) {
+        Sfx.noise({ f: 230 - 80 * o.far, f2: 60, ft: "lowpass", q: 0.7, d: o.d, a: o.d * 0.3, v: o.v });
     },
     // a long swipe across paper
     swipe(o) {

@@ -2,8 +2,8 @@
 // darker clouds drift over the edges, and silent lightning lights the cliffs from behind; later one hears its thunder.
 //
 // It has no objects of its own. The valley's materials (valley-material.js) and the sky (light.js) darken and light up
-// by the uniforms `gloom` and `lightning`, and only past the outermost corner of the board: a playable hex
-// or a figure on it never flashes.
+// by the uniforms `gloom` and `lightning`, and only outside the playable hexes: none of those ever flashes, and
+// the figures on them hardly brighten (see LIGHTNING_ON_FIGURES in light.js).
 
 import { lerp, smoothstep } from "../models/field.mjs";
 import { chance } from "../models/valley-land.mjs";
@@ -64,7 +64,7 @@ export class Lightning {
     /** Moves on by `dt` seconds in a storm of strength `storm` (0 to 1). Returns how loud thunder begins now: mostly 0. */
     step(dt, storm) {
         this.since += dt;
-        if (storm >= STRIKES_FROM && this.since >= APART + this.lot(0) * lerp(...MORE, storm)) this.strike(storm);
+        if (storm >= STRIKES_FROM && this.since >= APART + this.lot(0) * lerp(MORE[0], MORE[1], storm)) this.strike(storm);
         this.light = this.strength * flashAfter(this.since);
         const { after, volume } = this.thunder;
         if (!volume || this.since < after) return 0;
@@ -85,9 +85,14 @@ export class Lightning {
         this.thunder.volume = storm < HEARD_FROM || far >= 1 ? 0 : lerp(0.35, 1, smoothstep(HEARD_FROM, 1, storm)) * lerp(1, 0.55, far);
     }
 
-    /** No thunder comes any more from a flash of the past. */
+    /** Ends the last flash and its thunder at once. The next one still keeps its distance. */
     hush() {
-        this.thunder.volume = 0;
+        this.strength = this.light = this.thunder.volume = 0;
+    }
+
+    /** Ends the last flash, but not its thunder. */
+    hide() {
+        this.strength = this.light = 0;
     }
 }
 

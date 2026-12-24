@@ -188,10 +188,13 @@ export const weatherMethods = {
 
     /** Moves the lightning of a storm of strength `storm` on by `dt` seconds. Whoever asks for less motion only hears its thunder. */
     animateLightning(dt, storm, shows) {
-        const { lightning, flash, effects, uniforms } = this.weather;
+        const { lightning, flash, effects, uniforms, game } = this.weather;
         // the clock of the lightning is not the wind's, which runs faster in a storm: flashes stay as far apart as they must be
         const thunder = flash === null ? lightning.step(dt, storm) : 0;
-        if (thunder && storm && effects.thunder) this.cue("thunder", thunder);
+        // a flash that was hidden must not come back halfway: that would be a second one
+        if (!shows || !storm) lightning.hide();
+        // over the result of a finished game the storm is silent
+        if (thunder && storm && effects.thunder && game.progress < 1) this.cue("thunder", thunder);
         uniforms.lightning.value.set(lightning.from[0], lightning.from[1], !shows || !storm ? 0 : flash === null ? lightning.light : flash * brightnessIn(storm));
     },
 };
