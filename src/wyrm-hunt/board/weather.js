@@ -24,7 +24,7 @@ import { fireMap, makeFlames, makeSmoke } from "./weather-fires.js";
 import { landMap, worldUniforms } from "./weather-parts.js";
 import { makeShafts } from "./weather-shafts.js";
 import { makeDust, makeEmbers } from "./weather-specks.js";
-import { Lightning } from "./weather-storm.js";
+import { Lightning, brightnessIn } from "./weather-storm.js";
 
 /** The parts of the weather. Each can be turned off by itself, and the game looks finished without it. */
 export const WORLD_EFFECTS = {
@@ -62,9 +62,9 @@ const shown = (ahead) => THREE.MathUtils.smoothstep(ahead, SHOWS_FROM, SHOWS_ALL
 /** How far the game has come when the storm is at its height. */
 const STORM_FULL = 0.9;
 /** How hard the wind blows without a storm, of 1 at its height, and how much faster everything drives before it then. */
-const LIGHT_WIND = 0.8;
+const LIGHT_WIND = 0.65;
 const FASTER = 0.5;
-/** The sun breaks through dark clouds: around its patches there is at least this much gloom, or the edges of the valley would outshine the board. */
+/** The sun breaks through dark clouds: around its patches there is this much gloom from the first, or the edges of the valley would outshine the board. */
 const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
@@ -96,8 +96,10 @@ export const weatherMethods = {
             },
             time: 0,
             lightning: new Lightning(),
-            // the brightness that setWorld holds the lightning at, or null
+            // how much of a flash setWorld holds the lightning at, or null
             flash: null,
+            // the most gloom in this theme (see setTheme)
+            darkest: 1,
             // how the game stands (see tide.js), how the world shows it so far, and what setWorld holds it at
             game: { tide: 0, progress: 0 },
             tide: 0,
@@ -133,7 +135,7 @@ export const weatherMethods = {
 
     /**
      * For review: holds the world at `tide` and `progress`, whatever the game says, and with `flash` the lightning
-     * behind the cliffs at that brightness (0 to 1). Without them it follows the game again.
+     * behind the cliffs at that share of the brightest flash of such a storm. Without them it follows the game again.
      */
     setWorld(tide, progress = 0, flash = null) {
         this.weather.forced = tide === undefined ? null : { tide, progress };
@@ -174,7 +176,7 @@ export const weatherMethods = {
         const clearing = w.effects.clearing ? shown(-w.tide) : 0;
         w.uniforms.burning.value = burning;
         w.uniforms.clearing.value = clearing;
-        w.uniforms.gloom.value = w.effects.storm ? Math.max(storm, CLOUDS_BREAK * clearing) * (1 - BLAZE_THROUGH * burning) : 0;
+        w.uniforms.gloom.value = w.effects.storm ? Math.max(storm * w.darkest, CLOUDS_BREAK * clearing) * (1 - BLAZE_THROUGH * burning) : 0;
         this.animateLightning(dt, w.effects.lightning ? storm : 0, moves);
         w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
         w.dust.visible = w.effects.dust && moves;
@@ -190,6 +192,6 @@ export const weatherMethods = {
         // the clock of the lightning is not the wind's, which runs faster in a storm: flashes stay as far apart as they must be
         const thunder = flash === null ? lightning.step(dt, storm) : 0;
         if (thunder && storm && effects.thunder) this.cue("thunder", thunder);
-        uniforms.lightning.value.set(lightning.from[0], lightning.from[1], shows && storm ? (flash ?? lightning.light) : 0);
+        uniforms.lightning.value.set(lightning.from[0], lightning.from[1], !shows || !storm ? 0 : flash === null ? lightning.light : flash * brightnessIn(storm));
     },
 };

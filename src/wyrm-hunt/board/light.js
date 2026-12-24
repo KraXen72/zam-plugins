@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { ShaderChunk, ShaderLib } from "three";
 import { FIRE, LIGHTNING, MOODS, SKYLIGHT, SUN, SUNLESS, SUN_AT } from "./palette.js";
-import { NOISE, WIND, worldUniforms } from "./weather-parts.js";
+import { LAND, NOISE, WIND, worldUniforms } from "./weather-parts.js";
 import { STORM } from "./weather-storm.js";
 
 /** The direction the sunlight comes from. */
@@ -31,6 +31,8 @@ const LIFTS = 0.5;
 /** What the storm leaves of the light of sky and mist. */
 const SUNLESS_SKY = new THREE.Color().setRGB(...SUNLESS);
 const GLOOM = new THREE.Color();
+/** How much more of their own light the figures get from the brightest lightning. For the eyes' sake their brightness may change by a tenth at most. */
+const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
 
@@ -165,7 +167,7 @@ void main() {
                 uniform vec3 sunward;
                 uniform vec3 flashlight;
                 varying vec3 vDirection;
-                ${WIND}${STORM}${NOISE}
+                ${WIND}${LAND}${STORM}${NOISE}
                 void main() {
                     vec3 to = normalize(vDirection);
                     vec3 above = mix(horizon, top, pow(max(to.y, 0.0), 0.6));
@@ -175,6 +177,7 @@ void main() {
                         float banks = smoothstep(0.25, 0.75, 0.6 * noise(over) + 0.28 * noise(over * 2.3 + 7.0) + 0.12 * noise(over * 5.1 + 3.0));
                         above *= 1.0 - 0.6 * gloom * banks;
                         float near = max(0.0, dot(to, normalize(vec3(lightning.x, 0.16, lightning.y))));
+                        above = outshone(above, lightning.z);
                         above += flashlight * lightning.z * (0.08 + 0.55 * pow(near, 7.0)) * (0.35 + 0.65 * (1.0 - banks));
                     }
                     gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -to.y)), 1.0);
@@ -209,6 +212,7 @@ void main() {
         this.hemi.intensity = mood.ambient;
         this.fill.intensity = mood.fill;
         this.figureLight = mood.dwarves;
+        this.weather.darkest = mood.gloom;
         // Dark red is a dark colour: the dragon needs more of the figures' light than the dwarves to stand
         // out from the ground. Its material cannot hold this light, since the card pictures use it too.
         this.dragon.model.traverse((o) => {
@@ -226,7 +230,7 @@ void main() {
 
     /** Colours sky, mist and light as the game stands, lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
-        const { burning, clearing, gloom } = this.weather.uniforms;
+        const { burning, clearing, gloom, lightning } = this.weather.uniforms;
         for (const [colour, calm, burnt, clear] of this.moods) {
             colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value);
             if (colour !== this.hemi.color) colour.multiply(GLOOM.setRGB(1, 1, 1).lerp(SUNLESS_SKY, gloom.value));
@@ -241,6 +245,6 @@ void main() {
         this.fireLight.intensity = FIRE_STRENGTH * glow;
         // around them it is brighter then
         const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
-        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow);
+        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
     },
 };

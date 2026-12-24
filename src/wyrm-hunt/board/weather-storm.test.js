@@ -61,9 +61,15 @@ describe("Lightning", () => {
         }
     });
 
-    it("comes up softly: no frame at 60 a second brightens it by more than a quarter", () => {
+    it("comes up over several frames: none at 60 a second brightens it by more than a third", () => {
         const frames = watch();
-        for (let i = 1; i < frames.length; i++) expect(frames[i].light - frames[i - 1].light).toBeLessThan(0.25);
+        for (let i = 1; i < frames.length; i++) expect(frames[i].light - frames[i - 1].light).toBeLessThan(0.34);
+    });
+
+    it("is brighter at the height of the storm than at its beginning", () => {
+        const brightest = (storm) => Math.max(...watch({ stormAt: () => storm }).map(({ light }) => light));
+        expect(brightest(0.2)).toBeLessThan(0.6);
+        expect(brightest(1)).toBeGreaterThan(0.85);
     });
 
     it("leaves a new game in peace", () => {

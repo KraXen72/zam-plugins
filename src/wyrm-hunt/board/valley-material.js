@@ -258,13 +258,13 @@ if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) *
 #endif
 `;
 
-/** The mist is thinner over the pool, or it would be as pale as the mist itself, and the sky that lies on the water flashes too. */
+/** The mist is thinner over the pool, or it would be as pale as the mist itself. The storm's clouds still show on the water, and flash there too. */
 const FOG_GROUND = /* glsl */ `
 vec3 clear = gl_FragColor.rgb;
 #include <fog_fragment>
 gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.65 * water );
 #ifdef USE_FOG
-	gl_FragColor.rgb += water * flash * FLASHLIGHT * ( 0.008 + 0.05 * streak + 0.2 * glance );
+	gl_FragColor.rgb += water * ( gloom * outside * fogColor * ( 0.03 + 0.14 * streak ) + flash * FLASHLIGHT * ( 0.008 + 0.05 * streak + 0.2 * glance ) );
 #endif
 `;
 
@@ -377,13 +377,14 @@ const STORM_LIGHT = /* glsl */ `
 /** The mist glows with all of it. */
 const GLOW = /* glsl */ `
 #ifdef USE_FOG
+	if ( flash > 0.0 ) gl_FragColor.rgb = outshone( gl_FragColor.rgb, flash );
 	gl_FragColor.rgb += fogFactor * ( 0.035 * lit.x * FIRELIGHT + 0.02 * lit.y * SUNLIGHT + 0.03 * flash * FLASHLIGHT );
 #endif
 `;
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
-const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("FLASHLIGHT", LIGHTNING, 2.4);
+const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `

@@ -33,7 +33,7 @@ void main() {
 	vec3 at = place.xyz + along * ( 6.0 * up - 0.35 );
 	vBright = max( 0.35 * clearing, smoothstep( 0.0, 0.7, sunAt( place.xz ) ) );
 	// from above one looks along it through less of the lit haze
-	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.35 * gloom );
+	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.2 * gloom );
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	vec2 across = ( viewMatrix * vec4( along, 0.0 ) ).xy;
 	across = normalize( vec2( across.y, - across.x ) + 0.0001 );

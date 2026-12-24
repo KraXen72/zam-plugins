@@ -79,7 +79,8 @@ void main() {
 	vec4 seen = viewMatrix * vec4( place.xyz, 1.0 );
 	// it leans with the wind, and more in a gust
 	float gust = gustAt( place.xz );
-	vec3 rises = vec3( downwind.x * ( 0.25 + 0.6 * gust ), 1.0, downwind.y * ( 0.25 + 0.6 * gust ) );
+	float lean = 0.45 * windStrength * windStrength + 0.8 * gust;
+	vec3 rises = vec3( downwind.x * lean, 1.0, downwind.y * lean );
 	vec2 up = ( viewMatrix * vec4( rises, 0.0 ) ).xy;
 	// seen from above it is shorter, but it never lies flat
 	float tall = mix( 1.25, 1.95, lot.z ) * ( 0.45 + 0.55 * min( 1.0, length( up ) ) ) * ( 0.25 + 0.75 * caught ) * ( 0.94 + 0.06 * sin( windTime * 5.1 + lot.x * 40.0 ) );
@@ -150,7 +151,7 @@ void main() {
 	vOn = vec2( position.x, up );
 	vSeed = lot.xz * 53.0;
 	// the higher it is, the more the wind takes it, and all of it drifts away from the board
-	vec2 drift = 0.45 * downwind + 0.35 * normalize( place.xz );
+	vec2 drift = ( 0.15 + 0.55 * windStrength * windStrength ) * downwind + 0.35 * normalize( place.xz );
 	vec3 at = place.xyz + vec3( drift.x * up * up, up, drift.y * up * up ) * tall;
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	// where it rises towards the camera it would show as a thin bar: there it gets some height on the screen

@@ -15,14 +15,15 @@ const EMBERS = LONE_EMBERS + MORE_EMBERS;
 /* ---- dust --------------------------------------------------------------------------------------- */
 
 /**
- * Long, soft strips that lie on the land and drift with the wind, ragged like smoke. They part around the
- * `figures`, whose ground must stay darker than they are (see look.mjs measure).
+ * Long, soft strips that lie on the land and drift with the wind, ragged like smoke, and darker and drawn out
+ * in the storm. They part around the `figures`, whose ground must stay darker than they are (see look.mjs measure).
  */
 export function makeDust(uniforms, mistColour, figures) {
     const material = new THREE.ShaderMaterial({
         uniforms: { ...uniforms, earth: { value: new THREE.Color(VALLEY.mudLight) }, mistColour: { value: mistColour }, figures: { value: figures.map(({ position }) => position) } },
         vertexShader: `${PARS}
 uniform vec3 figures[ ${figures.length} ];
+uniform float gloom;
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
@@ -32,7 +33,7 @@ void main() {
 	float turn = windTime / life + lot.y;
 	float age = fract( turn );
 	vec3 own = chanceOf( floor( turn ) );
-	vec2 size = vec2( mix( 1.3, 2.4, own.z ), mix( 0.28, 0.6, lot.w ) );
+	vec2 size = vec2( mix( 1.3, 2.4, own.z ), mix( 0.28, 0.6, lot.w ) ) * vec2( 1.0 + 0.7 * gloom, 1.0 - 0.35 * gloom );
 	// it crosses the valley somewhere, and moves on while it lives
 	vec2 middle = downwind * ( mix( - 6.5, 4.5, own.x ) + 1.5 * life * age ) + crosswind * mix( - 6.0, 6.0, own.y );
 	float along = position.x * size.x;
@@ -56,6 +57,7 @@ void main() {
         fragmentShader: `
 uniform vec3 earth;
 uniform vec3 mistColour;
+uniform float gloom;
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
@@ -70,7 +72,7 @@ void main() {
 	float dust = smoothstep( 0.0, 0.5, ragged - 0.64 + 0.4 * edge ) * smoothstep( 0.0, 0.7, edge ) * vThick;
 	// and it has gaps along its length
 	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.7 * dust );
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ), 0.7 * dust );
 }`,
         transparent: true,
         depthWrite: false,

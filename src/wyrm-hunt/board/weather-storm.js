@@ -17,9 +17,14 @@ import { SUNLESS } from "./palette.js";
 /** There are at least this many seconds from one flash to the next, and up to that many more: while the storm is weak, and at its height. */
 const APART = 6.5;
 const MORE = [15, 6];
-/** How long a flash takes to come up and to fade, in seconds. */
-const RISE = 0.13;
+/** How long a flash takes to come up and to fade, in seconds. Most of it is gone soon after its peak, and the rest lingers in the clouds. */
+const RISE = 0.08;
 const FADE = 1.3;
+const GONE_SOON = 0.55;
+const SOON = 0.16;
+/** How bright flashes are, of 1: at the first signs of the storm, and at its height. */
+const BRIGHT = [0.4, 1];
+export const brightnessIn = (storm) => lerp(...BRIGHT, storm);
 /** The storm must be this strong before lightning strikes, and before one hears it. */
 const STRIKES_FROM = 0.1;
 const HEARD_FROM = 0.45;
@@ -31,7 +36,11 @@ const HEARD = 0.45;
 const SIDEWAYS = 2.2;
 
 /** The flash of strength 1 that began `t` seconds ago: it rises once and falls once. */
-const flashAfter = (t) => (t < RISE ? smoothstep(0, RISE, t) : Math.max(0, 1 - (t - RISE) / FADE) ** 3);
+function flashAfter(t) {
+    if (t < RISE) return smoothstep(0, RISE, t);
+    const past = t - RISE;
+    return GONE_SOON * (1 - smoothstep(0, SOON, past)) + (1 - GONE_SOON) * Math.max(0, 1 - past / FADE) ** 2;
+}
 
 /** The lightning of a storm, on a clock and with a chance of its own: always the same strikes for the same steps. */
 export class Lightning {
@@ -66,7 +75,7 @@ export class Lightning {
     strike(storm) {
         this.strikes++;
         this.since = 0;
-        this.strength = lerp(0.6, 1, storm) * lerp(0.75, 1, this.lot(1));
+        this.strength = brightnessIn(storm) * lerp(0.8, 1, this.lot(1));
         // somewhere else than the last one
         this.turn = ((this.turn + SIDEWAYS + lerp(0.25, 0.75, this.lot(2)) * 2 * SIDEWAYS) % (2 * SIDEWAYS)) - SIDEWAYS;
         this.from[0] = Math.sin(this.turn);
@@ -84,22 +93,27 @@ export class Lightning {
 
 /* ---- what the storm does to the valley --------------------------------------------------------------- */
 
-/** How far from the middle of the board its outermost corners are, and how much farther out the storm has its full strength. */
-const EYE = Math.sqrt(19) + 0.1;
-const EYE_EDGE = 2.4;
+/** How far outside the playable hexes the storm begins at the nearest, and how much farther out it has its full strength. */
+const EYE = 0.4;
+const EYE_EDGE = 2.6;
 
-/** For shaders, after WIND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is. */
+/** For shaders, after WIND and LAND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is. */
 export const STORM = /* glsl */ `
 uniform float gloom;
 uniform vec3 lightning;
-/** How far the place \`at\` lies in the storm: 0 on all of the board, 1 well outside. */
-float stormAt( vec2 at ) { return smoothstep( 0.0, 1.0, ( length( at ) - ${EYE.toFixed(3)} ) / ${EYE_EDGE.toFixed(1)} ); }
-/** How much of its light the clouds of the storm leave the place. They drive over it with the wind. */
+/** How far the place \`at\` lies in the storm: 0 on all of the board, 1 well outside. Its edge is uneven. */
+float stormAt( vec2 at ) {
+	float ragged = 0.4 + 0.4 * sin( at.x * 1.3 + 1.7 * sin( at.y * 1.1 ) );
+	return smoothstep( 0.0, 1.0, ( landAt( at ).g - ${EYE.toFixed(1)} - ragged ) / ${EYE_EDGE.toFixed(1)} );
+}
+/** How much of its light the clouds of the storm leave the place. They drive over it with the wind, and between them it is lighter. */
 vec3 gloomAt( vec2 at, float outside ) {
 	vec2 p = at - downwind * 0.55 * windTime;
-	float clouds = 0.5 + 0.5 * sin( p.x * 0.7 + 1.4 * sin( p.y * 0.55 + 0.04 * windTime ) ) * sin( p.y * 0.8 - 0.4 * p.x );
-	return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * outside * ( 0.4 + 0.6 * clouds ) );
+	float clouds = smoothstep( - 0.6, 0.6, sin( p.x * 0.6 + 1.4 * sin( p.y * 0.5 + 0.04 * windTime ) ) * sin( p.y * 0.7 - 0.35 * p.x ) );
+	return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * outside * ( 0.25 + 0.75 * clouds ) );
 }
+/** The colour of a place on which that much lightning falls: it outshines the light of the fires, and nothing stays red. */
+vec3 outshone( vec3 colour, float flash ) { return mix( colour, dot( colour, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 0.86, 1.0, 1.25 ), min( 0.8, 1.2 * flash ) ); }
 /** How strongly the lightning lights the place: most of all the side where it strikes. */
 float flashAt( vec2 at, float outside ) {
 	float near = 0.5 + 0.5 * dot( normalize( at ), lightning.xy );
