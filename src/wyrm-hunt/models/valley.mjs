@@ -96,8 +96,8 @@ const CLIFFS = [
     { foot: 5.9, top: 4.2 },
     { foot: 7.2, top: 3.4 },
     { foot: 9.1, top: 2.5 },
-    { foot: 7.9, top: 1.9 },
-    { foot: 7.4, top: 1.5 },
+    { foot: 7.7, top: 2.3 },
+    { foot: 7.3, top: 1.8 },
     { foot: 7.1, top: 1.2 },
     { foot: 7.2, top: 1.5 },
     { foot: 6.7, top: 2.3 },
@@ -138,13 +138,8 @@ function blocksAt(x, z) {
         }
     middles.sort((p, q) => p.distance - q.distance);
     return middles.slice(0, 4).map((m) => {
-        let depth = Infinity;
-        for (const other of middles.slice(0, 7)) {
-            if (other === m) continue;
-            const apart = Math.hypot(other.mx - m.mx, other.mz - m.mz);
-            depth = Math.min(depth, (other.distance ** 2 - m.distance ** 2) / (2 * apart));
-        }
-        return { depth, a: m.a, b: m.b };
+        const depths = middles.slice(0, 7).map((other) => (other === m ? Infinity : (other.distance ** 2 - m.distance ** 2) / (2 * Math.hypot(other.mx - m.mx, other.mz - m.mz))));
+        return { depth: Math.min(...depths), a: m.a, b: m.b };
     });
 }
 
@@ -162,9 +157,9 @@ function columnAt(x, z) {
         const layers = [];
         let set = back;
         for (let j = 0; j * LAYER < height; j++) {
-            // the soft layer between two or three hard ones has crumbled away, which leaves a ledge right along
-            // the cliff: seen from above, the ledges are what shows that the rock lies in layers
-            set += 0.16 * chance(a, b, 60 + j) + (j % 3 === 2 ? 0.45 + 0.5 * chance(a, b, 100 + j) : 0);
+            // every other layer is soft and has crumbled away, which leaves a ledge right along the cliff: seen
+            // from above, the ledges and the slope of the faces are what shows that the rock lies in layers
+            set += 0.04 + 0.12 * chance(a, b, 60 + j) + (j % 2 === 1 ? 0.3 + 0.4 * chance(a, b, 100 + j) : 0);
             layers.push({ out: set - behind, top: (j + 1) * LAYER });
         }
         return { crack: -0.02 - depth, layers };
@@ -172,7 +167,7 @@ function columnAt(x, z) {
     const ground = groundHeight(x, z);
     // broken rock lies against the foot
     const heap = 0.5 + 0.35 * noise(x, z, 0.5, 91);
-    const scree = ground - 0.02 + (heap * smoothstep(-1.3, 0.9, behind) + 0.09 * rough(x, z, 2.2, 92) * smoothstep(-1.1, 0, behind)) * smoothstep(0.35, 1.7, offBoard(x, z));
+    const scree = ground - 0.07 + (heap * smoothstep(-1.3, 0.9, behind) + 0.09 * rough(x, z, 2.2, 92) * smoothstep(-1.1, 0, behind)) * smoothstep(0.35, 1.7, offBoard(x, z));
     column = { blocks, dip: dip(x, z), scree, behind };
     columns.set(key, column);
     return column;
@@ -404,8 +399,9 @@ function placeTufts(bvh) {
         const shore = poolward(x, z);
         if (off < 0.28 || behind > 0.1 || shore < 1.02) continue;
         const [grass] = groundPaint(x, z);
-        const reeds = shore < 1.4 ? 0.55 : 0;
-        if (chance(n, 3, 151) > Math.max(smoothstep(0.4, 0.95, grass), reeds)) continue;
+        // fewer on the far bank, where they would stand pale in the mist before the dark water
+        const reeds = shore < 1.4 ? (x < POOL.x + 0.2 ? 0.55 : 0.08) : 0;
+        if (chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
         // on top of whatever lies there; not on boulders
         const hit = bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 3, z), up.clone().negate()), THREE.DoubleSide);
         if (!hit || hit.point.y > groundHeight(x, z) + 0.05) continue;

@@ -33,13 +33,6 @@ export function hexRound(qf, rf) {
     return [q, r];
 }
 
-/** A repeatable random number in [0, 1) for a hex, so the valley looks the same every time. */
-export function hexNoise(q, r, salt) {
-    let h = (q * 374761393 + r * 668265263 + salt * 2147483647) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
 function hexShape(radius) {
     const shape = new THREE.Shape();
     for (let k = 0; k < 6; k++) {

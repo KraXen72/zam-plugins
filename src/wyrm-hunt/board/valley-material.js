@@ -261,9 +261,10 @@ float bed = 0.5 + 0.3 * sin( height * 3.7 + 2.0 * sin( height * 1.3 ) ) + 0.12 *
 float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
 float open = vColor.r / 0.8;
 
-vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, face ) ) * ( 0.62 + 0.8 * bed );
+vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, face ) ) * ( 0.5 + 0.7 * bed );
 float high = 0.07 * face;
-vec3 top = mix( rockDark, rockLight, 0.05 + 0.65 * fine.r );
+// ledges are paler than the faces between them: weather and dust
+vec3 top = mix( rockDark, rockLight, 0.2 + 0.8 * fine.r );
 paint = mix( paint, top, level );
 high = mix( high, 0.05 * fine.r, level );
 // what has come down from the cliffs lies in heaps of earth and stones, which are steep but never upright
