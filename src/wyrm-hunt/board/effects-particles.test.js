@@ -17,10 +17,10 @@ const places = ({ count, data }) => Array.from({ length: count }, (_, i) => [...
 describe("Particles", () => {
     it("never holds more than its most, and lets the new ones in", () => {
         const { particles } = board();
-        for (let i = 0; i < MOST_PARTICLES; i++) particles.add(dust, 1, 0, 0, 0, 0, 0, 0);
+        for (let i = 0; i < MOST_PARTICLES; i++) particles.add(dust, 1, 1, 0, 0, 0, 0, 0, 0);
         particles.step(0.3);
 
-        for (let i = 0; i < 50; i++) particles.add(dust, 1, 9, 0, 0, 0, 0, 0);
+        for (let i = 0; i < 50; i++) particles.add(dust, 1, 1, 9, 0, 0, 0, 0, 0);
 
         expect(particles.count).toBe(MOST_PARTICLES);
         expect(places(particles).filter(([x]) => x === 9)).toHaveLength(50);
@@ -28,7 +28,7 @@ describe("Particles", () => {
 
     it("lets go of each when its life is over, and of nothing else", () => {
         const { particles } = board();
-        for (let i = 0; i < 20; i++) particles.add({ ...dust, life: i % 2 ? [1, 1] : [2, 2] }, 1, i, 0, 0, 0, 0, 0);
+        for (let i = 0; i < 20; i++) particles.add({ ...dust, life: i % 2 ? [1, 1] : [2, 2] }, 1, 1, i, 0, 0, 0, 0, 0);
 
         particles.step(1.5);
 
@@ -38,7 +38,7 @@ describe("Particles", () => {
 
     it("stops drawing once nothing flies", () => {
         const { particles } = board();
-        particles.add(stone, 1, 0, 1, 0, 0, 0, 0);
+        particles.add(stone, 1, 1, 0, 1, 0, 0, 0, 0);
         particles.step(0.1);
         const drawn = particles.mesh.visible;
 
@@ -50,7 +50,7 @@ describe("Particles", () => {
 
     it("keeps stones above the ground, and brings them to rest on it", () => {
         const { particles } = board();
-        for (let i = 0; i < 20; i++) particles.add({ ...stone, life: [5, 5] }, 1, 0, 0.5, 0, 1.5, 1, -0.5);
+        for (let i = 0; i < 20; i++) particles.add({ ...stone, life: [5, 5] }, 1, 1, 0, 0.5, 0, 1.5, 1, -0.5);
         let lowest = Infinity;
 
         for (let i = 0; i < 180; i++) {

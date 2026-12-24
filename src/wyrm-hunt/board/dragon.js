@@ -163,8 +163,9 @@ export const dragonMethods = {
             net,
             model,
             bones,
-            // how far through its walk or its turn it was in the last frame, null while it does neither (see treadDust)
+            // how far through its walk or its turn it was in the last frame, null while it does neither, and what it did (see treadDust)
             tread: null,
+            treading: null,
             materials: [],
             pos: null,
             // where a blow comes from that it is about to guard against: it turns there already
@@ -289,6 +290,7 @@ export const dragonMethods = {
                 // crouch, up with its downstroke, a surge with every beat, and down onto the
                 // feet as the landing touches down
                 const s = Math.min(1, mv.t) * FLIGHT_TIME;
+                this.launchDust(s, dt);
                 D.figure.position.lerpVectors(mv.from, mv.to, flightTravel(s));
                 D.figure.position.y = flightHeight(s);
                 // the base sinks into the ground once the feet have left it, and is back before they land
@@ -314,6 +316,7 @@ export const dragonMethods = {
             // faster and faster
             const ex = D.exit;
             ex.t += dt;
+            this.launchDust(ex.t, dt);
             const k = Math.max(0, ex.t - TAKEOFF_LAUNCH);
             D.figure.position.copy(ex.from).addScaledVector(ex.away, k * k * 1.2);
             D.figure.position.y = flightClimb(ex.t) + k * k * 0.3;
@@ -512,15 +515,21 @@ export const dragonMethods = {
         const D = this.dragon;
         const { current } = D.states;
         const steps = current === "walk" || current === "turn";
-        const { time } = D.actions[steps ? current : "walk"];
-        const now = steps ? time / D.actions[current].getClip().duration : null;
-        const before = D.tread;
-        D.tread = now;
+        // the other clip counts its steps from its own start
+        const before = D.treading === current ? D.tread : null;
+        D.treading = current;
+        D.tread = steps ? D.actions[current].time / D.actions[current].getClip().duration : null;
+        const now = D.tread;
         if (now === null || before === null) return;
         for (const [foot, at] of TREADS)
             // the cycle may have started again
             if (before <= now ? before < at && at <= now : at > before || at <= now)
                 this.impact("treads", this.underFoot(foot), null, current === "walk" ? 1 : TURN_TREADS);
+    },
+
+    /** Dust around the dragon in the frame in which it leaves the ground, `s` seconds after it started to take off. */
+    launchDust(s, dt) {
+        if (s >= TAKEOFF_LAUNCH && s - dt < TAKEOFF_LAUNCH) this.impact("launch", this.dragon.figure.position.clone().setY(GROUND));
     },
 
     /** The place on the ground under the bone `foot`, or beside it at the edge of the dragon's base, which would hide what it raises. */
@@ -562,7 +571,7 @@ export const dragonMethods = {
             this.shakeCamera(0.09);
             // dust under its chest and its hips, the length of the flank that hits the ground
             D.model.updateWorldMatrix(true, false);
-            for (const z of [0.25, -0.4]) this.impact("slams", D.model.localToWorld(new THREE.Vector3(0, 0, z)).setY(GROUND));
+            for (const [z, share] of [[0.1, 0.6], [-0.4, 1]]) this.impact("slams", D.model.localToWorld(new THREE.Vector3(0, 0, z)).setY(GROUND), null, share);
         }
         if (before < FALL_HEAD_DOWN && s >= FALL_HEAD_DOWN) {
             this.cue("thud", 0.5);
@@ -605,7 +614,7 @@ export const dragonMethods = {
                 // the wrists stamp down a stride ahead as the jaws land: dust puffs up under each claw
                 at: BITE_CONTACT,
                 run: () => {
-                    for (const claw of ["ClawL", "ClawR"]) this.impact("stomps", this.underFoot(claw), null, 0.6);
+                    for (const claw of ["ClawL", "ClawR"]) this.impact("stomps", this.underFoot(claw), null, 0.4);
                 },
             },
         ];
@@ -795,6 +804,8 @@ export const dragonMethods = {
                     this.dwarfReels(f.target, DWARF_BLOWS.guarded);
                     const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
                     this.impact("fire", spot, toDragon);
+                    // and go on as long as it pours
+                    for (const more of close ? [0.3, 0.6, 0.9] : [0.3, 0.6]) this.later(more, () => this.impact("fire", spot, toDragon, 0.4));
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             } else

@@ -190,6 +190,12 @@ function lowestOf(outermost) {
     return lowest;
 }
 
+/** Puts a bone that the board has turned back as the clip left it (see layer). */
+function restoreLayer(layer, bone) {
+    if (layer.turned) bone.quaternion.copy(layer.was);
+    layer.turned = false;
+}
+
 export const dwarfMethods = {
     addDwarves(m) {
         const clips = {};
@@ -262,7 +268,7 @@ export const dwarfMethods = {
                 // board time until which a crossfade between two clips runs
                 fadeUntil: 0,
                 preview,
-                // each bone the board has turned on top of his clip: how the clip left it (see layer)
+                // each bone the board turns on top of his clip: how the clip left it, and whether it is `turned` now (see layer)
                 layers: new Map(),
                 // how his body gives way to blows, and how he carries his weight (see stanceOf)
                 reaction: new Reaction(d.root, d.bones, DWARF_BODY),
@@ -680,8 +686,7 @@ export const dwarfMethods = {
 
         // the clip first, on bones as it left them, and then what the board adds to it
         d.reaction.release();
-        for (const [bone, was] of d.layers) bone.quaternion.copy(was);
-        d.layers.clear();
+        d.layers.forEach(restoreLayer);
         if (d.swing) this.paceSwing(d, dt);
         d.blender.update(dt);
         d.mixer.update(dt);
@@ -717,7 +722,11 @@ export const dwarfMethods = {
     layer(d, ...names) {
         for (const name of names) {
             const bone = d.bones[name];
-            if (!d.layers.has(bone)) d.layers.set(bone, bone.quaternion.clone());
+            let layer = d.layers.get(bone);
+            if (!layer) d.layers.set(bone, (layer = { was: new THREE.Quaternion(), turned: false }));
+            if (layer.turned) continue;
+            layer.was.copy(bone.quaternion);
+            layer.turned = true;
         }
     },
 
@@ -790,7 +799,7 @@ export const dwarfMethods = {
             const out = l.reach * (leap - smooth(hop));
             at.addScaledVector(l.toward, out);
             at.y += LEAP_HEIGHT * arc(leap) + HOP_HEIGHT * arc(hop) - stepDown(out);
-            if (inAir && leap === 1) this.impact("hops", d.figure.position.clone().add(at).setY(GROUND), null, 0.6);
+            if (inAir && leap === 1) this.impact("hops", d.figure.position.clone().add(at).setY(GROUND), null, 0.4);
             if (hop > 0 && !l.hopping) {
                 l.hopping = true;
                 this.playDwarf(i, "Dodge_Backward", { fade: 0.18 });
@@ -1106,7 +1115,7 @@ export const dwarfMethods = {
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             // where its head struck
-            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), 0.8);
+            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), 0.5);
             return false;
         });
     },

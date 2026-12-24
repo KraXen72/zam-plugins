@@ -28,15 +28,15 @@ const [PUFF, GLOW, DROP, SPLINTER, SCALE, STONE, SCRAP] = [0, 1, 2, 3, 4, 5, 6];
  *   alpha     how solid it is
  */
 export const PARTICLES = {
-    dust: { shape: PUFF, colours: ["#dcc9a8", "#c4b192", "#b09f84"], size: [0.09, 0.17], grows: 2.4, life: [0.8, 1.6], gravity: -0.1, drag: 3.4, spin: 0.7, alpha: 0.62 },
+    dust: { shape: PUFF, colours: ["#cdbb9f", "#b5a489", "#a39480"], size: [0.07, 0.17], grows: 2.5, life: [0.7, 1.6], gravity: -0.1, drag: 3.4, spin: 0.7, alpha: 0.78 },
     spark: { shape: GLOW, colours: ["#ffd890", "#ffb765", "#ffe9bd"], size: [0.012, 0.022], grows: 0.6, life: [0.28, 0.75], gravity: 8, drag: 1.4, bounces: 0.45, spin: 0, alpha: 7 },
     ember: { shape: GLOW, colours: ["#ff9a40", "#ff7a2a"], size: [0.02, 0.04], grows: 0.5, life: [0.4, 0.8], gravity: -0.5, drag: 1.2, spin: 0, alpha: 4 },
     flash: { shape: GLOW, colours: ["#ffcf8a"], size: [0.2, 0.24], grows: 1.5, life: [0.11, 0.13], gravity: 0, drag: 0, spin: 0, alpha: 2.4 },
-    splinter: { shape: SPLINTER, colours: ["#b98f5c", "#8f683d", "#d0ad7a"], size: [0.05, 0.1], grows: 1, life: [1.1, 1.9], gravity: 7, drag: 0.7, bounces: 0.35, spin: 19, alpha: 1 },
-    stone: { shape: STONE, colours: [VALLEY.stoneColour, "#aaa193", "#c2b9a9"], size: [0.022, 0.05], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
-    blood: { shape: DROP, colours: ["#5a0b08", "#430705", "#6e120c"], size: [0.012, 0.024], grows: 1, life: [0.7, 1.5], gravity: 8.5, drag: 0.4, bounces: 0, spin: 0, alpha: 1 },
-    scale: { shape: SCALE, colours: ["#a8422a", "#7c2a1c", "#c26a44"], size: [0.036, 0.065], grows: 1, life: [1, 1.8], gravity: 6.5, drag: 1.1, bounces: 0.3, spin: 15, alpha: 1 },
-    scrap: { shape: SCRAP, colours: ["#8a4a36", "#5a3025", "#a06a4e"], size: [0.045, 0.09], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
+    splinter: { shape: SPLINTER, colours: ["#d0aa72", "#a87e4c", "#e2c592"], size: [0.04, 0.085], grows: 1, life: [1.1, 1.9], gravity: 7, drag: 0.7, bounces: 0.35, spin: 19, alpha: 1 },
+    stone: { shape: STONE, colours: [VALLEY.stoneColour, VALLEY.mudLight, VALLEY.rockLight], size: [0.018, 0.04], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
+    blood: { shape: DROP, colours: ["#7a100b", "#5c0a07", "#96190f"], size: [0.01, 0.024], grows: 1, life: [0.6, 1.4], gravity: 9.8, drag: 0.4, bounces: 0, spin: 0, alpha: 1 },
+    scale: { shape: SCALE, colours: ["#b84a2e", "#96382a", "#d07a4c"], size: [0.028, 0.052], grows: 1, life: [1, 1.8], gravity: 6.5, drag: 1.1, bounces: 0.3, spin: 15, alpha: 1 },
+    scrap: { shape: SCRAP, colours: ["#7d5540", "#5a3d2e", "#96705a"], size: [0.04, 0.085], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
 };
 for (const kind of Object.values(PARTICLES)) kind.colours = kind.colours.map((colour) => new THREE.Color(colour).toArray());
 
@@ -49,8 +49,9 @@ const RESTS = 0.35;
 /** In the last part of its life from here on, what lies on the ground shrinks away. */
 const SHRINKS_FROM = 0.72;
 
-/** How long the streak of a spark or a drop is: as far as it flies in so many seconds. */
+/** How long the streak of a spark or a drop is: as far as it flies in so many seconds, but a drop is at most ROUND times as long as it is wide. */
 const STREAK = 0.022;
+const ROUND = 2;
 /** Half the least width of anything but dust on the screen, in pixels: from the game's camera a splinter would be thinner than one. */
 const LEAST_PIXELS = 0.95;
 
@@ -88,14 +89,14 @@ export class Particles {
         return least + ((most - least) * this.seed) / 4294967296;
     }
 
-    /** Sends one of `kind` (of PARTICLES), `larger` times its usual size, off from (x, y, z) with the velocity (vx, vy, vz). */
-    add(kind, larger, x, y, z, vx, vy, vz) {
+    /** Sends one of `kind` (of PARTICLES), `larger` times its usual size and lasting `lasts` times as long, off from (x, y, z) with the velocity (vx, vy, vz). */
+    add(kind, larger, lasts, x, y, z, vx, vy, vz) {
         const { shape, colours, size, grows, life, gravity, drag, bounces = -1, spin, alpha } = kind;
         const i = this.count < MOST_PARTICLES ? this.count++ : this.nearestToItsEnd();
         const [red, green, blue] = colours[Math.floor(this.between(ZERO_TO_ONE) * colours.length)];
         const own = larger * this.between(size);
         this.data.set([x, y, z, own, vx, vy, vz, this.between(TURNS), red, green, blue, alpha, shape, this.between(ZERO_TO_ONE), this.between(TURNS), 0], i * STRIDE);
-        this.own.set([0, this.between(life), gravity, drag, bounces, spin * this.between(EITHER_WAY), own, grows, alpha], i * OWN);
+        this.own.set([0, lasts * this.between(life), gravity, drag, bounces, spin * this.between(EITHER_WAY), own, grows, alpha], i * OWN);
     }
 
     nearestToItsEnd() {
@@ -182,6 +183,7 @@ varying vec2 vSeed;
 flat varying float vShape;
 varying float vAge;
 varying float vFacing;
+varying float vRises;
 void main() {
 	float shape = form.x;
 	vec3 at = place.xyz;
@@ -199,15 +201,18 @@ void main() {
 		float far = length( flight );
 		if ( far > 0.01 ) turn = atan( flight.y, flight.x );
 		wide.x += ${STREAK} * far;
+		if ( shape == ${DROP}.0 ) wide.x = min( wide.x, ${ROUND}.0 * place.w );
 	} else if ( shape != ${PUFF}.0 ) {
 		// tumbling, it shows its edge and its face in turn
-		wide.y *= ( shape == ${SPLINTER}.0 ? 0.2 : shape == ${SCRAP}.0 ? 0.42 : 0.8 ) * mix( shape == ${STONE}.0 ? 0.8 : 0.4, 1.0, vFacing );
+		wide.y *= ( shape == ${SPLINTER}.0 ? 0.19 : shape == ${SCRAP}.0 ? 0.42 : 0.8 ) * mix( shape == ${STONE}.0 ? 0.8 : 0.4, 1.0, vFacing );
 	}
 	if ( shape != ${PUFF}.0 ) wide = max( wide, vec2( ${LEAST_PIXELS} * pixel * - seen.z ) * min( 1.0, place.w * 90.0 ) );
 	float c = cos( turn );
 	float s = sin( turn );
 	seen.xy += mat2( c, s, - s, c ) * ( position.xy * wide );
 	vOn = position.xy;
+	// its upper side catches the sky
+	vRises = s * position.x + c * position.y;
 	vShape = shape;
 	vSeed = vec2( form.y * 61.0, form.y * 23.0 + 5.0 );
 	vAge = form.w;
@@ -230,6 +235,7 @@ varying vec2 vSeed;
 flat varying float vShape;
 varying float vAge;
 varying float vFacing;
+varying float vRises;
 ${NOISE}
 void main() {
 	float from = length( vOn );
@@ -237,7 +243,7 @@ void main() {
 		// ragged like smoke, and more so the thinner it gets
 		float rolls = 0.55 * noise( vOn * 1.9 + vSeed ) + 0.45 * noise( vOn * 5.1 + vSeed.yx );
 		float body = 1.0 - from * from;
-		float dust = smoothstep( 0.0, 0.55, body * 0.95 + ( rolls - 0.64 ) * ( 1.3 + 1.2 * vAge ) ) * smoothstep( 0.0, 0.35, body );
+		float dust = smoothstep( 0.0, 0.7, body * 0.95 + ( rolls - 0.62 ) * ( 1.2 + 0.5 * vAge ) ) * smoothstep( 0.0, 0.5, body );
 		gl_FragColor = vec4( vTint.rgb * mix( 0.72, 1.12, rolls ), vTint.a * dust );
 		gl_FragColor.rgb *= gl_FragColor.a;
 	} else if ( vShape == ${GLOW}.0 ) {
@@ -256,8 +262,8 @@ void main() {
 			else edge = 0.8 - from + 0.5 * ( noise( vOn * 4.0 + vSeed ) - 0.5 ) + 0.1 * sin( vOn.x * 9.0 + vSeed.x );
 		}
 		float solid = smoothstep( 0.0, max( fwidth( edge ), 0.02 ), edge );
-		// its upper side catches the sky, and flashes as it turns
-		float lit = 0.62 + 0.35 * vOn.y * vOn.y + 0.75 * vFacing * vFacing;
+		// its lower side is in the shade, and it flashes as it turns
+		float lit = 0.75 + 0.55 * vRises + 0.45 * vFacing * vFacing;
 		gl_FragColor = vec4( vTint.rgb * lit * solid, solid );
 	}
 	#include <tonemapping_fragment>

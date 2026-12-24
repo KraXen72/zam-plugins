@@ -20,7 +20,9 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
  *            all sides from a circle of so many metres around it
  *   up       how fast they rise
  *   spread   how fast at most they fly any other way
- *   larger   how many times their usual size they are
+ *   larger   how many times their usual size they are, and
+ *   lasts    how many times as long as usual they fly
+ *   across   how far to either side of the place they start, in metres
  *
  * Numbers in pairs are the least and the most. Dust and stones that a dwarf raises start at the edge of his
  * base, which would hide them.
@@ -28,26 +30,26 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
 export const IMPACTS = {
     /** Steel, or a bolt, in the dragon's hide. */
     hide: [
-        { kind: blood, count: 14, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.3 },
-        { kind: scale, count: 8, speed: [0.6, 1.9], up: [1, 2.6], spread: 1.5 },
+        { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
+        { kind: scale, count: 11, speed: [0.6, 2.1], up: [1, 2.8], spread: 1.8 },
     ],
     /** The dragon's teeth in a dwarf. */
-    teeth: [{ kind: blood, count: 9, speed: [0.2, 1.1], up: [0, 1.1], spread: 0.8 }],
+    teeth: [{ kind: blood, count: 13, speed: [0, 1], up: [0.6, 2.2], spread: 1.9 }],
     /** Steel on the wings that the dragon guards with. */
     wings: [
-        { kind: dust, count: 9, speed: [0.2, 1.3], up: [-0.3, 0.6], spread: 1.5 },
-        { kind: scrap, count: 13, speed: [0.6, 2.2], up: [0.6, 2.2], spread: 1.4 },
+        { kind: dust, count: 8, speed: [0.2, 1.3], up: [-0.3, 0.6], spread: 1.5, larger: 0.85, lasts: 0.6 },
+        { kind: scrap, count: 14, speed: [0.2, 1.7], up: [0.8, 2.4], spread: 1.7 },
     ],
     /** The dragon's jaws on the Warden's shield, which is of iron and wood. */
     shield: [
-        { kind: spark, count: 30, speed: [0.6, 3.6], up: [0, 2.4], spread: 2.2 },
-        { kind: splinter, count: 13, speed: [0.5, 2.3], up: [0.7, 2.6], spread: 1.5 },
+        { kind: spark, count: 30, speed: [-0.9, 3.5], up: [0, 2.5], spread: 2.4 },
+        { kind: splinter, count: 12, speed: [0.1, 2], up: [0.8, 2.7], spread: 2 },
         { kind: flash, count: 1, speed: [0, 0], up: [0, 0], spread: 0 },
     ],
     /** The dragon's jaws on the crossbow or the crossed axes. */
     weapon: [
-        { kind: spark, count: 28, speed: [0.6, 3.6], up: [0, 2.4], spread: 2.2 },
-        { kind: splinter, count: 8, speed: [0.5, 2.1], up: [0.7, 2.5], spread: 1.4 },
+        { kind: spark, count: 28, speed: [-0.9, 3.5], up: [0, 2.5], spread: 2.4 },
+        { kind: splinter, count: 8, speed: [0.1, 1.9], up: [0.8, 2.6], spread: 1.9 },
         { kind: flash, count: 1, speed: [0, 0], up: [0, 0], spread: 0 },
     ],
     /** The dragon's fire on a dwarf's guard. */
@@ -75,15 +77,18 @@ export const IMPACTS = {
     ],
     /** He stops after a run, and what he ran through flies on. */
     stops: [
-        { kind: dust, count: 14, speed: [0.3, 2.2], up: [0.05, 0.3], spread: 1.1 },
-        { kind: stone, count: 9, speed: [0.6, 2], up: [0.6, 1.7], spread: 0.8 },
+        { kind: dust, count: 15, across: 0.32, speed: [0.3, 2.1], up: [0, 0.2], spread: 0.6 },
+        { kind: stone, count: 9, across: 0.3, speed: [0.6, 2], up: [0.6, 1.7], spread: 0.6 },
     ],
     /** One step of his run. */
-    runs: [{ kind: dust, count: 4, speed: [0.1, 0.7], up: [0.05, 0.25], spread: 0.6, larger: 0.7 }],
+    runs: [
+        { kind: dust, count: 5, across: 0.12, speed: [0.1, 0.8], up: [0.05, 0.25], spread: 0.5, larger: 0.9 },
+        { kind: stone, count: 2, speed: [0.3, 1], up: [0.6, 1.4], spread: 0.6 },
+    ],
     /** A blow on his guard shoves him back over the ground. */
     skids: [
-        { kind: dust, count: 14, speed: [0.3, 1.9], up: [0.05, 0.35], spread: 1.2 },
-        { kind: stone, count: 7, speed: [0.5, 1.7], up: [0.6, 1.8], spread: 0.9 },
+        { kind: dust, count: 14, across: 0.28, speed: [0.3, 1.9], up: [0, 0.25], spread: 0.7, lasts: 0.7 },
+        { kind: stone, count: 7, across: 0.25, speed: [0.5, 1.7], up: [0.6, 1.8], spread: 0.7 },
     ],
     /** He throws himself flat, or falls dead. */
     drops: [
@@ -93,27 +98,32 @@ export const IMPACTS = {
 
     /** A step of the dragon. */
     treads: [
-        { kind: dust, count: 5, ring: 0.1, speed: [0.3, 0.8], up: [0.05, 0.25], spread: 0.15 },
-        { kind: stone, count: 2, ring: 0.1, speed: [0.3, 0.9], up: [0.5, 1.2], spread: 0.2 },
+        { kind: dust, count: 5, ring: 0.1, speed: [0.4, 1], up: [0.05, 0.25], spread: 0.15, lasts: 0.5 },
+        { kind: stone, count: 3, ring: 0.1, speed: [0.3, 1.1], up: [0.6, 1.5], spread: 0.2 },
     ],
     /** One of its claws comes down hard. */
     stomps: [
         { kind: dust, count: 13, ring: 0.14, speed: [0.7, 1.9], up: [0.05, 0.4], spread: 0.25, larger: 1.2 },
         { kind: stone, count: 8, ring: 0.14, speed: [0.5, 1.7], up: [0.9, 2.3], spread: 0.3 },
     ],
+    /** It throws itself into the air. */
+    launch: [
+        { kind: dust, count: 16, ring: 0.8, speed: [0.8, 2.2], up: [0, 0.3], spread: 0.3, larger: 1.2, lasts: 0.8 },
+        { kind: stone, count: 6, ring: 0.8, speed: [0.5, 1.8], up: [0.6, 1.6], spread: 0.3 },
+    ],
     /** It lands after a flight. */
     touchdown: [
-        { kind: dust, count: 34, ring: 0.75, speed: [1.2, 3], up: [0.05, 0.5], spread: 0.3, larger: 1.7 },
+        { kind: dust, count: 34, ring: 0.75, speed: [0.7, 3.4], up: [0.05, 0.5], spread: 0.4, larger: 1.6 },
         { kind: stone, count: 20, ring: 0.8, speed: [0.7, 2.4], up: [1, 2.8], spread: 0.4, larger: 1.2 },
     ],
     /** Its dead body slams into the ground: this much under its chest, and under its hips. */
     slams: [
-        { kind: dust, count: 18, ring: 0.65, speed: [1.2, 3], up: [0.05, 0.4], spread: 0.4, larger: 1.3 },
+        { kind: dust, count: 17, ring: 0.85, speed: [1.5, 3.8], up: [0, 0.2], spread: 0.4, larger: 1.45 },
         { kind: stone, count: 12, ring: 0.5, speed: [0.7, 2.2], up: [1, 2.6], spread: 0.4, larger: 1.2 },
     ],
     /** Its head comes down after it. */
     nods: [
-        { kind: dust, count: 13, ring: 0.2, speed: [0.6, 1.7], up: [0.05, 0.4], spread: 0.25, larger: 1.3 },
+        { kind: dust, count: 8, ring: 0.35, speed: [0.9, 2], up: [0, 0.2], spread: 0.25, lasts: 0.5 },
         { kind: stone, count: 6, ring: 0.2, speed: [0.5, 1.4], up: [0.6, 1.7], spread: 0.3 },
     ],
 };
@@ -193,18 +203,19 @@ export const effectMethods = {
      */
     impact(name, at, toward = null, share = 1) {
         const { particles } = this;
-        for (const { kind, count, ring, speed, up, spread, larger = 1 } of IMPACTS[name]) {
+        for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0 } of IMPACTS[name]) {
             const all = Math.round(count * share);
-            const first = particles.between(EITHER_WAY);
+            const first = Math.PI * particles.between(EITHER_WAY);
             for (let n = 0; n < all; n++) {
                 const pace = particles.between(speed);
-                const around = first + ((n + 0.4 * particles.between(EITHER_WAY)) / all) * Math.PI * 2;
+                const around = first + ((n + 0.9 * particles.between(EITHER_WAY)) / all) * Math.PI * 2;
                 const wayX = ring ? Math.cos(around) : (toward?.x ?? 0);
                 const wayZ = ring ? Math.sin(around) : (toward?.z ?? 0);
                 const x = wayX * pace + spread * particles.between(EITHER_WAY);
                 const z = wayZ * pace + spread * particles.between(EITHER_WAY);
+                const aside = across * particles.between(EITHER_WAY);
                 // a little on their way already, or they would all start as one spot
-                particles.add(kind, larger, at.x + wayX * (ring || 0) + AHEAD * x, at.y, at.z + wayZ * (ring || 0) + AHEAD * z, x, particles.between(up), z);
+                particles.add(kind, larger, lasts, at.x + wayX * (ring || 0) - wayZ * aside + AHEAD * x, at.y, at.z + wayZ * (ring || 0) + wayX * aside + AHEAD * z, x, particles.between(up), z);
             }
         }
     },
