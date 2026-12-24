@@ -116,11 +116,15 @@ function weatherMesh(geometry, material) {
 
 /* ---- dust --------------------------------------------------------------------------------------- */
 
-/** Long, soft strips that lie on the land and drift with the wind, ragged like smoke. Colours as light as the ground's. */
-function makeDust(uniforms, mistColour) {
+/**
+ * Long, soft strips that lie on the land and drift with the wind, ragged like smoke. They part around the
+ * `figures`, whose ground must stay darker than they are (see look.mjs measure).
+ */
+function makeDust(uniforms, mistColour, figures) {
     const material = new THREE.ShaderMaterial({
-        uniforms: { ...uniforms, earth: { value: new THREE.Color(VALLEY.mudLight) }, mistColour: { value: mistColour } },
+        uniforms: { ...uniforms, earth: { value: new THREE.Color(VALLEY.mudLight) }, mistColour: { value: mistColour }, figures: { value: figures.map(({ position }) => position) } },
         vertexShader: `${PARS}
+uniform vec3 figures[ ${figures.length} ];
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
@@ -142,6 +146,7 @@ void main() {
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
 		* ( 0.35 + 0.65 * gustAt( middle ) )
 		* mix( 0.45, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
+	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
 	gl_Position = projectionMatrix * viewMatrix * vec4( at.x, ground.r + 0.05 + 0.16 * arch, at.y, 1.0 );
 }`,
         fragmentShader: `
@@ -162,7 +167,7 @@ void main() {
 	float ragged = 0.55 * noise( vRagged ) + 0.3 * noise( vRagged * vec2( 2.3, 2.7 ) + 7.0 ) + 0.15 * noise( vRagged * vec2( 5.1, 6.3 ) + 3.0 );
 	// its edges fray first
 	float dust = smoothstep( 0.0, 0.45, ragged - 0.62 + 0.45 * edge ) * smoothstep( 0.0, 0.5, edge ) * vThick;
-	gl_FragColor = vec4( mix( earth, mistColour, 0.45 ), 0.6 * dust );
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ), 0.55 * dust );
 }`,
         transparent: true,
         depthWrite: false,
@@ -232,29 +237,33 @@ void main() {
 /* ---- the board's methods -------------------------------------------------------------------------- */
 
 export const weatherMethods = {
-    /** Puts the weather over the valley. The valley's materials take the wind from `weather.uniforms`. */
-    addWeather() {
-        const uniforms = {
-            windTime: { value: 0 },
-            windStrength: { value: 0 },
-            // how bright the cinders in the scorched ground are
-            cinders: { value: 0 },
-        };
-        const shared = { ...windUniforms(uniforms), land: { value: landMap() } };
+    /** Starts the weather. The valley's materials, which come next, take the wind from `weather.uniforms`. */
+    addWind() {
         this.weather = {
             effects: WORLD_EFFECTS,
-            uniforms,
+            uniforms: {
+                windTime: { value: 0 },
+                windStrength: { value: 0 },
+                // how bright the cinders in the scorched ground are
+                cinders: { value: 0 },
+            },
             time: 0,
             // how the game stands (see tide.js), how the world shows it so far, and what setWorld holds it at
             game: { tide: 0, progress: 0 },
             tide: 0,
             progress: 0,
             forced: null,
-            dust: makeDust(shared, this.scene.fog.color),
-            embers: makeEmbers(shared),
             calm: window.matchMedia("(prefers-reduced-motion: reduce)"),
         };
-        this.scene.add(this.weather.dust, this.weather.embers);
+    },
+
+    /** Puts dust and embers over the valley, once the figures stand in it. */
+    addDustAndEmbers() {
+        const w = this.weather;
+        const uniforms = { ...windUniforms(w.uniforms), land: { value: landMap() } };
+        w.dust = makeDust(uniforms, this.scene.fog.color, [this.dragon, ...this.dwarves].map(({ figure }) => figure));
+        w.embers = makeEmbers(uniforms);
+        this.scene.add(w.dust, w.embers);
         this.animateWeather(0);
     },
 

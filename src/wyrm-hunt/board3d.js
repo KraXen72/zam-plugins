@@ -161,11 +161,12 @@ class Board {
         this.addControls();
         this.addLights();
         this.addSky();
-        this.addWeather();
+        this.addWind();
         this.addValley(m);
         this.addBoardHexes();
         this.addDragon(m);
         this.addDwarves(m);
+        this.addDustAndEmbers();
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
         this.pops = [];
