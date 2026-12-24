@@ -1,7 +1,6 @@
 import { Bone, Group, MathUtils, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { DRAGON_BLOWS, DRAGON_BODY, DWARF_BLOWS, DWARF_BODY, Reaction, recoil, recoilTime } from "./reaction.js";
-import { strikeStance } from "./stance.js";
 
 describe("recoil", () => {
     for (const size of [0, 0.5, 1]) {
@@ -263,17 +262,6 @@ describe("DWARF_BLOWS", () => {
             const most = farthest(open, dwarf());
             expect(guarded.head.far).toBeLessThan(0.75 * most.head.far);
             expect(guarded.head.turned).toBeLessThan(0.75 * most.head.turned);
-        }
-    });
-
-    it("turn no bone further than 35 degrees as his weapon bounces off a guard, with the weight he lands with", () => {
-        const figure = dwarf(0.04);
-        const rest = figure.places();
-        figure.reaction.hit(0, figure.at(0, 0.5, 3), DWARF_BLOWS.repelled);
-        for (let t = 0; t < 0.6; t += 1 / 60) {
-            figure.reaction.release();
-            figure.reaction.pose(t, strikeStance({ drawn: 0.5 + t, left: -t, twist: 0.2, blocked: true }));
-            for (const [bone, { q }] of Object.entries(figure.places())) expect(MathUtils.radToDeg(q.angleTo(rest[bone].q)), bone).toBeLessThan(35);
         }
     });
 

@@ -32,7 +32,7 @@ export function strikeStance({ drawn, left, twist, blocked }) {
     const landed = ramp(-left, LATE, 0.11) * (1 - ramp(-left, blocked ? 0.1 : 0.2, blocked ? 0.26 : 0.4));
     const follows = blocked ? 0 : landed;
     return {
-        // thrown back, he sinks from the blow already (DWARF_BLOWS.repelled)
+        // what throws him back bends his knees already (DWARF_BLOWS.repelled): with 0.021 there too, a shin of the Netter turned 36.8 degrees, and 35 is the limit
         dip: 0.006 * back + 0.02 * coiled + (blocked ? 0.013 : 0.021) * landed,
         lean: -0.14 * back + 0.26 * follows,
         twist: (follows * 0.8 - back) * twist,
