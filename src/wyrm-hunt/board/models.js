@@ -831,23 +831,6 @@ export function miniBase(radius, rim) {
     return group;
 }
 
-let puffTexture = null;
-
-/** A soft white disc, tinted per use: a puff of dust. */
-export function puffTextureOf() {
-    if (puffTexture) return puffTexture;
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d");
-    const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
-    grad.addColorStop(0, "rgba(255,255,255,0.8)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 64, 64);
-    puffTexture = new THREE.CanvasTexture(c);
-    return puffTexture;
-}
-
 /**
  * A thrown rope net, draped over a figure: a dome of diamond meshes over the body that
  * spreads into a skirt on the ground, held down by stone weights round its rim. Units are

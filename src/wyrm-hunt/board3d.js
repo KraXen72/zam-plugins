@@ -22,7 +22,7 @@ import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
-import { effectMethods, sparkPoints } from "./board/effects.js";
+import { effectMethods } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
@@ -168,9 +168,7 @@ class Board {
         this.addWeather();
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
-        this.pops = [];
-        this.sparks = [];
-        this.shake = null;
+        this.addEffects();
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -240,16 +238,10 @@ class Board {
 
     /**
      * Compiles the shaders of everything the board may show later, hidden things included (a
-     * target ring, a see-through dwarf, the net, sparks). Otherwise each would stall
+     * target ring, a see-through dwarf, the net, sparks and dust). Otherwise each would stall
      * the frame it first appears in while the GPU compiles its shader.
      */
     precompile() {
-        // sparks get new materials each time; these copies are never disposed, so their shaders
-        // stay compiled between one burst and the next
-        const keepers = new THREE.Group();
-        keepers.add(sparkPoints(1), sparkPoints(1, { dust: true }));
-        keepers.visible = false;
-        this.scene.add(keepers);
         // the scene renders into the composer's buffer, which picks the shader variants
         const target = this.renderer.getRenderTarget();
         this.renderer.setRenderTarget(this.composer.inputBuffer);
@@ -448,7 +440,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.timers.length > 0 || !!this.shake || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.timers.length > 0 || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -490,7 +482,7 @@ class Board {
         this.animateWeather(dt);
         this.animateLight();
         this.animateBolts(dt);
-        this.animateSparks(dt);
+        this.animateParticles(dt);
         const shake = this.stepShake(dt);
         if (shake) this.camera.position.add(shake);
         this.composer.render(dt);
