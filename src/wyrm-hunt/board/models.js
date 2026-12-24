@@ -398,15 +398,16 @@ export const LOADED_BOLT = "loaded-bolt";
 /**
  * The string in the crossbow's own frame (it points along +Z, its deck faces +Y): where it is
  * tied to the tips of the bow, where its middle crosses the deck, and how far back the catch
- * holds it when it is drawn.
+ * holds it when it is drawn. They are STRING in models/dwarf-archer.mjs, in the units of the
+ * finished model.
  */
-export const STRING_TIP = new THREE.Vector3(0.82, 0, 0);
-export const STRING_MIDDLE = new THREE.Vector3(0, 0.2, 0);
-export const STRING_DRAW = 0.42;
+export const STRING_TIP = new THREE.Vector3(0.743, 0.236, 0.229);
+export const STRING_MIDDLE = new THREE.Vector3(0, 0.289, 0.229);
+export const STRING_DRAW = 0.44;
 
 /** A string for the crossbow, whose model has none, and a bolt on its deck. The string's one morph target draws it (0 at rest, 1 on the catch). */
 function addBowstring(crossbow) {
-    const thickness = 0.022;
+    const thickness = 0.012;
     const positions = [];
     const drawn = [];
     const index = [];
@@ -436,7 +437,7 @@ function addBowstring(crossbow) {
     geometry.computeVertexNormals();
     geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(drawn, 3)];
     geometry.morphTargetsRelative = true;
-    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#e6d9b8", roughness: 0.8, side: THREE.DoubleSide }));
+    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#a08e6c", roughness: 0.8, side: THREE.DoubleSide }));
     string.name = BOWSTRING;
     string.morphTargetInfluences[0] = 1;
 
@@ -444,16 +445,41 @@ function addBowstring(crossbow) {
     const holder = new THREE.Group();
     holder.name = LOADED_BOLT;
     holder.add(bolt);
-    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight
-    holder.position.set(0, STRING_MIDDLE.y + 0.05, 0.25);
+    // a unit of the crossbow's is a third of a metre, so the bolt is as long here as in flight.
+    // It lies on the deck with its end against the drawn string
     holder.scale.setScalar(3);
+    holder.position.set(0, STRING_MIDDLE.y + 0.006, STRING_MIDDLE.z - STRING_DRAW + thickness + (BOLT_LENGTH / 2) * 3);
     crossbow.add(string, holder);
 }
-/** A crossbow bolt, lying along its holder's forward axis. */
+
+const BOLT_LENGTH = 0.36;
+let boltParts = null;
+
+/** A crossbow bolt with its head and feathers, lying along its holder's forward axis. */
 export function boltMesh() {
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.4, 6), new THREE.MeshStandardMaterial({ color: "#d8cdb8" }));
-    bolt.rotation.x = Math.PI / 2;
-    return bolt;
+    boltParts ||= { geometry: boltGeometry(), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }) };
+    return new THREE.Mesh(boltParts.geometry, boltParts.material);
+}
+
+function boltGeometry() {
+    const HEAD = 0.075;
+    const FEATHERS = 0.11;
+    const end = -BOLT_LENGTH / 2;
+    const coloured = (geometry, colour) => {
+        const { r, g, b } = new THREE.Color(colour);
+        geometry.deleteAttribute("uv");
+        return geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geometry.attributes.position.count }, () => [r, g, b]).flat(), 3));
+    };
+    const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 2);
+    const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
+    // the third feather is left out: it would lie in the groove
+    const feathers = [-1, 1].map((side) => {
+        const feather = new THREE.PlaneGeometry(0.024, FEATHERS);
+        // narrow in front
+        feather.attributes.position.setX(1, -0.006);
+        return feather.rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15);
+    });
+    return mergeGeometries([coloured(shaft, "#6f5a42"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#857865"))]);
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
