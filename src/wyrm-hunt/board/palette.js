@@ -6,10 +6,12 @@
 
 /** The low sun behind the clouds: pale and nearly white. */
 export const SUN = "#e9e4da";
-/** Light that comes back from the sky behind the figures: it draws their outline. */
-export const RIM = "#a9c3e6";
+/** Where the sun stands from the middle of the board: low behind the valley, to the left. */
+export const SUN_AT = [-8, 7, -10];
+/** Cold light from the open sky: it fills the shadows and draws the outline of the figures. */
+export const SKYLIGHT = "#a9c3e6";
 /** The only strong warm light. */
-export const FIRE = "#ff8a3c";
+export const FIRE = "#ff7029";
 
 /** Wet earth in the gaps of the ground. */
 export const EARTH = "#17150f";
@@ -25,11 +27,11 @@ export const EARTH = "#17150f";
  */
 export const MOODS = {
     dark: { zenith: "#1d262f", horizon: "#5d6a75", mist: "#5c6a76", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 0.65, dragon: 1.08 },
-    light: { zenith: "#4d5b69", horizon: "#a3adb4", mist: "#8b98a3", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 0.8, dragon: 1.4 },
+    light: { zenith: "#4d5b69", horizon: "#a3adb4", mist: "#a3aeb7", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 0.8, dragon: 1.4 },
 };
 
-/** The skies behind the card pictures, from top to bottom: embers behind the dragon, storm clouds behind the dwarves. */
+/** The skies behind the card pictures, from top to bottom: smoke behind the dragon, storm clouds behind the dwarves. */
 export const CARD_SKIES = {
-    dragon: ["#150a08", "#54200f", "#a5602f"],
+    dragon: ["#110b0a", "#33201b", "#75564a"],
     dwarves: ["#0d1217", "#2c3843", "#87929a"],
 };

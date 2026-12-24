@@ -3,10 +3,10 @@
 
 import * as THREE from "three";
 import { ShaderChunk, ShaderLib } from "three";
-import { FIRE, MOODS, RIM, SUN } from "./palette.js";
+import { FIRE, MOODS, SKYLIGHT, SUN, SUN_AT } from "./palette.js";
 
-/** Where the sun stands: low behind the valley, to the left. */
-const SUN_AT = new THREE.Vector3(-8, 7, -10);
+/** The direction the sunlight comes from. */
+const SUNWARD = new THREE.Vector3(...SUN_AT).normalize();
 
 /** How far from the board's middle its outermost corners are. */
 const BOARD_EDGE = Math.sqrt(19);
@@ -15,10 +15,12 @@ const MIST_FROM = BOARD_EDGE + 0.15;
 const MIST_WIDTH = 3;
 
 /** How bright the fire's light is, and how far it reaches, in units of the board. */
-const FIRE_STRENGTH = 26;
+const FIRE_STRENGTH = 34;
 const FIRE_REACH = 7;
-/** The fire's light never comes closer to the ground than this: it would burn a white spot into it. */
-const FIRE_HEIGHT = 0.7;
+/** How high above the ground the fire's light is at least: high enough to fall on the heads and backs that the player sees from above. */
+const FIRE_HEIGHT = 1.3;
+/** How much of the figures' own light the fire outshines, so that they take its colour. */
+const FIRE_GLARE = 0.4;
 
 /** The settings of the mist, which every material reads: `amount` from 0 to 1, and the board's clock. */
 const mist = { amount: 1, time: 0 };
@@ -68,7 +70,7 @@ export const lightMethods = {
         this.hemi = new THREE.HemisphereLight();
         // weak, but the only light that casts shadows: long ones, soft at the edges
         const sun = new THREE.DirectionalLight(SUN);
-        sun.position.copy(SUN_AT);
+        sun.position.fromArray(SUN_AT);
         sun.castShadow = true;
         // a coarse map: each of its texels blurs the edges
         sun.shadow.mapSize.set(1024, 1024);
@@ -81,7 +83,7 @@ export const lightMethods = {
         sun.shadow.normalBias = 0.04;
         sun.shadow.radius = 4;
         this.sun = sun;
-        this.fill = new THREE.DirectionalLight(RIM);
+        this.fill = new THREE.DirectionalLight(SKYLIGHT);
         this.fill.position.set(6, 7, 8);
         // one light for whatever burns. It is dark while nothing does, not hidden: another number of
         // lights would make three.js compile every material again.
@@ -101,16 +103,16 @@ export const lightMethods = {
             new THREE.SphereGeometry(10, 32, 16),
             new THREE.ShaderMaterial({
                 side: THREE.BackSide,
-                uniforms: { rim: { value: new THREE.Color(RIM) }, sunAt: { value: SUN_AT.clone().normalize() } },
+                uniforms: { rim: { value: new THREE.Color(SKYLIGHT) }, sunward: { value: SUNWARD } },
                 vertexShader: "varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
                 fragmentShader: `
 uniform vec3 rim;
-uniform vec3 sunAt;
+uniform vec3 sunward;
 varying vec3 vDirection;
 void main() {
     vec3 to = normalize(vDirection);
     float facing = max(0.0, dot(to, normalize(vec3(-0.35, 0.75, 1.0))));
-    float behind = max(0.0, dot(to, sunAt));
+    float behind = max(0.0, dot(to, sunward));
     vec3 light = mix(vec3(0.10, 0.12, 0.16), vec3(2.5, 2.2, 1.75), facing * facing) + rim * 2.4 * pow(behind, 6.0);
     gl_FragColor = vec4(light, 1.0);
 }`,
@@ -132,7 +134,7 @@ void main() {
      */
     addSky() {
         const material = new THREE.ShaderMaterial({
-            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunAt: { value: SUN_AT.clone().normalize() } },
+            uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunward: { value: SUNWARD } },
             vertexShader: `
                 varying vec3 vDirection;
                 void main() {
@@ -143,12 +145,12 @@ void main() {
             fragmentShader: `
                 uniform vec3 top;
                 uniform vec3 horizon;
-                uniform vec3 sunAt;
+                uniform vec3 sunward;
                 varying vec3 vDirection;
                 void main() {
                     vec3 to = normalize(vDirection);
                     vec3 above = mix(horizon, top, pow(max(to.y, 0.0), 0.6));
-                    above += horizon * 0.5 * pow(max(dot(to, sunAt), 0.0), 8.0);
+                    above += horizon * 0.5 * pow(max(dot(to, sunward), 0.0), 8.0);
                     gl_FragColor = vec4(mix(above, vec3(0.0), smoothstep(0.0, 0.3, -to.y)), 1.0);
                 }`,
             side: THREE.BackSide,
@@ -179,21 +181,29 @@ void main() {
         this.hemi.intensity = mood.ambient;
         this.sun.intensity = mood.sun;
         this.fill.intensity = mood.fill;
-        this.scene.environmentIntensity = mood.dwarves;
+        this.figureLight = mood.dwarves;
         // Dark red is a dark colour: the dragon needs more of the figures' light than the dwarves to stand
         // out from the ground. Its material cannot hold this light, since the card pictures use it too.
         this.dragon.model.traverse((o) => {
             if (!o.isMesh) return;
-            o.onBeforeRender = () => (this.scene.environmentIntensity = mood.dragon);
-            o.onAfterRender = () => (this.scene.environmentIntensity = mood.dwarves);
+            const { dwarves, dragon } = mood;
+            let before = dwarves;
+            o.onBeforeRender = () => {
+                before = this.scene.environmentIntensity;
+                this.scene.environmentIntensity = (before * dragon) / dwarves;
+            };
+            o.onAfterRender = () => (this.scene.environmentIntensity = before);
         });
+        this.animateLight();
     },
 
     /** Lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
         this.mist.time = this.time;
         const { position } = this.fireLight;
-        this.fireLight.intensity = FIRE_STRENGTH * this.fire.glow(position);
+        const glow = this.fire.glow(position);
         position.y = Math.max(position.y, FIRE_HEIGHT);
+        this.fireLight.intensity = FIRE_STRENGTH * glow;
+        this.scene.environmentIntensity = this.figureLight * (1 - FIRE_GLARE * glow);
     },
 };

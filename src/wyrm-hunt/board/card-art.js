@@ -4,10 +4,19 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
-import { CARD_SKIES, MOODS, RIM, SUN } from "./palette.js";
+import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 
-/** How much of the figures' light falls on the place behind them, so that they stand out from it as they do on the board. */
-const BACKDROP_LIGHT = 0.35;
+/** How much of the light on the dwarves falls on the place behind them, and how much on the dark dragon: so both stand out from it as they do on the board. */
+const BACKDROP_LIGHT = 0.28;
+const DRAGON_LIGHT = 1.9;
+
+/** Draws the scene with its lights `strength` times as bright. */
+function renderLit(r, scene, cam, strength) {
+    const lights = scene.children.filter((o) => o.isLight);
+    for (const light of lights) light.intensity *= strength;
+    r.render(scene, cam);
+    for (const light of lights) light.intensity /= strength;
+}
 
 export const cardArtMethods = {
     /** Bakes the remaining pictures one at a time between frames, then tells the game. */
@@ -43,7 +52,7 @@ export const cardArtMethods = {
         scene.add(new THREE.HemisphereLight(MOODS.light.sky, MOODS.light.ground, 1.5));
         const key = new THREE.DirectionalLight(SUN, 2.8);
         key.position.set(-3, 5, 5);
-        const rim = new THREE.DirectionalLight(RIM, 2.4);
+        const rim = new THREE.DirectionalLight(SKYLIGHT, 2.4);
         rim.position.set(4, 3, -5);
         scene.add(key, rim);
         const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
@@ -89,7 +98,10 @@ export const cardArtMethods = {
             geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
             geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
             const material = new THREE.PointsMaterial({ map: fireTexture(), size: 0.75, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-            return new THREE.Points(geo, material);
+            // the flames light the ground under them and the dragon behind them
+            const glow = new THREE.PointLight(FIRE, 14, 4);
+            glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
+            return new THREE.Points(geo, material).add(glow);
         };
         const breathing = () => {
             const d = dragon("breathe", 1.0);
@@ -176,20 +188,21 @@ export const cardArtMethods = {
         if (close) closeOnMouth(group, cam);
         else if (!side) fitToOutline(r, scene, cam, centre, w, h);
         // first the figures alone, to outline them; then the backdrop behind them
-        r.render(scene, cam);
+        renderLit(r, scene, cam, dragonSide ? DRAGON_LIGHT : 1);
         const figures = document.createElement("canvas");
         figures.width = w;
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
         const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
+        // the glow of the dragon's fire falls on the ground too
+        const glows = [];
+        group.traverse((o) => o.isLight && glows.push(o));
+        if (glows.length) backdrop.add(...glows);
         scene.add(backdrop);
         scene.background = backdrop.userData.sky;
         // the figures already have their picture: only what stands behind them gets darker
-        const lights = scene.children.filter((o) => o.isLight);
-        for (const light of lights) light.intensity *= BACKDROP_LIGHT;
-        r.render(scene, cam);
-        for (const light of lights) light.intensity /= BACKDROP_LIGHT;
+        renderLit(r, scene, cam, BACKDROP_LIGHT);
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");
