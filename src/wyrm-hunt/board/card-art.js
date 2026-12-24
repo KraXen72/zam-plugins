@@ -7,7 +7,7 @@ import { fireTexture } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 
 /** How bright the light on the dragon is, next to the light on the dwarves: its dark red needs more to stand out. */
-const DRAGON_LIGHT = 1.9;
+const DRAGON_LIGHT = 1.65;
 /** How bright the light on the place behind the figures is, next to the light on the dwarves. */
 const BACKDROP_LIGHT = 0.28;
 

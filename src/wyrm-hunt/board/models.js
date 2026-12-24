@@ -630,7 +630,7 @@ normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * h
             `#ifdef USE_ENVMAP
 vec3 hOwn = reflectedLight.indirectDiffuse;
 float hLight = max(hOwn.r, max(hOwn.g, hOwn.b)) / max(1e-3, envMapIntensity * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
-outgoingLight += (hOwn + reflectedLight.indirectSpecular) * (4.3 / (1.0 + 2.2 * hLight) - 1.0);
+outgoingLight += (hOwn + reflectedLight.indirectSpecular) * (2.3 / (1.0 + 1.9 * hLight) - 1.0);
 #endif
 #include <opaque_fragment>`,
         );
