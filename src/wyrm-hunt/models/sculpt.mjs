@@ -26,19 +26,19 @@ const joint = Object.fromEntries(bones.map((b) => [b.name, b.at]));
 // ---- colours -------------------------------------------------------------------------------
 
 const rgb = (hex) => new THREE.Color(hex).toArray();
-const HIDE = rgb("#822b19");
-const HIDE_DARK = rgb("#3f1b14");
-const HIDE_BACK = rgb("#4a1f16");
-const HIDE_PALE = rgb("#8c5136");
+const HIDE = rgb("#8b2f1c");
+const HIDE_DARK = rgb("#3d1b15");
+const HIDE_BACK = rgb("#532419");
+const HIDE_PALE = rgb("#8f5338");
 const SCUTE = rgb("#988159");
 const SCUTE_DARK = rgb("#5f4837");
 const PLATE = rgb("#3a1e17");
 const PLATE_EDGE = rgb("#775a40");
-const SPIKE = rgb("#602315");
+const SPIKE = rgb("#662618");
 const SPIKE_EDGE = rgb("#7d583f");
 const SPIKE_TIP = rgb("#2a1f1c");
 /** Bare horn, where the end of a spike has worn down. */
-const HORN_WORN = rgb("#8f7f66");
+const HORN_WORN = rgb("#96826a");
 const EYE_RIM = rgb("#7a3a10");
 const IRIS = rgb("#ffc44d");
 const IVORY = rgb("#c9b88f");
@@ -46,13 +46,13 @@ const IVORY_ROOT = rgb("#5e472c");
 const TOOTH = rgb("#a88e58");
 const MOUTH = rgb("#4a1016");
 const TONGUE = rgb("#8f3b42");
-const SKIN = rgb("#5a1e14");
-const SKIN_THIN = rgb("#803b22");
-const SKIN_DARK = rgb("#2d140f");
-/** Healed skin, and the raw groove down its middle. */
-const SCAR = rgb("#8f604c");
-const SCAR_DEEP = rgb("#3a1410");
-const MUD = rgb("#53442f");
+const SKIN = rgb("#602116");
+const SKIN_THIN = rgb("#8a4027");
+const SKIN_DARK = rgb("#311510");
+/** The bare groove of an old scar, and the skin that healed along its edges. */
+const SCAR = rgb("#5a2a21");
+const SCAR_EDGE = rgb("#99624c");
+const MUD = rgb("#51422f");
 const SOOT = rgb("#271b18");
 const PUPIL = rgb("#120606");
 
@@ -413,25 +413,26 @@ function covered(p) {
 
 /** The cuts that healed, on one side or the other: the points each runs through (near the skin is near enough), and half its width at its widest. */
 const SCARS = [
-    // the rake of a claw over the left shoulder
-    { through: [[15.5, 1, 30.5], [16.5, 7, 26.5], [18.5, 7, 20]], width: 1.2 },
-    { through: [[18.2, 1, 30], [19.5, 7, 25.5], [21.7, 7, 19]], width: 1.6 },
-    { through: [[21.2, 2, 28], [22.8, 7, 24], [24.6, 7, 18.5]], width: 1.2 },
+    // the rake of a claw over the left upper arm; its middle cut has a gap
+    { through: [[14, 0, 31.5], [15.5, 7, 27], [17.5, 7.5, 20.5]], width: 0.7 },
+    { through: [[17, -1.5, 30.5], [18.5, 5, 28.5], [19.3, 7, 26]], width: 0.65 },
+    { through: [[19.8, 7.5, 24], [21, 7.5, 21], [21.8, 6, 17]], width: 0.6 },
+    { through: [[21.4, 0, 28.5], [22.6, 6, 25.5], [24, 7.5, 20.5]], width: 0.7 },
     // along the right forearm
-    { through: [[-35, 7, 27], [-42, 8, 29], [-51, 3, 34]], width: 1.5 },
+    { through: [[-35, 7, 27], [-42, 8, 29], [-51, 3, 34]], width: 0.8 },
     // down the right haunch, and beside the plates on the right of the back
-    { through: [[-9, 2, 9], [-11, -5, 6], [-10, -13, 1]], width: 1.7 },
-    { through: [[-9, 0, 2.5], [-10.5, -5, 0], [-9, -10, -3]], width: 1.1 },
-    { through: [[-4.6, 4, 23], [-6.4, 2, 16], [-5.4, 2, 8]], width: 1.5 },
+    { through: [[-9, -5, 9], [-11, -9, 6], [-9.5, -16, 2]], width: 0.85 },
+    { through: [[-9.5, -5, 3], [-10.5, -8.5, 1], [-9.5, -13, -1]], width: 0.65 },
+    { through: [[-4.8, 5, 28], [-7, 3, 21], [-5.6, 2.6, 14]], width: 0.85 },
     // across the right of the neck
-    { through: [[-3.8, 10, 40], [-6, 5, 43], [-5, 1, 46]], width: 1.4 },
-    { through: [[-4, 6.5, 37], [-6.5, 1, 40], [-5, -3, 43]], width: 1.1 },
+    { through: [[-3.8, 10, 40], [-6, 5, 43], [-5, 1, 46]], width: 0.9 },
+    { through: [[-4, 6.5, 37], [-6.5, 1, 40], [-5, -3, 43]], width: 0.75 },
     // over the bridge of the nose, and on the right cheek
-    { through: [[-3.4, 17.8, 62.5], [0, 21, 65.5], [3.4, 17.6, 68.6]], width: 0.8 },
-    { through: [[-6, 18.5, 52], [-6, 15.5, 56], [-4.4, 14.8, 60]], width: 0.75 },
+    { through: [[-3.4, 17.8, 62.5], [0, 21, 65.5], [3.4, 17.6, 68.6]], width: 0.75 },
+    { through: [[-6, 18.5, 52], [-6, 15.5, 56], [-4.4, 14.8, 60]], width: 0.65 },
     // on the rump and on the tail
-    { through: [[3.8, 3.5, 2], [6, 2, -3], [5, -0.5, -8]], width: 1.5 },
-    { through: [[-2.6, 0.5, -19], [-3.8, -0.8, -24], [-3.2, -2.4, -29]], width: 1.0 },
+    { through: [[3.8, 3.5, 2], [6, 2, -3], [5, -0.5, -8]], width: 0.8 },
+    { through: [[-2.6, 0.5, -19], [-3.8, -0.8, -24], [-3.2, -2.4, -29]], width: 0.8 },
 ].map(({ through, width }) => ({ width, line: spline(through, 3).map(onSkin) }));
 /** Where bolts went in: a pucker each, and how wide it is. */
 const BOLT_SCARS = [
@@ -455,9 +456,9 @@ function scarDistance(p) {
 }
 
 /** A scar from its edge to its middle: how far out (of its half width), how high it stands on the skin, its colour (none: the hide's), and how scaly it is. */
-const SCAR_EDGE = [1, -0.12, null, 1];
-const SCAR_LIP = [0.5, 0.28, SCAR, 0.5];
-const SCAR_GROOVE = [0, 0.06, SCAR_DEEP, 0.3];
+const SCAR_OUTSIDE = [1, -0.12, null, 1];
+const SCAR_LIP = [0.72, 0.24, SCAR_EDGE, 0.5];
+const SCAR_GROOVE = [0, 0.05, SCAR, 0.25];
 
 /** The point of a scar that lies at `p` moved by `aside`, given its row of the profile above. */
 function scarPoint(p, aside, height, colour, scaly) {
@@ -467,17 +468,17 @@ function scarPoint(p, aside, height, colour, scaly) {
     return { p: add(at, scale(n, height)), colour: colour ? scale(colour, tone) : hideColour(at, n), scaly, weights: bodyWeights(at) };
 }
 
-/** Raised, bare scar tissue that breaks through the scales. */
+/** Shallow, bare grooves that break through the scales. */
 function addScars() {
     for (const { line, width } of SCARS) {
         const rows = line.map((p, i) => {
             const ahead = normalize(sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]));
             const across = normalize(cross(gradient(body, p), ahead));
             // thin at its ends and uneven along the way
-            const wide = width * (0.2 + 0.8 * Math.sin((i / (line.length - 1)) * Math.PI) ** 0.7) * (0.5 + 0.7 * noise(scale(p, 1.3)));
+            const wide = width * (0.2 + 0.8 * Math.sin((i / (line.length - 1)) * Math.PI) ** 0.9) * (0.6 + 0.6 * noise(scale(p, 1.3)));
             const strays = 0.7 * (noise(scale(p, 0.8)) - 0.5) * width;
             const point = (side, [out, height, colour, scaly]) => scarPoint(p, scale(across, side * out * wide + strays), height, colour, scaly);
-            return [point(-1, SCAR_EDGE), point(-1, SCAR_LIP), point(1, SCAR_GROOVE), point(1, SCAR_LIP), point(1, SCAR_EDGE)];
+            return [point(-1, SCAR_OUTSIDE), point(-1, SCAR_LIP), point(1, SCAR_GROOVE), point(1, SCAR_LIP), point(1, SCAR_OUTSIDE)];
         });
         addGrid(rows, { both: false });
     }
@@ -486,13 +487,13 @@ function addScars() {
         const n = gradient(body, at);
         const across = normalize(cross([0, 1, 0], n));
         const up = cross(n, across);
-        const rows = [SCAR_EDGE, SCAR_LIP].map(([out, height, colour, scaly]) =>
+        const rows = [SCAR_OUTSIDE, SCAR_LIP].map(([out, height, colour, scaly]) =>
             Array.from({ length: around + 1 }, (_, k) => {
                 const turn = (k / around) * Math.PI * 2;
                 return scarPoint(at, scale(add(scale(across, Math.cos(turn)), scale(up, Math.sin(turn))), size * out), height, colour, scaly);
             }),
         );
-        rows.push(rows[0].map(() => scarPoint(at, [0, 0, 0], 0.05, SCAR_DEEP, 0)));
+        rows.push(rows[0].map(() => scarPoint(at, [0, 0, 0], ...SCAR_GROOVE.slice(1))));
         addGrid(rows, { both: false });
     }
 }
@@ -503,16 +504,16 @@ function addScars() {
 function hideColour(p, n) {
     const x = Math.abs(p[0]);
     const patches = noise(scale(p, 0.22)) * 0.6 + noise(scale(p, 0.55)) * 0.4;
-    let colour = mix(HIDE, HIDE_DARK, smoothstep(0.42, 0.75, patches) * 0.75);
+    let colour = mix(HIDE, HIDE_DARK, smoothstep(0.42, 0.68, patches) * 0.85);
     // darker along the back and the outside of the limbs, paler below
     colour = mix(colour, HIDE_BACK, smoothstep(0.35, 0.95, n[1]) * 0.6);
     colour = mix(colour, HIDE_PALE, smoothstep(0.2, 0.9, -n[1]) * 0.45);
-    // dried mud on the feet and the hands it walks on, up the legs and along the belly and the tail
+    // dried mud on the feet and the hands it walks on, and along the belly and the tail
     const splashes = noise(add(scale(p, 0.7), [40, 0, 0]));
-    const low = Math.max(smoothstep(-13, -24, p[1]), smoothstep(12, 3, length(sub([x, p[1], p[2]], WRIST))), 0.6 * smoothstep(0.3, 0.9, -n[1]));
-    colour = mix(colour, MUD, 0.8 * low * smoothstep(0.25, 0.6, splashes + 0.3 * low));
+    const low = Math.max(smoothstep(-19, -25, p[1]), smoothstep(8, 3, length(sub([x, p[1], p[2]], WRIST))), 0.6 * smoothstep(0.3, 0.9, -n[1]));
+    colour = mix(colour, MUD, 0.7 * low * smoothstep(0.25, 0.6, splashes + 0.3 * low));
     // round a scar the hide stayed dark
-    colour = mix(colour, HIDE_DARK, 0.6 * smoothstep(3.2, 1.2, scarDistance(p)));
+    colour = mix(colour, HIDE_DARK, 0.5 * smoothstep(2.6, 0.8, scarDistance(p)));
     // under the plates and scutes the skin has their colour, for where they part as the body bends
     const { angle, s } = aroundTrunk(p);
     if (s > SCUTES_END && s < SCUTES_START) colour = mix(colour, mix(SCUTE_DARK, SCUTE, 0.7), smoothstep(0.12, 0, Math.PI - angle - scuteSpread(s)));
@@ -522,14 +523,14 @@ function hideColour(p, n) {
         // dark round the eyes and on the nose, and red inside the mouth
         colour = mix(colour, HIDE_DARK, 0.45 * smoothstep(3.0, 1.4, length(sub([x, p[1], p[2]], [4.3, 19.1, 59.8]))));
         // its own fire has blackened the lips and the nose
-        colour = mix(colour, SOOT, 0.75 * Math.max(smoothstep(67, 72, p[2]), smoothstep(1.6, 0.3, Math.abs(p[1] - lip(p[2]))) * smoothstep(57, 63, p[2])));
+        colour = mix(colour, SOOT, 0.5 * Math.max(smoothstep(70, 72.5, p[2]), smoothstep(1.4, 0.3, Math.abs(p[1] - lip(p[2]))) * smoothstep(57, 63, p[2])));
         if (p[2] > 56.6 && n[1] < -0.45 && p[1] < lip(p[2]) + 1.9) colour = MOUTH;
         if (p[2] > 55.8 && p[2] < 57.4 && n[2] > 0.5 && p[1] < lip(p[2]) + 0.4 && x < 4.6) colour = MOUTH;
         if (nostril([x, p[1], p[2]]) < 0.2) colour = PUPIL;
     }
     // the toes darken towards their claws
     const toes = Math.min(...[...HIND_TOES, ...HAND_TOES].map(([, tip]) => length(sub([x, p[1], p[2]], tip))));
-    return mix(colour, HIDE_DARK, 0.7 * smoothstep(5, 1, toes));
+    return mix(colour, HIDE_DARK, 0.45 * smoothstep(5, 1, toes));
 }
 
 /** Simplifies `surface` (see polygonize) to about `triangles`, and returns its corners and faces. */
@@ -553,7 +554,7 @@ function simplify({ positions, indices }, triangles, keepBorder = false) {
 }
 
 /** Triangles for the head and for the rest of the body, whose skin is much smoother. */
-const HEAD_TRIANGLES = 2300;
+const HEAD_TRIANGLES = 2200;
 const BODY_TRIANGLES = 4600;
 const JAW_TRIANGLES = 520;
 
@@ -725,7 +726,7 @@ function addNeckAndTailSpikes() {
         const tip = add(root, add(scale([0, ahead[2], -ahead[1]], long * 0.75), scale(ahead, -long)));
         return { root, tip, long, bend: scale([0, ahead[2], -ahead[1]], long * 0.12), weights: bodyWeights(root) };
     });
-    spikes.forEach(({ root, tip, long, bend, weights }, i) => addScaleSpike(root, tip, long * 0.24, bend, weights, { upright: true, both: false, broken: i === 3 || i === 7 ? 0.25 : 0 }));
+    spikes.forEach(({ root, tip, long, bend, weights }, i) => addScaleSpike(root, tip, long * 0.24, bend, weights, { upright: true, both: false, broken: i === 3 || i === 7 ? 0.2 : 0 }));
     const lines = spikes.map(({ root, tip, bend, weights }) => curve(root, tip, bend, weights));
     for (let i = 0; i < lines.length - 1; i++) addSkin(lines[i], lines[i + 1], { rows: 2, columns: 3, scoop: 0.35, sag: 0, end: 0.6, both: false });
 
@@ -762,7 +763,7 @@ function addScaleSpike(root, tip, width, bend, weights, { upright = false, both 
     addTube(
         points,
         (t) => width * (t * end < 0.25 ? 0.75 + t * end : 1.33 * (1 - t * end) ** 0.8),
-        (t) => mix(mix(SPIKE, SPIKE_TIP, smoothstep(0.3, 0.7, t)), HORN_WORN, smoothstep(0.55, 1, t) * (0.55 + 0.45 * noise(scale(tip, 1.7)))),
+        (t) => mix(mix(SPIKE, SPIKE_TIP, smoothstep(0.3, 0.7, t)), HORN_WORN, broken ? smoothstep(0.7, 0.85, t) : 0.6 * smoothstep(0.75, 1, t)),
         () => weights,
         { sides, squash: upright ? [flat, 1] : [1, flat], both, side },
     );
@@ -792,7 +793,7 @@ function addCrown() {
         [2.14, 6.8, 0.55],
     ].map(([angle, long, flare]) => spike(angle, 51.2, long, flare));
     // old fights snapped a few of their ends off
-    const BROKEN = { 1: [0, 0.16, 0, 0, 0.2], "-1": [0, 0, 0.18, 0, 0] };
+    const BROKEN = { 1: [0, 0.1, 0, 0.14, 0], "-1": [0.1, 0, 0.13, 0, 0] };
     for (const side of [1, -1])
         rim.forEach(({ root, tip, long, bend }, i) => addScaleSpike(root, tip, 0.45 + long * 0.075, bend, head, { upright: true, side, flat: 0.6, steps: 6, broken: BROKEN[side][i] }));
     const lines = rim.map(({ root, tip, bend }) => curve(root, tip, bend, head));
@@ -965,7 +966,7 @@ const STRUTS = [
     /** How far along it its rings of corners lie: closest where it bends most, on its second bone. */
     const rings = [0];
     lengths.forEach((long, i) => {
-        const count = lengths.length === 3 && i === 1 ? 5 : 3;
+        const count = lengths.length === 3 && i === 1 ? 6 : 3;
         const from = rings[rings.length - 1];
         for (let k = 1; k <= count; k++) rings.push(from + ((long / total) * k) / count);
     });
@@ -1014,7 +1015,7 @@ function addSkin(a, b, { rows = 8, columns = 6, scoop = 0.2, sag = 0.9, end = SK
 }
 
 /** How long (units) the edges of the triangles along a tear may be. */
-const TEAR_DETAIL = 2.6;
+const TEAR_DETAIL = 2.75;
 
 /**
  * Cuts a sheet of triangles to where `left` is positive. The sheet's corners are `places` ([r, v],
@@ -1029,9 +1030,9 @@ function tear(places, faces, at, left) {
         const [a, b, c] = face.map((i) => places[i]);
         let some = false;
         let none = false;
-        for (let i = 0; i <= 8; i++)
-            for (let k = 0; k <= 8 - i; k++) {
-                const [x, y] = [i / 8, k / 8];
+        for (let i = 0; i <= 12; i++)
+            for (let k = 0; k <= 12 - i; k++) {
+                const [x, y] = [i / 12, k / 12];
                 if (left(...[0, 1].map((n) => a[n] + (b[n] - a[n]) * x + (c[n] - a[n]) * y)) > 0) some = true;
                 else none = true;
             }
@@ -1118,7 +1119,7 @@ function wear(seed, { rips = [], holes = [] }) {
         let left = 1 - frayed * Math.sin(v * Math.PI) ** 0.5 - r;
         for (const [at, wide, deep, lean] of rips) {
             const inside = 1 - Math.abs(v - at - lean * (1 - r)) / (wide * (0.8 + 0.4 * noise([r * 14, seed, at * 9])));
-            if (inside > 0) left = Math.min(left, 1 - deep * inside ** 0.7 - r);
+            if (inside > 0) left = Math.min(left, 1 - deep * inside ** 1.1 - r);
         }
         for (const [atR, atV, sizeR, sizeV] of holes) {
             const [x, y] = [(r - atR) / sizeR, (v - atV) / sizeV];
@@ -1132,17 +1133,17 @@ function wear(seed, { rips = [], holes = [] }) {
 /** What the skin between each two struts has been through, from the leading edge in: on the left wing and on the right. */
 const WING_WEAR = {
     1: [
-        { rips: [[0.3, 0.09, 0.2, 0.1], [0.68, 0.06, 0.12, -0.1]], holes: [[0.7, 0.55, 0.035, 0.07]] },
-        { rips: [[0.22, 0.05, 0.1, 0], [0.55, 0.1, 0.34, 0.15]], holes: [[0.66, 0.3, 0.04, 0.08], [0.82, 0.8, 0.02, 0.045]] },
-        { rips: [[0.4, 0.07, 0.16, -0.2], [0.78, 0.08, 0.22, 0]], holes: [[0.72, 0.5, 0.03, 0.05]] },
-        { rips: [[0.25, 0.05, 0.14, 0.1], [0.6, 0.07, 0.26, -0.1]], holes: [[0.74, 0.33, 0.035, 0.045], [0.84, 0.82, 0.03, 0.03]] },
+        { rips: [[0.3, 0.09, 0.2, 0.1], [0.68, 0.06, 0.12, -0.1]], holes: [[0.7, 0.55, 0.039, 0.077]] },
+        { rips: [[0.22, 0.05, 0.1, 0], [0.55, 0.1, 0.34, 0.15]], holes: [[0.66, 0.3, 0.044, 0.088], [0.82, 0.8, 0.022, 0.049]] },
+        { rips: [[0.4, 0.07, 0.16, -0.2], [0.78, 0.08, 0.22, 0]], holes: [[0.72, 0.5, 0.033, 0.055]] },
+        { rips: [[0.24, 0.05, 0.24, 0.1], [0.66, 0.07, 0.32, 0]], holes: [[0.74, 0.36, 0.039, 0.049]] },
         { rips: [[0.5, 0.1, 0.22, 0]] },
     ],
     "-1": [
-        { rips: [[0.45, 0.1, 0.28, -0.1], [0.8, 0.05, 0.1, 0]], holes: [[0.78, 0.2, 0.03, 0.07]] },
-        { rips: [[0.35, 0.07, 0.16, 0.1], [0.72, 0.07, 0.2, -0.1]], holes: [[0.7, 0.5, 0.045, 0.09]] },
-        { rips: [[0.3, 0.09, 0.32, 0.1], [0.66, 0.05, 0.12, 0]], holes: [[0.76, 0.76, 0.03, 0.06], [0.62, 0.55, 0.022, 0.04]] },
-        { rips: [[0.3, 0.05, 0.12, 0.1], [0.56, 0.08, 0.24, -0.1]], holes: [[0.7, 0.3, 0.035, 0.045]] },
+        { rips: [[0.45, 0.1, 0.28, -0.1], [0.8, 0.05, 0.1, 0]], holes: [[0.78, 0.2, 0.033, 0.077]] },
+        { rips: [[0.35, 0.07, 0.16, 0.1], [0.72, 0.07, 0.2, -0.1]], holes: [[0.7, 0.5, 0.049, 0.099]] },
+        { rips: [[0.3, 0.09, 0.32, 0.1], [0.66, 0.05, 0.12, 0]], holes: [[0.76, 0.76, 0.033, 0.066], [0.62, 0.55, 0.024, 0.044]] },
+        { rips: [[0.68, 0.07, 0.3, 0], [0.3, 0.05, 0.12, 0]], holes: [[0.76, 0.42, 0.036, 0.045]] },
         { rips: [[0.35, 0.08, 0.15, 0], [0.72, 0.08, 0.2, 0]] },
     ],
 };
@@ -1158,8 +1159,8 @@ function addWings() {
             (t) => strut.radius * lerp(1, 0.32, strut.rings[ring(t)]),
             (t) => {
                 const far = strut.rings[ring(t)];
-                const worn = mix(mix(mix(HIDE, HIDE_DARK, 0.65), MUD, 0.6 * smoothstep(0.3, 0, far)), SPIKE_TIP, smoothstep(0.7, 0.9, far));
-                return mix(worn, HORN_WORN, 0.7 * smoothstep(0.9, 1, far));
+                const skin = mix(mix(HIDE, HIDE_DARK, 0.45), MUD, 0.4 * smoothstep(0.3, 0, far));
+                return mix(skin, HORN_WORN, 0.8 * smoothstep(0.9, 1, far));
             },
             (t) => points[ring(t)].weights,
             { sides: 5, scaly: 0.7 },

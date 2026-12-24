@@ -4,7 +4,7 @@
 
 | File | Contents |
 | --- | --- |
-| `sculpt.mjs` | The dragon: its body, head, spikes, plates and wings, their colours, and which bones move them. |
+| `sculpt.mjs` | The dragon: its body, head, spikes, plates, scars and torn wings, their colours, and which bones move them. |
 | `field.mjs` | The sculpting tools: soft shapes that melt into each other, and the mesher that turns them into triangles. |
 | `skeleton.json` | The bones in the pose the dragon is sculpted in. The clips in `../anim/` pose these bones, so their names and places must stay. |
 
