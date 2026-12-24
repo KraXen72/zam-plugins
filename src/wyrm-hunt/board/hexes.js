@@ -7,7 +7,7 @@ import { AXIS_Y, BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from ".
 /** How far the middle of a hex is from its edges. */
 const APOTHEM = SQRT3 / 2;
 /** How far from the edge a hex without a glow is painted: as far as its line shows. */
-const LINE_REACH = 0.16;
+const LINE_REACH = 0.08;
 /** Seconds in which a glow comes up or dies down to about a third of the way. */
 const FADE = 0.05;
 
@@ -96,7 +96,8 @@ void main() {
 	float off = abs( outer ? vIn - 0.026 + wander : vIn + wander * vSide );
 	float width = ( outer ? 0.02 : 0.013 ) * ( 0.6 + 0.8 * wear );
 	float rest = line( off, width, pixel ) * ( 0.25 + 0.1 * wear ) * ( 0.65 + 0.6 * grit );
-	rest += 0.05 * exp( - off / 0.05 );
+	float near = max( 0.0, 1.0 - vIn / ${LINE_REACH.toFixed(2)} );
+	rest += 0.05 * near * near;
 	lay( lineColour, rest * ( outer ? 1.25 : 1.0 ), 1.0 );
 
 	// the glows lie on uneven ground
@@ -142,8 +143,8 @@ export const hexMethods = {
             depthWrite: false,
         });
         this.hexes = new THREE.Mesh(hexBands(tiles), material);
-        // over the figures' shadows
-        this.hexes.renderOrder = 2;
+        // on the ground, under the figures' shadows
+        this.hexes.renderOrder = 0.75;
         this.scene.add(this.hexes);
     },
 
