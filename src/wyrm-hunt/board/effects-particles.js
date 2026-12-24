@@ -33,10 +33,10 @@ export const PARTICLES = {
     ember: { shape: GLOW, colours: ["#ff9a40", "#ff7a2a"], size: [0.02, 0.04], grows: 0.5, life: [0.4, 0.8], gravity: -0.5, drag: 1.2, spin: 0, alpha: 4 },
     flash: { shape: GLOW, colours: ["#ffcf8a"], size: [0.2, 0.24], grows: 1.5, life: [0.11, 0.13], gravity: 0, drag: 0, spin: 0, alpha: 2.4 },
     splinter: { shape: SPLINTER, colours: ["#b98f5c", "#8f683d", "#d0ad7a"], size: [0.05, 0.1], grows: 1, life: [1.1, 1.9], gravity: 7, drag: 0.7, bounces: 0.35, spin: 19, alpha: 1 },
-    stone: { shape: STONE, colours: [VALLEY.stoneColour, VALLEY.mudLight, "#b3aa9b"], size: [0.022, 0.05], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
+    stone: { shape: STONE, colours: [VALLEY.stoneColour, "#aaa193", "#c2b9a9"], size: [0.022, 0.05], grows: 1, life: [1.1, 2.1], gravity: 8, drag: 0.3, bounces: 0.42, spin: 9, alpha: 1 },
     blood: { shape: DROP, colours: ["#5a0b08", "#430705", "#6e120c"], size: [0.012, 0.024], grows: 1, life: [0.7, 1.5], gravity: 8.5, drag: 0.4, bounces: 0, spin: 0, alpha: 1 },
     scale: { shape: SCALE, colours: ["#a8422a", "#7c2a1c", "#c26a44"], size: [0.036, 0.065], grows: 1, life: [1, 1.8], gravity: 6.5, drag: 1.1, bounces: 0.3, spin: 15, alpha: 1 },
-    scrap: { shape: SCRAP, colours: ["#8a4a36", "#5a3025", "#a06a4e"], size: [0.055, 0.11], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
+    scrap: { shape: SCRAP, colours: ["#8a4a36", "#5a3025", "#a06a4e"], size: [0.045, 0.09], grows: 1, life: [0.9, 1.6], gravity: 4.4, drag: 2.2, bounces: 0.15, spin: 11, alpha: 1 },
 };
 for (const kind of Object.values(PARTICLES)) kind.colours = kind.colours.map((colour) => new THREE.Color(colour).toArray());
 
@@ -184,7 +184,12 @@ varying float vAge;
 varying float vFacing;
 void main() {
 	float shape = form.x;
-	vec4 seen = viewMatrix * vec4( place.xyz, 1.0 );
+	vec3 at = place.xyz;
+	// how steeply the camera looks down on it
+	float down = clamp( normalize( cameraPosition - at ).y, 0.0, 1.0 );
+	// seen from the side, a puff stands on the ground
+	if ( shape == ${PUFF}.0 ) at.y += 0.65 * place.w * ( 1.0 - down );
+	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	vec2 wide = vec2( place.w );
 	float turn = motion.w;
 	vFacing = abs( cos( form.z ) );
@@ -196,7 +201,7 @@ void main() {
 		wide.x += ${STREAK} * far;
 	} else if ( shape != ${PUFF}.0 ) {
 		// tumbling, it shows its edge and its face in turn
-		wide.y *= ( shape == ${SPLINTER}.0 ? 0.2 : shape == ${SCRAP}.0 ? 0.42 : 0.8 ) * mix( 0.4, 1.0, vFacing );
+		wide.y *= ( shape == ${SPLINTER}.0 ? 0.2 : shape == ${SCRAP}.0 ? 0.42 : 0.8 ) * mix( shape == ${STONE}.0 ? 0.8 : 0.4, 1.0, vFacing );
 	}
 	if ( shape != ${PUFF}.0 ) wide = max( wide, vec2( ${LEAST_PIXELS} * pixel * - seen.z ) * min( 1.0, place.w * 90.0 ) );
 	float c = cos( turn );
@@ -214,7 +219,7 @@ void main() {
 	${drawOver(0.12)}
 	// the ground would cut a puff off along a straight line
 	if ( shape == ${PUFF}.0 ) {
-		vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ( 0.1 + 0.9 * place.w ) / length( seen.xyz ) ), 1.0 );
+		vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ( 0.1 + 0.8 * place.w / max( down, 0.3 ) ) / length( seen.xyz ) ), 1.0 );
 		gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 	}
 }`,

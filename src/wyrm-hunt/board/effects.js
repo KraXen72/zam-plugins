@@ -108,7 +108,7 @@ export const IMPACTS = {
     ],
     /** Its dead body slams into the ground: this much under its chest, and under its hips. */
     slams: [
-        { kind: dust, count: 20, ring: 0.6, speed: [1.1, 3], up: [0.05, 0.5], spread: 0.4, larger: 1.6 },
+        { kind: dust, count: 18, ring: 0.65, speed: [1.2, 3], up: [0.05, 0.4], spread: 0.4, larger: 1.3 },
         { kind: stone, count: 12, ring: 0.5, speed: [0.7, 2.2], up: [1, 2.6], spread: 0.4, larger: 1.2 },
     ],
     /** Its head comes down after it. */

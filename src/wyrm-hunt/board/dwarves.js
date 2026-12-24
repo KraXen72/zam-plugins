@@ -32,6 +32,9 @@ const TURN_STEPS = 0.6;
 const GAZE_YAW = 0.8;
 const GAZE_UP = 0.6;
 const GAZE_DOWN = -0.25;
+// scratch points for that, which happens in every frame
+const GAZE = new THREE.Vector3();
+const HEAD = new THREE.Vector3();
 // striking, he leaps in LEAP_HEIGHT high, starting LEAP_START seconds in and landing just before the
 // blow does; he hops back in HOP_TIME seconds, sooner off the dragon's guard than after a wound
 const LEAP_START = 0.14;
@@ -865,7 +868,7 @@ export const dwarfMethods = {
         let yaw = 0;
         let up = 0;
         if (free) {
-            const to = this.dragon.bones.SkullControl.getWorldPosition(new THREE.Vector3()).sub(d.bones.head.getWorldPosition(new THREE.Vector3()));
+            const to = this.dragon.bones.SkullControl.getWorldPosition(GAZE).sub(d.bones.head.getWorldPosition(HEAD));
             yaw = THREE.MathUtils.clamp(angleBetween(d.root.rotation.y, Math.atan2(to.x, to.z)), -GAZE_YAW, GAZE_YAW);
             up = THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), GAZE_DOWN, GAZE_UP);
         }
@@ -876,7 +879,7 @@ export const dwarfMethods = {
         if (Math.abs(gaze.yaw) + Math.abs(gaze.up) < 0.005) return;
 
         this.layer(d, "chest", "head");
-        const across = new THREE.Vector3(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
+        const across = GAZE.set(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
         rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw * gaze.chest);
         rotateWorld(d.bones.chest, across, -0.2 * gaze.up * gaze.chest);
         rotateWorld(d.bones.head, AXIS_Y, 0.6 * gaze.yaw);
