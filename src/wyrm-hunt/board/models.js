@@ -532,17 +532,6 @@ const DWARF_PARTS = [
     ],
 ];
 
-/**
- * How each dwarf strikes: the Archer swings his crossbow like a club, the Warden chops, and the
- * Netter brings both axes down. `raise` is when in the clip the weapon is drawn back, and
- * `lands` when it strikes.
- */
-export const DWARF_STRIKES = [
-    { clip: "2H_Melee_Attack_Slice", raise: 0.3, lands: 0.45 },
-    { clip: "1H_Melee_Attack_Chop", raise: 0.42, lands: 0.62 },
-    { clip: "Dualwield_Melee_Attack_Slice", raise: 0.42, lands: 0.6 },
-];
-
 /** The idle stance per dwarf: the Archer holds his crossbow in both hands, like a rifle. */
 export const DWARF_IDLE = ["2H_Melee_Idle", "Idle", "Idle"];
 

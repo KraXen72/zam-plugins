@@ -4,18 +4,16 @@
 import * as THREE from "three";
 import { AREAS } from "../rules.js";
 import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
+import { strikeReach } from "../anim/strikes.js";
 import { DRAGON_BLOWS, FLIGHT_TIME, walkTime } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";
 import { DWARF_HEIGHT } from "./models.js";
-import { DRAGON_SIDE, DWARVES_SIDE } from "./geometry.js";
+import { DRAGON_SIDE, DWARVES_SIDE, angleBetween, yawTowards } from "./geometry.js";
 
 // seconds from the start of the Netter's throw until the net leaves his hand
 const NET_RELEASE = 0.7;
-// seconds from the start of a dwarf's strike until his weapon lands, and how far he leaps in: up
-// to the dragon's chest, or only to the wings it guards with
+// seconds from the start of a dwarf's strike until his weapon lands
 const STRIKE_LANDS = 0.5;
-const STRIKE_REACH = 0.5;
-const STRIKE_REACH_GUARDED = 0.22;
 // seconds until the Archer looses his bolt, sooner when he has taken aim already
 const CROSSBOW_LOOSE = 0.55;
 const CROSSBOW_LOOSE_AIMED = 0.1;
@@ -180,7 +178,7 @@ export const playMethods = {
             if (attack.k !== "crossbow") {
                 // he leaps in at the dragon as he swings, so the blow reaches it
                 this.swingDwarf(i, STRIKE_LANDS);
-                this.lungeDwarf(i, guarded ? STRIKE_REACH_GUARDED : STRIKE_REACH, STRIKE_LANDS, guarded);
+                this.lungeDwarf(i, this.reachToDragon(i, attack, guarded, STRIKE_LANDS), STRIKE_LANDS, guarded);
             } else {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
                 const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
@@ -191,6 +189,17 @@ export const playMethods = {
         }
         if (attack.k !== "crossbow") return STRIKE_LANDS;
         return (aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE) + BOLT_FLIGHT;
+    },
+
+    /** How far dwarf i leaps in and turns ({ reach, turn }) so that his strike lands on the dragon in `lands` seconds: on its hide, or on the wings it guards with. */
+    reachToDragon(i, attack, guarded, lands) {
+        const D = this.dragon;
+        const at = D.figure.position;
+        const facing = guarded ? yawTowards(at, this.attackerPosition(attack)) : D.targetYaw;
+        const side = angleBetween(facing, yawTowards(at, this.dwarves[i].figure.position));
+        if (guarded) return strikeReach(i, "guard", GUARD_COVERED, side);
+        const clip = this.isNetOn() ? "netted" : "idle";
+        return strikeReach(i, clip, D.actions[clip].time + lands, side);
     },
 
     /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */

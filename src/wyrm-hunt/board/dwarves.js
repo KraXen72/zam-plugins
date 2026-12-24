@@ -2,7 +2,7 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
+import { DWARF_IDLE, DWARF_SHIELD, DWARF_HEIGHT, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
 import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
 import { figureStep, makeRestable } from "./pacing.js";
 import { Blender } from "../anim/blend.js";
@@ -10,6 +10,7 @@ import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
 import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
 import { readClip } from "../anim/recording.js";
+import { DWARF_STRIKES, stepDown } from "../anim/strikes.js";
 
 // how high his base stands: his feet rest on it
 const BASE_TOP = 0.09;
@@ -33,6 +34,8 @@ const LEAP_START = 0.14;
 const LEAP_HEIGHT = 0.2;
 const HOP_TIME = 0.4;
 const HOP_HEIGHT = 0.1;
+// the pace his strike goes on at once it has landed: the weapon hardly moves until he hops back
+const LANDED_PACE = 0.05;
 // thrown back by a wound: THROWN_AIR seconds off his feet, landing in a crouch he holds for
 // THROWN_CROUCH seconds before he steps back to his place in THROWN_BACK
 const THROWN = 0.32;
@@ -198,8 +201,8 @@ export const dwarfMethods = {
                 turnSpeed: 0,
                 // stepping round to face something (see turnDwarf)
                 stepping: false,
-                // how far his head has turned to the dragon's
-                gaze: { yaw: 0, up: 0 },
+                // how far his head has turned to the dragon's, and how much his chest turns along
+                gaze: { yaw: 0, up: 0, chest: 1 },
                 dead: false,
                 move: null,
                 label: this.makeLabel("dwarf", info),
@@ -505,28 +508,33 @@ export const dwarfMethods = {
         d.swing = { ...strike, release, pace: Math.min(2.2, Math.max(1, strike.raise / Math.max(0.1, release - this.time))) };
     },
 
-    /** Paces the clip of a swing (see swingDwarf): up to the drawn-back weapon, a hold there, and the blow. */
+    /** Paces the clip of a swing (see swingDwarf): up to the drawn-back weapon, a hold there, and the blow, which stops where it lands. */
     paceSwing(d) {
-        const { clip, raise, release, pace } = d.swing;
+        const { clip, raise, lands, release, pace } = d.swing;
         const action = d.actions[clip];
         if (d.current !== action) {
             d.swing = null;
             return;
         }
-        const waits = this.time < release;
-        if (waits && action.time >= raise) {
-            action.time = raise;
-            action.timeScale = 0;
-        } else action.timeScale = waits ? pace : 1;
+        const swung = this.time - release;
+        if (swung < 0 && action.time < raise) {
+            action.timeScale = pace;
+            return;
+        }
+        // set to the moment, not stepped: in a sixtieth of a second a blow goes a hand's breadth too far
+        const past = swung - (lands - raise);
+        action.time = swung < 0 ? raise : past < 0 ? raise + swung : lands + LANDED_PACE * past;
+        action.timeScale = 0;
     },
 
     /**
-     * Dwarf i leaps in at the dragon, `reach` far, and lands as his blow does, at `hit` seconds;
+     * Dwarf i leaps in at the dragon, `reach` far and turning by `turn` (see strikeReach), and lands
+     * as his blow does, at `hit` seconds;
      * then he hops back to the middle of his hex, at once if the dragon guarded (`guarded`).
      */
-    lungeDwarf(i, reach, hit, guarded) {
+    lungeDwarf(i, { reach, turn }, hit, guarded) {
         const d = this.dwarves[i];
-        d.lunge = { t: 0, reach, hit, toward: this.awayFromDragon(d).negate(), leave: hit + (guarded ? 0.12 : 0.3), hopping: false };
+        d.lunge = { t: 0, reach, turn, hit, toward: this.awayFromDragon(d).negate(), leave: hit + (guarded ? 0.12 : 0.3), hopping: false };
     },
 
     animateDwarves(dt, idleDue) {
@@ -602,7 +610,7 @@ export const dwarfMethods = {
 
     /** Turns dwarf i towards where he runs, or to the dragon; far round, he steps. */
     turnDwarf(d, i, dt) {
-        if (!d.move && !d.lie && !d.meet && this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position) + (d.guardTurn ? d.guardTurn.angle : 0);
+        if (!d.move && !d.lie && !d.meet && this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position) + (d.guardTurn ? d.guardTurn.angle : 0) + (d.lunge && !d.lunge.hopping ? d.lunge.turn : 0);
         // turning into a guard is quick: it is square before the jaws arrive
         d.root.rotation.y = steer(d, d.root.rotation.y, d.yaw, d.guardTurn ? 0.05 : TURN_TIME, dt);
         if (d.guardTurn && (d.guardTurn.t += dt) >= d.guardTurn.len) d.guardTurn = null;
@@ -627,8 +635,9 @@ export const dwarfMethods = {
             l.t += dt;
             const leap = part(l.t, LEAP_START, l.hit - 0.04 - LEAP_START);
             const hop = part(l.t, l.leave, HOP_TIME);
-            at.addScaledVector(l.toward, l.reach * (leap - smooth(hop)));
-            at.y += LEAP_HEIGHT * arc(leap) + HOP_HEIGHT * arc(hop);
+            const out = l.reach * (leap - smooth(hop));
+            at.addScaledVector(l.toward, out);
+            at.y += LEAP_HEIGHT * arc(leap) + HOP_HEIGHT * arc(hop) - stepDown(out);
             if (hop > 0 && !l.hopping) {
                 l.hopping = true;
                 this.playDwarf(i, "Dodge_Backward", { fade: 0.12 });
@@ -690,7 +699,7 @@ export const dwarfMethods = {
         }
     },
 
-    /** His head follows the dragon's, up to where it is held, as far as a neck goes; the chest turns along a little. */
+    /** His head follows the dragon's, up to where it is held, as far as a neck goes; the chest turns along a little, but not while he strikes or guards, which it would turn aside. */
     followDragon(d, dt) {
         const gaze = d.gaze;
         const free = this.dragon.pos && this.dragon.figure.visible && !(d.dead || d.duck || d.meet || d.shake || d.move || (d.knock && d.knock.thrown));
@@ -704,12 +713,13 @@ export const dwarfMethods = {
         const share = 1 - Math.exp(-dt * 8);
         gaze.yaw += (yaw - gaze.yaw) * share;
         gaze.up += (up - gaze.up) * share;
+        gaze.chest += ((d.lunge || d.parry || d.guardTurn ? 0 : 1) - gaze.chest) * share;
         if (Math.abs(gaze.yaw) + Math.abs(gaze.up) < 0.005) return;
 
         this.layer(d, "chest", "head");
         const across = new THREE.Vector3(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
-        rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw);
-        rotateWorld(d.bones.chest, across, -0.2 * gaze.up);
+        rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw * gaze.chest);
+        rotateWorld(d.bones.chest, across, -0.2 * gaze.up * gaze.chest);
         rotateWorld(d.bones.head, AXIS_Y, 0.6 * gaze.yaw);
         rotateWorld(d.bones.head, across, -0.6 * gaze.up);
     },

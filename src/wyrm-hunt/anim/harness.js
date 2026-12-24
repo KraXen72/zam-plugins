@@ -10,6 +10,7 @@ import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/
 import { bakeClip } from "./bake.js";
 import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
+import { isHeld, meshesIn, surface, travelTo } from "./contact.js";
 import { DRAGON_BLOWS, NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS, GUARD_COVERED } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
@@ -19,6 +20,7 @@ import { FALL_RANGE } from "./dwarf-clips.js";
 import { pack, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
+import { DWARF_STRIKES, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -304,13 +306,65 @@ function blowFaults(name, kind, degrees, glance) {
     return { most, faults: Object.fromEntries(faults.map(({ fault, value }) => [fault.replace(/ at .*/, ""), value])) };
 }
 
-/** Records the dragon's clips and the Archer's reload for clips.json (see recording.js). */
+/**
+ * What lands each dwarf's strike, by the dragon's clip, the dwarf, the side he strikes from and the
+ * moment (see strikes.js): how far he leaps in, in hundredths, and which of his turns he takes.
+ */
+function strikeReaches() {
+    const AHEAD = new THREE.Vector3(0, 0, -1);
+    // tried from further back than he ever strikes from
+    const travel = (what, hide) => (travelTo(what, hide, AHEAD, LONGEST_REACH - SHORTEST_REACH, (far) => stepDown(far + SHORTEST_REACH)) ?? Infinity) + SHORTEST_REACH;
+    const poses = DWARF_STRIKES.map(({ clip, lands, turns }, i) => {
+        const d = dwarf(i);
+        d.mixer.stopAllAction();
+        d.mixer.clipAction(models.barbarian.animations.find((c) => c.name === clip)).play();
+        d.mixer.setTime(lands);
+        const tried = turns.map((turn) => {
+            // on the next hex, facing the dragon
+            d.root.position.set(0, d.root.position.y, Math.sqrt(3) - SHORTEST_REACH);
+            d.root.rotation.y = Math.PI + turn;
+            d.figure.updateMatrixWorld(true);
+            return { weapon: surface(meshesIn(d.root, (o) => isHeld(o) && !/Shield/.test(o.name))), body: surface(meshesIn(d.root, (o) => o.isSkinnedMesh)) };
+        });
+        d.mixer.stopAllAction();
+        d.root.position.z = d.root.rotation.y = 0;
+        return tried;
+    });
+    /** The first turn whose weapon meets the hide before his body does, or else the one that comes closest to it. */
+    const landing = (tried, hide) => {
+        let best = null;
+        for (const [turn, { weapon, body }] of tried.entries()) {
+            const reach = travel(weapon, hide);
+            const through = reach === Infinity ? 1 : reach - travel(body, hide);
+            if (!best || through < best.through) best = { through, reach: Math.min(reach, LONGEST_REACH), turn };
+            if (through < 0.03) break;
+        }
+        return [Math.round(best.reach * 100), best.turn];
+    };
+    const reaches = {};
+    for (const [name, { sides, times }] of Object.entries(STRUCK)) {
+        const found = DWARF_STRIKES.map(() => sides.map(() => []));
+        sides.forEach((side, s) => {
+            dragon.model.rotation.y = -THREE.MathUtils.degToRad(side);
+            for (const t of times) {
+                pose(name, t);
+                const hide = surface(meshesIn(dragon.model));
+                poses.forEach((tried, i) => found[i][s].push(landing(tried, hide)));
+            }
+        });
+        reaches[name] = found;
+    }
+    dragon.model.rotation.y = 0;
+    return reaches;
+}
+
+/** Records the dragon's clips, the Archer's reload and the dwarves' reaches for clips.json (see recording.js). */
 function record() {
     const archer = dwarf(0);
     archer.mixer.stopAllAction();
     const idle = models.barbarian.animations.find((c) => c.name === DWARF_IDLE[0]);
     const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
-    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)) };
+    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), strikes: strikeReaches() };
 }
 
 /** The live viewer (see the top of this file). */

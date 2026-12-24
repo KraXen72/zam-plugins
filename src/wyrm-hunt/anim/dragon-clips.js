@@ -14,9 +14,11 @@ import { X, Y } from "./rig.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: his shoulder, below the big head of the miniature. */
+/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: over his right shoulder. */
 const NEXT_HEX = Math.sqrt(3);
-const BITE_AT = V(0, 0.55, NEXT_HEX - 0.4);
+const BITE_AT = V(0.12, 0.75, NEXT_HEX - 0.4);
+/** How far the jaws close on him (see stand's `jaw`): on his armour, their teeth just in it. */
+const BITE_CLOSED = 0.11;
 
 /*
  * The stance is a predator sizing up its prey: the chest sunk between the shoulders, the neck
@@ -468,14 +470,14 @@ function bitePose(t, rig, guard = null) {
             breath: 0.5 * coil - 1.2 * jolt(0.03),
             neck: [0, -0.03 * jolt(0.06) + 0.2 * toss, 0.1 * toss],
             head: { pitch: -0.08 * jolt(0.06) + 0.4 * toss, yaw: 0.15 * swing },
-            jaw: gape ? undefined : keys(t, [[C - 0.03, 1.1], [C, -0.14], [R - 0.02, -0.14], [R + 0.07, 0.85], [R + 0.5, 0]]),
+            jaw: gape ? undefined : keys(t, [[C - 0.03, 1.1], [C, BITE_CLOSED], [R - 0.02, BITE_CLOSED], [R + 0.07, 0.85], [R + 0.5, 0]]),
             tailWeight: tense,
         });
         // the chest twists with the pull
         rig.back({ yaw: 0.07 * body });
         biteWrists(rig, t, R + 0.12);
         // the mouth holds the dwarf's shoulder, swinging with him, until the toss
-        const hold = BITE_AT.clone().setX(rig.mid + 0.12 * swing);
+        const hold = BITE_AT.clone().setX(rig.mid + BITE_AT.x + 0.12 * swing);
         hold.y += BITE_LIFT * keys(t, [[C, 0], [C + 0.1, 1]]);
         rig.reach(hold, strike * keys(t, [[R - 0.05, 1], [R + 0.1, 0]]));
         rig.twistHead(0.25 * swing);
@@ -1098,7 +1100,7 @@ export const fall = {
 };
 
 /** How long after the guard starts its wings are closed. */
-export const GUARD_COVERED = 0.32;
+export const GUARD_COVERED = 0.38;
 
 /**
  * Guarding: the dragon lurches back hard, rearing and sinking onto its haunches (by 0.12 s),

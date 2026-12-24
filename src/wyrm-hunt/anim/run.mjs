@@ -5,7 +5,7 @@
 //   node src/wyrm-hunt/anim/run.mjs sheet [clip] [views]  a contact sheet PNG (views: side,front,head,top); env FRAMES=n SIZE=px, or AT=seconds for one moment
 //   node src/wyrm-hunt/anim/run.mjs dwarf [clip,clip] [0-2]   a contact sheet PNG of a dwarf's clips, one per row (0 Archer, 1 Warden, 2 Netter); env FRAMES=n SIZE=px, EYE=x,y,z for where the camera stands
 //   node src/wyrm-hunt/anim/run.mjs falls [0-2]           makes the dwarves' deaths (falls.js) with a contact sheet of each; without a number it also records them in dwarf-falls.json
-//   node src/wyrm-hunt/anim/run.mjs record                records the dragon's clips and the Archer's reload in clips.json, which the game plays; run it after changing them
+//   node src/wyrm-hunt/anim/run.mjs record                records the dragon's clips, the Archer's reload and how far the dwarves leap in to strike (strikes.js) in clips.json, which the game plays; run it after changing them
 //   node src/wyrm-hunt/anim/run.mjs check [clip]          clipping, ground, sliding and jerk faults, worst first (no clip: every clip; env LIMIT=n faults each)
 //   node src/wyrm-hunt/anim/run.mjs blows [clip]          strikes the dragon from up to eight sides in every clip a blow can land in (reaction.js), and lists how far that turns a bone and moves a standing foot, and the clipping it adds; env SIDES=0,90,-90 (0 in front, 90 its left, -90 its right)
 //   node src/wyrm-hunt/anim/run.mjs viewer                writes the live viewer page and prints its address on the dev server
@@ -45,6 +45,8 @@ export async function writePage(entry, file) {
             {
                 name: "wyrm-assets",
                 setup(b) {
+                    // the film page (film-page.js) takes its board from film.mjs, or, in another page, this checkout's
+                    b.onResolve({ filter: /^wyrm-board$/ }, () => ({ path: join(here, "..", "board3d.js") }));
                     b.onResolve({ filter: /^wyrm-assets$/ }, () => ({ path: "wyrm-assets", namespace: "wyrm-assets" }));
                     b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js" }));
                 },
