@@ -31,13 +31,13 @@ export const valleyMethods = {
         cliffs.customDepthMaterial = shortShadows();
         cliffs.geometry.boundsTree = new MeshBVH(cliffs.geometry);
         this.obstacles.push(cliffs);
-        this.valley = { ground, cliffs, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
-        this.scene.add(...Object.values(this.valley));
+        this.land = { ground, cliffs, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
+        this.scene.add(...Object.values(this.land));
     },
 
     /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */
     copyValley() {
-        const { ground, cliffs, grass } = this.valley;
+        const { ground, cliffs, grass } = this.land;
         const copy = new THREE.Group();
         const tufts = new THREE.InstancedMesh(grass.geometry, grass.material, grass.count);
         tufts.instanceMatrix = grass.instanceMatrix;
