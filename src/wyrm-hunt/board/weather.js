@@ -46,7 +46,7 @@ export const WORLD_EFFECTS = {
     storm: true,
     /** Lightning behind the cliffs of that storm, so none without it. */
     lightning: true,
-    /** The thunder of that lightning, late in the game, so none without it. */
+    /** The thunder of some of that lightning, late in the game, so none without it. */
     thunder: true,
 };
 

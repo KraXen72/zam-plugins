@@ -25,6 +25,8 @@ const STRIKES_FROM = 0.1;
 const HEARD_FROM = 0.45;
 /** How long after the flash its thunder comes, in seconds: the longer, the farther away and the quieter it is. */
 const THUNDER_AFTER = [1.4, 4.4];
+/** Of so many flashes one hears the thunder; the others are too far away. A player may wait a long time for the other one's move. */
+const HEARD = 0.45;
 /** Lightning strikes up to this far to either side of the middle of the high cliffs behind the board, in radians: not at the player's back. */
 const SIDEWAYS = 2.2;
 
@@ -69,9 +71,9 @@ export class Lightning {
         this.turn = ((this.turn + SIDEWAYS + lerp(0.25, 0.75, this.lot(2)) * 2 * SIDEWAYS) % (2 * SIDEWAYS)) - SIDEWAYS;
         this.from[0] = Math.sin(this.turn);
         this.from[1] = -Math.cos(this.turn);
-        const far = this.lot(3);
+        const far = this.lot(3) / HEARD;
         this.thunder.after = lerp(...THUNDER_AFTER, far);
-        this.thunder.volume = storm < HEARD_FROM ? 0 : lerp(0.35, 1, smoothstep(HEARD_FROM, 1, storm)) * lerp(1, 0.55, far);
+        this.thunder.volume = storm < HEARD_FROM || far >= 1 ? 0 : lerp(0.35, 1, smoothstep(HEARD_FROM, 1, storm)) * lerp(1, 0.55, far);
     }
 
     /** No thunder comes any more from a flash of the past. */

@@ -85,15 +85,19 @@ describe("Lightning", () => {
         }
     });
 
-    it("thunders once after each flash, before the next, and only late in the game", () => {
+    it("thunders after some flashes, once and before the next, and only late in the game", () => {
         const frames = watch();
         const flashes = flashesOf(frames);
         const thunder = frames.filter((frame) => frame.thunder);
+        expect(thunder.length).toBeGreaterThan(flashes.length / 4);
+        expect(thunder.length).toBeLessThan(flashes.length / 1.5);
         flashes.slice(0, -1).forEach(({ from }, i) => {
             const heard = thunder.filter(({ at }) => at >= from && at < flashes[i + 1].from);
-            expect(heard).toHaveLength(1);
-            expect(heard[0].at - from).toBeGreaterThan(1);
-            expect(heard[0].thunder).toBeLessThanOrEqual(1);
+            expect(heard.length).toBeLessThanOrEqual(1);
+            for (const { at, thunder } of heard) {
+                expect(at - from).toBeGreaterThan(1);
+                expect(thunder).toBeLessThanOrEqual(1);
+            }
         });
         const early = watch({ stormAt: () => 0.4 });
         expect(flashesOf(early).length).toBeGreaterThan(20);
@@ -102,7 +106,7 @@ describe("Lightning", () => {
 
     it("drops the thunder of a game that is over", () => {
         const lightning = new Lightning();
-        while (!lightning.strikes) lightning.step(0.1, 1);
+        while (!lightning.thunder.volume) lightning.step(0.1, 1);
         lightning.hush();
         expect(watch({ lightning, minutes: 5 / 60 }).some((frame) => frame.thunder)).toBe(false);
     });
