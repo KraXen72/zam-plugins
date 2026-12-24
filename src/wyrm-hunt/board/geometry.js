@@ -33,26 +33,6 @@ export function hexRound(qf, rf) {
     return [q, r];
 }
 
-function hexShape(radius) {
-    const shape = new THREE.Shape();
-    for (let k = 0; k < 6; k++) {
-        const a = (Math.PI / 3) * k;
-        if (k) shape.lineTo(radius * Math.cos(a), radius * Math.sin(a));
-        else shape.moveTo(radius, 0);
-    }
-    shape.closePath();
-    return shape;
-}
-
-/** A flat hex (or hex ring when inner is set) lying on the ground. */
-export function hexGeometry(outer, inner) {
-    const shape = hexShape(outer);
-    if (inner) shape.holes.push(hexShape(inner));
-    const geo = new THREE.ShapeGeometry(shape);
-    geo.rotateX(-Math.PI / 2);
-    return geo;
-}
-
 export function smooth(t) {
     const x = Math.min(1, Math.max(0, t));
     return x * x * (3 - 2 * x);

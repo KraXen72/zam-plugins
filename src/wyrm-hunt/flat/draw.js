@@ -1,9 +1,16 @@
 // Draws a frame of the flat board: the lit hexes, the figures and the effects. The methods are
 // copied onto the board (see board2d.js).
 import { DIRS } from "../rules.js";
-import { hexCentre, smooth } from "../board/geometry.js";
+import { hexCentre, smooth, SQRT3 } from "../board/geometry.js";
 import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
 import { HURT_TIME, newState } from "./figures.js";
+
+/** What the hexes glow in, as red, green and blue: within reach, a target, a target under the pointer, any other hex there, and a picked dwarf's. */
+const REACH = "58, 134, 186";
+const TARGET = "108, 184, 212";
+const AIMED = "150, 220, 238";
+const HOVER = "214, 207, 192";
+const PICKED = "245, 200, 88";
 
 export const drawMethods = {
     /** Draws a frame: the lit hexes and the shadows on the ground, then everything that stands on it. */
@@ -81,26 +88,54 @@ export const drawMethods = {
         const isHover = (h) => view.hover && h[0] === view.hover[0] && h[1] === view.hover[1];
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
 
-        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h)) this.fillHex(c, h, "rgba(127, 224, 255, 0.24)");
-        for (const h of view.targetHexes) this.fillHex(c, h, `rgba(127, 224, 255, ${0.36 + 0.2 * pulse + (isHover(h) ? 0.2 : 0)})`);
-        if (view.hover && !isTarget(view.hover)) this.fillHex(c, view.hover, "rgba(255, 255, 255, 0.25)");
-        for (const i of picked) if (view.dwarves[i].pos) this.fillHex(c, view.dwarves[i].pos, "rgba(255, 201, 74, 0.6)");
+        const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
+
+        for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.03, edge: 0.4 });
+        for (const h of view.targetHexes) {
+            if (isPicked(h)) continue;
+            if (isHover(h)) this.lightHex(c, h, AIMED, { line: 0.12, edge: 0.95, middle: 0.35 });
+            else this.lightHex(c, h, TARGET, { line: 0.05, edge: 0.7 + 0.1 * pulse, from: 0.56 - 0.2 * pulse });
+        }
+        if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.05, edge: 0.42 });
+        for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.17, edge: 0.6 });
 
         for (const i of view.reachDwarves || []) this.drawGroundRing(c, this.dwarves[i], 0.6, "rgba(255, 211, 110, 0.45)");
         for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
     },
 
-    fillHex(c, [q, r], colour) {
+    /**
+     * Has a hex glow in the `colour` (its red, green and blue) from its edge inwards, like the 3D board's
+     * (see board/hexes.js): a line `line` wide along the edge, and light of the strength `edge` there, which
+     * falls to `middle` at the share `from` of the way out from the middle.
+     */
+    lightHex(c, [q, r], colour, { line, edge, middle = 0, from = 0.5 }) {
         const centre = hexCentre(q, r);
-        c.beginPath();
-        for (let k = 0; k < 6; k++) {
-            const angle = (Math.PI / 3) * k;
-            const at = this.toScreen(centre.x + 0.9 * Math.cos(angle), 0, centre.z + 0.9 * Math.sin(angle));
-            c.lineTo(at.x, at.y);
-        }
-        c.closePath();
-        c.fillStyle = colour;
+        const trace = (radius) => {
+            c.beginPath();
+            for (let k = 0; k < 6; k++) {
+                const angle = (Math.PI / 3) * k;
+                const at = this.toScreen(centre.x + radius * Math.cos(angle), 0, centre.z + radius * Math.sin(angle));
+                c.lineTo(at.x, at.y);
+            }
+            c.closePath();
+        };
+        const at = this.toScreen(centre.x, 0, centre.z);
+        trace(1);
+        c.save();
+        c.translate(at.x, at.y);
+        c.scale(at.unit, at.unit * project(0, 0, 1).y);
+        const glow = c.createRadialGradient(0, 0, from, 0, 0, 1);
+        glow.addColorStop(0, `rgba(${colour}, ${middle})`);
+        glow.addColorStop(1, `rgba(${colour}, ${edge})`);
+        c.fillStyle = glow;
         c.fill();
+        c.restore();
+
+        // the line lies inside the hex: a line of the neighbour's colour lies next to it
+        trace(1 - line / SQRT3);
+        c.lineWidth = line * at.unit;
+        c.strokeStyle = `rgba(${colour}, ${Math.min(1, edge + 0.3)})`;
+        c.stroke();
     },
 
     /** A ring lying on the ground around a figure. */
