@@ -3,19 +3,18 @@
 
 import * as THREE from "three";
 import { AREAS } from "../rules.js";
-import { FALL_IMPACT, GUARD_COVERED } from "../anim/dragon-clips.js";
-import { DRAGON_BLOWS, FLIGHT_TIME, walkTime } from "./dragon.js";
+import { FALL_IMPACT } from "../anim/dragon-clips.js";
+import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
+import { DRAGON_BLOWS } from "../anim/reaction.js";
+import { FLIGHT_TIME, walkTime } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";
 import { DWARF_HEIGHT } from "./models.js";
-import { DRAGON_SIDE, DWARVES_SIDE } from "./geometry.js";
+import { DRAGON_SIDE, DWARVES_SIDE, angleBetween, yawTowards } from "./geometry.js";
 
 // seconds from the start of the Netter's throw until the net leaves his hand
 const NET_RELEASE = 0.7;
-// seconds from the start of a dwarf's strike until his weapon lands, and how far he leaps in: up
-// to the dragon's chest, or only to the wings it guards with
+// seconds from the start of a dwarf's strike until his weapon lands
 const STRIKE_LANDS = 0.5;
-const STRIKE_REACH = 0.5;
-const STRIKE_REACH_GUARDED = 0.22;
 // seconds until the Archer looses his bolt, sooner when he has taken aim already
 const CROSSBOW_LOOSE = 0.55;
 const CROSSBOW_LOOSE_AIMED = 0.1;
@@ -106,10 +105,12 @@ export const playMethods = {
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             else if (f.t === "block") {
-                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
-                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
+                // the dragon turns to the blow at once, and its wings are closed (GUARD_COVERED into its guard) when it lands
+                const from = this.attackerPosition(pa);
+                this.dragon.alert = from;
+                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(from));
                 this.later(delay, () => {
-                    this.dragonReels(this.attackerPosition(pa), DRAGON_BLOWS.guarded);
+                    this.dragonReels(from, DRAGON_BLOWS.guarded);
                     this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     this.cue("thud", 0.5);
                 });
@@ -180,7 +181,7 @@ export const playMethods = {
             if (attack.k !== "crossbow") {
                 // he leaps in at the dragon as he swings, so the blow reaches it
                 this.swingDwarf(i, STRIKE_LANDS);
-                this.lungeDwarf(i, guarded ? STRIKE_REACH_GUARDED : STRIKE_REACH, STRIKE_LANDS, guarded);
+                this.lungeDwarf(i, this.reachToDragon(i, attack, guarded, STRIKE_LANDS), STRIKE_LANDS, guarded);
             } else {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
                 const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
@@ -193,6 +194,22 @@ export const playMethods = {
         return (aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE) + BOLT_FLIGHT;
     },
 
+    /** How far dwarf i leaps in and turns ({ reach, turn }) so that his strike lands on the dragon in `lands` seconds: on its hide, or on the wings it guards with. */
+    reachToDragon(i, attack, guarded, lands) {
+        return strikeReach(i, ...this.dragonStruckAs(i, guarded, this.attackerPosition(attack), lands));
+    },
+
+    /** How dwarf i's blow finds the dragon in `lands` seconds: [its clip, how far into it, how far to its left he stands (radians)]. `attackers` is where it turns its guard to. */
+    dragonStruckAs(i, guarded, attackers, lands) {
+        const D = this.dragon;
+        const at = D.figure.position;
+        const facing = guarded ? yawTowards(at, attackers) : D.targetYaw;
+        const side = angleBetween(facing, yawTowards(at, this.dwarves[i].pos));
+        if (guarded) return ["guard", GUARD_COVERED, side];
+        const clip = this.isNetOn() ? "netted" : "idle";
+        return [clip, D.actions[clip].time + lands, side];
+    },
+
     /** Seconds until the dragon finishes the walk or flight it is on, 0 when it stands still. */
     dragonLandsIn() {
         const mv = this.dragon.move;
@@ -201,11 +218,15 @@ export const playMethods = {
         return Math.max(0, 1 - mv.t) * length;
     },
 
-    /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
+    /** Where an attack on the dragon came from: the middle of the attacking dwarves, or, when they stand on opposite sides of it, the one it faces already. */
     attackerPosition(attack) {
         const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
         const at = new THREE.Vector3();
-        for (const i of by) at.add(this.dwarves[i].figure.position);
-        return at.divideScalar(Math.max(1, by.length));
+        for (const i of by) at.add(this.dwarves[i].pos);
+        at.divideScalar(Math.max(1, by.length));
+        const D = this.dragon;
+        if (!by.length || at.distanceTo(D.figure.position) >= 0.1) return at;
+        const off = by.map((i) => Math.abs(angleBetween(D.targetYaw, yawTowards(D.figure.position, this.dwarves[i].pos))));
+        return this.dwarves[by[off.indexOf(Math.min(...off))]].pos.clone();
     },
 };

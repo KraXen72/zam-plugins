@@ -21,7 +21,7 @@ function seedRandom() {
 }
 
 seedRandom();
-const stage = document.getElementById("stage");
+const stage = document.getElementById("stage") || document.body.appendChild(Object.assign(document.createElement("div"), { style: "position:relative;width:800px;height:520px" }));
 const board = await create(stage, { dwarves: DWARVES, allowEmulated: true });
 // the film steps the board itself (see record)
 board.renderer.setAnimationLoop(null);
@@ -110,7 +110,7 @@ function step(dt, draw) {
 }
 
 /** Plays the next 60th of a second of the open scene, with the moves due in it. */
-function advance(draw) {
+export function advance(draw) {
     const { scene, game } = running;
     while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
         const move = scene.moves[running.next++];
