@@ -219,6 +219,12 @@ float stone = smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b * ( 1.0 - 0.7 * gro
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.g ), stone );
 high += 0.05 * stone * fine.g;
 
+// fire has left charcoal, with pale ash round it in flakes
+float burnt = vBurnt + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
+paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, vBurnt ) );
+float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * step( 0.01, vBurnt );
+paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+
 // mud darkens towards the water, and the water shows the sky
 float damp = smoothstep( 0.05, 0.5, vColor.a );
 float water = smoothstep( 0.62, 0.7, vColor.a + 0.12 * ( fine.r - 0.5 ) - 0.1 * stone );
@@ -244,6 +250,13 @@ const FOG_GROUND = /* glsl */ `
 vec3 clear = gl_FragColor.rgb;
 #include <fog_fragment>
 gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.65 * water );
+`;
+
+/** The mist lies thinner on pale grass, or it would stand white as frost before the dark pool. */
+const FOG_GRASS = /* glsl */ `
+vec3 clear = gl_FragColor.rgb;
+#include <fog_fragment>
+gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.45 );
 `;
 
 /** Rock with layers on its faces, and earth, dry grass and stones where it lies flat or in heaps. */
@@ -283,12 +296,37 @@ high += 0.05 * stone * fine.g;
 diffuseColor.rgb = paint * min( open, 1.0 );
 `;
 
-/** A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light `shine`, and fades into the mist with `fog`. */
-function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>" }, parameters) {
+/** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */
+const PAINT_REMAINS = /* glsl */ `
+float grain = texture2D( detailMap, vec2( ( vAt.x + vAt.z ) * 0.9, vAt.y * 0.2 + 0.1 * vAt.x ) ).a;
+diffuseColor.rgb = vColor.rgb * vColor.rgb * ( 0.6 + 0.9 * grain );
+float high = 0.03 * grain;
+`;
+
+/** Has the wind move what the model's alpha says, one way over the whole valley. */
+const SWAY = /* glsl */ `
+float gust = windTime * 1.3 + position.x * 0.5 + position.z * 0.4;
+transformed += vec3( sin( gust ) + 0.4 * sin( gust * 2.3 ) + 0.5, 0.0, 0.5 * cos( gust * 0.8 ) ) * 0.13 * color.a;
+`;
+
+/**
+ * A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light
+ * `shine`, and fades into the mist with `fog`. With `time`, the board's clock as a uniform, the wind moves it.
+ * `burns` gives the paint `vBurnt`, how far fire has burnt the place.
+ */
+function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>", time = null, burns = false }, parameters) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, colours, { detailMap: { value: detail } });
+        if (burns) {
+            shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBurnt = uv.x;");
+            shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;");
+        }
+        if (time) {
+            shader.uniforms.windTime = time;
+            shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime;").replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY);
+        }
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
         shader.fragmentShader = shader.fragmentShader
             .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
@@ -334,7 +372,8 @@ function grassMaterial(time) {
             "#undef DOUBLE_SIDED\n" +
             shader.fragmentShader
                 .replace("#include <common>", "#include <common>\nvarying float vUp;\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
-                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp );");
+                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp );")
+                .replace("#include <fog_fragment>", FOG_GRASS);
     });
 }
 
@@ -346,7 +385,8 @@ export function valleyMaterials(renderer, time) {
     const detail = drawDetail(renderer);
     return {
         grass: grassMaterial(time),
-        ground: paintedMaterial(detail, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND }),
+        ground: paintedMaterial(detail, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burns: true }),
         cliffs: paintedMaterial(detail, { paint: PAINT_ROCK }, { flatShading: true }),
+        remains: paintedMaterial(detail, { paint: PAINT_REMAINS, time }, { flatShading: true }),
     };
 }
