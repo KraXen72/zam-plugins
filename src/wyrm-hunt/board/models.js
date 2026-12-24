@@ -11,8 +11,9 @@ import recorded from "../anim/clips.json";
 import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
-import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
+import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 import { SUN_AT } from "./palette.js";
+import { NET_SWINGS, NET_TOP } from "./sway.js";
 
 /**
  * Loads every model: the dragon, the dwarves by dwarf index, the clips all three of them play, and
@@ -191,14 +192,14 @@ export const WORN_NET = "worn-net";
  * from his shoulders down to stone weights at his knees, in larger meshes than the net that lands
  * on the dragon (see buildNet), which still show at the board's distance. One mesh, in units of the
  * chest bone. His elbows swing back to z -0.37 between the heights -0.35 and 0.2 when he walks, runs
- * and throws, out to 0.65 on each side, so there it hangs behind that.
+ * and throws, out to 0.65 on each side, so there it hangs behind that. Its morph targets swing it (see
+ * sway.js).
  */
 function addWornNet(bones) {
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
     const MESHES = 5; // meshes across
     const ROPE = 0.014;
     const random = seededRandom(11);
-    const smooth = (t) => t * t * (3 - 2 * t);
 
     // a knot `across` (-1 his right .. 1 his left) and `down` (0 the shoulders .. 1 the hem), round his back
     const knotAt = (across, down) => {
@@ -240,7 +241,20 @@ function addWornNet(bones) {
     }
     rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
-    const worn = new THREE.Mesh(net.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const geometry = net.build();
+    const { position } = geometry.attributes;
+    const swings = Object.values(NET_SWINGS).map(() => new Float32Array(position.count * 3));
+    for (let v = 0; v < position.count; v++) {
+        // the ropes over his shoulders stay where they are, and it bends below his shoulders rather than at them
+        const below = Math.max(0, NET_TOP.y - position.getY(v)) * smooth(-position.getZ(v) / 0.12);
+        const loose = below * smooth(below / 0.35);
+        swings[NET_SWINGS.aside][v * 3] = loose;
+        swings[NET_SWINGS.back][v * 3 + 2] = -loose;
+        swings[NET_SWINGS.up][v * 3 + 1] = loose;
+    }
+    geometry.morphAttributes.position = swings.map((ways) => new THREE.BufferAttribute(ways, 3));
+    geometry.morphTargetsRelative = true;
+    const worn = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     worn.name = WORN_NET;
     bones.chest.add(worn);
 }

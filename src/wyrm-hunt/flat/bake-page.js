@@ -158,7 +158,8 @@ function bakeDragon(board, result) {
 }
 
 function bakeDwarves(board, result) {
-    board.dwarves.forEach(({ figure, root, bones, base, mixer, actions }, i) => {
+    board.dwarves.forEach(({ figure, root, bones, base, mixer, actions, sway }, i) => {
+        sway.clear();
         drawSheet(board, result, "dwarf" + i, DWARF_SHEET, {
             figure,
             turning: root,

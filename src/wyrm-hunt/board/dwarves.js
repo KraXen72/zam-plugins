@@ -7,6 +7,7 @@ import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, stron
 import { lessMotion } from "../motion.js";
 import { GROUND } from "./effects.js";
 import { figureStep, makeRestable } from "./pacing.js";
+import { Sway } from "./sway.js";
 import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
@@ -260,12 +261,13 @@ export const dwarfMethods = {
             // the placing ghost, so it reads as a plan and not as a second dwarf
             const preview = build(i, info);
             this.setGhost(preview, true, 0.55);
+            const wornNet = d.root.getObjectByName(WORN_NET);
             return Object.assign(d, {
                 ring,
                 pulse,
                 pulseT: -1,
                 // the net on the Netter's back
-                wornNet: d.root.getObjectByName(WORN_NET),
+                wornNet,
                 // board time until which a crossfade between two clips runs
                 fadeUntil: 0,
                 preview,
@@ -274,6 +276,8 @@ export const dwarfMethods = {
                 // how his body gives way to blows, and how he carries his weight (see stanceOf)
                 reaction: new Reaction(d.root, d.bones, DWARF_BODY),
                 stance: new Stance(),
+                // his beard, his coat and the net, which swing as he moves
+                sway: new Sway(d.bones, wornNet),
                 blow: null,
                 brace: null,
                 // what of him can touch the ground (see duckPose)
@@ -339,7 +343,7 @@ export const dwarfMethods = {
         if (d.pulseT >= 0 || (d.lie && d.lie.t < d.lie.length) || this.time < d.fadeUntil) return true;
         // one who waits with his weapon drawn back stands still
         const waits = d.blow?.lands === Infinity && this.time > d.blow.drawn + DRAWS_BACK;
-        if (d.reaction.isActive(this.time) || (!waits && d.stance.isActive(this.time))) return true;
+        if (d.reaction.isActive(this.time) || (!waits && d.stance.isActive(this.time)) || d.sway.isSwinging) return true;
         // a one-shot clip that is still playing
         if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
         return Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01;
@@ -357,6 +361,7 @@ export const dwarfMethods = {
             this.standUp(d);
             d.reaction.clear();
             d.stance.clear();
+            d.sway.clear();
             d.layers.clear();
             const idle = d.actions[DWARF_IDLE[i]];
             // keeps the dwarf's own phase of breathing
@@ -697,6 +702,8 @@ export const dwarfMethods = {
         if (d.highFive) this.highFivePose(d, dt);
         this.followDragon(d, dt);
         d.reaction.pose(this.time, d.stance.at(this.time, ...this.stanceOf(d)));
+        // his death has everything lie as it fell
+        d.sway.swing(dt, d.lie ? 1 - smooth(d.lie.t / 0.4) : 1);
         if (d.preview.figure.visible) d.preview.mixer.update(dt);
         this.animatePulse(d, dt);
     },
