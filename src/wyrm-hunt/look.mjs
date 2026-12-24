@@ -166,8 +166,11 @@ async function measure(browser, out) {
 
 /** At a contact the gap, or how far the one is in the other, is at most this. */
 const CLOSE = 0.04;
-/** How far a contact is off. What goes through skin or a string has no depth in it: then it counts how far it has gone past. */
-const offBy = ({ gap, deep, back }) => gap || (deep < 0.005 ? back : Math.min(deep, back));
+/**
+ * How far a contact is off. Weapons, shields and wings are so thin that nothing is ever deep in them, so
+ * there it counts how far a blow has gone past where it touched; only jaws in a dwarf's body and hand in hand go by depth.
+ */
+const offBy = ({ kind, gap, deep, back }) => gap || (kind === "bite" || kind === "high five" ? deep : back);
 const listOf = (text) => text?.split(",").map((part) => part.trim());
 
 async function contacts(browser, out) {
@@ -179,9 +182,9 @@ async function contacts(browser, out) {
 
     const kinds = listOf(process.env.KINDS) || [];
     const wants = (kind) => !kinds.length || kinds.includes(kind);
-    const options = { sides: (listOf(process.env.SIDES) || [0, 60, 120, 180, -120, -60]).map(Number), waits: (listOf(process.env.WAITS) || [0, 1.5, 3, 4.5]).map(Number), pictures: true };
+    const options = { sides: (listOf(process.env.SIDES) || [0, 60, 120, 180, -120, -60]).map(Number), waits: (listOf(process.env.WAITS) || [0, 0.44, 1.56, 3.19]).map(Number), pictures: true };
     const found = await page.evaluate(([k, o]) => window.contacts(k, o), [kinds, options]);
-    const line = ({ label, missed, gap, deep, back }) => (missed ? `${label}: never landed` : `${label}: ${gap ? "gap " + gap : `${deep} deep, free ${back} further back`}${offBy({ gap, deep, back }) > CLOSE ? "  OFF" : ""}`);
+    const line = (c) => (c.missed ? `${c.label}: never landed` : `${c.label}: ${c.gap ? "gap " + c.gap : `${c.deep} deep, free ${c.back} further back`}${offBy(c) > CLOSE ? "  OFF" : ""}`);
     for (const contact of found) console.log(line(contact));
     const dives = {};
     if (wants("dive"))

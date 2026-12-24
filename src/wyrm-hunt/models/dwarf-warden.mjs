@@ -1,6 +1,7 @@
 // The Warden, who can take the most wounds: a broad dwarf in blackened, battered plate, with a
 // closed and horned helmet, a dark beard, a plated skirt, and a round shield. See README.md.
-import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, skirtWeights, smoothstep, spline, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, smoothstep, spline, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { longSkirtWeights, trunkWeights } from "./dwarf-skirt.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
@@ -42,9 +43,6 @@ function bandsOf(dwarf, bands, paint, options) {
     ]);
     dwarf.tonedSheet(rows, paint.kind, { closed: true, both: false, crease: 0.55, ...options });
 }
-
-/** The bones that move the armour of his trunk: stiff at the arms, which the skin under it is not. */
-const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
 
 /** His armour from the neck to the belt: height, half width, depth in front and behind. */
 const onTrunk = trunkOf([[1.215, 0.165, 0.145, 0.17], [1.1, 0.29, 0.23, 0.24], [0.97, 0.325, 0.282, 0.268], [0.83, 0.33, 0.29, 0.258], [0.745, 0.342, 0.304, 0.25], [0.655, 0.342, 0.302, 0.245], [0.56, 0.342, 0.3, 0.244]]);
@@ -104,15 +102,8 @@ function addArms(dwarf) {
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.285];
     const columns = 24;
-    const legs = skirtWeights(top, hem);
-    // Mail, plates and cloth all move by this one rule, so none comes through another. In front and
-    // behind, both legs hold them. What hangs that far ahead of the hip would fold up over a raised
-    // thigh, so there the thigh moves it less, and the shin, which stays upright, pushes it ahead of the knee
-    const weights = (p) => {
-        const byThighs = legs([p[0] * lerp(1, 0.4, smoothstep(0, 0.22, Math.abs(p[2]))), p[1], p[2]]);
-        const byShins = byThighs.map(([bone, w]) => [bone.replace("upperleg", "lowerleg"), w]);
-        return blendWeights(byThighs, blendWeights(trunkWeights(p), byShins, 0.5), 0.4 * smoothstep(0, 0.22, p[2]));
-    };
+    // mail, plates and cloth all move by this one rule, so none comes through another
+    const weights = longSkirtWeights(top, hem, 0.4, true);
     const first = dwarf.vertices.length;
     const mail = dwarf.addSkirt({ top, hem, columns, paint: MAIL, folds: 0.006, torn: 0.03, flare: 0.07, lift: 0.02, weights });
     // behind the tabard it is shorter, so it does not hang out under the tears in the cloth

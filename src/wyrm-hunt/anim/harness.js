@@ -10,7 +10,6 @@ import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/
 import { bakeClip } from "./bake.js";
 import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
-import { isHeld, meshesIn, surface, travelTo } from "./contact.js";
 import { NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
@@ -21,7 +20,8 @@ import { FALL_RANGE } from "./dwarf-clips.js";
 import { pack, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
-import { BOLT_LANES, DWARF_STRIKES, GUARD_COVERED, LONGEST_REACH, SHORTEST_REACH, STRUCK, stepDown } from "./strikes.js";
+import { boltStops, strikeReaches } from "./landings.js";
+import { GUARD_COVERED } from "./strikes.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -307,93 +307,6 @@ function blowFaults(name, kind, degrees, glance) {
     return { most, faults: Object.fromEntries(faults.map(({ fault, value }) => [fault.replace(/ at .*/, ""), value])) };
 }
 
-/**
- * What lands each dwarf's strike, by the dragon's clip, the dwarf, the side he strikes from and the
- * moment (see strikes.js): how far he leaps in, in hundredths, and which of his turns he takes.
- */
-function strikeReaches() {
-    const AHEAD = new THREE.Vector3(0, 0, -1);
-    // tried from further back than he ever strikes from
-    const travel = (what, hide) => (travelTo(what, hide, AHEAD, LONGEST_REACH - SHORTEST_REACH, (far) => stepDown(far + SHORTEST_REACH)) ?? Infinity) + SHORTEST_REACH;
-    const poses = DWARF_STRIKES.map(({ clip, lands, turns }, i) => {
-        const d = dwarf(i);
-        d.mixer.stopAllAction();
-        d.mixer.clipAction(models.barbarian.animations.find((c) => c.name === clip)).play();
-        d.mixer.setTime(lands);
-        const tried = turns.map((turn) => {
-            // on the next hex, facing the dragon
-            d.root.position.set(0, d.root.position.y, Math.sqrt(3) - SHORTEST_REACH);
-            d.root.rotation.y = Math.PI + turn;
-            d.figure.updateMatrixWorld(true);
-            return { weapon: surface(meshesIn(d.root, (o) => isHeld(o) && !/Shield/.test(o.name))), body: surface(meshesIn(d.root, (o) => o.isSkinnedMesh)) };
-        });
-        d.mixer.stopAllAction();
-        d.root.position.z = d.root.rotation.y = 0;
-        return tried;
-    });
-    /** The first turn whose weapon meets the hide before his body does, or else the one that comes closest to it. */
-    const landing = (tried, hide) => {
-        let best = null;
-        for (const [turn, { weapon, body }] of tried.entries()) {
-            const reach = travel(weapon, hide);
-            const through = reach === Infinity ? 1 : reach - travel(body, hide);
-            if (!best || through < best.through) best = { through, reach: Math.min(reach, LONGEST_REACH), turn };
-            if (through < 0.03) break;
-        }
-        return [Math.round(best.reach * 100), best.turn];
-    };
-    const reaches = {};
-    for (const [name, { sides, times }] of Object.entries(STRUCK)) {
-        const found = DWARF_STRIKES.map(() => sides.map(() => []));
-        sides.forEach((side, s) => {
-            dragon.model.rotation.y = -THREE.MathUtils.degToRad(side);
-            for (const t of times) {
-                pose(name, t);
-                const hide = surface(meshesIn(dragon.model));
-                poses.forEach((tried, i) => found[i][s].push(landing(tried, hide)));
-            }
-        });
-        reaches[name] = found;
-    }
-    dragon.model.rotation.y = 0;
-    return reaches;
-}
-
-/**
- * Where a bolt meets the dragon, in hundredths, by the dragon's clip and the side it comes from (see
- * strikes.js): the `height` over the dragon's middle it is aimed at, and how far from there it stops at
- * each moment. Of the heights it takes the one at which that changes least from moment to moment: a bolt
- * at the edge of a swaying head would now meet it and now miss.
- */
-function boltStops() {
-    const { from, heights, sides } = BOLT_LANES;
-    const stops = {};
-    for (const [name, { times }] of Object.entries(STRUCK)) {
-        stops[name] = sides.map((side) => {
-            dragon.model.rotation.y = -THREE.MathUtils.degToRad(side);
-            const hides = times.map((t) => {
-                pose(name, t);
-                return surface(meshesIn(dragon.model));
-            });
-            const tried = heights.map((height) => {
-                const aim = new THREE.Vector3(0, height, 0);
-                const lane = new THREE.Ray(from, aim.clone().sub(from).normalize());
-                const found = hides.map((hide) => {
-                    const met = hide.boundsTree.raycastFirst(lane, THREE.DoubleSide);
-                    return met ? aim.clone().sub(met.point).dot(lane.direction) : -Infinity;
-                });
-                const jumps = found.map((stop, k) => Math.abs(stop - found.at(k - 1)));
-                return { height, found, worst: found.includes(-Infinity) ? Infinity : Math.max(...jumps) };
-            });
-            const { height, found, worst } = tried.reduce((best, one) => (one.worst < best.worst ? one : best));
-            if (worst === Infinity) throw new Error(`a bolt from ${side} degrees misses the dragon in ${name}`);
-            return { height: Math.round(height * 100), stops: found.map((stop) => Math.round(stop * 100)) };
-        });
-    }
-    dragon.model.rotation.y = 0;
-    return stops;
-}
-
 /** Records the dragon's clips, the Archer's grip and reload and where the dwarves' blows land for clips.json (see recording.js). */
 function record() {
     const archer = dwarf(0);
@@ -405,7 +318,8 @@ function record() {
     archer.mixer.uncacheRoot(archer.root);
     const idle = find(DWARF_IDLE[0]);
     const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
-    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(), bolts: boltStops() };
+    const struck = { dragon, pose, dwarves: [0, 1, 2].map(dwarf), clipNamed: find };
+    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(struck), bolts: boltStops(struck) };
 }
 
 /** The live viewer (see the top of this file). */

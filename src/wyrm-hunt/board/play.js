@@ -105,10 +105,12 @@ export const playMethods = {
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             else if (f.t === "block") {
-                // the dragon's wings are closed (GUARD_COVERED into its guard) when the blow lands
-                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(this.attackerPosition(pa)));
+                // the dragon turns to the blow at once, and its wings are closed (GUARD_COVERED into its guard) when it lands
+                const from = this.attackerPosition(pa);
+                this.dragon.alert = from;
+                this.later(Math.max(0, delay - GUARD_COVERED), () => this.dragonGuard(from));
                 this.later(delay, () => {
-                    this.dragonReels(this.attackerPosition(pa), DRAGON_BLOWS.guarded);
+                    this.dragonReels(from, DRAGON_BLOWS.guarded);
                     this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     this.cue("thud", 0.5);
                 });
@@ -216,11 +218,15 @@ export const playMethods = {
         return Math.max(0, 1 - mv.t) * length;
     },
 
-    /** Where an attack on the dragon came from: the middle of the attacking dwarves. */
+    /** Where an attack on the dragon came from: the middle of the attacking dwarves, or, when they stand on opposite sides of it, the one it faces already. */
     attackerPosition(attack) {
         const by = attack && attack.by.length ? attack.by : this.dwarves.map((d, i) => i).filter((i) => !this.dwarves[i].dead);
         const at = new THREE.Vector3();
         for (const i of by) at.add(this.dwarves[i].pos);
-        return at.divideScalar(Math.max(1, by.length));
+        at.divideScalar(Math.max(1, by.length));
+        const D = this.dragon;
+        if (!by.length || at.distanceTo(D.figure.position) >= 0.1) return at;
+        const off = by.map((i) => Math.abs(angleBetween(D.targetYaw, yawTowards(D.figure.position, this.dwarves[i].pos))));
+        return this.dwarves[by[off.indexOf(Math.min(...off))]].pos.clone();
     },
 };

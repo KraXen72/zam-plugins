@@ -68,36 +68,38 @@ function situations({ sides, waits }) {
             for (const wait of waits) {
                 const game = standing(i, side);
                 const lands = () => landed.dragonReels;
-                const strike = (fx) => [{ at: 0.4 + wait, fx: [attack("strike", [i], [-1])] }, { at: 1.4 + wait, fx }];
+                const strike = (fx, after = wait) => [{ at: 0.4 + after, fx: [attack("strike", [i], [-1])] }, { at: 1.4 + after, fx }];
                 const netted = { ...game, dragon: { ...game.dragon, netted: true } };
-                list.push({ kind: "netted", label: `${NAMES[i]} strikes it in the net, ${side}`, i, game: netted, moves: strike([{ t: "wound", area: 0 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
-                list.push({ kind: "strike", label: `${NAMES[i]} strikes, ${side}`, i, game, moves: strike([{ t: "wound", area: 0 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
-                if (side !== 0) continue;
-                list.push({ kind: "guard", label: `${NAMES[i]} on its guard`, i, game, moves: strike([{ t: "block", target: -1 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
+                // in the net it throws its head about, so more moments of that
+                for (const later of [wait, wait + 0.81]) list.push({ kind: "netted", label: `${NAMES[i]} strikes it in the net, ${side}, after ${round(later)} s`, i, game: netted, moves: strike([{ t: "wound", area: 0 }], later), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
+                list.push({ kind: "strike", label: `${NAMES[i]} strikes, ${side}, after ${wait} s`, i, game, moves: strike([{ t: "wound", area: 0 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
+                // it turns to him before he lands
+                if (wait === waits[0]) list.push({ kind: "guard", label: `${NAMES[i]} on its guard, from ${side}`, i, game, moves: strike([{ t: "block", target: -1 }]), lands, measure: () => measure(weapons(i), hide(), awayFromDragon(i)) });
             }
         // two strike together, and its guard turns between them
         const other = (i + 1) % 3;
-        const pair = standing(i, 0);
-        pair.dwarves[other] = { pos: ROUND[60] };
-        const both = attack("strike", [i, other], [-1]);
-        list.push({
-            kind: "rally",
-            label: `${NAMES[i]} and ${NAMES[other]} on its guard`,
-            i,
-            game: pair,
-            moves: [{ at: 0.4, fx: [{ ...both, k: "rally" }] }, { at: 1.4, fx: [{ t: "block", target: -1 }] }],
-            lands: () => landed.dragonReels,
-            measure: () => {
-                const [a, b] = [i, other].map((n) => measure(weapons(n), hide(), awayFromDragon(n)));
-                return a.gap + a.back > b.gap + b.back ? a : b;
-            },
-        });
+        for (const side of [60, 120, 180]) {
+            const pair = standing(i, 0);
+            pair.dwarves[other] = { pos: ROUND[side] };
+            list.push({
+                kind: "rally",
+                label: `${NAMES[i]} and ${NAMES[other]} on its guard, ${side} apart`,
+                i,
+                game: pair,
+                moves: [{ at: 0.4, fx: [attack("rally", [i, other], [-1])] }, { at: 1.4, fx: [{ t: "block", target: -1 }] }],
+                lands: () => landed.dragonReels,
+                measure: () => {
+                    const [a, b] = [i, other].map((n) => measure(weapons(n), hide(), awayFromDragon(n)));
+                    return a.gap + a.back > b.gap + b.back ? a : b;
+                },
+            });
+        }
         const near = standing(i, 0);
         const bite = (fx) => [{ at: 0.4, fx: [attack("bite", [], [i])] }, { at: 2, fx }];
-        const toDwarf = () => awayFromDragon(i).negate();
-        list.push({ kind: "bite", label: `bite on the ${NAMES[i]}`, i, game: near, moves: bite([{ t: "hit", target: i, dmg: 1 }]), lands: () => landed.shakeDwarf, measure: () => measure(hide(JAWS), body(i), toDwarf()) });
+        const toDragon = () => awayFromDragon(i).negate();
+        list.push({ kind: "bite", label: `bite on the ${NAMES[i]}`, i, game: near, moves: bite([{ t: "hit", target: i, dmg: 1 }]), lands: () => landed.shakeDwarf, measure: () => measure(hide(JAWS), body(i), toDragon()) });
         const guard = DWARF_SHIELD[i] ? /Shield/ : /./;
-        list.push({ kind: "parry", label: `bite on the ${NAMES[i]}'s guard`, i, game: near, moves: bite([{ t: "block", target: i }]), lands: () => landed.shoveDwarf, measure: () => measure(hide(JAWS), weapons(i, guard), toDwarf()) });
+        list.push({ kind: "parry", label: `bite on the ${NAMES[i]}'s guard`, i, game: near, moves: bite([{ t: "block", target: i }]), lands: () => landed.shoveDwarf, measure: () => measure(hide(JAWS), weapons(i, guard), toDragon()) });
         // the dragon's fire: where the sparks fly off his guard, and where it strikes him who has none
         const fire = (fx) => [{ at: 0.4, fx: [FIRE, attack("fire", [], [i])] }, { at: 2.4, fx }];
         const sparks = () => sparkAt?.look?.color === "#ffb060";
@@ -105,27 +107,32 @@ function situations({ sides, waits }) {
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}'s guard`, i, game: near, moves: fire([{ t: "block", target: i }]), lands: sparks, measure: spot(() => weapons(i, guard)) });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].knock, measure: spot(() => body(i)) });
     }
-    for (const [side, netted] of [0, 60, -60, 120, -120, 180].flatMap((side) => [[side, false], [side, true]])) {
-        const game = { dragon: { pos: [0, 0], netted }, dwarves: [{ pos: ROUND[side].map((x) => x * 2) }, { pos: side ? ROUND[0] : FAR[0] }, { pos: FAR[1] }] };
+    for (const [side, netted, far] of [0, 60, -60, 120, -120, 180].flatMap((side) => [false, true].flatMap((netted) => [1, 2, 3].map((far) => [side, netted, far])))) {
+        const game = { dragon: { pos: [0, 0], netted }, dwarves: [{ pos: ROUND[side].map((x) => x * far) }, { pos: side ? ROUND[0] : [2, -1] }, { pos: [-1, -1] }] };
         for (const fx of [{ t: "wound", area: 0 }, ...(side || netted ? [] : [{ t: "block", target: -1 }])])
             list.push({
                 kind: "bolt",
-                label: `bolt ${netted ? "into the net " : ""}${fx.t === "block" ? "on its guard" : "from " + side}`,
+                label: `bolt ${netted ? "into the net " : ""}${fx.t === "block" ? "on its guard" : "from " + side}, ${far} hexes away`,
                 i: 0,
                 game,
                 moves: [{ at: 0.4, fx: [attack("crossbow", [0], [-1])] }, { at: 1.4, fx: [fx] }],
                 lands: () => landed.dragonReels,
+                at: () => boltTip.clone(),
                 measure: () => ({ gap: hide().boundsTree.closestPointToPoint(boltTip, {}).distance, deep: 0, back: 0 }),
             });
     }
-    for (const dead of [null, 0, 1, 2]) {
+    // where they stand when the dragon falls: next to each other, in a row away from it, and (two) with it between them
+    const beside = [[-1, 1], [0, 1], [1, 0]];
+    const row = [[0, 1], [0, 2], [0, 3]];
+    const opposite = [[0, 1], [0, -1], [2, -1]];
+    for (const [places, stand, dead] of [[beside, "side by side", null], [beside, "side by side", 0], [beside, "side by side", 1], [beside, "side by side", 2], [row, "in a row", null], [opposite, "with it between them", 2]]) {
         const alive = [0, 1, 2].filter((i) => i !== dead);
-        const game = { dragon: { pos: [0, 0], left: 1 }, dwarves: [{ pos: [-1, 1] }, { pos: [0, 1] }, { pos: [1, 0] }] };
+        const game = { dragon: { pos: [0, 0], left: 1 }, dwarves: places.map((pos) => ({ pos })) };
         if (dead !== null) Object.assign(game.dwarves[dead], { alive: false, hp: 0 });
         const hands = () => alive.map((i) => body(i, /^(hand|wrist)r$/));
         list.push({
             kind: "high five",
-            label: `high five of ${alive.map((i) => NAMES[i]).join(", ")}`,
+            label: `high five of ${alive.map((i) => NAMES[i]).join(", ")}, ${stand}`,
             i: alive[0],
             game,
             moves: [{ at: 0.4, fx: [attack("strike", [alive[0]], [-1])] }, { at: 1.4, fx: [{ t: "wound", area: 0 }], winner: 1, reason: "wounds", change: (g) => (g.dragon.left = 0) }],
@@ -191,12 +198,10 @@ function play({ game, moves, lands }) {
     sparkAt = null;
     for (let step = 0; step < 12 * 60; step++) {
         landed = {};
-        const before = sparkAt;
         sparkAt = null;
         advance(false);
         followBolt();
         if (lands()) return true;
-        sparkAt ??= before && null;
     }
     return false;
 }

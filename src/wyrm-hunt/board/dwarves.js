@@ -48,10 +48,12 @@ const SHOVED_HOLD = 0.45;
 const SHOVED_BACK = 0.4;
 // held in the dragon's jaws he swings this far to either side
 const BITTEN_SWING = 0.12;
-// celebrating, the dwarves stand this far from the point where they meet, at least CLEAR_OF_DRAGON
-// from the middle of the fallen dragon, so that one who stands beside it need not step onto it
-const MEETING_RADIUS = 0.5;
+// celebrating, the dwarves stand this far from the point where they meet, which is at least
+// CLEAR_OF_DRAGON from the middle of the fallen dragon and CLEAR_OF_DEAD from a dead dwarf's hex, so
+// that nobody stands on them
+const MEETING_RADIUS = 0.485;
 const CLEAR_OF_DRAGON = 2.25;
+const CLEAR_OF_DEAD = 1.3;
 // their hands meet MEETING_HEIGHT up, each PALM short of the point itself; for that they lean in, by
 // MEETING_LEAN[0] on their feet and MEETING_LEAN[1] in the back (radians), and stretch the arm
 const MEETING_HEIGHT = 0.98;
@@ -109,6 +111,24 @@ function alignTurn(a, c, b, d) {
         return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
     };
     return frame(b, d).multiply(frame(a, c).invert());
+}
+
+/**
+ * Where the dwarves at `spots` meet: the point nearest to the one who has the longest way that is clear
+ * of all that lies on the ground (`fallen`, [{ at, clear }]).
+ */
+function meetingPlace(spots, fallen) {
+    const middle = new THREE.Vector3();
+    for (const spot of spots) middle.addScaledVector(spot, 1 / spots.length);
+    let best = null;
+    for (let out = 0; out < 4; out += 0.25)
+        for (let side = 0; side < 2 * Math.PI; side += Math.PI / 12) {
+            const at = new THREE.Vector3(middle.x + out * Math.sin(side), 0, middle.z + out * Math.cos(side));
+            if (fallen.some(({ at: other, clear }) => Math.hypot(at.x - other.x, at.z - other.z) < clear)) continue;
+            const way = Math.max(...spots.map((spot) => at.distanceTo(spot)));
+            if (!best || way < best.way - 1e-6) best = { way, at };
+        }
+    return best.at;
 }
 
 /** How long a bolt flies, in seconds, and how far its head goes into what it hits. */
@@ -229,6 +249,8 @@ export const dwarfMethods = {
                 preview,
                 // each bone the board has turned on top of his clip: how the clip left it (see layer)
                 layers: new Map(),
+                // what of him can touch the ground (see duckPose)
+                outermost: outermostPoints(d.root),
                 pos: null,
                 yaw: 0,
                 turnSpeed: 0,
@@ -428,7 +450,6 @@ export const dwarfMethods = {
         }
 
         root.updateWorldMatrix(true, true);
-        d.outermost ??= outermostPoints(root);
         const lowest = lowestOf(d.outermost);
         // ease onto the measured height, so the first and last frames stand as the clip does
         const resting = Math.max(weight, spring);
@@ -915,38 +936,36 @@ export const dwarfMethods = {
             this.playDwarf(i, "Jump_Full_Short", { then: ["Cheer", "Cheer"] });
             return;
         }
-        const centre = new THREE.Vector3();
-        for (const d of alive) centre.add(d.figure.position);
-        centre.divideScalar(alive.length);
-        // meet beside the fallen dragon, not on top of it
-        if (this.dragon.pos) {
-            const away = centre.clone().sub(this.dragon.figure.position).setY(0);
-            if (away.length() < CLEAR_OF_DRAGON) {
-                if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
-                centre.copy(this.dragon.figure.position).setY(0).addScaledVector(away.normalize(), CLEAR_OF_DRAGON);
-            }
-        }
+        const fallen = this.dwarves.filter((d) => d.dead).map((d) => ({ at: d.pos, clear: CLEAR_OF_DEAD }));
+        if (this.dragon.pos) fallen.push({ at: this.dragon.figure.position, clear: CLEAR_OF_DRAGON });
+        const centre = meetingPlace(alive.map((d) => d.figure.position), fallen);
         const meetingPoint = centre.clone().setY(MEETING_HEIGHT);
-        // whole figures walk in, base and all, to arm's length, or back to it; the farthest
-        // walker sets when the hands go up
-        const reachOf = (d) => centre.clone().sub(d.figure.position).setY(0).length() - MEETING_RADIUS;
-        const walk = Math.max(0.6, ...alive.map((d) => Math.abs(reachOf(d)) / 1.6));
-        for (const d of alive) {
+        // whole figures walk in, base and all, and stand evenly round the point, each as near as that
+        // allows to the side he comes from; the farthest walker sets when the hands go up
+        const ring = alive.map((d) => ({ d, bearing: yawTowards(centre, d.figure.position) })).sort((a, b) => a.bearing - b.bearing);
+        const apart = (2 * Math.PI) / ring.length;
+        const first = ring.reduce((sum, { bearing }, k) => sum + bearing - k * apart, 0) / ring.length;
+        const places = ring.map(({ d }, k) => {
+            const side = first + k * apart;
+            return { d, side, to: centre.clone().add(new THREE.Vector3(Math.sin(side), 0, Math.cos(side)).multiplyScalar(MEETING_RADIUS)) };
+        });
+        const walk = Math.max(0.6, ...places.map(({ d, to }) => to.distanceTo(d.figure.position) / 1.6));
+        for (const { d, side, to } of places) {
             const i = this.dwarves.indexOf(d);
-            const toward = centre.clone().sub(d.figure.position).setY(0);
-            // one in the middle of a row stands on the very point: he steps out of the row
-            if (toward.length() < 0.01) {
-                const other = alive.find((o) => o !== d).figure.position;
-                toward.set(other.z - centre.z, 0, centre.x - other.x);
-            }
-            toward.normalize();
             const from = d.figure.position.clone();
-            d.meet = { t: 0, walk, from, to: from.clone().addScaledVector(toward, reachOf(d)) };
-            d.yaw = Math.atan2(toward.x, toward.z);
+            const facing = side + Math.PI;
+            d.meet = { t: 0, walk, from, to };
+            d.yaw = facing;
             // the arm goes up as the walk ends (see highFivePose)
             d.highFive = { t: 0.6 - walk, point: meetingPoint };
-            const pace = reachOf(d) / walk / RUN_PACE;
-            if (Math.abs(reachOf(d)) > 0.05) this.playDwarf(i, "Running_A", { loop: true, speed: Math.sign(pace) * Math.max(0.6, Math.abs(pace)) });
+            const far = to.distanceTo(from);
+            if (far > 0.05) {
+                // one who stands too close already steps back
+                const backwards = Math.abs(angleBetween(facing, yawTowards(from, to))) > Math.PI / 2;
+                d.yaw = yawTowards(from, to) + (backwards ? Math.PI : 0);
+                this.playDwarf(i, "Running_A", { loop: true, speed: (backwards ? -1 : 1) * Math.max(0.6, far / walk / RUN_PACE) });
+            }
+            this.later(walk - 0.4, () => (d.yaw = facing));
             this.later(walk, () => this.idleDwarf(i));
             this.later(walk + 0.75, () => this.playDwarf(i, "Cheer", { then: ["Cheer", "Cheer"] }));
         }
@@ -959,10 +978,8 @@ export const dwarfMethods = {
         const d = this.dwarves[i];
         const holder = new THREE.Group();
         holder.add(boltMesh());
-        const { stop, height } = boltStop(...this.dragonStruckAs(i, guarded, d.pos, delay + BOLT_FLIGHT));
-        const middle = this.dragon.figure.position.clone().setY(height);
-        const along = d.pos.clone().setY(BOLT_LANES.from.y).sub(middle).normalize();
-        const to = middle.addScaledVector(along, stop + BOLT_LENGTH / 2 - BOLT_SINKS);
+        const { out, up } = boltStop(...this.dragonStruckAs(i, guarded, d.pos, delay + BOLT_FLIGHT));
+        const to = this.dragon.figure.position.clone().addScaledVector(this.awayFromDragon(d), out).setY(up);
         holder.visible = false;
         this.scene.add(holder);
         this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / BOLT_FLIGHT, guarded });
@@ -975,6 +992,8 @@ export const dwarfMethods = {
             if (!b.from) {
                 // it leaves from where it lay on the crossbow, and flies straight
                 b.from = b.loaded.getWorldPosition(new THREE.Vector3());
+                // its middle stops that far short of what its head hits
+                b.to.addScaledVector(b.from.clone().sub(b.to).normalize(), BOLT_LENGTH / 2 - BOLT_SINKS);
                 b.holder.position.copy(b.from);
                 b.holder.lookAt(b.to);
                 b.holder.visible = true;

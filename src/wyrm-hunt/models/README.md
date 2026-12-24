@@ -35,6 +35,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | --- | --- |
 | `dwarf-body.mjs` | The body (`DwarfBody`): torso, head, beard, hands, legs, boots, skirt, shoulder armour and weapons, with their bone weights, and the export. |
 | `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
+| `dwarf-skirt.mjs` | How the skirts of the Warden and the Netter follow their legs. |
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
 | `dwarf-archer.mjs` | The Archer: open helmet with a bristle crest, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
 | `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |

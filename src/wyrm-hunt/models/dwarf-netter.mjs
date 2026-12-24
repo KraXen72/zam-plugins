@@ -1,6 +1,7 @@
 // The Netter: a hunter in furs and rags under a pointed hood, with a long grey beard in braids and
 // two axes. The net on his back is added by the board (addWornNet in ../board/models.js). See README.md.
-import { DwarfBody, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cross, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spread, sub, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, add, allRound, around, battered, beardWeights, blendWeights, chipped, clamp, cross, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, smoothstep, spread, sub, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { longSkirtWeights, trunkWeights } from "./dwarf-skirt.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
@@ -49,7 +50,6 @@ const SKIN = {
 
 /* ---- his coat ----------------------------------------------------------------------------------- */
 
-const trunkWeights = (p) => bodyWeights([0, Math.max(0.57, p[1]), p[2]]);
 const onTrunk = trunkOf([[1.215, 0.16, 0.14, 0.165], [1.1, 0.27, 0.212, 0.222], [0.97, 0.304, 0.255, 0.244], [0.84, 0.3, 0.27, 0.235], [0.72, 0.292, 0.274, 0.216], [0.62, 0.284, 0.268, 0.208], [0.56, 0.286, 0.266, 0.21]]);
 const outwards = (p, lift) => add(p, scale(normalize([p[0], 0, p[2]]), lift));
 
@@ -87,16 +87,7 @@ const furLine = (points) => points.map((p) => ({ p, out: normalize([p[0], 0, p[2
 
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.29];
-    const legs = skirtWeights(top, hem);
-    // In front the legs share it over a wider stretch than a skirt's, or it splits up to the belt as
-    // he walks. What hangs that far ahead of the hip would also fold up over a raised thigh, so there
-    // the thigh moves it less, and the shin, which stays upright, pushes it ahead of the knee
-    const weights = (p) => {
-        const ahead = smoothstep(0, 0.22, p[2]);
-        const byThighs = legs([p[0] * lerp(1, 0.55, ahead), p[1], p[2]]);
-        const byShins = byThighs.map(([bone, w]) => [bone.replace("upperleg", "lowerleg"), w]);
-        return blendWeights(byThighs, blendWeights(trunkWeights(p), byShins, 0.5), 0.4 * ahead);
-    };
+    const weights = longSkirtWeights(top, hem, 0.55);
     // a torn coat to his knees, darker with mud at the hem
     const muddy = { kind: "cloth", colour: (p) => mix(COAT.colour(p), MUD, 0.7 * smoothstep(0.42, 0.28, p[1])) };
     const coat = dwarf.addSkirt({ top, hem, columns: 26, rows: 4, paint: muddy, folds: 0.014, torn: 0.09, flare: 0.075, lift: 0.014, seed: 6, weights });

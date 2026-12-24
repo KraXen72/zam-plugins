@@ -275,7 +275,7 @@ const BITE_BLOCKED_LENGTH = 2.12;
  * body stays back over its haunches as far as the neck reaches: from further forward, the
  * neck's spare length would buckle just behind the head.
  */
-const BITE_GUARD_SHIELD = { at: V(0, 0.47, 1.27), forward: -0.33, lift: 0, neck: [0, -0.1, 0], pitch: 0, jaw: 0.5, stride: 0.4, rock: 0.14 };
+const BITE_GUARD_SHIELD = { at: V(0, 0.69, 1.175), forward: -0.31, lift: 0, neck: [0, -0.05, 0], pitch: 0.79, jaw: 0.4, stride: 0.4, rock: 0.14 };
 const BITE_GUARD_WEAPON = { at: V(0, 0.72, 1.37), forward: -0.24, lift: 0, neck: [0, 0, 0], pitch: 0.1, jaw: 0.35, stride: 0.7, rock: 0.13 };
 /** How long a blocked bite's teeth stay on the guard, stopped dead, before the blow throws the head off it. */
 const BITE_GUARD_STOP = 0.05;

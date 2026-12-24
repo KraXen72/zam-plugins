@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
+import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, snoutTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
 import { Blender, LateBones } from "../anim/blend.js";
@@ -30,9 +30,9 @@ const BEAT_SURGE = 1.3;
 /** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
 export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
 const WALK_EASE = 0.22;
-/** About how long the dragon takes to turn to something, in seconds; startled into its guard it turns faster, to face the blow as it lands. It steps round when it has TURN_STEPS radians or more to go. */
+/** About how long the dragon takes to turn to something, in seconds; to a blow it means to guard against it turns faster, so that it faces it squarely as it lands. It steps round when it has TURN_STEPS radians or more to go. */
 const TURN_TIME = 0.42;
-const GUARD_TURN_TIME = 0.2;
+const GUARD_TURN_TIME = 0.15;
 const TURN_STEPS = 0.3;
 /** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
 const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
@@ -157,6 +157,8 @@ export const dragonMethods = {
             bones,
             materials: [],
             pos: null,
+            // where a blow comes from that it is about to guard against: it turns there already
+            alert: null,
             yaw: 0,
             targetYaw: 0,
             turnSpeed: 0,
@@ -222,7 +224,7 @@ export const dragonMethods = {
         const D = this.dragon;
         this.dragonGrounded();
         D.exit = null;
-        D.act = null;
+        D.act = D.alert = null;
         D.nextFly = false;
         D.flash = 0;
         D.reaction.clear();
@@ -305,6 +307,8 @@ export const dragonMethods = {
             D.figure.position.copy(ex.from).addScaledVector(ex.away, k * k * 1.2);
             D.figure.position.y = flightClimb(ex.t) + k * k * 0.3;
             sink = baseSink(ex.t);
+        } else if (!D.act && D.alert) {
+            D.targetYaw = yawTowards(D.figure.position, D.alert);
         } else if (!D.act && this.view) {
             // otherwise watch the nearest dwarf
             let best = null;
@@ -321,7 +325,7 @@ export const dragonMethods = {
         }
         // what waited for the dragon to land plays out once the landing has settled
         if (D.queue.length) this.dragonSettle();
-        D.yaw = steer(D, D.yaw, D.targetYaw, D.act?.kind === "guard" ? GUARD_TURN_TIME : TURN_TIME, dt);
+        D.yaw = steer(D, D.yaw, D.targetYaw, D.alert || D.act?.kind === "guard" ? GUARD_TURN_TIME : TURN_TIME, dt);
         this.poseAtRest();
         D.model.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
@@ -498,6 +502,7 @@ export const dragonMethods = {
      */
     dragonGuard(from) {
         const D = this.dragon;
+        D.alert = null;
         D.targetYaw = yawTowards(D.figure.position, from);
         this.startAct({ kind: "guard", t: 0, from: from.clone() });
         D.states.send("guard");
@@ -595,11 +600,10 @@ export const dragonMethods = {
                     // the dwarf is shoved back hard behind his guard but holds
                     this.shoveDwarf(target);
                     if (DWARF_SHIELD[target]) this.playDwarf(target, "Block_Hit", { fade: 0.08 });
-                    // sparks fly where the teeth hit it: at the tips of the jaws, posed for this frame
+                    // sparks fly where the snout hits it, posed for this frame
                     D.bones.Head001.updateWorldMatrix(true, false);
-                    D.bones.Jaw002.updateWorldMatrix(true, false);
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
-                    this.sparkBurst(mouthTip(D.bones), toDragon);
+                    this.sparkBurst(snoutTip(D.bones), toDragon);
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 },
             });
