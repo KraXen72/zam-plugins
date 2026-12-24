@@ -100,11 +100,8 @@ export function skirtWeights(top, hem) {
 /** The bones that move a point of the beard: his head down to the chin, below that the chest, which it lies on, and more and more the bone it swings from. */
 export function beardWeights(p) {
     const onHead = smoothstep(1.2, 1.32, p[1]);
-    // lower down it bends with the belly, but never hangs from the hips
-    const spine = 0.45 * smoothstep(0.95, 0.75, p[1]);
     const loose = smoothstep(1.2, 0.95, p[1]);
-    const held = (1 - onHead) * (1 - loose);
-    return tidyWeights([["head", onHead], ["chest", held * (1 - spine)], ["spine", held * spine], ["beard", (1 - onHead) * loose]]);
+    return tidyWeights([["head", onHead], ["chest", (1 - onHead) * (1 - loose)], ["beard", (1 - onHead) * loose]]);
 }
 
 /** Always `bone`. */

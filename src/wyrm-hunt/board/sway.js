@@ -1,7 +1,7 @@
 // What hangs loose on a dwarf (his beard, the skirts of his coat, the Netter's net) swings along as he
 // moves. Each hangs like a pendulum from a bone of his: its tip lags behind when he sets off, swings
-// on when he stops, and hangs straight down when he leans. It only ever swings away from him, never
-// into him, and comes to rest soon after he does.
+// on when he stops, and hangs straight down when he leans. The beard never swings back into his chest,
+// nor the net forward into his back, and all of it comes to rest soon after he does.
 
 import * as THREE from "three";
 import { smooth } from "./geometry.js";
@@ -15,11 +15,12 @@ export const NET_TOP = new THREE.Vector3(0, 0.225, -0.325);
  * least to the most, and to either side. `pull` is how quickly it swings back (radians a second),
  * `damping` how soon that dies away (1: without swinging past), `air` how much of his speed holds it
  * back, and `droops` how far it follows the plumb line when he leans forward, and when he leans back.
+ * Together with his leaning forward it swings back at most `rises` from the plumb line.
  */
 export const HANGING = {
     beard: { from: "chest", long: 0.5, forward: [0, 0.42], aside: 0.2, pull: 10, damping: 0.36, air: 0.25, droops: [0.8, 0.8] },
     skirt: { from: "hips", long: 0.32, forward: [-0.36, 0.26], aside: 0.28, pull: 12, damping: 0.38, air: 0.3, droops: [0.4, 0.4] },
-    net: { from: "chest", long: 0.88, forward: [-0.65, 0], aside: 0.3, pull: 6.5, damping: 0.28, air: 0.7, droops: [0.5, 1] },
+    net: { from: "chest", long: 0.88, forward: [-0.65, 0], aside: 0.3, pull: 6.5, damping: 0.28, air: 0.7, droops: [0.5, 1], rises: 0.85 },
 };
 
 /** By how much of the way it swings the skirt also widens: its hem hangs as far below his belt as it stands out from him. */
@@ -71,23 +72,22 @@ const freedom = (upright) => smooth((upright - LIES) / (STANDS - LIES));
 
 /** One thing that hangs from `bone`, as an entry of HANGING says. `forward` and `aside` are how far it has swung now, in radians. */
 export class Pendulum {
-    constructor(bone, at, { long, forward, aside, pull, damping, air, droops }) {
-        Object.assign(this, { bone, at, long, most: { forward, aside }, pull, damping, air, droops });
+    constructor(bone, at, { long, forward, aside, pull, damping, air, droops, rises = Infinity }) {
+        Object.assign(this, { bone, at, long, most: { forward, aside }, pull, damping, air, droops, rises });
         this.tip = new THREE.Vector3();
         this.speed = new THREE.Vector3();
         // where it hung from, and where its tip would come to rest, in the last frame
         this.pivot = new THREE.Vector3();
         this.goal = new THREE.Vector3();
         this.turned = new THREE.Quaternion();
-        // how far forward it can swing before it meets something
-        this.room = forward[1];
         this.clear();
     }
 
     /** Hangs it still; it starts from there wherever he is next. */
     clear() {
         this.forward = this.aside = 0;
-        this.room = this.most.forward[1];
+        // how far back it can swing now, and how far forward before it meets something
+        [this.least, this.room] = this.most.forward;
         this.quiet = QUIET;
         this.isPlaced = false;
     }
@@ -104,15 +104,17 @@ export class Pendulum {
         const long = this.long * size.y;
         pivot.copy(this.at).applyMatrix4(bone.matrixWorld);
         const reach = loose * freedom(1 - 2 * (turned.x * turned.x + turned.z * turned.z));
-        // which way his front points up or down says how he leans
-        const droops = this.droops[way.set(0, 0, 1).applyQuaternion(turned).y > 0 ? 1 : 0];
-        goal.copy(DOWN).applyQuaternion(turned).lerp(DOWN, droops * reach).normalize().multiplyScalar(long).add(pivot);
+        const leansBack = Math.asin(THREE.MathUtils.clamp(way.set(0, 0, 1).applyQuaternion(turned).y, -1, 1));
+        const least = Math.min(0, Math.max(this.most.forward[0], -this.rises - leansBack));
+        const plumb = -leansBack * this.droops[leansBack > 0 ? 1 : 0] * reach;
+        goal.set(0, -Math.cos(plumb), Math.sin(plumb)).applyQuaternion(turned).multiplyScalar(long).add(pivot);
 
         if (!this.isPlaced || pivot.distanceTo(this.pivot) > PUT_ELSEWHERE) {
             this.isPlaced = true;
             this.pivot.copy(pivot);
             this.turned.copy(turned);
             tip.copy(goal);
+            this.least = least;
             this.room = room;
             this.hold(pivot, turned, long, reach);
             this.goal.copy(goal);
@@ -127,7 +129,7 @@ export class Pendulum {
         const carried = goal.sub(this.goal).multiplyScalar(1 / dt);
         const from = this.pivot;
         pivot.sub(from).multiplyScalar(1 / steps);
-        const closer = (room - this.room) / steps;
+        const [behind, ahead] = [(least - this.least) / steps, (room - this.room) / steps];
         for (let k = 0; k < steps; k++) {
             this.goal.addScaledVector(carried, h);
             from.add(pivot);
@@ -135,7 +137,8 @@ export class Pendulum {
             speed.addScaledVector(pull, h);
             tip.addScaledVector(speed, h);
             free.copy(tip);
-            this.room += closer;
+            this.least += behind;
+            this.room += ahead;
             this.hold(from, turning.slerpQuaternions(this.turned, turned, (k + 1) / steps), long, reach);
             // what held it back took that much of its speed
             speed.addScaledVector(free.sub(tip), -1 / h);
@@ -149,8 +152,10 @@ export class Pendulum {
         const { tip, most } = this;
         way.copy(tip).sub(from).applyQuaternion(back.copy(turned).invert());
         const down = Math.max(-way.y, 0.2 * long);
-        this.forward = THREE.MathUtils.clamp(Math.atan2(way.z, down), most.forward[0] * reach, Math.min(this.room, most.forward[1] * reach));
-        this.aside = THREE.MathUtils.clamp(Math.atan2(way.x, down), -most.aside * reach, most.aside * reach);
+        this.forward = THREE.MathUtils.clamp(Math.atan2(way.z, down), this.least * reach, Math.min(this.room, most.forward[1] * reach));
+        // what keeps it from swinging forward holds it from the sides as well
+        const aside = most.aside * reach * (most.forward[1] ? Math.min(1, this.room / most.forward[1]) : 1);
+        this.aside = THREE.MathUtils.clamp(Math.atan2(way.x, down), -aside, aside);
         this.direction(tip).multiplyScalar(long).applyQuaternion(turned).add(from);
     }
 

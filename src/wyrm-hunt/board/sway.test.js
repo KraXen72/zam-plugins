@@ -108,4 +108,28 @@ describe("Pendulum", () => {
 
         expect(furthest).toBeCloseTo(0.1, 9);
     });
+
+    it("keeps a beard still that an arm holds against his chest", () => {
+        const bone = new Bone();
+        const beard = new Pendulum(bone, new Vector3(), HANGING.beard);
+        for (let f = 0; f < 60; f++) {
+            bone.position.x = 0.2 * Math.sin(f / 3);
+            bone.updateWorldMatrix(true, false);
+            beard.swing(1 / 60, 1, 0);
+
+            expect(beard.aside).toBeCloseTo(0, 9);
+        }
+    });
+
+    it("keeps the net's stones below his shoulders as he leans into a run", () => {
+        const lean = 0.6;
+        let highest = 0;
+        play("net", 1.5, (bone, t) => {
+            run("z")(bone, t);
+            bone.rotation.x = lean * Math.min(1, Math.max(0, t - 0.1) / 0.2);
+        }, { see: ({ forward, bone }) => (highest = Math.max(highest, bone.rotation.x - forward)) });
+
+        expect(highest).toBeGreaterThan(lean);
+        expect(highest).toBeLessThan(1);
+    });
 });
