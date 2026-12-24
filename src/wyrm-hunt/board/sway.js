@@ -208,7 +208,7 @@ export class Sway {
 
     /** Swings everything on by `dt` seconds, after his bones have been posed, as far as it is `loose` (0..1). */
     swing(dt, loose = 1) {
-        // and that of his hips, on the way
+        // where his chest is in the world now, and on the way there his hips
         this.bones.chest.updateWorldMatrix(true, false);
         this.skirt.swing(dt, loose);
         this.beard.swing(dt, loose, this.roomForBeard());
