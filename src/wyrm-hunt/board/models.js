@@ -407,7 +407,7 @@ export const STRING_DRAW = 0.44;
 
 /** A string for the crossbow, whose model has none, and a bolt on its deck. The string's one morph target draws it (0 at rest, 1 on the catch). */
 function addBowstring(crossbow) {
-    const thickness = 0.016;
+    const thickness = 0.012;
     const positions = [];
     const drawn = [];
     const index = [];
@@ -437,7 +437,7 @@ function addBowstring(crossbow) {
     geometry.computeVertexNormals();
     geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(drawn, 3)];
     geometry.morphTargetsRelative = true;
-    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#c9bb99", roughness: 0.8, side: THREE.DoubleSide }));
+    const string = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: "#a08e6c", roughness: 0.8, side: THREE.DoubleSide }));
     string.name = BOWSTRING;
     string.morphTargetInfluences[0] = 1;
 
@@ -473,8 +473,13 @@ function boltGeometry() {
     const shaft = new THREE.CylinderGeometry(0.012, 0.012, BOLT_LENGTH - HEAD / 2, 6).rotateX(Math.PI / 2).translate(0, 0, -HEAD / 4);
     const head = new THREE.ConeGeometry(0.022, HEAD, 4).rotateX(Math.PI / 2).translate(0, 0, BOLT_LENGTH / 2 - HEAD / 2);
     // the third feather is left out: it would lie in the groove
-    const feathers = [-1, 1].map((side) => new THREE.PlaneGeometry(0.024, FEATHERS).rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15));
-    return mergeGeometries([coloured(shaft, "#7f6748"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#a89c86"))]);
+    const feathers = [-1, 1].map((side) => {
+        const feather = new THREE.PlaneGeometry(0.024, FEATHERS);
+        // narrow in front
+        feather.attributes.position.setX(1, -0.006);
+        return feather.rotateX(Math.PI / 2).translate(0.024, 0, end + FEATHERS / 2 + 0.015).rotateZ(Math.PI / 2 - side * 1.15);
+    });
+    return mergeGeometries([coloured(shaft, "#6f5a42"), coloured(head, "#9a9ca0"), ...feathers.map((feather) => coloured(feather, "#857865"))]);
 }
 
 /** Horns for the Warden's helmet, like the horned helmets of the original game's dwarves. */
