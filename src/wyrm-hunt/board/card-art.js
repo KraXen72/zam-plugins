@@ -195,9 +195,14 @@ export const cardArtMethods = {
         scene.remove(group);
         const backdrop = this.artBackdrop(box, cam, dragonSide, air);
         scene.add(backdrop);
+        // the camera may stand behind the cliffs or a rock on its own side of the valley: look past them
+        const { near } = cam;
+        cam.near = cam.position.distanceTo(centre) * 0.45;
+        cam.updateProjectionMatrix();
         scene.background = backdrop.userData.sky;
         // the figures already have their picture: only what stands behind them gets darker
         renderLit(r, scene, cam, BACKDROP_LIGHT);
+        cam.near = near;
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");

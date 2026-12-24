@@ -2,8 +2,6 @@
 // and the places where dry grass grows. The build makes it with valleyModel() and stores it with the
 // other models; board/valley.js draws it.
 //
-//   node src/wyrm-hunt/models/valley.mjs    prints its size, and checks the playable ground
-//
 // Its units are the board's: a hex has a radius of 1, the middle hex lies at the origin, and y is up.
 // The player's camera stands at +z, so -z is the back of the valley.
 //
@@ -19,7 +17,6 @@ import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune, quantize, weld } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
-import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -164,7 +161,7 @@ function columnAt(x, z) {
         let set = back;
         for (let j = 0; j * LAYER < height; j++) {
             // now and then a layer has crumbled away far enough to leave a ledge
-            set += 0.1 + 0.22 * chance(a, b, 60 + j) + (chance(Math.floor(a / 2), Math.floor(b / 2), 80 + j) < 0.24 ? 0.5 : 0);
+            set += 0.06 + 0.3 * chance(a, b, 60 + j) + (chance(Math.floor(a / 2), Math.floor(b / 2), 80 + j) < 0.33 ? 0.3 + 0.45 * chance(a, b, 100 + j) : 0);
             layers.push({ out: set - behind, top: (j + 1) * LAYER });
         }
         return { crack: 0.03 - depth, layers };
@@ -384,7 +381,7 @@ function rockPaint({ x, y, z }, n) {
     const thin = sculpted ? clamp(1 + rock([x - n.x * 0.16, y - n.y * 0.16, z - n.z * 0.16]) / 0.16) : 0.4;
     const loose = sculpted || behind <= 0.2 ? smoothstep(-0.02, 0.1, solidRock([x, y, z]) - rubble([x, y, z])) : clamp(0.5 + rough(x, z, 0.9, 143));
     const stones = Math.max(flat, loose) * clamp(0.62 - 0.14 * Math.max(0, behind) + 0.5 * noise(x, z, 1.3, 142));
-    return { values: [grass, stones, loose], lighter: 0.2 * thin - 0.05 };
+    return { values: [grass, stones, loose], lighter: 0.14 * thin - 0.04 };
 }
 
 /** Dry grass on top of a boulder, and worn edges all over it. */
@@ -419,10 +416,24 @@ function placeTufts(bvh) {
     return geometry;
 }
 
+/** Bases stand on y 0 and the lines of the hexes lie just above it: fails when the playable `ground` rises past it or sinks away. */
+function checkPlayable(ground) {
+    const bvh = new MeshBVH(ground);
+    const down = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    for (let x = -4; x <= 4; x += 0.04)
+        for (let z = -4.36; z <= 4.36; z += 0.04) {
+            if (offBoard(x, z) > 0) continue;
+            down.origin.set(x, 1, z);
+            const { y } = bvh.raycastFirst(down, THREE.DoubleSide).point;
+            if (y < -0.018 || y > -0.002) throw new Error(`the playable ground lies at y ${y.toFixed(4)} at (${x.toFixed(2)}, ${z.toFixed(2)}); it must stay just below 0`);
+        }
+}
+
 /** The valley's meshes: `ground`, `cliffs`, and the places of the grass as the points of `tufts`. */
-export async function sculptValley() {
+async function sculptValley() {
     await MeshoptSimplifier.ready;
     const ground = makeGround();
+    checkPlayable(ground);
     const [cliffs, boulders] = [makeCliffs(), makeBoulders()].map((geometry) => {
         const joined = mergeVertices(geometry, 1e-3);
         joined.computeVertexNormals();
@@ -453,24 +464,9 @@ export async function valleyModel() {
         else primitive.setMode(0); // points
         scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(primitive)));
     }
+    for (const [name, { attributes, index }] of Object.entries(meshes)) console.log(`${name}: ${attributes.position.count} vertices${index ? `, ${index.count / 3} triangles` : ""}`);
     await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8, quantizePosition: 13 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
     const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
     return io.writeBinary(doc);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const { ground, cliffs, tufts } = await sculptValley();
-    for (const [name, { index, attributes }] of Object.entries({ ground, cliffs })) console.log(`${name}: ${attributes.position.count} vertices, ${index.count / 3} triangles`);
-    console.log(`tufts: ${tufts.attributes.position.count}`);
-    const bvh = new MeshBVH(ground);
-    let [lowest, highest] = [Infinity, -Infinity];
-    for (let x = -4; x <= 4; x += 0.02)
-        for (let z = -4.4; z <= 4.4; z += 0.02) {
-            if (offBoard(x, z) > 0) continue;
-            const { y } = bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0)), THREE.DoubleSide).point;
-            [lowest, highest] = [Math.min(lowest, y), Math.max(highest, y)];
-        }
-    console.log(`the playable ground lies between y ${lowest.toFixed(4)} and ${highest.toFixed(4)}`);
-    if (lowest < -0.02 || highest > 0) throw new Error("the playable ground must lie between y -0.02 and 0");
-    console.log(`the file: ${((await valleyModel()).length / 1024).toFixed(0)} KB`);
-}

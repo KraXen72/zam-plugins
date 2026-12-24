@@ -126,8 +126,8 @@ float layers( vec2 uv ) {
 	float seam = smoothstep( 0.0, 0.1 + 0.1 * own.z, in_bed ) * ( 1.0 - 0.6 * smoothstep( 0.93, 1.0, in_bed ) );
 	seam = mix( 1.0, seam, 0.25 + 0.75 * smoothstep( 0.35, 0.65, noise( uv, vec2( 7, 9 ), 79.0 ) ) );
 	float ragged = abs( noise( uv + vec2( 0.0, own.x ), vec2( 13, 5 ), 80.0 ) - 0.5 );
-	float broken = mix( 1.0, smoothstep( 0.0, 0.03, ragged ), 0.55 * step( 0.5, own.y ) );
-	float fine = mix( 1.0, smoothstep( 0.0, 0.05, abs( noise( uv + vec2( 0.0, own.z ), vec2( 41, 17 ), 81.0 ) - 0.5 ) ), 0.35 );
+	float broken = mix( 1.0, smoothstep( 0.0, 0.03, ragged ), 0.45 * step( 0.55, own.y ) );
+	float fine = mix( 1.0, smoothstep( 0.0, 0.05, abs( noise( uv + vec2( 0.0, own.z ), vec2( 41, 17 ), 81.0 ) - 0.5 ) ), 0.12 );
 	return ( 0.35 + 0.5 * own.x + 0.15 * in_bed ) * ( 0.25 + 0.75 * seam ) * ( 0.45 + 0.55 * broken ) * fine;
 }
 
@@ -258,13 +258,13 @@ float high = 0.07 * side.a;
 vec3 top = mix( rockDark, rockLight, 0.05 + 0.65 * fine.r );
 paint = mix( paint, top, level );
 high = mix( high, 0.05 * fine.r, level );
-// what has come down from the cliffs lies as earth and stones, however steep
-float loose = smoothstep( 0.35, 0.65, vColor.a + 0.35 * ( fine.r - 0.5 ) );
+// what has come down from the cliffs lies in heaps of earth and stones, which are steep but never upright
+float loose = smoothstep( 0.35, 0.65, vColor.a + 0.35 * ( fine.r - 0.5 ) ) * smoothstep( 0.15, 0.4, facing.y );
 paint = mix( paint, mix( mudDark, mudLight, smoothstep( 0.15, 0.85, fine.r ) ), loose );
 high = mix( high, 0.045 * fine.r, loose );
 level = max( level, loose );
 // worn edges are lighter than the faces beside them
-paint *= 1.0 + 1.6 * max( 0.0, open - 1.0 );
+paint *= 1.0 + 1.3 * max( 0.0, open - 1.0 );
 
 float grown = level * smoothstep( 0.0, 0.25, vColor.g + 0.5 * ( fine.b - 0.5 ) + 0.5 * ( fine.r - 0.5 ) - 0.4 );
 paint = mix( paint, mix( grassDark, grassLight, fine.b ), grown );
