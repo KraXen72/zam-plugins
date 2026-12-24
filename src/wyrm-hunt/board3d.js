@@ -30,7 +30,7 @@ import { playMethods } from "./board/play.js";
 import { valleyMethods } from "./board/valley.js";
 import { FALL_TIME } from "./anim/dragon-clips.js";
 
-// raycasts use a mesh's bounding-volume tree when it has one (the cliffs do)
+// raycasts use a mesh's bounding-volume tree when it has one (the cliffs, the trees and the remains do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 /**

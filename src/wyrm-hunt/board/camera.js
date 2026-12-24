@@ -9,7 +9,7 @@ import { fitBoard } from "./layout.js";
 const PAN_LIMIT = 2.6;
 // a slide shorter than this, in world units, does not count as moved: a pinch always slides a little
 const PAN_NOTICED = 0.25;
-// how far the camera keeps from the rock: more than the corners of what it sees first (see the camera's `near`)
+// how far the camera keeps from the rock and the trees: more than the corners of what it sees first (see the camera's `near`)
 const CAMERA_ROOM = 0.7;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
@@ -156,7 +156,7 @@ export const cameraMethods = {
         this.options.onPan?.(panned);
     },
 
-    /** Lifts the camera until no rock stands between it and the point it looks at, nor right beside it. */
+    /** Lifts the camera until no rock stands between it and the point it looks at, and neither rock nor a tree right beside it. */
     keepCameraClear() {
         const target = this.controls.target;
         const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
@@ -171,11 +171,14 @@ export const cameraMethods = {
         this.camera.lookAt(target);
     },
 
-    /** Whether an obstacle hides `target` from a camera `at` a point, or comes so close that the camera would cut into it. */
+    /**
+     * Whether the cliffs hide `target` from a camera `at` a point, or an obstacle comes so close that the
+     * camera would cut into it. The camera looks past the twigs of a tree.
+     */
     isObstructed(target, at) {
         this.raycaster.set(target, at.clone().sub(target).normalize());
         this.raycaster.far = at.distanceTo(target);
-        const hidden = this.raycaster.intersectObjects(this.obstacles, true).length > 0;
+        const hidden = this.raycaster.intersectObject(this.land.cliffs).length > 0;
         this.raycaster.far = Infinity;
         // the obstacles' shapes are in world units (see addValley)
         return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM)?.distance < CAMERA_ROOM);
