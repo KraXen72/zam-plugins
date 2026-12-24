@@ -214,9 +214,9 @@ function assembleDwarf(m, i) {
     const sources = [m.barbarian, m.knight, m.rogue];
     let parts = DWARF_PARTS[i];
     if (m.sculpted[i]) {
-        const own = m.sculpted[i].scene.getObjectsByProperty("isMesh", true).map((mesh) => mesh.name);
-        // a weapon that his model lacks is still the old one
-        parts = [...own, ...parts.filter((name) => DWARF_WEAPONS.includes(name) && !own.includes(name))];
+        // his body, and the weapons he carries: from his model, or the old one while it lacks them
+        const body = m.sculpted[i].scene.getObjectsByProperty("isSkinnedMesh", true).map((mesh) => mesh.name);
+        parts = [...body, ...parts.filter((name) => DWARF_WEAPONS.includes(name))];
         sources.unshift(m.sculpted[i]);
     }
     let skinParent = null;

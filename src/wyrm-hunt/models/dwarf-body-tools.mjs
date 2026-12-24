@@ -260,6 +260,45 @@ export class Sculpture {
         this.plate([[corner(-1, 1), corner(1, 1)], [corner(-1, -1), corner(1, -1)]], paint, { thickness: half[2] * 2, bevel, ...options });
     }
 
+    /**
+     * A flat piece cut along `outline`, a list of [x, y] counterclockwise as seen from its front:
+     * an axe's head, a crest, the limbs of a crossbow. It lies on `right` and `up` through `origin`
+     * and is `half` thick to each side. A third number per point thins it there, down to 0 for a
+     * cutting edge. Within `bevel` of its outline its faces fall off to the colour `rim`.
+     */
+    slab(outline, half, paint, { origin = [0, 0, 0], right = [1, 0, 0], up = [0, 1, 0], bevel = 0.012, rim = null, ...options } = {}) {
+        const out = normalize(cross(right, up));
+        const place = (x, y, z) => add(origin, add(add(scale(right, x), scale(up, y)), scale(out, z)));
+        const count = outline.length;
+        const inner = outline.map(([x, y], i) => {
+            const [a, b] = [outline[(i + count - 1) % count], outline[(i + 1) % count]];
+            const [before, after] = [normalize([x - a[0], y - a[1], 0]), normalize([b[0] - x, b[1] - y, 0])];
+            // inwards is to the left of the way round; at a corner, half way between its two sides
+            const left = normalize([-before[1] - after[1], before[0] + after[0], 0]);
+            const reach = bevel / Math.max(0.4, dot(left, [-before[1], before[0], 0]));
+            return [x + left[0] * reach, y + left[1] * reach];
+        });
+        const flat = THREE.ShapeUtils.triangulateShape(inner.map(([x, y]) => new THREE.Vector2(x, y)), []);
+        const edge = rim || ((p, n) => scale(paintAt(paint, p, n), 1.7));
+        const vertex = (p, n, isEdge) => ({ p, colour: isEdge ? (typeof edge === "function" ? edge(p, n) : edge) : paintAt(paint, p, n), kind: paint.kind });
+        const points = [];
+        for (const side of [1, -1]) {
+            const n = scale(out, side);
+            inner.forEach(([x, y]) => points.push(vertex(place(x, y, half * side), n, false)));
+            outline.forEach(([x, y, thin = 1]) => points.push(vertex(place(x, y, half * 0.7 * thin * side), n, true)));
+        }
+        const back = count * 2;
+        const faces = flat.flatMap(([a, b, c]) => [[a, b, c], [back + a, back + c, back + b]]);
+        for (let i = 0; i < count; i++) {
+            const j = (i + 1) % count;
+            const [a, b, c, d] = [i, count + i, count + j, j];
+            faces.push([a, b, c], [a, c, d], [back + a, back + c, back + b], [back + a, back + d, back + c]);
+            faces.push([b, back + b, back + c], [b, back + c, c]);
+        }
+        const isFlat = ([a, b, c]) => length(cross(sub(points[b].p, points[a].p), sub(points[c].p, points[a].p))) < 1e-9;
+        this.add(points, faces.filter((face) => !isFlat(face)), { crease: 0.3, ...options });
+    }
+
     /** Rivets: low studs of `radius` standing out along each point's normal. `points` are { p, n } or, with a `field`, places near its surface. */
     rivets(points, radius, paint, { field = null, ...options } = {}) {
         for (const point of points) {

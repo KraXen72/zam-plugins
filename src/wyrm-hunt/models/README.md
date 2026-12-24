@@ -1,11 +1,68 @@
-# Dragon model
+# Models
 
-`dragon.glb` is made by `sculpt.mjs`; do not edit it by hand. Change the sculpt and run `pnpm sculpt:wyrm-hunt`, then `pnpm build:wyrm-hunt`, `pnpm anim:wyrm-hunt record`, `pnpm flat:wyrm-hunt` and the build again.
+Both `dragon.glb` and the `dwarf-*.glb` files are made by scripts; do not edit them by hand. `field.mjs` has the sculpting tools they share: soft shapes that melt into each other, and the mesher that turns them into triangles.
+
+## Dragon
+
+Change `sculpt.mjs` and run `pnpm sculpt:wyrm-hunt`, then `pnpm build:wyrm-hunt`, `pnpm anim:wyrm-hunt record`, `pnpm flat:wyrm-hunt` and the build again.
 
 | File | Contents |
 | --- | --- |
 | `sculpt.mjs` | The dragon: its body, head, spikes, plates and wings, their colours, and which bones move them. |
-| `field.mjs` | The sculpting tools: soft shapes that melt into each other, and the mesher that turns them into triangles. |
 | `skeleton.json` | The bones in the pose the dragon is sculpted in. The clips in `../anim/` pose these bones, so their names and places must stay. |
 
 The skeleton comes from [Dragon Rigged](https://poly.pizza/m/WIOTISRjeX) by na3ee1, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The model on it is our own. Its scaled hide, back plates and belly scutes were inspired by [dragon low poly](https://sketchfab.com/3d-models/dragon-low-poly-61fc5aab46ab48d49c466343d672cfd9) by PeterB3d; nothing of that model is used.
+
+## Dwarves
+
+All three dwarves are one body in different clothes. A dwarf is a file `dwarf-<name>.mjs` (`archer`, `warden` or `netter`) that dresses the body, and the `dwarf-<name>.glb` made from it. As soon as the `.glb` exists, the build puts it in the game, the card pictures and the tools, in place of his old parts. No other file has to change, so several dwarves can be made at the same time. A weapon he does not have yet is the old one, which is too big for him.
+
+| File | Contents |
+| --- | --- |
+| `dwarf-body.mjs` | The body (`DwarfBody`): torso, head, beard, hands, legs, boots, skirt, shoulder armour and weapons, with their bone weights, and the export. |
+| `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
+| `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
+| `dwarf-body-plain.mjs` | A dwarf in plain clothes that uses every tool once: the example to start from. It is not in the game. |
+| `dwarf-body-skeleton.json` | The bones in the pose he is sculpted in, and where each weapon sits in his hands. From KayKit's Adventurers (CC0), whose clips the dwarves play. |
+| `../board/dwarf-model.js` | The material all dwarves share. `DETAILS` lists what a dwarf can be made of. |
+
+### A dwarf's file
+
+It exports a function that returns the finished body:
+
+```js
+import { DwarfBody, rgb } from "./dwarf-body.mjs";
+
+const STEEL = { kind: "steel", colour: rgb("#3a3d42") };
+const HAIR = { kind: "hair", colour: rgb("#2a1c14") };
+
+export default function warden() {
+    const dwarf = new DwarfBody({ bulk: 1.15 });
+    dwarf.addTorso({ paint: (p) => STEEL });
+    dwarf.addBeard({ paint: HAIR });
+    dwarf.addWeapon("1H_Axe", (axe) => { /* axe.tube(...), axe.slab(...) */ });
+    return dwarf;
+}
+```
+
+- **Where things are.** He stands in a T-pose, faces +Z with his left hand on +X, his soles at 0 and the crown of his bare head at 1.65. `joint` has the bones: shoulders at (0.21, 1.11), elbows at x 0.45, wrists at 0.71, hips at y 0.52, knees at 0.29. On the board he is 1 high, so 0.1 here is 6 cm of the 1 m he would have there.
+- **Left and right.** Pieces are made on his left and mirrored. Give `both: false` for one that is in the middle or only on one side.
+- **Paint** is `{ kind, colour }`. `kind` is one of `DETAILS`: `skin`, `steel` (every metal, bronze and brass too), `leather`, `mail`, `cloth`, `hair` (fur too) or `wood`. `colour` comes from `rgb("#hex")`, or is a function of the point and its normal. Shadows, dirt in the gaps and worn edges are added to it, so choose it a little lighter than it should look.
+- **Laying armour on him.** `wrap(dwarf.torso, a, b, { rows, angles, lift })` gives rows of points on his surface round the line from `a` to `b`, for `plate` (thick, with worn edges) or `sheet` (cloth). `surfaceFrom` and `onto` find single points. The skin under a tight plate can come through where he bends: give the plate more `lift`, or draw the skin in with `press`.
+- **Leaving out.** Every part of the body is a call of its own. A closed helmet needs no `addHead`, and a skirt hides the legs above its hem (`top` in `addLegs`).
+- **Weights.** A piece moves with the skin under it unless it says otherwise in `weights`, a list `[["chest", 1]]` or a function of a point. Use `rigid("head")` for helmets and hoods, `beardWeights` for beards and `skirtWeights(top, hem)` for whatever hangs from the belt. The ragdoll takes the size of a body part from the vertices whose strongest bone it is, so nothing long may hang mainly from the head, an arm or a leg.
+- **Weapons** are named and placed as the board knows them: an axe (`1H_Axe` in the right hand, `1H_Axe_Offhand` in the left) has its haft along +Y, the hand at the origin and its blade towards -X; the `2H_Crossbow` is longest along +Z, where it points, with its deck up (+Y); the `Barbarian_Round_Shield` faces +Z. The hand leaves room for a haft of radius 0.028. The game's contacts were made for an axe 0.82 long (0.18 of it behind the hand), a crossbow 1.09 long and a shield of radius 0.3.
+
+### Rules
+
+The command fails when his soles are not at 0, his top is above 1.9, or he has more than 6,700 triangles with his weapons. The body without clothes takes about 3,900: torso 850, head 830, beard with its locks 820, hands 600, boots 520, legs 260. Ask for fewer (`triangles`) where armour hides them. A pair of three-layered shoulders takes 530, a skirt 240, a braid 330.
+
+### Trying it out
+
+```sh
+pnpm sculpt-dwarf:wyrm-hunt warden && pnpm build:wyrm-hunt
+pnpm look:wyrm-hunt dwarves measure
+pnpm anim:wyrm-hunt dwarf Running_A,1H_Melee_Attack_Chop,Hit_B 1
+```
+
+To try a change of the body itself, sculpt `body-plain` into a file and set `WYRM_DWARF=<that file>` for the build and for the tools: it dresses all three dwarves in it. Changing the body changes every dwarf, so sculpt all of them again afterwards.

@@ -3,7 +3,7 @@
 //
 //   node src/wyrm-hunt/models/dwarf-body-sculpt.mjs body-plain _artifacts/look/dwarf-body/plain.glb
 //   WYRM_DWARF=_artifacts/look/dwarf-body/plain.glb node src/wyrm-hunt/build.mjs   (and look.mjs, anim/run.mjs)
-import { DwarfBody, allRound, joint, mottled, rgb, rigid, smoothstep, spread, surfaceFrom, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, allRound, beardWeights, joint, mottled, rgb, rigid, smoothstep, spread, surfaceFrom, wrap } from "./dwarf-body.mjs";
 
 const SKIN = { kind: "skin", colour: mottled(rgb("#a8755a"), 0.12, 0.05) };
 const HAIR = { kind: "hair", colour: rgb("#573019") };
@@ -15,6 +15,7 @@ const SOLE = { kind: "leather", colour: rgb("#241a13") };
 const STEEL = { kind: "steel", colour: mottled(rgb("#70757c"), 0.15) };
 const WORN = rgb("#b9bdc2");
 const BRASS = { kind: "steel", colour: rgb("#a07a3a") };
+const WOOD = { kind: "wood", colour: rgb("#4e3724") };
 const FUR = { kind: "hair", colour: rgb("#6f665a") };
 
 export default function plain() {
@@ -37,11 +38,25 @@ export default function plain() {
     dwarf.plate(wrap(dwarf.torso, high, low, { rows: [0.3, 0.72], angles: allRound(22), lift: 0.03 }), LEATHER, { closed: true, both: false });
     const front = surfaceFrom(dwarf.torso, [0, 0.598, 0], [0, 0, 1], 0.05);
     dwarf.block(front, [0.055, 0.05, 0.012], BRASS, { both: false });
+    dwarf.rivets([0.6, 1.0, 1.4].map((a) => surfaceFrom(dwarf.torso, [0, 0.602, 0], [Math.sin(a), 0, Math.cos(a)], 0.03)), 0.011, BRASS, { field: (p) => dwarf.torso(p) - 0.026 });
     dwarf.addPauldrons({ paint: STEEL, rim: WORN });
     dwarf.plate(wrap(dwarf.torso, joint["lowerarm.l"], joint["wrist.l"], { rows: [0.2, 0.55, 0.85], angles: spread(-1.9, 1.9, 7), zero: [0, 1, 0], lift: 0.014 }), STEEL, { rim: WORN });
+    dwarf.plate(wrap(dwarf.head, [0, 1.5, -0.01], [0, 1.6, -0.01], { rows: [0.62, 0.3], angles: allRound(14), lift: 0.012 }), BRASS, { closed: true, both: false, weights: rigid("head") });
+    // hair: two braids beside the beard
+    const beside = [[0.12, 1.2], [0.13, 1.08], [0.115, 0.94]].map(([x, y]) => surfaceFrom(dwarf.beard, [x * 0.8, y, 0.15], [0.25, 0, 1], 0.014));
+    dwarf.braid(beside, 0.026, HAIR_LIGHT, { tie: BRASS, weights: beardWeights });
     // fur round the tops of the boots
     const cuff = allRound(9).concat(0).map((a) => ({ p: surfaceFrom(dwarf.boot, [0.171, 0.272, 0.004], [Math.sin(a), 0, Math.cos(a)], -0.004), out: [Math.sin(a), 0, Math.cos(a)] }));
     dwarf.fur(cuff, { length: 0.06, width: 0.035, droop: 1.2, paint: FUR, weights: rigid("lowerleg.l") });
     dwarf.addDirt();
+
+    dwarf.addWeapon("1H_Axe", (axe) => {
+        const single = { both: false };
+        axe.tube([[0, -0.2, 0], [0, 0.1, 0], [0, 0.4, 0], [0, 0.62, 0]], () => 0.024, WOOD, { ...single, blunt: true, up: [0, 0, 1] });
+        axe.tube([[0, -0.03, 0], [0, 0.09, 0]], () => 0.029, LEATHER, { ...single, blunt: true, up: [0, 0, 1] });
+        // the head, seen from the side it faces: a bearded blade with a thin edge, and a hammer behind
+        const head = [[0.05, 0.47], [0.05, 0.57], [-0.06, 0.575], [-0.2, 0.66, 0], [-0.25, 0.53, 0], [-0.24, 0.38, 0], [-0.17, 0.29, 0], [-0.12, 0.42], [-0.05, 0.465]];
+        axe.slab(head, 0.034, STEEL, { ...single, rim: WORN, bevel: 0.022 });
+    });
     return dwarf;
 }

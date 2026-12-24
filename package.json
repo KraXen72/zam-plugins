@@ -18,6 +18,7 @@
     "build:wyrm-hunt": "node src/wyrm-hunt/build.mjs",
     "build:wyrm-hunt:web": "node src/wyrm-hunt/build.mjs --web",
     "sculpt:wyrm-hunt": "node src/wyrm-hunt/models/sculpt.mjs",
+    "sculpt-dwarf:wyrm-hunt": "node src/wyrm-hunt/models/dwarf-body-sculpt.mjs",
     "anim:wyrm-hunt": "node src/wyrm-hunt/anim/run.mjs",
     "film:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs",
     "reel:wyrm-hunt": "node src/wyrm-hunt/anim/film.mjs reel",

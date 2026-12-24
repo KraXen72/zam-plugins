@@ -155,7 +155,7 @@ export const cardArtMethods = {
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
         // the dragon's bones reach all through it, a dwarf's stop at his neck and know nothing of his helmet
         const box = dragonSide ? boundsOf(group) : new THREE.Box3().setFromObject(group, true);
-        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : side ? 0.4 : 0);
+        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : side ? 0.22 : 0);
         const centre = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = Math.max(size.y, size.x / cam.aspect, size.z * 0.6);

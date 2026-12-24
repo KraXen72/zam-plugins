@@ -94,13 +94,14 @@ export const rigid = (bone) => [[bone, 1]];
 
 /* ---- the shapes ----------------------------------------------------------------------------------- */
 
-/** The union of `parts` ({ field, soft }): each melts into those before it over a width of `soft`. A point counts on his left side. */
-const union = (parts) => (point) => {
-    const p = [Math.abs(point[0]), point[1], point[2]];
+/** The union of `parts` ({ field, soft }): each melts into those before it over a width of `soft`. */
+const union = (parts) => (p) => {
     let d = parts[0].field(p);
     for (let i = 1; i < parts.length; i++) d = blend(d, parts[i].field(p), parts[i].soft);
     return d;
 };
+/** A field that has on his right what `field` has on his left. */
+const mirrored = (field) => (p) => field([Math.abs(p[0]), p[1], p[2]]);
 
 const SHOULDER = joint["upperarm.l"];
 const ELBOW = joint["lowerarm.l"];
@@ -116,7 +117,7 @@ function torsoField(bulk) {
     const w = bulk;
     const d = 1 + (bulk - 1) * 0.6;
     const arm = 1 + (bulk - 1) * 0.8;
-    return union([
+    return mirrored(union([
         { field: ellipsoid([0, 0.94, -0.005], [0.285 * w, 0.25, 0.205 * d]), soft: 0 },
         // the belly, and the hips it rests on
         { field: ellipsoid([0, 0.7, 0.035], [0.28 * w, 0.22, 0.225 * d]), soft: 0.1 },
@@ -132,15 +133,15 @@ function torsoField(bulk) {
         { field: ellipsoid(add(mix(SHOULDER, ELBOW, 0.62), [0, 0.02, 0.012]), [0.1, 0.092 * arm, 0.1 * arm]), soft: 0.03 },
         { field: cone(ELBOW, mix(ELBOW, WRIST, 0.36), 0.09 * arm, 0.112 * arm), soft: 0.03 },
         { field: cone(mix(ELBOW, WRIST, 0.36), mix(ELBOW, WRIST, 0.95), 0.112 * arm, 0.072 * arm), soft: 0.03 },
-    ]);
+    ]));
 }
 
 /** The hips and the legs down into the boots. */
-const legsField = union([
+const legsField = mirrored(union([
     { field: ellipsoid([0, 0.5, 0], [0.25, 0.12, 0.185]), soft: 0 },
     { field: cone(HIP, KNEE, 0.112, 0.092), soft: 0.04 },
     { field: cone(KNEE, ANKLE, 0.092, 0.08), soft: 0.03 },
-]);
+]));
 
 /** A bare head: a heavy brow, a big nose, broad cheeks and a jaw that a beard hides. */
 const headField = (() => {
@@ -157,15 +158,12 @@ const headField = (() => {
         { field: ellipsoid([0.176, 1.455, -0.018], [0.014, 0.03, 0.026]), soft: 0.01 },
     ]);
     const socket = ellipsoid([0.06, 1.44, 0.168], [0.036, 0.02, 0.046]);
-    return (point) => {
-        const p = [Math.abs(point[0]), point[1], point[2]];
-        return -blend(-flesh(p), socket(p), 0.012);
-    };
+    return mirrored((p) => -blend(-flesh(p), socket(p), 0.012));
 })();
 /** Where his left eye sits. */
 export const EYE = [0.06, 1.437, 0.126];
 
-/** A fist round what lies along GRIP, a little larger than life. */
+/** His left fist round what lies along GRIP, a little larger than life. */
 const handField = (() => {
     const [x, y] = GRIP;
     const palm = [x - 0.075, y + 0.052, 0];
@@ -188,7 +186,7 @@ const handField = (() => {
 
 /** Which way a boot points: a little outwards. */
 const TOE_OUT = 0.16;
-/** A heavy boot with a thick sole, open at the top just below the knee. */
+/** His left boot, heavy, with a thick sole, open at the top just below the knee. */
 const bootField = (() => {
     const [x, , z] = ANKLE;
     /** A place on the foot: `aside` from its middle line, `up` from the ground, `ahead` of the ankle. */
