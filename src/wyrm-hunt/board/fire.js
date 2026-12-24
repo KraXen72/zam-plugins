@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 let flameTexture = null;
 
-/** The glow of one flame or spark, made once and shared by the fire and every spark burst. */
+/** The glow of one flame, made once and shared by the fire on the board and on the card pictures. */
 export function fireTexture() {
     if (flameTexture) return flameTexture;
     const c = document.createElement("canvas");

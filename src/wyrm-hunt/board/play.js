@@ -102,6 +102,7 @@ export const playMethods = {
                 this.later(delay, () => {
                     this.blockDwarf(f.target);
                     this.dwarfReels(f.target, DWARF_BLOWS.guarded);
+                    this.guardSparks(f.target);
                     this.cue("clang");
                     this.popText(this.dwarves[f.target].figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
@@ -113,7 +114,11 @@ export const playMethods = {
                 this.later(delay, () => {
                     this.dragonReels(from, DRAGON_BLOWS.guarded);
                     // and the weapons bounce off
-                    if (pa?.k !== "crossbow") for (const i of pa?.by || []) this.dwarfReels(i, DWARF_BLOWS.repelled);
+                    if (pa?.k !== "crossbow")
+                        for (const i of pa?.by || []) {
+                            this.dwarfReels(i, DWARF_BLOWS.repelled);
+                            this.weaponLands(i, "wings");
+                        }
                     this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
                     this.cue("thud", 0.5);
                 });
@@ -148,7 +153,11 @@ export const playMethods = {
     dragonStruck(attack, wounds) {
         if (!attack?.by.length) return this.dragonReels(this.attackerPosition(attack), DRAGON_BLOWS.weapon(wounds));
         const blow = attack.k === "crossbow" ? DRAGON_BLOWS.bolt : DRAGON_BLOWS.weapon;
-        attack.by.forEach((i, n) => this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES }));
+        attack.by.forEach((i, n) => {
+            this.dragonReels(this.dwarves[i].figure.position, { ...blow(wounds / attack.by.length), late: n * RALLY_PUSHES });
+            // where a bolt strikes, animateBolts knows
+            if (attack.k !== "crossbow") this.weaponLands(i, "hide");
+        });
     },
 
     /** A blow lands on dwarf `i`, deals him `wounds` and throws him back; the one that kills him (`dies`) fells him. */

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { IMPACTS, effectMethods } from "./effects.js";
+import { MOST_PARTICLES, PARTICLES, Particles } from "./effects-particles.js";
+
+/** A pool with `impact` as the board has it. */
+function board() {
+    return { particles: new Particles(), impact: effectMethods.impact };
+}
+const AT = new THREE.Vector3(1, 0.6, -2);
+const TOWARD = new THREE.Vector3(0, 0, 1);
+const { blood, dust, stone } = PARTICLES;
+
+/** The place of every particle in the pool, as [x, y, z]. */
+const places = ({ count, data }) => Array.from({ length: count }, (_, i) => [...data.subarray(i * 16, i * 16 + 3)]);
+
+describe("Particles", () => {
+    it("never holds more than its most, and lets the new ones in", () => {
+        const { particles } = board();
+        for (let i = 0; i < MOST_PARTICLES; i++) particles.add(dust, 1, 0, 0, 0, 0, 0, 0);
+        particles.step(0.3);
+
+        for (let i = 0; i < 50; i++) particles.add(dust, 1, 9, 0, 0, 0, 0, 0);
+
+        expect(particles.count).toBe(MOST_PARTICLES);
+        expect(places(particles).filter(([x]) => x === 9)).toHaveLength(50);
+    });
+
+    it("lets go of each when its life is over, and of nothing else", () => {
+        const { particles } = board();
+        for (let i = 0; i < 20; i++) particles.add({ ...dust, life: i % 2 ? [1, 1] : [2, 2] }, 1, i, 0, 0, 0, 0, 0);
+
+        particles.step(1.5);
+
+        const left = places(particles).map(([x]) => x);
+        expect(left.sort((a, b) => a - b)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+    });
+
+    it("stops drawing once nothing flies", () => {
+        const { particles } = board();
+        particles.add(stone, 1, 0, 1, 0, 0, 0, 0);
+        particles.step(0.1);
+        const drawn = particles.mesh.visible;
+
+        particles.step(10);
+
+        expect(drawn).toBe(true);
+        expect(particles.mesh.visible).toBe(false);
+    });
+
+    it("keeps stones above the ground, and brings them to rest on it", () => {
+        const { particles } = board();
+        for (let i = 0; i < 20; i++) particles.add({ ...stone, life: [5, 5] }, 1, 0, 0.5, 0, 1.5, 1, -0.5);
+        let lowest = Infinity;
+
+        for (let i = 0; i < 180; i++) {
+            particles.step(1 / 60);
+            lowest = Math.min(lowest, ...places(particles).map(([, y]) => y));
+        }
+        const before = places(particles);
+        particles.step(1 / 60);
+
+        expect(lowest).toBeGreaterThan(0);
+        places(particles).forEach((place, i) => place.forEach((x, axis) => expect(x).toBeCloseTo(before[i][axis], 3)));
+    });
+});
+
+describe("IMPACTS", () => {
+    it.each(Object.keys(IMPACTS))("%s: its parts are gone within 3 seconds, wherever it lands", (name) => {
+        const here = board();
+        here.impact(name, AT, TOWARD);
+        here.particles.step(1 / 60);
+        expect(here.particles.count).toBeGreaterThan(0);
+
+        for (let i = 0; i < 180; i++) here.particles.step(1 / 60);
+
+        expect(here.particles.count).toBe(0);
+    });
+
+    it("lets blood stay a few small drops", () => {
+        for (const [name, parts] of Object.entries(IMPACTS))
+            for (const { kind, count, larger = 1 } of parts)
+                if (kind === blood) {
+                    expect(count, name).toBeLessThan(20);
+                    expect(kind.size[1] * kind.grows * larger, name).toBeLessThan(0.04);
+                }
+    });
+
+    it("has room for the most that happens at once: all three dwarves strike and hop back from a landing dragon", () => {
+        const sum = (name) => IMPACTS[name].reduce((all, { count }) => all + count, 0);
+
+        expect(3 * (sum("hide") + sum("hops")) + sum("touchdown")).toBeLessThanOrEqual(MOST_PARTICLES);
+    });
+});
