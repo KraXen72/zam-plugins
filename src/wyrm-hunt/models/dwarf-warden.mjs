@@ -1,6 +1,6 @@
 // The Warden, who can take the most wounds: a broad dwarf in blackened, battered plate, with a
 // closed and horned helmet, a dark beard, a plated skirt, and a round shield. See README.md.
-import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, skirtWeights, smoothstep, spline, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
+import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, rubbed, scale, seededRandom, skirtWeights, smoothstep, spline, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
 
@@ -104,7 +104,19 @@ function addArms(dwarf) {
 function addSkirts(dwarf) {
     const [top, hem] = [0.6, 0.285];
     const columns = 24;
-    const mail = dwarf.addSkirt({ top, hem, columns, paint: MAIL, folds: 0.006, torn: 0.03, flare: 0.07, lift: 0.02 });
+    const legs = skirtWeights(top, hem);
+    // Mail, plates and cloth all move by this one rule, so none comes through another. In front and
+    // behind, both legs hold them. What hangs that far ahead of the hip would fold up over a raised
+    // thigh, so there the thigh moves it less, and the shin, which stays upright, pushes it ahead of the knee
+    const weights = (p) => {
+        const byThighs = legs([p[0] * lerp(1, 0.4, smoothstep(0, 0.22, Math.abs(p[2]))), p[1], p[2]]);
+        const byShins = byThighs.map(([bone, w]) => [bone.replace("upperleg", "lowerleg"), w]);
+        return blendWeights(byThighs, blendWeights(trunkWeights(p), byShins, 0.5), 0.4 * smoothstep(0, 0.22, p[2]));
+    };
+    const first = dwarf.vertices.length;
+    const mail = dwarf.addSkirt({ top, hem, columns, paint: MAIL, folds: 0.006, torn: 0.03, flare: 0.07, lift: 0.02, weights });
+    // behind the tabard it is shorter, so it does not hang out under the tears in the cloth
+    for (const v of dwarf.vertices.slice(first)) if (Math.abs(v.p[0]) < 0.15) v.p[1] = lerp(top, v.p[1], 0.7);
     /** The point on the skirt at `column`, which may lie between two, and height `y`, `lift` above it. */
     const on = (column, y, lift) => {
         const at = clamp((top - y) / (top - hem)) * (mail.length - 1);
@@ -114,7 +126,6 @@ function addSkirts(dwarf) {
         const p = mix(a, b, column - c);
         return add([p[0], y, p[2]], scale(normalize([p[0], 0, p[2]]), lift));
     };
-    const weights = skirtWeights(top, hem);
     const random = seededRandom(9);
     // two rows of loose plates with a ridge down the middle, each hanging over the gap between two of the next
     for (const [i, [from, to, lift]] of [[0.492, 0.37, 0.012], [0.615, 0.468, 0.026]].entries())
@@ -129,12 +140,12 @@ function addSkirts(dwarf) {
                 row: [-0.94, 0, 0.94].map((aside) => on(column(aside), y - (r ? drop + (aside ? 0 : 0.008) : 0), out + (aside ? 0.002 : 0.012))),
                 colour,
             }));
-            // each swings in one piece: steel does not fold
-            dwarf.tonedSheet(rows, "steel", { both: false, crease: 0.2, weights: weights(on(first, (from + to) / 2, 0)) });
+            // each swings in one piece, since steel does not fold, but stays tucked under the belt
+            const swing = weights(on(first, (from + to) / 2, 0));
+            dwarf.tonedSheet(rows, "steel", { both: false, crease: 0.2, weights: (p) => (p[1] > 0.57 ? weights(p) : swing) });
         }
-    // a long tabard under the belt, in front and behind. It hangs between his legs and follows both, so it swings but does not twist
-    const between = (p) => weights([p[0] * 0.3, p[1], p[2]]);
-    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.5, to: middle + 0.5, columns: 8, rows: 4, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.13, lift: 0.065, seed: 4 + middle, weights: between });
+    // a long tabard under the belt, in front and behind
+    for (const middle of [0, Math.PI]) dwarf.addSkirt({ top, hem: 0.225, from: middle - 0.5, to: middle + 0.5, columns: 8, rows: 5, paint: CLOTH, folds: 0.008, torn: 0.1, flare: 0.13, lift: 0.065, seed: 4 + middle, weights });
 }
 
 function addLegs(dwarf) {
