@@ -173,6 +173,8 @@ function layoutWheel(cards, w, handWidth) {
     const step = w * WHEEL_STEP;
     const { visible, max } = wheelRange(handWidth, w, n);
     centreSelected(cards, visible, max);
+    // the hand may have lost cards
+    if (!wheel.drag && wheel.centred === -1) wheel.offset = Math.min(max, wheel.offset);
     // past either end the wheel gives a little, then springs back on release
     const offset = wheel.centred === -1 ? Math.min(max + 0.3, Math.max(-0.3, wheel.offset)) : wheel.offset;
     const centre = offset + (visible - 1) / 2;
