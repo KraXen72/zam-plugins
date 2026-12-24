@@ -2,7 +2,7 @@
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
 import { ui } from "../ui/state.js";
-import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, layoutNextFrame, leaveHand, moveCard, speedOf, takeOver } from "./handMotion.js";
+import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full view.
@@ -71,7 +71,9 @@ export function dealHand(hand, leaving, wayOut, arrived) {
     const cards = cardsOf(hand);
     const came = cards.filter((c) => !held.includes(c));
     const gone = held.filter((c) => !cards.includes(c));
-    const isDrawing = held.length > gone.length;
+    if (came.length || gone.length) held.forEach(keepPace);
+    // cards that join a hand: drawn, or back from a move that did not count
+    const isJoining = held.length > 0 && !gone.length;
     held = cards;
     // the layer of the leaving cards never sinks, so a card's place in the hand must count from where that is
     gone.forEach((card, i) => sendOff(card, leaving, wayOut(Number(card.dataset.id)), i));
@@ -84,8 +86,8 @@ export function dealHand(hand, leaving, wayOut, arrived) {
             if (old) takeOver(card, old);
             else arriveFrom(card, size.deck, i, arrived);
         });
-        // the wheel turns to the cards just drawn, which join it at the end
-        if (isDrawing && wheelMode(cards.length)) wheel.offset = wheelRange(size.hand, size.card, cards.length).max;
+        // the wheel turns to them, so the player sees what came
+        if (isJoining && wheelMode(cards.length)) wheel.offset = Math.max(0, cards.indexOf(came.at(-1)) + 1 - wheelRange(size.hand, size.card, cards.length).visible);
     }
     layoutHand(hand, ui.handHover);
 }
@@ -102,7 +104,7 @@ function sendOff(card, leaving, how, nth) {
     const w = size.card;
     const ways = {
         // towards the middle of the board, a little smaller as it goes away from the player
-        play: { x: 0, y: -size.screen * 0.42, turn: 0, size: 0.75, height: 1 },
+        play: { x: 0, y: -Math.min(size.screen * 0.42, w * CARD_HEIGHT * 1.7), turn: 0, size: 0.75, height: 1 },
         discard: { y: w * CARD_HEIGHT * 1.5 },
         deck: size.deck,
         fade: {},
@@ -135,12 +137,14 @@ export function layoutHand(hand, hoverId) {
     const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : 0;
     const radius = w * 30; // a shallow arc keeps the outer cards on screen
     const isUp = (c) => Number(c.dataset.id) === hoverId || c.classList.contains("sel");
+    // how far the others move away from a card, in card widths
+    const roomFor = (c) => (isUp(c) ? 0.2 : c.classList.contains("spend") ? 0.1 : 0);
     cards.forEach((c, i) => {
         let x = (i - (n - 1) / 2) * step;
         const raised = isUp(c);
         // the others make room for a raised card, the nearest ones most
         cards.forEach((other, j) => {
-            if (j !== i && !raised && isUp(other)) x += (Math.sign(i - j) * w * 0.2) / Math.abs(i - j) ** 1.5;
+            if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
         let lift = raised ? w * 0.22 : 0;
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
@@ -179,29 +183,34 @@ function layoutWheel(cards, w, handWidth) {
     const offset = wheel.centred === -1 ? Math.min(max + 0.3, Math.max(-0.3, wheel.offset)) : wheel.offset;
     const centre = offset + (visible - 1) / 2;
     const radius = w * 5; // a tight arc: the cards turn away towards the edges, like on a wheel
+    // a card fades as it turns past the edge of the hand: half out, it shows at about half
+    // strength, so the player sees there are more cards; most of the way out, it is gone
+    const showAt = (across) => {
+        const x = radius * Math.asin(Math.min(1, Math.abs(across) / radius));
+        const beyond = (x + w / 2 - handWidth / 2) / w;
+        return Math.min(1, Math.max(0, 1.2 - beyond));
+    };
     cards.forEach((c, i) => {
         const x = (i - centre) * step;
         const angle = x / radius;
         let lift = 0;
         if (c.classList.contains("sel")) lift = w * 0.2;
-        if (c.classList.contains("discard")) lift = w * 0.12;
-        // a card fades as it turns past the edge of the hand: half out, it shows at about half
-        // strength, so the player sees there are more cards; most of the way out, it is gone
-        const beyond = (Math.abs(x) + w / 2 - handWidth / 2) / w;
-        const show = Math.min(1, Math.max(0, 1.2 - beyond));
+        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = w * 0.12;
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
-        const place = { x: radius * Math.sin(angle), y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), flip: 0, show };
-        moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked });
+        const across = radius * Math.sin(angle);
+        const place = { x: across, y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), flip: 0, show: showAt(across) };
+        moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked, showAt });
     });
 }
 
 /**
- * A newly picked card turns to the middle of the wheel, so its options stay on screen. When
- * the card is put back, the wheel settles inside its ends again.
+ * A newly picked card turns to the middle of the wheel, so its options stay on screen, and so
+ * does the card a block would spend. When the card is put back, the wheel settles inside its
+ * ends again.
  */
 function centreSelected(cards, visible, max) {
-    const index = cards.findIndex((c) => c.classList.contains("sel"));
+    const index = cards.findIndex((c) => c.classList.contains("sel") || c.classList.contains("spend"));
     const id = index === -1 ? -1 : Number(cards[index].dataset.id);
     if (id === wheel.centred) return;
     wheel.centred = id;

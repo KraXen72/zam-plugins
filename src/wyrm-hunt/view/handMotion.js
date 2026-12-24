@@ -72,10 +72,11 @@ function poseOf(card, place) {
             to: { ...place },
             wait: 0,
             started: null, // called once the wait is over
-            isFlying: false, // on its way from the deck
+            isFlying: false, // on its way from the deck, or making room for one that is
             isPicked: false,
             order: 0,
             isRaised: false,
+            showAt: null,
             leaving: null, // how it leaves the hand (see leaveHand)
             age: 0,
             near: card.querySelector(":scope > .near"),
@@ -89,9 +90,10 @@ function poseOf(card, place) {
 
 /**
  * Sends a card to `place`, in the hand's stacking order `order`. A raised card (hovered or
- * picked) lies over the others, and one just picked gives a little under the finger.
+ * picked) lies over the others, and one just picked gives a little under the finger. With
+ * `showAt`, the card's opacity follows from where it is on its way: `showAt(x)`.
  */
-export function moveCard(card, place, { order, isRaised, isPicked }) {
+export function moveCard(card, place, { order, isRaised, isPicked, showAt = null }) {
     const pose = poseOf(card, place);
     let isNew = pose.order !== order || pose.isRaised !== isRaised;
     for (const key of PARTS) if (pose.to[key] !== place[key]) isNew = true;
@@ -100,7 +102,7 @@ export function moveCard(card, place, { order, isRaised, isPicked }) {
         isNew = true;
     }
     Object.assign(pose.to, place);
-    Object.assign(pose, { order, isRaised, isPicked });
+    Object.assign(pose, { order, isRaised, isPicked, showAt });
     // the player has taken it up: it comes at once
     if (isRaised) {
         begin(pose);
@@ -124,6 +126,12 @@ export function arriveFrom(card, deck, nth, started) {
     pose.now.show = 0;
     write(card, pose);
     wake();
+}
+
+/** The hand's other cards move at the pace of the ones that come and go: a gap closes only as the card leaves it. */
+export function keepPace(card) {
+    const pose = poses.get(card);
+    if (pose) pose.isFlying = true;
 }
 
 /** The wait is over: the card sets off. */
@@ -242,6 +250,10 @@ function advance(card, pose, dt) {
     const falls = pose.leaving === "discard";
     let isMoving = !!pose.leaving;
     for (const key of PARTS) {
+        if (key === "show" && pose.showAt && !pose.leaving) {
+            now.show = pose.showAt(now.x);
+            continue;
+        }
         if ((falls && (key === "y" || key === "turn")) || rests(now, speed, key, to[key])) continue;
         pull(now, speed, key, to[key], key === "show" || key === "height" ? FADE : soft, dt);
         isMoving = true;
@@ -283,8 +295,11 @@ function set(style, written, name, value) {
 /** Writes a card's place and its shadows to the page. */
 function write(card, pose) {
     const { now, written, near, far } = pose;
-    set(card.style, written.card, "transform", `translate(${now.x.toFixed(2)}px, ${now.y.toFixed(2)}px) rotate(${(now.turn + now.lean).toFixed(4)}rad) scale(${(now.size * Math.abs(Math.cos(Math.PI * now.flip))).toFixed(4)}, ${now.size.toFixed(4)})`);
-    if (written.isCovered !== now.flip > 0.5) card.classList.toggle("covered", (written.isCovered = now.flip > 0.5));
+    const isCovered = now.flip > 0.5;
+    // the back is drawn on the same side as the face, so past the edge the card turns on from the other side
+    const flip = now.flip ? ` perspective(900px) rotateY(${(Math.PI * (isCovered ? now.flip - 1 : now.flip)).toFixed(4)}rad)` : "";
+    set(card.style, written.card, "transform", `translate(${now.x.toFixed(2)}px, ${now.y.toFixed(2)}px) rotate(${(now.turn + now.lean).toFixed(4)}rad)${flip} scale(${now.size.toFixed(4)})`);
+    if (written.isCovered !== isCovered) card.classList.toggle("covered", (written.isCovered = isCovered));
     set(card.style, written.card, "opacity", String(Math.round(Math.min(1, Math.max(0, now.show)) * 100) / 100));
     // a card on its way down stays over the ones it was raised above until it has nearly landed
     set(card.style, written.card, "zIndex", String(pose.isRaised ? 50 : now.height > 0.3 && !pose.leaving ? 40 : pose.order));

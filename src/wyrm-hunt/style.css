@@ -1740,7 +1740,13 @@ button.lrow.pick[aria-pressed="true"] {
     inset: 0;
     translate: 0 2px;
     clip-path: var(--torn, inset(0 round 0.8em));
-    background: linear-gradient(to top, #7d6440, #cdb48a 4px);
+    /* light along the lower side and round its corners; inside the nicks above, it lies in shadow */
+    background: linear-gradient(to top, #c2a97c 0.9em, #57452d 1.1em);
+}
+/* against a glow the edge must stay darker than the light behind it */
+.card.sel .edge,
+.card.spend .edge {
+    background: #7a6442;
 }
 .card .stock {
     position: absolute;
