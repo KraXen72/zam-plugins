@@ -31,6 +31,10 @@ function sealKeyText(seedHash) {
 function sealKeyOf(g) {
     return ZamGames.isV2Id(g.gid) ? sealKeyText(g.seedHash) : me + ":" + g.gid + ":seed";
 }
+/** Whether a move takes cards from the player's hand or brings new ones: those make their own sounds (see cardSound in audio.js). */
+function movesCards(act) {
+    return act.t === "play" || act.t === "discard" || act.t === "draw" || act.t === "redraw" || (act.t === "respond" && act.block.length > 0);
+}
 /**
  * Plays `act` for the player. It shows at once; in a room game it then goes to the other
  * player's device and to the room.
@@ -47,7 +51,7 @@ export function sendAct(act) {
         return;
     }
 
-    sound(act.t === "draw" ? "draw" : "lock", { v: act.t === "draw" ? 0.8 : 0.9 });
+    if (!movesCards(act)) sound("lock", { v: 0.9 });
     turnSend("send");
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) flash("The rules don't allow that move.");

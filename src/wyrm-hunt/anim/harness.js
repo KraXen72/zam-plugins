@@ -8,15 +8,20 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
-import { Blender } from "./blend.js";
+import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
-import { BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
+import { NECK_LATE } from "../board/dragon.js";
+import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
 import { dragonStates } from "./dragon-states.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
+import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
 import { FALL_RANGE } from "./dwarf-clips.js";
-import { pack, recordClip } from "./recording.js";
+import { pack, readClip, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
+import { boltStops, strikeReaches } from "./landings.js";
+import { GUARD_COVERED } from "./strikes.js";
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
@@ -156,7 +161,7 @@ function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], 
     const g = out.getContext("2d");
     g.font = "bold 13px sans-serif";
     names.forEach((name, row) => {
-        const find = (n) => models.barbarian.animations.find((c) => c.name === n);
+        const find = (n) => models.clips.find((c) => c.name === n);
         const clip = name === "Reload" ? reloadClip(d, find(DWARF_IDLE[i])) : find(name);
         if (!clip) throw new Error("no dwarf clip " + name);
         d.mixer.stopAllAction();
@@ -189,12 +194,14 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     dragon.model.visible = false;
     dwarves.forEach((other) => (other.figure.visible = other === d));
     d.mixer.stopAllAction();
-    const { times, lands, frames: bones } = makeFall(d, models.barbarian.animations, i);
+    const { times, lands, frames: bones } = makeFall(d, models.clips, i);
 
     const show = (k) => {
-        for (const [name, { q, p }] of Object.entries(bones)) {
-            d.bones[name].quaternion.fromArray(q[k]);
-            if (p) d.bones[name].position.fromArray(p[k]);
+        for (const [name, { q, p, s }] of Object.entries(bones)) {
+            const part = d.root.getObjectByName(name);
+            part.quaternion.fromArray(q[k]);
+            if (p) part.position.fromArray(p[k]);
+            if (s) part.scale.fromArray(s[k]);
         }
         d.root.updateMatrixWorld(true);
     };
@@ -236,20 +243,87 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     dragon.model.visible = true;
 
     const packed = {};
-    for (const [name, { q, p }] of Object.entries(bones)) {
+    for (const [name, { q, p, s }] of Object.entries(bones)) {
         const still = q.every((value) => value.every((x, c) => Math.abs(x - q[0][c]) < 1e-5));
-        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }) };
+        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }), ...(s && { s: pack(s.flat(), 1) }) };
     }
     return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
 }
 
-/** Records the dragon's clips and the Archer's reload for clips.json (see recording.js). */
+/**
+ * The clips a blow can land in, with when it does and the heaviest blows that do (see DRAGON_BLOWS).
+ * `within` is how far to the side they come from at most, in degrees: the dragon turns to a blow
+ * that it guards against and to the dwarf it bites, and wounds come from anywhere. They also hit
+ * it while it looks to its right or left (`glances`, seconds into the idle), and its neck goes over to
+ * the clip late (see dragonWounded in board/dragon.js).
+ */
+const STRUCK_CLIPS = {
+    hurt: { at: 0, within: 180, glances: [2.3, 5.2], blows: { weapon: DRAGON_BLOWS.weapon(2), bolt: DRAGON_BLOWS.bolt(3) } },
+    guard: { at: GUARD_COVERED, within: 90, blows: { guarded: DRAGON_BLOWS.guarded } },
+    biteBlocked: { at: BITE_CONTACT, within: 45, blows: { parried: DRAGON_BLOWS.parried } },
+    biteParried: { at: BITE_CONTACT, within: 45, blows: { parried: DRAGON_BLOWS.parried } },
+    fall: { at: 0, within: 180, glances: [2.3, 5.2], blows: { weapon: DRAGON_BLOWS.weapon(2) } },
+};
+const reaction = new Reaction(dragon.model, dragon.bones, DRAGON_BODY);
+const neck = new LateBones(DRAGON_NECK.map((name) => dragon.bones[name]));
+
+/**
+ * What a blow of `kind` from `degrees` (0 in front, 90 from the dragon's left) does to clip
+ * `name`, or, without a `kind`, the clip by itself: how far the reaction turns a bone at most (degrees)
+ * and moves a standing foot, and what checkClip finds while the body springs back, as { fault: value }.
+ * `glance` is one of the clip's glances, if it has any.
+ * "wingR arm through wingR fore" is no fault of a blow: it is a fold of skin, two triangles, at the
+ * right elbow, which touches itself in the idle and the walk as well.
+ */
+function blowFaults(name, kind, degrees, glance) {
+    const { at, blows } = STRUCK_CLIPS[name];
+    const blow = blows[kind] || { size: 0, height: 0 };
+    const angle = (degrees * Math.PI) / 180;
+    reaction.clear();
+    neck.clear();
+    if (glance !== undefined) {
+        pose("idle", glance);
+        neck.keep(at, NECK_LATE);
+    }
+    reaction.hit(at + (blow.late || 0), new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)), blow);
+    const bones = Object.entries(dragon.bones);
+    const most = { turn: 0, bone: "", drift: 0, foot: "" };
+    const layer = (t) => {
+        neck.pose(t);
+        const before = bones.map(([, bone]) => bone.getWorldQuaternion(new THREE.Quaternion()));
+        reaction.pose(t);
+        bones.forEach(([boneName, bone], i) => {
+            const turned = THREE.MathUtils.radToDeg(before[i].angleTo(bone.getWorldQuaternion(new THREE.Quaternion())));
+            if (turned > most.turn) Object.assign(most, { turn: turned, bone: boneName });
+        });
+        for (const { end, at: spot, holds } of reaction.isActive(t) ? reaction.limbs : []) {
+            const drift = holds < 1 ? 0 : end.getWorldPosition(new THREE.Vector3()).distanceTo(spot);
+            if (drift > most.drift) Object.assign(most, { drift, foot: end.name });
+        }
+        return () => {
+            reaction.release();
+            neck.release();
+        };
+    };
+    const faults = checkClip(dragon, mixer, clips[name], { from: at, to: at + 0.6, layer });
+    return { most, faults: Object.fromEntries(faults.map(({ fault, value }) => [fault.replace(/ at .*/, ""), value])) };
+}
+
+/** Records the dragon's clips, the Archer's grip and reload and where the dwarves' blows land for clips.json (see recording.js). */
 function record() {
     const archer = dwarf(0);
     archer.mixer.stopAllAction();
-    const idle = models.barbarian.animations.find((c) => c.name === DWARF_IDLE[0]);
-    const dragonClips = Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]);
-    return { dragon: Object.fromEntries(dragonClips), reload: recordClip(reloadClip(archer, idle)) };
+    const find = (name) => models.clips.find((c) => c.name === name);
+    // his grip first: the reload starts from it, and he strikes with it
+    const grip = Object.fromEntries(GRIP_CLIPS.map((name) => [name, recordGrip(archer, find(name))]));
+    for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);
+    archer.mixer.uncacheRoot(archer.root);
+    const idle = find(DWARF_IDLE[0]);
+    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]));
+    // a recording strays a little from its clip, which at the end of the neck adds up to centimetres: the blows are tried on what the game plays
+    for (const [name, recording] of Object.entries(dragonClips)) clips[name] = readClip(name, recording);
+    const struck = { dragon, pose, dwarves: [0, 1, 2].map(dwarf), clipNamed: find };
+    return { dragon: dragonClips, reload: recordClip(reloadClip(archer, idle)), grip, strikes: strikeReaches(struck), bolts: boltStops(struck) };
 }
 
 /** The live viewer (see the top of this file). */
@@ -345,6 +419,6 @@ function startViewer() {
     });
 }
 
-window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name) => checkClip(dragon, mixer, clips[name]) };
+window.harness = { THREE, scene, dragon, models, clips, mixer, pose, rig, sheet, dwarfSheet, fallSheet, record, render, DragonRig, check: (name, options) => checkClip(dragon, mixer, clips[name], options), struck: Object.entries(STRUCK_CLIPS).map(([name, { blows, within, glances = [undefined] }]) => ({ name, within, glances, kinds: Object.keys(blows) })), blowFaults };
 if (new URLSearchParams(location.search).has("view")) startViewer();
 window.harnessReady = true;

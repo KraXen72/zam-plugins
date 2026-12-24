@@ -5,10 +5,11 @@ import * as THREE from "three";
 import { create } from "wyrm-board";
 import { SCENES } from "./film-scenes.js";
 
+/** As in the game (ui/state.js). */
 const DWARVES = [
-    { name: "Archer", letter: "A", colour: "#3f7fb0" },
-    { name: "Warden", letter: "W", colour: "#b08a3f" },
-    { name: "Netter", letter: "N", colour: "#5f9a4a" },
+    { name: "Archer", letter: "A", colour: "#3f8f5a" },
+    { name: "Warden", letter: "W", colour: "#c9a227" },
+    { name: "Netter", letter: "N", colour: "#3d6fb0" },
 ];
 
 /** Replaces the page's random numbers with a fixed sequence, so every film of a scene is the same. */
@@ -21,7 +22,7 @@ function seedRandom() {
 }
 
 seedRandom();
-const stage = document.getElementById("stage");
+const stage = document.getElementById("stage") || document.body.appendChild(Object.assign(document.createElement("div"), { style: "position:relative;width:800px;height:520px" }));
 const board = await create(stage, { dwarves: DWARVES, allowEmulated: true });
 // the film steps the board itself (see record)
 board.renderer.setAnimationLoop(null);
@@ -33,12 +34,17 @@ board.adjustResolution = () => {};
 
 /** Shows only the figures and their effects, brightly lit on bare ground: quicker to draw, and faults are easier to see. */
 function showPlain() {
-    const { scene, dragon, dwarves, fire, camera, renderer, composer } = board;
-    const kept = new Set([dragon.figure, fire.points, ...dwarves.map((d) => d.figure)]);
+    const { scene, dragon, dwarves, fire, camera, renderer, composer, weather, particles } = board;
+    // what flies from a blow; an older checkout (SOURCE) adds that to the scene as it needs it
+    const kept = new Set([dragon.figure, fire.points, particles?.mesh, ...dwarves.map((d) => d.figure)]);
     for (const object of scene.children) if (!object.isLight && !kept.has(object)) object.visible = false;
+    // the weather shows its own parts again in every frame; an older checkout (SOURCE) has none
+    for (const effect of Object.keys(weather?.effects || {})) weather.effects[effect] = false;
     scene.background = new THREE.Color("#3a4048");
     scene.fog.near = 1e5;
     scene.fog.far = 1e6;
+    // an older checkout (SOURCE) has none
+    if (board.mist) board.mist.amount = 0;
     const light = new THREE.DirectionalLight("#ffffff", 2);
     light.position.set(5, 6, 6);
     const ground = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: "#5d6b4a" }));
@@ -59,11 +65,13 @@ let now = 0;
 function viewOf(game, snap) {
     return {
         snap,
-        dragon: { netted: false, left: 11, ...game.dragon },
+        dragon: { netted: false, left: 11, wounds: [0, 0, 0, 0], ...game.dragon },
         dwarves: game.dwarves.map((d) => ({ hp: 3, alive: true, ...d })),
         targetHexes: [],
         targetDwarves: [],
         hover: null,
+        tide: game.tide,
+        progress: game.progress,
     };
 }
 
@@ -108,11 +116,12 @@ function step(dt, draw) {
 }
 
 /** Plays the next 60th of a second of the open scene, with the moves due in it. */
-function advance(draw) {
+export function advance(draw) {
     const { scene, game } = running;
     while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
         const move = scene.moves[running.next++];
         move.change?.(game);
+        for (const f of move.fx) if (f.t === "wound") (game.dragon.wounds ??= [0, 0, 0, 0])[f.area]++;
         board.play(move.fx, move.winner, move.reason, () => {});
         board.update(viewOf(game, false));
     }

@@ -11,12 +11,15 @@ import * as THREE from "three";
 import { keys } from "./bake.js";
 import { mouthTip } from "../board/models.js";
 import { X, Y } from "./rig.js";
+import { GUARD_COVERED } from "./strikes.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: his shoulder, below the big head of the miniature. */
+/** How far ahead a dwarf on the next hex stands, and where on him a bite lands: over his right shoulder. */
 const NEXT_HEX = Math.sqrt(3);
-const BITE_AT = V(0, 0.55, NEXT_HEX - 0.4);
+const BITE_AT = V(0.12, 0.75, NEXT_HEX - 0.4);
+/** How far the jaws close on him (see stand's `jaw`): on his armour, their teeth just in it. */
+const BITE_CLOSED = 0.11;
 
 /*
  * The stance is a predator sizing up its prey: the chest sunk between the shoulders, the neck
@@ -261,9 +264,9 @@ const BITE_LENGTH = 2.0;
 const BITE_BLOCKED_LENGTH = 2.12;
 /**
  * What a blocked bite strikes, as measured on the board at contact. `at` is where the point
- * between the tips of the jaws (see mouthTip) stops: on the face of the Warden's shield, held
- * square in front of his chest, or on the weapons a dwarf shoves out before his face (the
- * Netter's crossed axes, the upper jaw in the V above the cross; the Archer's crossbow held
+ * between the tips of the jaws (see mouthTip) stops: at the rim of the Warden's shield, held
+ * square in front of his chest, the upper jaw on the rim and the lower teeth on its face, or
+ * on the weapons a dwarf shoves out before his face (the Netter's crossed axes, the upper jaw in the V above the cross; the Archer's crossbow held
  * across his face; see BITE_PARRY_CROSS in board/dwarves.js), higher and a little further
  * back. The rest shape the strike, on top of BITE_LUNGE: `forward` and
  * `lift` move the body, `neck` the head's pivot and `pitch` the head, which comes up as the
@@ -272,7 +275,7 @@ const BITE_BLOCKED_LENGTH = 2.12;
  * body stays back over its haunches as far as the neck reaches: from further forward, the
  * neck's spare length would buckle just behind the head.
  */
-const BITE_GUARD_SHIELD = { at: V(0, 0.47, 1.27), forward: -0.33, lift: 0, neck: [0, -0.1, 0], pitch: 0, jaw: 0.5, stride: 0.4, rock: 0.14 };
+const BITE_GUARD_SHIELD = { at: V(0, 0.748, 1.143), forward: -0.437, lift: 0, neck: [0, -0.032, 0], pitch: 0.242, jaw: 0.348, stride: 0.4, rock: 0.14 };
 const BITE_GUARD_WEAPON = { at: V(0, 0.72, 1.37), forward: -0.24, lift: 0, neck: [0, 0, 0], pitch: 0.1, jaw: 0.35, stride: 0.7, rock: 0.13 };
 /** How long a blocked bite's teeth stay on the guard, stopped dead, before the blow throws the head off it. */
 const BITE_GUARD_STOP = 0.05;
@@ -468,14 +471,14 @@ function bitePose(t, rig, guard = null) {
             breath: 0.5 * coil - 1.2 * jolt(0.03),
             neck: [0, -0.03 * jolt(0.06) + 0.2 * toss, 0.1 * toss],
             head: { pitch: -0.08 * jolt(0.06) + 0.4 * toss, yaw: 0.15 * swing },
-            jaw: gape ? undefined : keys(t, [[C - 0.03, 1.1], [C, -0.14], [R - 0.02, -0.14], [R + 0.07, 0.85], [R + 0.5, 0]]),
+            jaw: gape ? undefined : keys(t, [[C - 0.03, 1.1], [C, BITE_CLOSED], [R - 0.02, BITE_CLOSED], [R + 0.07, 0.85], [R + 0.5, 0]]),
             tailWeight: tense,
         });
         // the chest twists with the pull
         rig.back({ yaw: 0.07 * body });
         biteWrists(rig, t, R + 0.12);
         // the mouth holds the dwarf's shoulder, swinging with him, until the toss
-        const hold = BITE_AT.clone().setX(rig.mid + 0.12 * swing);
+        const hold = BITE_AT.clone().setX(rig.mid + BITE_AT.x + 0.12 * swing);
         hold.y += BITE_LIFT * keys(t, [[C, 0], [C + 0.1, 1]]);
         rig.reach(hold, strike * keys(t, [[R - 0.05, 1], [R + 0.1, 0]]));
         rig.twistHead(0.25 * swing);
@@ -861,11 +864,12 @@ export const roar = {
 };
 
 /**
- * Recoiling from a wound: the blow rocks the whole body back and up on its haunches in a
- * snap (by 0.07 s), the head and stiff neck carried back with it, jaws open in a snarl of
- * pain; it hangs there a moment, then its weight swings it forward past where it stood
- * (0.42 s), back once more, smaller, and it settles (0.8 s). The head trails the body by a
- * beat and the tail by two, so the jolt runs through it from the shoulders out.
+ * Recoiling from a wound: the pain rocks the whole body back and up on its haunches in a
+ * snap (by 0.07 s), the head and stiff neck carried back with it, jaws open in a snarl; it
+ * hangs there a moment, then its weight swings it forward past where it stood (0.42 s), back
+ * once more, smaller, and it settles (0.8 s). The head trails the body by a beat and the tail
+ * by two, so the jolt runs through it from the shoulders out. The clip leans to neither side:
+ * where the blow came from shows in the reaction the board lays over it (reaction.js).
  */
 export const hurt = {
     name: "hurt",
@@ -876,15 +880,14 @@ export const hurt = {
         const hit = jolt(0);
         const head = jolt(0.04);
         stand(rig, {
-            forward: -0.12 * hit,
-            pitch: 0.13 * hit,
+            forward: -0.08 * hit,
+            pitch: 0.1 * hit,
             // the legs give a little under the blow
             lift: -0.015 * Math.abs(hit),
-            roll: 0.03 * hit,
             breath: 0.5 * Math.max(0, hit),
-            neck: [0.04 * head, 0.1 * head, -0.18 * head],
-            rise: 0.06 * Math.max(0, head),
-            head: { pitch: 0.25 * head, yaw: 0.14 * head },
+            neck: [0, 0.07 * head, -0.12 * head],
+            rise: 0.04 * Math.max(0, head),
+            head: { pitch: 0.16 * head },
             jaw: keys(t, [[0, 0], [0.08, 0.75], [0.3, 0.55], [0.6, 0.05], [0.8, 0]]),
             // the tail comes up off the ground as the hips are thrown back over it
             tail: TAIL_PATH.map(([x, y, z], i) => V(x, y + 0.08 * Math.max(0, hit) * Math.min(1, i / 2), z)),
@@ -1097,13 +1100,13 @@ export const fall = {
     },
 };
 
-/** How long after the guard starts its wings are closed. */
-export const GUARD_COVERED = 0.32;
+/** When in the guard its wings are shut; the fingers still swing down for a moment after it. */
+const GUARD_SHUT = 0.32;
 
 /**
  * Guarding: the dragon lurches back hard, rearing and sinking onto its haunches (by 0.12 s),
  * then bows its head and folds its wings across its front like a cloak, the right wing
- * over the left, so the blow meets membrane instead of face (covered by GUARD_COVERED). The
+ * over the left, so the blow meets membrane instead of face (shut by GUARD_SHUT, and struck at GUARD_COVERED). The
  * blow drives it back a little further and it braces against it, then holds firm and still.
  * It opens up again from 0.92 s and settles back onto its wrists slowly, its weight rocking
  * it a little past the stance before it comes to rest (1.5 s). The wrists meet above the bowed
@@ -1115,7 +1118,7 @@ export const guard = {
     duration: 1.5,
     loop: false,
     pose(t, rig) {
-        const cover = keys(t, [[0.12, 0], [GUARD_COVERED, 1], [0.92, 1], [1.32, 0]]);
+        const cover = keys(t, [[0.12, 0], [GUARD_SHUT, 1], [0.92, 1], [1.32, 0]]);
         // the fingers drop once the wrists are up, and fold back once the wrists have swung out again
         const drape = keys(t, [[0.2, 0], [0.36, 1], [0.9, 1], [1.08, 0]]);
         // first a startled lurch back, rearing and sinking, before the wings come up; it holds
@@ -1152,7 +1155,7 @@ export const guard = {
         for (const [side, s] of SIDES) {
             const [down, out, closed] = wrists[side];
             // the blow drives the closed wings back with the body
-            const at = V(...keys(t, [[0.12, down], [0.22, out], [GUARD_COVERED, closed], [0.92, closed], [1.07, out], [1.14, out], [1.32, down]])).add(V(0, 0, -0.05 * brace));
+            const at = V(...keys(t, [[0.12, down], [0.22, out], [GUARD_SHUT, closed], [0.92, closed], [1.07, out], [1.14, out], [1.32, down]])).add(V(0, 0, -0.05 * brace));
             // the fingers swing out and round from their folded stance to hanging down, and back;
             // both wings' slope forward alike, so the skins lie in two layers
             const hang = (i) => V(s * (-0.35 + i * 0.33), -0.6, 0.32).normalize();

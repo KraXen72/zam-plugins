@@ -2,22 +2,30 @@
 // victory celebration (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
-import { DWARF_IDLE, DWARF_SHIELD, DWARF_STRIKES, DWARF_HEIGHT, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
-import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { DWARF_IDLE, BOLT_LENGTH, DWARF_SHIELD, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
+import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, strongestBone, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { lessMotion } from "../motion.js";
+import { GROUND } from "./effects.js";
 import { figureStep, makeRestable } from "./pacing.js";
+import { Sway } from "./sway.js";
+import { hurtOf } from "./wounds.js";
 import { Blender } from "../anim/blend.js";
 import { BITE_LIFT } from "../anim/dragon-clips.js";
 import recorded from "../anim/clips.json";
 import { fallClip, fallLands, fallSink, shootClip } from "../anim/dwarf-clips.js";
+import { DWARF_BLOWS, DWARF_BODY, Reaction } from "../anim/reaction.js";
 import { readClip } from "../anim/recording.js";
+import { AT_EASE, DRAWS_BACK, Stance, guardStance, runStance, shovedStance, strikeStance } from "../anim/stance.js";
+import { DWARF_STRIKES, boltStop, stepDown } from "../anim/strikes.js";
 
-// how high his base stands: his feet rest on it
+// how high his base stands: his feet rest on it; and how far from its middle its edge is
 const BASE_TOP = 0.09;
+const BASE_EDGE = 0.42;
 // a dwarf runs from hex to hex in RUN_TIME seconds, gathering speed and slowing down over RUN_EASE
 // of the way's time at either end; RUN_PACE is how fast his feet pass over the ground at the clip's own speed
 const RUN_TIME = 0.8;
 const RUN_EASE = 0.2;
-const RUN_PACE = 1.85;
+const RUN_PACE = 2.35;
 // he breathes more slowly than the idle clips do, and each dwarf a little differently
 const IDLE_PACE = [0.62, 0.7, 0.66];
 // he turns to face something in about TURN_TIME seconds; past TURN_STEPS radians he steps round
@@ -27,12 +35,17 @@ const TURN_STEPS = 0.6;
 const GAZE_YAW = 0.8;
 const GAZE_UP = 0.6;
 const GAZE_DOWN = -0.25;
+// scratch points for that, which happens in every frame
+const GAZE = new THREE.Vector3();
+const HEAD = new THREE.Vector3();
 // striking, he leaps in LEAP_HEIGHT high, starting LEAP_START seconds in and landing just before the
 // blow does; he hops back in HOP_TIME seconds, sooner off the dragon's guard than after a wound
 const LEAP_START = 0.14;
 const LEAP_HEIGHT = 0.2;
 const HOP_TIME = 0.4;
 const HOP_HEIGHT = 0.1;
+// the pace his strike goes on at once it has landed: the weapon hardly moves until he hops back
+const LANDED_PACE = 0.05;
 // thrown back by a wound: THROWN_AIR seconds off his feet, landing in a crouch he holds for
 // THROWN_CROUCH seconds before he steps back to his place in THROWN_BACK
 const THROWN = 0.32;
@@ -45,30 +58,24 @@ const SHOVED_HOLD = 0.45;
 const SHOVED_BACK = 0.4;
 // held in the dragon's jaws he swings this far to either side
 const BITTEN_SWING = 0.12;
-// celebrating, the dwarves stand this far from the point where they meet, at least CLEAR_OF_DRAGON
-// from the middle of the fallen dragon
-const MEETING_RADIUS = 0.62;
-const CLEAR_OF_DRAGON = 1.85;
+// celebrating, the dwarves stand this far from the point where they meet, which is at least
+// CLEAR_OF_DRAGON from the middle of the fallen dragon and CLEAR_OF_DEAD from a dead dwarf's hex, so
+// that nobody stands on them
+const MEETING_RADIUS = 0.485;
+const CLEAR_OF_DRAGON = 2.25;
+const CLEAR_OF_DEAD = 1.3;
+// their hands meet MEETING_HEIGHT up, each PALM short of the point itself; for that they lean in, by
+// MEETING_LEAN[0] on their feet and MEETING_LEAN[1] in the back (radians), and stretch the arm
+const MEETING_HEIGHT = 0.98;
+const PALM = 0.045;
+const MEETING_LEAN = [0.12, 0.3];
 // a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
 const DIVE_DOWN = 0.28;
 const DIVE_UP = 0.85;
-// lying flat: a little short of a right angle, so the head stays off the ground
-const DIVE_ANGLE = 1.45;
-// what may touch the ground when he dives and gets up again: a point on a bone (in the model's
-// units) and how much of him there is around it
-const DIVE_CONTACTS = [
-    ["footl", 0, 0.05],
-    ["footr", 0, 0.05],
-    ["toesl", 0, 0.03],
-    ["toesr", 0, 0.03],
-    ["lowerlegl", 0, 0.07],
-    ["lowerlegr", 0, 0.07],
-    ["hips", 0, 0.13],
-    ["chest", 0, 0.16],
-    ["head", 0.5, 0.24],
-    ["wristl", 0, 0.05],
-    ["wristr", 0, 0.05],
-];
+// lying flat: a little short of a right angle, so the head stays off the ground, and his feet so far
+// behind the middle of his base that he lies on it
+const DIVE_ANGLE = 1.5;
+const DIVE_BACK = 0.5;
 // against a bite the Warden's Block starts this far into its clip, past the slow start of its
 // swing, so the shield is up and still within the 0.2 s crossfade; he turns his shield shoulder
 // in by BITE_GUARD_TURN (radians, to his right), so the shield sits square in front of the jaws,
@@ -99,13 +106,21 @@ const BITE_PARRY_WEAPONS = {
 };
 // against fire the Warden swings his whole shield arm up about the shoulder by FIRE_SHIELD_LIFT
 // (radians) from his Block, the hand turned back by as much so the shield stays upright, and
-// holds it before his face and chest, square to the flame (turned in as against a bite). Breathed at from close,
-// the flame strikes the shield's face FIRE_SHIELD_FACE (metres: in front of his centre, above
-// the ground); it strikes the others' crossed weapons at BITE_PARRY_CROSS, and a dwarf who takes
-// it full on at FIRE_BODY, his chest
+// holds it before his face and chest, square to the flame (turned in as against a bite)
 const FIRE_SHIELD_LIFT = 0.9;
-const FIRE_SHIELD_FACE = new THREE.Vector2(0.4, 0.62);
-const FIRE_BODY = new THREE.Vector2(0.25, 0.6);
+// where the flame strikes each dwarf when he is breathed at from close: his guard (the crossbow, the
+// shield's face, the crossed axes), or his chest when he takes it full on. Metres in front of his
+// centre and above the ground, on the line from the jaws
+const FIRE_GUARD = [[0.39, 0.71], [0.55, 0.86], [0.27, 0.69]];
+const FIRE_BODY = [[0.16, 0.65], [0.2, 0.66], [0.19, 0.66]];
+
+/** Where `weapon` (one of BITE_PARRY_WEAPONS) strikes: an axe with its blade, which lies towards -X at the end of the haft, the crossbow with its bow. */
+function weaponHead(weapon) {
+    if (!weapon.geometry.boundingBox) weapon.geometry.computeBoundingBox();
+    const { min, max } = weapon.geometry.boundingBox;
+    const head = BITE_PARRY_WEAPONS[weapon.name].blade ? new THREE.Vector3(min.x, 0.85 * max.y, 0) : new THREE.Vector3(0, (min.y + max.y) / 2, max.z);
+    return weapon.localToWorld(head);
+}
 
 /** The rotation that turns direction `a` to `b` and, about it, direction `c` (across `a`) as near to `d` as it goes. */
 function alignTurn(a, c, b, d) {
@@ -116,12 +131,80 @@ function alignTurn(a, c, b, d) {
     return frame(b, d).multiply(frame(a, c).invert());
 }
 
+/**
+ * Where the dwarves at `spots` meet: the point nearest to the one who has the longest way that is clear
+ * of all that lies on the ground (`fallen`, [{ at, clear }]).
+ */
+function meetingPlace(spots, fallen) {
+    const middle = new THREE.Vector3();
+    for (const spot of spots) middle.addScaledVector(spot, 1 / spots.length);
+    let best = null;
+    for (let out = 0; out < 4; out += 0.25)
+        for (let side = 0; side < 2 * Math.PI; side += Math.PI / 12) {
+            const at = new THREE.Vector3(middle.x + out * Math.sin(side), 0, middle.z + out * Math.cos(side));
+            if (fallen.some(({ at: other, clear }) => Math.hypot(at.x - other.x, at.z - other.z) < clear)) continue;
+            const way = Math.max(...spots.map((spot) => at.distanceTo(spot)));
+            if (!best || way < best.way - 1e-6) best = { way, at };
+        }
+    return best.at;
+}
+
+/** How long a bolt flies, in seconds, and how far its head goes into what it hits. */
+export const BOLT_FLIGHT = 0.3;
+const BOLT_SINKS = 0.02;
+
+/** The directions in which a part of a body can be the lowest: along the axes and between them. */
+const WAYS = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new THREE.Vector3(x, y, z)))).filter((way) => way.lengthSq() > 0);
+
+/**
+ * The points of a dwarf's body that can touch the ground, whatever he does: for each bone, the
+ * outermost ones of what it moves, in its own frame ([{ bone, points }]). His weapons and his net do not
+ * count.
+ */
+function outermostPoints(root) {
+    const found = new Map();
+    const p = new THREE.Vector3();
+    for (const mesh of root.getObjectsByProperty("isSkinnedMesh", true)) {
+        const { position } = mesh.geometry.attributes;
+        const inverses = new Map(mesh.skeleton.bones.map((bone, b) => [bone, mesh.skeleton.boneInverses[b]]));
+        for (let v = 0; v < position.count; v++) {
+            const bone = strongestBone(mesh, v);
+            if (!found.has(bone)) found.set(bone, WAYS.map(() => ({ far: -Infinity, point: new THREE.Vector3() })));
+            p.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverses.get(bone));
+            found.get(bone).forEach((most, w) => {
+                const far = p.dot(WAYS[w]);
+                if (far > most.far) {
+                    most.far = far;
+                    most.point.copy(p);
+                }
+            });
+        }
+    }
+    return [...found].map(([bone, points]) => ({ bone, points: points.map(({ point }) => point) }));
+}
+
+/** How high the lowest of a body's `outermost` points is, with its bones in place. */
+function lowestOf(outermost) {
+    let lowest = Infinity;
+    for (const { bone, points } of outermost) {
+        const m = bone.matrixWorld.elements;
+        for (const { x, y, z } of points) lowest = Math.min(lowest, m[1] * x + m[5] * y + m[9] * z + m[13]);
+    }
+    return lowest;
+}
+
+/** Puts a bone that the board has turned back as the clip left it (see layer). */
+function restoreLayer(layer, bone) {
+    if (layer.turned) bone.quaternion.copy(layer.was);
+    layer.turned = false;
+}
+
 export const dwarfMethods = {
     addDwarves(m) {
         const clips = {};
-        for (const clip of m.barbarian.animations) clips[clip.name] = clip;
+        for (const clip of m.clips) clips[clip.name] = clip;
         const build = (i, info) => {
-            const { figure, root, bones, base } = buildDwarfFigure(m, i, info.colour);
+            const { figure, root, bones, base, hurt } = buildDwarfFigure(m, i, info.colour);
             figure.visible = false;
             makeRestable(figure);
             this.scene.add(figure);
@@ -138,7 +221,7 @@ export const dwarfMethods = {
             idle.play();
             idle.timeScale = IDLE_PACE[i];
             idle.time = Math.random() * idle.getClip().duration;
-            return { figure, root, base, bones, mixer, actions, blender: new Blender(idle), current: idle };
+            return { figure, root, base, bones, hurt, mixer, actions, blender: new Blender(idle), current: idle };
         };
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
@@ -179,25 +262,37 @@ export const dwarfMethods = {
             // the placing ghost, so it reads as a plan and not as a second dwarf
             const preview = build(i, info);
             this.setGhost(preview, true, 0.55);
+            const wornNet = d.root.getObjectByName(WORN_NET);
             return Object.assign(d, {
                 ring,
                 pulse,
                 pulseT: -1,
                 // the net on the Netter's back
-                wornNet: d.root.getObjectByName(WORN_NET),
+                wornNet,
                 // board time until which a crossfade between two clips runs
                 fadeUntil: 0,
                 preview,
-                // each bone the board has turned on top of his clip: how the clip left it (see layer)
+                // each bone the board turns on top of his clip: how the clip left it, and whether it is `turned` now (see layer)
                 layers: new Map(),
+                // how his body gives way to blows, and how he carries his weight (see stanceOf)
+                reaction: new Reaction(d.root, d.bones, DWARF_BODY),
+                stance: new Stance(),
+                // his beard, his coat and the net, which swing as he moves
+                sway: new Sway(d.bones, wornNet),
+                blow: null,
+                brace: null,
+                // what of him can touch the ground (see duckPose)
+                outermost: outermostPoints(d.root),
                 pos: null,
                 yaw: 0,
                 turnSpeed: 0,
                 // stepping round to face something (see turnDwarf)
                 stepping: false,
-                // how far his head has turned to the dragon's
-                gaze: { yaw: 0, up: 0 },
+                // how far his head has turned to the dragon's, and how much his chest turns along
+                gaze: { yaw: 0, up: 0, chest: 1 },
                 dead: false,
+                // how many blows are on their way that will hurt him (see showHurt)
+                blowsDue: 0,
                 move: null,
                 label: this.makeLabel("dwarf", info),
             });
@@ -249,6 +344,9 @@ export const dwarfMethods = {
         if (!d.figure.visible) return false;
         if (d.move || d.stepping || d.knock || d.shake || d.lunge || d.duck || d.parry || d.guardTurn || d.meet || d.highFive) return true;
         if (d.pulseT >= 0 || (d.lie && d.lie.t < d.lie.length) || this.time < d.fadeUntil) return true;
+        // one who waits with his weapon drawn back stands still
+        const waits = d.blow?.lands === Infinity && this.time > d.blow.drawn + DRAWS_BACK;
+        if (d.reaction.isActive(this.time) || (!waits && d.stance.isActive(this.time)) || d.sway.isSwinging) return true;
         // a one-shot clip that is still playing
         if (d.current.loop === THREE.LoopOnce && d.current.isRunning()) return true;
         return Math.abs(angleBetween(d.root.rotation.y, d.yaw)) > 0.01;
@@ -257,13 +355,15 @@ export const dwarfMethods = {
     /** Stands every dwarf up, idle on his base with nothing playing, before another game is shown. */
     resetDwarves() {
         this.dwarves.forEach((d, i) => {
-            d.move = d.knock = d.shake = d.lunge = d.swing = d.duck = d.parry = d.guardTurn = d.meet = d.highFive = null;
+            d.move = d.knock = d.shake = d.lunge = d.swing = d.blow = d.duck = d.parry = d.guardTurn = d.brace = d.meet = d.highFive = null;
             d.dead = d.stepping = false;
-            d.turnSpeed = 0;
+            d.turnSpeed = d.blowsDue = 0;
             d.pulseT = -1;
             d.pulse.visible = false;
             d.fadeUntil = 0;
             this.standUp(d);
+            d.reaction.clear();
+            d.stance.clear();
             d.layers.clear();
             const idle = d.actions[DWARF_IDLE[i]];
             // keeps the dwarf's own phase of breathing
@@ -277,6 +377,12 @@ export const dwarfMethods = {
         });
     },
 
+    /** Shows on dwarf i how little health he has left, unless a blow is still on its way: then he shows it when that lands. */
+    showHurt(i) {
+        const d = this.dwarves[i];
+        if (!d.blowsDue && this.view) d.hurt.value = d.preview.hurt.value = hurtOf(this.view.dwarves[i].hp);
+    },
+
     faceDragon(i, now) {
         const d = this.dwarves[i];
         if (!this.dragon.pos) return;
@@ -287,15 +393,16 @@ export const dwarfMethods = {
 
     /**
      * Dwarf i blocks: the Warden raises his shield, the others sweep their weapon up in both
-     * hands. With `hold` (seconds) he guards against fire, which washes past for that long:
-     * the Warden holds his shield up before his face and chest, turned square to the flame,
-     * and the others cross their weapons before their face, as against a bite. Against a
-     * `bite` the guard is up 0.25 s after this call, before the jaws arrive: the Warden turns
+     * hands. What he blocks arrives in `meets` seconds. With `hold` (seconds) he guards against
+     * fire, which washes past for that long: the Warden holds his shield up before his face and
+     * chest, turned square to the flame, and the others cross their weapons before their face, as
+     * against a bite. Against a `bite` the guard is up 0.25 s after this call, before the jaws arrive: the Warden turns
      * his shield shoulder in to meet them square, the others cross their weapons before their
      * face and shove them out to meet the jaws (see parryPose).
      */
-    blockDwarf(i, hold = 0, bite = false) {
+    blockDwarf(i, meets = 0, { hold = 0, bite = false } = {}) {
         const d = this.dwarves[i];
+        d.brace = { raised: this.time, meets: this.time + meets, holds: hold };
         if (!DWARF_SHIELD[i]) {
             d.parry = { t: 0, len: 1 + hold, cross: bite || hold > 0 };
             return;
@@ -325,7 +432,7 @@ export const dwarfMethods = {
      */
     fireStrikePoint(i, guarded) {
         const d = this.dwarves[i];
-        const [reach, height] = !guarded ? [FIRE_BODY.x, FIRE_BODY.y] : DWARF_SHIELD[i] ? [FIRE_SHIELD_FACE.x, FIRE_SHIELD_FACE.y] : [BITE_PARRY_CROSS.z, BITE_PARRY_CROSS.y + d.root.position.y];
+        const [reach, height] = (guarded ? FIRE_GUARD : FIRE_BODY)[i];
         const toward = this.dragon.figure.position.clone().sub(d.figure.position).setY(0).normalize();
         return d.figure.position.clone().addScaledVector(toward, reach).setY(d.figure.position.y + height);
     },
@@ -339,15 +446,17 @@ export const dwarfMethods = {
     },
 
     /**
-     * One frame of a dive (see duckDwarf): he springs forward over his feet and lies face down
+     * One frame of a dive (see duckDwarf): he kicks his feet out behind him and lies face down
      * with his arms stretched out past his head. To get up he draws his knees in under him,
      * pushes himself up with his hands and stands. The pose goes on top of the current clip, and
      * whatever part of him is lowest rests on the ground.
      */
     duckPose(d, dt) {
         const p = d.duck;
+        const upright = p.t < DIVE_DOWN;
         p.t += dt;
         const { root, bones } = d;
+        if (upright && p.t >= DIVE_DOWN) this.impact("drops", d.figure.position.clone().setY(GROUND));
         if (p.t >= p.len) {
             d.duck = null;
             root.rotation.x = 0;
@@ -362,6 +471,8 @@ export const dwarfMethods = {
         // he crouches a little before he springs
         const spring = Math.sin(Math.PI * Math.min(1, p.t / DIVE_DOWN)) * (rise > 0 ? 0 : 1);
         root.rotation.x = DIVE_ANGLE * down * (1 - 0.4 * kneel) * (1 - stand);
+        const back = DIVE_BACK * Math.sin(root.rotation.x);
+        root.position.set(-Math.sin(root.rotation.y) * back, BASE_TOP, -Math.cos(root.rotation.y) * back);
 
         const body = root.getWorldQuaternion(new THREE.Quaternion());
         const dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(body);
@@ -372,7 +483,7 @@ export const dwarfMethods = {
             ["l", 1],
             ["r", -1],
         ]) {
-            this.layer(d, "upperarm" + side, "lowerarm" + side, "upperleg" + side, "lowerleg" + side);
+            this.layer(d, "upperarm" + side, "lowerarm" + side, "upperleg" + side, "lowerleg" + side, "foot" + side);
             // the arms reach past the head, then come down under the shoulders to push
             const reach = new THREE.Vector3(s * 0.35, 1, 0.15).normalize().lerp(new THREE.Vector3(s * 0.45, 0.15, 0.9), kneel);
             aimBone(bones["upperarm" + side], bones["lowerarm" + side], dir(reach.x, reach.y, reach.z), weight);
@@ -382,12 +493,12 @@ export const dwarfMethods = {
             const shin = thigh - 2.1 * tuck;
             aimBone(bones["upperleg" + side], bones["lowerleg" + side], dir(s * 0.12, -Math.cos(thigh), Math.sin(thigh)), Math.max(weight, spring));
             aimBone(bones["lowerleg" + side], bones["foot" + side], dir(s * 0.05, -Math.cos(shin), Math.sin(shin)), Math.max(weight, spring));
+            // his toes point back, or they would hold him up off the ground
+            aimBone(bones["foot" + side], bones["toes" + side], dir(0, -1, 0.2), weight * (1 - kneel));
         }
 
-        root.position.y = BASE_TOP;
         root.updateWorldMatrix(true, true);
-        const point = new THREE.Vector3();
-        const lowest = Math.min(...DIVE_CONTACTS.map(([bone, along, radius]) => bones[bone].localToWorld(point.set(0, along, 0)).y - radius));
+        const lowest = lowestOf(d.outermost);
         // ease onto the measured height, so the first and last frames stand as the clip does
         const resting = Math.max(weight, spring);
         root.position.y += (BASE_TOP - lowest) * resting + 0.1 * spring;
@@ -410,9 +521,9 @@ export const dwarfMethods = {
             d.pulse.visible = false;
             return;
         }
-        // two waves, one after the other, each easing out as it spreads
+        // two waves, one after the other, each easing out as it spreads; for less motion they only fade
         const k = Math.min(1, (t % WAVE) / WAVE);
-        const ease = 1 - (1 - k) ** 3;
+        const ease = lessMotion() ? 0.5 : 1 - (1 - k) ** 3;
         d.pulse.visible = t < WAVE * waves;
         d.pulse.scale.setScalar(0.9 + 1.4 * ease);
         d.pulse.material.opacity = 0.95 * (1 - k);
@@ -452,7 +563,7 @@ export const dwarfMethods = {
             m.transparent = on || base.transparent;
             m.opacity = base.opacity * (on ? opacity : 1);
         }
-        // drawn after the glowing hex fill, which would otherwise wash the preview out
+        // drawn after the hexes' glow, which would otherwise wash the preview out
         d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
     },
 
@@ -460,9 +571,10 @@ export const dwarfMethods = {
      * Dwarf i is thrown back off his feet, away from the dragon, lands in a crouch and steps back
      * to his place.
      */
-    throwDwarf(i, strength = 1) {
+    throwDwarf(i, wounds = 1) {
         const d = this.dwarves[i];
-        d.knock = { t: 0, away: this.awayFromDragon(d), strength, thrown: true };
+        d.knock = { t: 0, away: this.awayFromDragon(d), thrown: true };
+        this.dwarfReels(i, DWARF_BLOWS.thrown(wounds));
         // out of the dragon's jaws he is bent back already
         if (d.current === d.actions.Hit_B) d.current.timeScale = 1;
         else this.playDwarf(i, "Hit_B", { at: 0.08, fade: 0.1 });
@@ -471,20 +583,50 @@ export const dwarfMethods = {
     /** A blow on his guard shoves dwarf i back on his heels; he holds, and steps up again. */
     shoveDwarf(i) {
         const d = this.dwarves[i];
-        d.knock = { t: 0, away: this.awayFromDragon(d), strength: 1, thrown: false };
+        const away = this.awayFromDragon(d);
+        d.knock = { t: 0, away, thrown: false };
+        this.dwarfReels(i, DWARF_BLOWS.guarded);
+        this.impact("skids", this.besideBase(d, away), away);
     },
 
-    /** The direction along the ground from the dragon to dwarf `d`. */
+    /** The place on the ground at the edge of the base of dwarf `d`, on its side `way`. */
+    besideBase(d, way) {
+        return d.figure.position.clone().addScaledVector(way, BASE_EDGE).setY(GROUND);
+    },
+
+    /** Sparks and splinters fly off dwarf i's guard towards the dragon, from the point `at` of it, or where he holds it. */
+    guardSparks(i, at) {
+        const toDragon = this.awayFromDragon(this.dwarves[i]).negate();
+        this.impact(DWARF_SHIELD[i] ? "shield" : "weapon", at || this.fireStrikePoint(i, true), toDragon);
+    },
+
+    /** Dwarf i's weapons land on the dragon in this frame: IMPACTS[name] where the head of each of them is. */
+    weaponLands(i, name) {
+        const { bones } = this.dwarves[i];
+        const held = [bones.handslotr, bones.handslotl].flatMap((slot) => slot.children.filter((o) => BITE_PARRY_WEAPONS[o.name]));
+        this.whenPosed(() => {
+            const back = this.awayFromDragon(this.dwarves[i]);
+            for (const weapon of held) this.impact(name, weaponHead(weapon), back, 1 / held.length);
+        });
+    },
+
+    /** A blow from the dragon lands on dwarf i, or he jars himself, and his body gives way to it and springs back (see DWARF_BLOWS). `from` is where it comes from. */
+    dwarfReels(i, blow, from = this.dragon.figure.position) {
+        this.dwarves[i].reaction.hit(this.time, from, blow);
+    },
+
+    /** The direction along the ground from the dragon to the hex of dwarf `d`, who may still be running there. */
     awayFromDragon(d) {
-        return d.figure.position.clone().sub(this.dragon.figure.position).setY(0).normalize();
+        return d.pos.clone().sub(this.dragon.figure.position).setY(0).normalize();
     },
 
     /**
      * Dwarf i is held in the dragon's jaws for `len` seconds, lifted off his feet, and swung from
      * side to side with its thrash: `swing(s)` is how far the jaws have swung him `s` seconds
-     * into the hold, towards the dragon's left (+1) or right (-1) (see biteThrash).
+     * into the hold, towards the dragon's left (+1) or right (-1) (see biteThrash). The bite deals him `wounds`.
      */
-    shakeDwarf(i, len, swing) {
+    shakeDwarf(i, len, swing, wounds = 1) {
+        this.dwarfReels(i, DWARF_BLOWS.bitten(wounds));
         this.dwarves[i].shake = { t: 0, len, swing };
         this.playDwarf(i, "Hit_B", { at: 0.05, speed: 0.3, fade: 0.1 });
     },
@@ -499,31 +641,42 @@ export const dwarfMethods = {
         if (!d.swing) this.playDwarf(i, strike.clip);
         // the swing itself runs at the clip's own pace
         const release = this.time + lands - (strike.lands - strike.raise);
+        // one who holds his weapon drawn back already strikes from there
+        d.blow = { twist: strike.twist, drawn: d.swing && d.blow ? d.blow.drawn : this.time, lands: this.time + lands, blocked: false };
         d.swing = { ...strike, release, pace: Math.min(2.2, Math.max(1, strike.raise / Math.max(0.1, release - this.time))) };
     },
 
-    /** Paces the clip of a swing (see swingDwarf): up to the drawn-back weapon, a hold there, and the blow. */
-    paceSwing(d) {
-        const { clip, raise, release, pace } = d.swing;
+    /** Paces the clip of a swing (see swingDwarf): up to the drawn-back weapon, a hold there, and the blow, which stops where it lands. */
+    paceSwing(d, dt) {
+        const { clip, raise, lands, release, pace } = d.swing;
         const action = d.actions[clip];
         if (d.current !== action) {
             d.swing = null;
+            // something else has come between, and he no longer waits to strike
+            if (d.blow?.lands === Infinity) d.blow = null;
             return;
         }
-        const waits = this.time < release;
-        if (waits && action.time >= raise) {
-            action.time = raise;
-            action.timeScale = 0;
-        } else action.timeScale = waits ? pace : 1;
+        const swung = this.time - release;
+        if (swung < 0 && action.time < raise) {
+            // not past it, or he would jerk back to it in the next frame
+            action.timeScale = Math.min(pace, (raise - action.time) / dt);
+            return;
+        }
+        // set to the moment, not stepped: in a sixtieth of a second a blow goes a hand's breadth too far
+        const past = swung - (lands - raise);
+        action.time = swung < 0 ? raise : past < 0 ? raise + swung : lands + LANDED_PACE * past;
+        action.timeScale = 0;
     },
 
     /**
-     * Dwarf i leaps in at the dragon, `reach` far, and lands as his blow does, at `hit` seconds;
+     * Dwarf i leaps in at the dragon, `reach` far and turning by `turn` (see strikeReach), and lands
+     * as his blow does, at `hit` seconds;
      * then he hops back to the middle of his hex, at once if the dragon guarded (`guarded`).
      */
-    lungeDwarf(i, reach, hit, guarded) {
+    lungeDwarf(i, { reach, turn }, hit, guarded) {
         const d = this.dwarves[i];
-        d.lunge = { t: 0, reach, hit, toward: this.awayFromDragon(d).negate(), leave: hit + (guarded ? 0.12 : 0.3), hopping: false };
+        d.lunge = { t: 0, reach, turn, hit, toward: this.awayFromDragon(d).negate(), leave: hit + (guarded ? 0.12 : 0.3), hopping: false };
+        if (d.blow) d.blow.blocked = guarded;
     },
 
     animateDwarves(dt, idleDue) {
@@ -546,9 +699,9 @@ export const dwarfMethods = {
         else this.placeBody(d, i, dt);
 
         // the clip first, on bones as it left them, and then what the board adds to it
-        for (const [bone, was] of d.layers) bone.quaternion.copy(was);
-        d.layers.clear();
-        if (d.swing) this.paceSwing(d);
+        d.reaction.release();
+        d.layers.forEach(restoreLayer);
+        if (d.swing) this.paceSwing(d, dt);
         d.blender.update(dt);
         d.mixer.update(dt);
         if (d.shake) this.dangleLegs(d);
@@ -556,8 +709,25 @@ export const dwarfMethods = {
         if (d.duck) this.duckPose(d, dt);
         if (d.highFive) this.highFivePose(d, dt);
         this.followDragon(d, dt);
+        d.reaction.pose(this.time, d.stance.at(this.time, ...this.stanceOf(d)));
+        // his death has everything lie as it fell
+        d.sway.swing(dt, d.lie ? 1 - smooth(d.lie.t / 0.6) : 1);
         if (d.preview.figure.visible) d.preview.mixer.update(dt);
         this.animatePulse(d, dt);
+    },
+
+    /** What dwarf `d` does that shows in how he carries his weight, if anything, and his stance for it (see Stance). */
+    stanceOf(d) {
+        const now = this.time;
+        if (d.brace && now > d.brace.meets + d.brace.holds + 0.2) d.brace = null;
+        if (d.blow && now > d.blow.lands + 0.4) d.blow = null;
+        if (d.lie || d.duck || d.shake) return [null, AT_EASE];
+        const { knock, brace, blow, move } = d;
+        if (knock) return knock.thrown ? [null, AT_EASE] : [knock, shovedStance(knock.out)];
+        if (brace) return [brace, guardStance({ raised: now - brace.raised, left: brace.meets - now, holds: brace.holds })];
+        if (blow) return [blow, strikeStance({ ...blow, drawn: now - blow.drawn, left: blow.lands - now })];
+        if (move) return [move, runStance(move.t, move.length)];
+        return [null, AT_EASE];
     },
 
     /**
@@ -568,7 +738,11 @@ export const dwarfMethods = {
     layer(d, ...names) {
         for (const name of names) {
             const bone = d.bones[name];
-            if (!d.layers.has(bone)) d.layers.set(bone, bone.quaternion.clone());
+            let layer = d.layers.get(bone);
+            if (!layer) d.layers.set(bone, (layer = { was: new THREE.Quaternion(), turned: false }));
+            if (layer.turned) continue;
+            layer.was.copy(bone.quaternion);
+            layer.turned = true;
         }
     },
 
@@ -577,7 +751,7 @@ export const dwarfMethods = {
         const d = this.dwarves[i];
         const from = d.figure.position.clone();
         const distance = from.distanceTo(to);
-        d.move = { from, to, distance, t: 0, length: RUN_TIME * Math.max(1, distance / SQRT3) };
+        d.move = { from, to, distance, back: from.clone().sub(to).normalize(), t: 0, length: RUN_TIME * Math.max(1, distance / SQRT3) };
         d.yaw = yawTowards(from, to);
         this.playDwarf(i, "Running_A", { loop: true, fade: 0.15 });
     },
@@ -589,26 +763,39 @@ export const dwarfMethods = {
         const u = Math.min(1, mv.t / mv.length);
         const { travelled, speed } = strideAt(u, RUN_EASE);
         d.figure.position.lerpVectors(mv.from, mv.to, travelled);
+        // two steps in each turn of the clip
+        const step = Math.floor((2 * d.actions.Running_A.time) / d.actions.Running_A.getClip().duration);
+        if (step !== mv.step && u < 1) this.impact("runs", this.besideBase(d, mv.back), mv.back);
+        mv.step = step;
         d.actions.Running_A.timeScale = Math.max(0.6, (speed * mv.distance) / mv.length / RUN_PACE);
-        // he comes to a stand as he arrives
-        if (d.current === d.actions.Running_A && (1 - u) * mv.length < 0.12) this.idleDwarf(i);
+        // he comes to a stand as he arrives, unless he goes on to step round to the dragon
+        if (d.current === d.actions.Running_A && (1 - u) * mv.length < 0.12 && !this.stepsRound(d, mv.to)) this.idleDwarf(i);
         if (u < 1) return;
         d.figure.position.copy(mv.to);
         d.move = null;
+        this.dwarfReels(i, DWARF_BLOWS.stops, mv.from);
+        const ahead = mv.back.negate();
+        this.impact("stops", this.besideBase(d, ahead), ahead);
     },
 
     /** Turns dwarf i towards where he runs, or to the dragon; far round, he steps. */
     turnDwarf(d, i, dt) {
-        if (!d.move && !d.lie && !d.meet && this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position) + (d.guardTurn ? d.guardTurn.angle : 0);
+        if (!d.move && !d.lie && !d.meet && this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position) + (d.guardTurn ? d.guardTurn.angle : 0) + (d.lunge && !d.lunge.hopping ? d.lunge.turn : 0);
         // turning into a guard is quick: it is square before the jaws arrive
         d.root.rotation.y = steer(d, d.root.rotation.y, d.yaw, d.guardTurn ? 0.05 : TURN_TIME, dt);
         if (d.guardTurn && (d.guardTurn.t += dt) >= d.guardTurn.len) d.guardTurn = null;
 
         const off = Math.abs(angleBetween(d.root.rotation.y, d.yaw));
-        if (!d.stepping && off > TURN_STEPS && d.current === d.actions[DWARF_IDLE[i]]) {
-            this.playDwarf(i, "Walking_A", { loop: true, speed: 2 });
+        const hasArrived = d.current === d.actions.Running_A && !d.move && !d.meet;
+        if (!d.stepping && off > TURN_STEPS && (hasArrived || d.current === d.actions[DWARF_IDLE[i]])) {
+            this.playDwarf(i, "Walking_A", { loop: true, speed: 1.7 });
             d.stepping = true;
-        } else if (d.stepping && off < 0.12) this.idleDwarf(i);
+        } else if (hasArrived || (d.stepping && off < 0.12)) this.idleDwarf(i);
+    },
+
+    /** Whether dwarf `d` is so far turned away that he has to step round to face the dragon from `at`. */
+    stepsRound(d, at) {
+        return this.dragon.pos && Math.abs(angleBetween(d.root.rotation.y, yawTowards(at, this.dragon.figure.position))) > TURN_STEPS;
     },
 
     /** Where his body is on his base in this frame: in the middle, or leaping, thrown, shoved or in the dragon's jaws. */
@@ -621,34 +808,46 @@ export const dwarfMethods = {
 
         if (d.lunge && !d.knock) {
             const l = d.lunge;
+            const inAir = l.t < l.hit - 0.04;
             l.t += dt;
             const leap = part(l.t, LEAP_START, l.hit - 0.04 - LEAP_START);
             const hop = part(l.t, l.leave, HOP_TIME);
-            at.addScaledVector(l.toward, l.reach * (leap - smooth(hop)));
-            at.y += LEAP_HEIGHT * arc(leap) + HOP_HEIGHT * arc(hop);
+            const out = l.reach * (leap - smooth(hop));
+            at.addScaledVector(l.toward, out);
+            at.y += LEAP_HEIGHT * arc(leap) + HOP_HEIGHT * arc(hop) - stepDown(out);
+            if (inAir && leap === 1) this.impact("hops", d.figure.position.clone().add(at).setY(GROUND), null, 0.4);
             if (hop > 0 && !l.hopping) {
                 l.hopping = true;
-                this.playDwarf(i, "Dodge_Backward", { fade: 0.12 });
+                this.playDwarf(i, "Dodge_Backward", { fade: 0.18 });
             }
-            if (hop >= 1) d.lunge = null;
+            if (hop >= 1) {
+                d.lunge = null;
+                this.dwarfReels(i, DWARF_BLOWS.hops, d.figure.position.clone().sub(l.toward));
+                this.impact("hops", d.figure.position.clone().setY(GROUND));
+            }
         } else d.lunge = null;
 
         if (d.knock) {
             const k = d.knock;
-            const [air, still, back, far] = k.thrown ? [THROWN_AIR, THROWN_CROUCH, THROWN_BACK, THROWN * k.strength] : [0, SHOVED_HOLD, SHOVED_BACK, SHOVED];
+            const [air, still, back, far] = k.thrown ? [THROWN_AIR, THROWN_CROUCH, THROWN_BACK, THROWN] : [0, SHOVED_HOLD, SHOVED_BACK, SHOVED];
             const before = k.t;
             k.t += dt;
             const passed = (t) => before < t && k.t >= t;
             const home = smooth(part(k.t, air + still, back));
             const out = k.thrown ? part(k.t, 0, air) : 1 - Math.exp(-k.t / 0.07);
-            at.addScaledVector(k.away, far * out * (1 - home));
+            k.out = out * (1 - home);
+            at.addScaledVector(k.away, far * k.out);
             if (k.thrown) {
-                at.y += 0.17 * k.strength * arc(out);
+                at.y += 0.17 * arc(out);
+                if (passed(air)) {
+                    this.dwarfReels(i, DWARF_BLOWS.lands, d.figure.position.clone().add(k.away));
+                    this.impact("lands", d.figure.position.clone().add(at).setY(GROUND));
+                }
                 if (passed(air - 0.1)) this.playDwarf(i, "Jump_Land", { fade: 0.1 });
                 if (passed(air + still)) this.playDwarf(i, "Walking_A", { loop: true, speed: 1.7, fade: 0.12 });
             }
             // behind his guard he leans into the blow, his weight over his front foot
-            else turn.x = 0.16 * out * (1 - home);
+            else turn.x = 0.16 * k.out;
             if (k.t >= air + still + back) {
                 d.knock = null;
                 if (d.current === d.actions.Walking_A) this.idleDwarf(i);
@@ -687,26 +886,27 @@ export const dwarfMethods = {
         }
     },
 
-    /** His head follows the dragon's, up to where it is held, as far as a neck goes; the chest turns along a little. */
+    /** His head follows the dragon's, up to where it is held, as far as a neck goes; the chest turns along a little, but not while he strikes or guards, which it would turn aside. */
     followDragon(d, dt) {
         const gaze = d.gaze;
         const free = this.dragon.pos && this.dragon.figure.visible && !(d.dead || d.duck || d.meet || d.shake || d.move || (d.knock && d.knock.thrown));
         let yaw = 0;
         let up = 0;
         if (free) {
-            const to = this.dragon.bones.SkullControl.getWorldPosition(new THREE.Vector3()).sub(d.bones.head.getWorldPosition(new THREE.Vector3()));
+            const to = this.dragon.bones.SkullControl.getWorldPosition(GAZE).sub(d.bones.head.getWorldPosition(HEAD));
             yaw = THREE.MathUtils.clamp(angleBetween(d.root.rotation.y, Math.atan2(to.x, to.z)), -GAZE_YAW, GAZE_YAW);
             up = THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), GAZE_DOWN, GAZE_UP);
         }
         const share = 1 - Math.exp(-dt * 8);
         gaze.yaw += (yaw - gaze.yaw) * share;
         gaze.up += (up - gaze.up) * share;
+        gaze.chest += ((d.lunge || d.parry || d.guardTurn ? 0 : 1) - gaze.chest) * share;
         if (Math.abs(gaze.yaw) + Math.abs(gaze.up) < 0.005) return;
 
         this.layer(d, "chest", "head");
-        const across = new THREE.Vector3(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
-        rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw);
-        rotateWorld(d.bones.chest, across, -0.2 * gaze.up);
+        const across = GAZE.set(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
+        rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw * gaze.chest);
+        rotateWorld(d.bones.chest, across, -0.2 * gaze.up * gaze.chest);
         rotateWorld(d.bones.head, AXIS_Y, 0.6 * gaze.yaw);
         rotateWorld(d.bones.head, across, -0.6 * gaze.up);
     },
@@ -722,7 +922,7 @@ export const dwarfMethods = {
         if (d.lie) return;
         const duration = d.actions.Fall.getClip().duration;
         if (this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position);
-        d.move = d.knock = d.shake = d.lunge = d.swing = d.duck = d.parry = d.guardTurn = null;
+        d.move = d.knock = d.shake = d.lunge = d.swing = d.blow = d.duck = d.parry = d.guardTurn = d.brace = null;
         d.lie = { t: now ? duration : 0, length: duration, from: d.root.position.clone(), roll: d.root.rotation.z };
         if (now) {
             d.root.rotation.y = d.yaw;
@@ -732,8 +932,7 @@ export const dwarfMethods = {
         this.playDwarf(i, "Fall", { hold: true, fade: 0.12 });
         this.later(fallLands(i), () => {
             this.cue("thud", 0.45);
-            const at = d.bones.hips.getWorldPosition(new THREE.Vector3()).setY(0.1);
-            this.sparkBurst(at, null, { color: "#9a8466", count: 16, speed: 1.2, size: 0.32, life: 1, dust: true });
+            this.impact("drops", d.bones.chest.getWorldPosition(new THREE.Vector3()).setY(GROUND));
         });
     },
 
@@ -758,6 +957,7 @@ export const dwarfMethods = {
         d.base.position.y = 0;
         d.root.position.set(0, BASE_TOP, 0);
         d.root.rotation.x = d.root.rotation.z = 0;
+        d.sway.clear();
     },
 
     /**
@@ -842,9 +1042,13 @@ export const dwarfMethods = {
         }
         const weight = smooth((h.t - 0.5) / 0.3) * (1 - smooth((h.t - 1.3) / 0.4));
         if (weight <= 0) return;
-        this.layer(d, "upperarmr", "lowerarmr");
+        this.layer(d, "spine", "upperarmr", "lowerarmr");
+        d.root.rotation.x = MEETING_LEAN[0] * weight;
+        const across = new THREE.Vector3(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
+        rotateWorld(d.bones.spine, across, MEETING_LEAN[1] * weight);
         const shoulder = d.bones.upperarmr.getWorldPosition(new THREE.Vector3());
-        const reach = h.point.clone().sub(shoulder).normalize();
+        const back = d.figure.position.clone().sub(h.point).setY(0).normalize();
+        const reach = h.point.clone().addScaledVector(back, PALM).sub(shoulder).normalize();
         aimBone(d.bones.upperarmr, d.bones.lowerarmr, reach, weight);
         aimBone(d.bones.lowerarmr, d.bones.wristr, reach, weight);
     },
@@ -862,57 +1066,64 @@ export const dwarfMethods = {
             this.playDwarf(i, "Jump_Full_Short", { then: ["Cheer", "Cheer"] });
             return;
         }
-        const centre = new THREE.Vector3();
-        for (const d of alive) centre.add(d.figure.position);
-        centre.divideScalar(alive.length);
-        // meet beside the fallen dragon, not on top of it
-        if (this.dragon.pos) {
-            const away = centre.clone().sub(this.dragon.figure.position).setY(0);
-            if (away.length() < CLEAR_OF_DRAGON) {
-                if (away.lengthSq() < 1e-4) away.set(0, 0, 1);
-                centre.copy(this.dragon.figure.position).setY(0).addScaledVector(away.normalize(), CLEAR_OF_DRAGON);
-            }
-        }
-        const meetingPoint = centre.clone().setY(DWARF_HEIGHT * 1.05);
-        // whole figures walk in, base and all, to arm's length; the farthest
-        // walker sets when the hands go up
-        const reachOf = (d) => Math.max(0, centre.clone().sub(d.figure.position).setY(0).length() - MEETING_RADIUS);
-        const walk = Math.max(0.6, ...alive.map((d) => reachOf(d) / 1.6));
-        for (const d of alive) {
+        const fallen = this.dwarves.filter((d) => d.dead).map((d) => ({ at: d.pos, clear: CLEAR_OF_DEAD }));
+        if (this.dragon.pos) fallen.push({ at: this.dragon.figure.position, clear: CLEAR_OF_DRAGON });
+        const centre = meetingPlace(alive.map((d) => d.figure.position), fallen);
+        const meetingPoint = centre.clone().setY(MEETING_HEIGHT);
+        // whole figures walk in, base and all, and stand evenly round the point, each as near as that
+        // allows to the side he comes from; the farthest walker sets when the hands go up
+        const ring = alive.map((d) => ({ d, bearing: yawTowards(centre, d.figure.position) })).sort((a, b) => a.bearing - b.bearing);
+        const apart = (2 * Math.PI) / ring.length;
+        const first = ring.reduce((sum, { bearing }, k) => sum + bearing - k * apart, 0) / ring.length;
+        const places = ring.map(({ d }, k) => {
+            const side = first + k * apart;
+            return { d, side, to: centre.clone().add(new THREE.Vector3(Math.sin(side), 0, Math.cos(side)).multiplyScalar(MEETING_RADIUS)) };
+        });
+        const walk = Math.max(0.6, ...places.map(({ d, to }) => to.distanceTo(d.figure.position) / 1.6));
+        for (const { d, side, to } of places) {
             const i = this.dwarves.indexOf(d);
-            const toward = centre.clone().sub(d.figure.position).setY(0).normalize();
             const from = d.figure.position.clone();
-            d.meet = { t: 0, walk, from, to: from.clone().addScaledVector(toward, reachOf(d)) };
-            d.yaw = yawTowards(d.figure.position, centre);
+            const facing = side + Math.PI;
+            d.meet = { t: 0, walk, from, to };
+            d.yaw = facing;
             // the arm goes up as the walk ends (see highFivePose)
             d.highFive = { t: 0.6 - walk, point: meetingPoint };
-            if (reachOf(d) > 0.05) this.playDwarf(i, "Running_A", { loop: true, speed: Math.max(0.6, reachOf(d) / walk / RUN_PACE) });
+            const far = to.distanceTo(from);
+            if (far > 0.05) {
+                // one who stands too close already steps back
+                const backwards = Math.abs(angleBetween(facing, yawTowards(from, to))) > Math.PI / 2;
+                d.yaw = yawTowards(from, to) + (backwards ? Math.PI : 0);
+                this.playDwarf(i, "Running_A", { loop: true, speed: (backwards ? -1 : 1) * Math.max(0.6, far / walk / RUN_PACE) });
+            }
+            this.later(walk - 0.4, () => (d.yaw = facing));
             this.later(walk, () => this.idleDwarf(i));
             this.later(walk + 0.75, () => this.playDwarf(i, "Cheer", { then: ["Cheer", "Cheer"] }));
         }
         // the hands meet at the top of the swing
-        this.later(walk + 0.22, () => this.sparkBurst(meetingPoint, null, { color: "#fff2c0", count: 18, speed: 1.6, life: 0.4 }));
+        this.later(walk + 0.22, () => this.impact("clap", meetingPoint));
     },
 
-    /** The Archer's bolt flies at the dragon, loosed after `delay` seconds; it wounds it, or (`guarded`) glances off its guard. */
+    /** The Archer's bolt flies at the dragon, loosed after `delay` seconds; it wounds it, or (`guarded`) glances off its guard. It ends where its head meets the hide, or the wings. */
     shootBolt(i, delay = 0.35, guarded = false) {
         const d = this.dwarves[i];
         const holder = new THREE.Group();
         holder.add(boltMesh());
-        const to = this.dragon.figure.position.clone();
-        to.y = 0.9;
+        const { out, up } = boltStop(...this.dragonStruckAs(i, guarded, d.pos, delay + BOLT_FLIGHT));
+        const to = this.dragon.figure.position.clone().addScaledVector(this.awayFromDragon(d), out).setY(up);
         holder.visible = false;
         this.scene.add(holder);
-        this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / 0.3, guarded });
+        this.bolts.push({ holder, loaded: d.root.getObjectByName(LOADED_BOLT), from: null, to, t: -delay / BOLT_FLIGHT, guarded });
     },
 
     animateBolts(dt) {
         this.bolts = this.bolts.filter((b) => {
-            b.t += dt / 0.3;
+            b.t += dt / BOLT_FLIGHT;
             if (b.t < 0) return true;
             if (!b.from) {
                 // it leaves from where it lay on the crossbow, and flies straight
                 b.from = b.loaded.getWorldPosition(new THREE.Vector3());
+                // its middle stops that far short of what its head hits
+                b.to.addScaledVector(b.from.clone().sub(b.to).normalize(), BOLT_LENGTH / 2 - BOLT_SINKS);
                 b.holder.position.copy(b.from);
                 b.holder.lookAt(b.to);
                 b.holder.visible = true;
@@ -920,8 +1131,8 @@ export const dwarfMethods = {
             b.holder.position.lerpVectors(b.from, b.to, Math.min(1, b.t));
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
-            if (b.guarded) this.sparkBurst(b.to, b.from.clone().sub(b.to).setY(0).normalize(), { count: 14 });
-            else this.dragonFlinch(0.6);
+            // where its head struck
+            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), b.guarded ? 0.5 : 1);
             return false;
         });
     },

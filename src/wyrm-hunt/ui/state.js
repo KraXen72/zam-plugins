@@ -38,8 +38,6 @@ export const FX_SOUND = {
     dead: "strike",
     block: "select",
     fury: "notify",
-    draw: "select",
-    redraw: "select",
 };
 
 export const displayNames = new Map();
@@ -86,6 +84,8 @@ export const ui = {
     board3d: null,
     // The card the pointer is over in the hand, or -1.
     handHover: -1,
+    // The picked card while it is dragged to its target, or -1.
+    dragged: -1,
     // When the result of a finished game is due (performance.now() time), set when the winning move is played.
     endingAt: 0,
     // A game id from a launch message, waiting for the game to arrive from the room.

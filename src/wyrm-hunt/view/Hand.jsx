@@ -1,19 +1,20 @@
 // The player's hand, its cards, and the deck they draw from.
 import { createEffect, createMemo, For, onCleanup, onMount, Show } from "solid-js";
 import { CARDS, HAND_MAX, KIND_NAME, blockCards, hasDefence, optName, playOptions } from "../rules.js";
-import { Sfx } from "../sfx.js";
 import { draw } from "../ui/board-view.js";
 import { $ } from "../ui/dom.js";
 import { cardClick, cardOptions, setOpt } from "../ui/choices.js";
-import { sound } from "../audio.js";
+import { cardSound, sound } from "../audio.js";
 import { sendAct } from "../ui/moves.js";
 import { lostReason, unplayableReason } from "../ui/reasons.js";
 import { seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
+import { setupCardDrag } from "./cardDrag.js";
 import { optionText } from "./cardText.js";
-import { handMeasured, layoutHand, measureHand, setupWheelSwipe } from "./handLayout.js";
+import { clearHand, dealHand, layoutHand, resizeHand, setupWheelSwipe } from "./handLayout.js";
+import { onCardStep } from "./handMotion.js";
 import { Icon, Orb, Wax, cardEdge } from "./parts.jsx";
 import { showCardDetail, showCost, watch } from "./store.js";
 
@@ -51,28 +52,46 @@ function handModel() {
     return { ids: ids.slice(), look, note: ids.length ? "" : "No cards in hand." };
 }
 
+/** How card `id` leaves the player's hand, from the move that took it: see leaveHand in handMotion.js. */
+function wayOut(id) {
+    const g = curGame();
+    // the hand was swapped, or a draw did not count
+    if (g?.state?.decks[seatOf(g, me)]?.includes(id)) return "deck";
+    const act = g?.last?.act;
+    if (!act) return "fade";
+    if (act.t === "discard" && act.cards.includes(id)) return "discard";
+    // a block names the hits, not the cards it spends
+    return act.t === "respond" || act.card === id ? "play" : "fade";
+}
+
 export function Hand() {
     let hand;
+    let leaving;
+    let drag;
     const model = createMemo(handModel, undefined, { equals: false });
     // after every redraw the cards move to their new places
     createEffect(() => {
         model();
-        // reading the sizes lays the page out, which places newly drawn cards at the deck, so
-        // they move from there. Without new cards, the widths read before still hold
-        if (!handMeasured() || hand.querySelector(":scope > .card.arriving")) measureHand(hand);
-        layoutHand(hand, ui.handHover);
+        const wasHovered = ui.handHover !== -1;
+        dealHand(hand, leaving, wayOut);
+        if (wasHovered && ui.handHover === -1) showCost(false);
+        drag?.check();
     });
+    onCardStep(cardSound);
     onMount(() => {
         onCleanup(setupWheelSwipe(hand));
-        const relayout = () => {
-            measureHand(hand);
-            layoutHand(hand, ui.handHover);
-        };
+        drag = setupCardDrag(hand);
+        onCleanup(drag.stop);
+        const relayout = () => resizeHand(hand);
         window.addEventListener("resize", relayout);
         onCleanup(() => window.removeEventListener("resize", relayout));
+        onCleanup(() => clearHand(leaving));
     });
-    const hover = (id, costly) => {
-        if (ui.handHover !== id) Sfx.play("rustle");
+    const pointerSpeed = speedMeter();
+    const hover = (e, id, costly) => {
+        const speed = pointerSpeed(e);
+        // a finger does not hover: its tap has a sound of its own
+        if (ui.handHover !== id && e.pointerType !== "touch") cardSound("hover", speed);
         layoutHand(hand, id);
         showCost(costly);
         draw();
@@ -83,33 +102,39 @@ export function Hand() {
         draw();
     };
     return (
-        <div class="hand" ref={hand} role="group" aria-label="Your hand">
-            <Show when={model().note}>
-                <p class="empty">{model().note}</p>
-            </Show>
-            <For each={model().ids}>
-                {(id) => {
-                    const look = () => model().look.get(id) || {};
-                    return <Card id={id} look={look()} onHover={() => hover(id, look().costly)} onLeave={leave} />;
-                }}
-            </For>
-        </div>
+        <>
+            <div class="hand" ref={hand} role="group" aria-label="Your hand">
+                <Show when={model().note}>
+                    <p class="empty">{model().note}</p>
+                </Show>
+                <For each={model().ids}>
+                    {(id) => {
+                        const look = () => model().look.get(id) || {};
+                        return <Card id={id} look={look()} onHover={(e) => hover(e, id, look().costly)} onLeave={leave} />;
+                    }}
+                </For>
+            </div>
+            {/* the cards on their way out: only to look at */}
+            <div class="leaving" ref={leaving} aria-hidden="true" prop:inert={true} />
+        </>
     );
 }
 
-/**
- * A card: the frame in its side's colour, the picture, and a line per option. A card that
- * just arrived flies in from the deck.
- */
+/** Returns a function that says how fast the pointer came, in px per second, since the last event it was given. */
+function speedMeter() {
+    let last = null;
+    return (e) => {
+        const before = last;
+        last = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+        if (!before) return 0;
+        return (Math.hypot(last.x - before.x, last.y - before.y) / Math.max(1, last.time - before.time)) * 1000;
+    };
+}
+
+/** A card: its shadows, the frame in its side's colour, the picture, and a line per option. */
 export function Card(props) {
     const card = CARDS[props.id];
     const free = isReaction(props.id);
-    const arrive = (el) => {
-        el.style.transform = deckTransform(el);
-        el.classList.add("arriving");
-        Sfx.play("glide");
-        setTimeout(() => el.classList.remove("arriving"), 700);
-    };
     const art = () => {
         watch();
         return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card.opts[0].k) : null;
@@ -120,7 +145,6 @@ export function Card(props) {
     return (
         // the card's button and the option buttons sit side by side: buttons cannot nest
         <div
-            ref={props.still ? undefined : arrive}
             data-id={props.id}
             class={"card " + (card.side ? "dwarves" : "dragon")}
             classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend }}
@@ -140,8 +164,11 @@ export function Card(props) {
                 else if (e.key.toLowerCase() === "i" && !e.ctrlKey && !e.metaKey && !e.altKey) showCardDetail(props.id);
             }}
         >
-            <button type="button" class="card-press" ref={press} aria-pressed={!!look().sel} title={look().title}>
-                <span class="stock" style={{ "--torn": cardEdge(props.id) }} />
+            <span class="near" />
+            <span class="far" />
+            <button type="button" class="card-press" ref={press} aria-pressed={!!look().sel} title={look().title} style={{ "--torn": cardEdge(props.id) }}>
+                <span class="edge" />
+                <span class="stock" />
                 <span class="face">
                     <span class="art">
                         <Show when={art()} fallback={<Icon name={card.opts[0].k} />}>
@@ -169,6 +196,12 @@ export function Card(props) {
                 </span>
                 <Orb state={"cost" + (free ? " free" : "")} title={free ? "Blocking costs no action" : "Costs one action"} />
             </button>
+            {/* its back, while it is face down on its way from or to the deck */}
+            <span class={"cover " + (card.side ? "dwarves" : "dragon")}>
+                <span class="back">
+                    <CardBackEmblem side={card.side} />
+                </span>
+            </span>
             <Show when={look().choices && look().choices.length}>
                 <span class="choices">
                     <For each={look().choices}>
@@ -260,7 +293,6 @@ function Choice(props) {
             onClick={(e) => {
                 // the tap chooses the option; it must not reach the card, which would put it back
                 e.stopPropagation();
-                sound("lock", { v: 0.7, rate: 1.15 });
                 props.onPick(e.detail === 0);
             }}
         >
@@ -273,18 +305,6 @@ function Choice(props) {
             </span>
         </button>
     );
-}
-
-/** Where the deck is, as a transform for a card in the hand, so a drawn card starts there. */
-function deckTransform(card) {
-    const deck = document.querySelector(".deck");
-    const hand = card.parentElement;
-    if (!deck || !hand || !deck.offsetWidth) return "translate(0, 120%)";
-    const h = hand.getBoundingClientRect();
-    const d = deck.getBoundingClientRect();
-    const dx = d.left + d.width / 2 - (h.left + h.width / 2);
-    const dy = d.top + d.height / 2 - (h.bottom - card.offsetHeight / 2);
-    return `translate(${dx}px, ${dy}px) rotate(12deg) scale(0.6)`;
 }
 
 /** The deck: a few card backs with the count; a tap draws two cards for one action. */

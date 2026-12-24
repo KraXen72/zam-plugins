@@ -1,14 +1,16 @@
 // Picking a play: taps on cards, options, dwarves and hexes go to the turn machine (turn.js);
-// this module adds the sounds and messages, and sends a play once it is complete.
+// this module adds the messages and the sounds that are not the cards' own (those come with
+// their movement, see view/handMotion.js), and sends a play once it is complete.
 import { blockCards, defenceKind, hasDefence, KIND_NAME, wireAct } from "../rules.js";
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
+import { picksOfDrop } from "./drag.js";
 import { flash } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { curGame, refresh } from "./screens.js";
 import { seatOf } from "./room.js";
-import { me, ui } from "./state.js";
-import { picks, turnSend, turnState } from "./turn.js";
+import { me, ui, view } from "./state.js";
+import { PICKING, picks, turnSend, turnState } from "./turn.js";
 
 /** Sends `event` to the turn machine, then shows its message and sends a finished play. */
 function pick(event) {
@@ -40,26 +42,39 @@ export function cardClick(id) {
     if (state === "watching" && g.state.phase === "hands") return flash("The dragon is still choosing its starting hand.");
     if (state === "watching" && g.state.phase === "setup") return flash("The dwarves are still being placed.");
     if (state === "watching") return flash(seatOf(g, me) === -1 ? "You are only watching this game." : "It's not your turn.");
-    if (state === "discarding") {
-        const had = picks().discard.length;
-        pick({ type: "card", id });
-        const now = picks().discard.length;
-        if (now !== had) sound(now > had ? "pick" : "unpick", { v: now > had ? 0.7 : 0.6 });
-        return;
-    }
-    const before = picks().card;
-    // the second tap on a waiting card plays it: the move makes its own sound
-    const plays = before === id && picks().byCardTap;
-    if (!pick({ type: "card", id }) || plays) return;
-    if (picks().card === id && before !== id) sound("pick", { v: 0.8 });
-    else if (before === id) sound("unpick", { v: 0.6 });
+    pick({ type: "card", id });
+}
+/** Picks card `id` up to drag it to its target. Returns whether it can be played; if not, the player is told why, as after a tap. */
+export function takeCard(id) {
+    if (!PICKING.has(turnState())) return false;
+    // a card that is picked already starts over
+    if (picks().card === id) turnSend("cancel");
+    ui.dragged = id;
+    pick({ type: "card", id });
+    return ui.dragged === id;
+}
+/**
+ * Lets the dragged card go on board hex `hex` ([q, r]), or beside the board (null), where it is
+ * put back. The game asks for what the drop leaves open, as it does after taps.
+ */
+export function dropCard(hex) {
+    const { card } = picks();
+    const events = picksOfDrop(picks(), hex);
+    ui.dragged = -1;
+    view.hover = -1;
+    if (!events) return cancelPick();
+    if (!events.length) return refresh();
+    // the option may complete the play already: then the card is gone
+    for (const event of events) if (picks().card === card) pick(event);
 }
 export function setOpt(oi) {
-    pick({ type: "option", oi });
+    // when the option completes the play, its card has just left with a sound of its own
+    if (pick({ type: "option", oi }) && picks().card !== -1) sound("lock", { v: 0.7, rate: 1.15 });
 }
 /** The options of the picked card the player still has to choose between, as indices into its options; empty when there is no choice to make. */
 export function cardOptions() {
-    if (turnState() !== "option") return [];
+    // a dragged card asks once it is let go
+    if (turnState() !== "option" || ui.dragged !== -1) return [];
     const options = [];
     for (const o of picks().all) if (!options.includes(o.opt)) options.push(o.opt);
     return options.length > 1 ? options : [];
@@ -77,7 +92,7 @@ export function answerAttack() {
 }
 /** Drops every block picked so far. */
 export function dropBlocks() {
-    if (pick({ type: "cancel" })) sound("unpick", { v: 0.6 });
+    pick({ type: "cancel" });
 }
 /**
  * A tap on a card while answering an attack: a Guard or Shield blocks the next open hit, and
@@ -107,7 +122,7 @@ export function tapHex(q, r) {
     const placed = placedCount();
     // a figure set down on the table, or picked up again
     if (placed > placedBefore) sound("stamp", { v: 0.8 });
-    else if (placed < placedBefore) sound("unpick", { v: 0.6 });
+    else if (placed < placedBefore) sound("stamp", { v: 0.4, rate: 1.2 });
 }
 function placedCount() {
     return picks().place.filter(Boolean).length;

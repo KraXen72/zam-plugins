@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 let flameTexture = null;
 
-/** The glow of one flame or spark, made once and shared by the fire and every spark burst. */
+/** The glow of one flame, made once and shared by the fire on the board and on the card pictures. */
 export function fireTexture() {
     if (flameTexture) return flameTexture;
     const c = document.createElement("canvas");
@@ -37,11 +37,23 @@ export function fireReactions(blocked) {
     return blocked.map((b, i) => (!b ? "hit" : i < blocked.length - 1 ? "duck" : "deflect"));
 }
 
+/** How high the flames pass over a dwarf lying flat, and how far from his middle they rise to that and come down again (metres). */
+const OVER_FLAT = 0.6;
+const FLAT_REACH = [0.55, 1.1];
+
+/** How long a burst burns, in seconds. */
+const BURST_TIME = 1.3;
 /** How near the mouth a guard's face must be (metres along the ground) for the flame to strike it square and splash, instead of parting around the dwarf as it comes. */
 const CLOSE_GUARD = 1.0;
 /** How far the splash off a close guard carries at most (metres), and how far the flame would have run on by the time it has died out. */
 const SPLASH_REACH = 1.1;
 const SPLASH_END = 2.6;
+
+// scratch points: the burst moves hundreds of particles in every frame
+const MOUTH = new THREE.Vector3();
+const SIDE = new THREE.Vector3();
+const PLACE = new THREE.Vector3();
+const OUT = new THREE.Vector3();
 
 /**
  * A short burst of fire particles from the dragon's mouth towards `to`. Each particle leaves
@@ -70,6 +82,8 @@ export class FireBurst {
             transparent: true,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
+            // flames shine through the mist at the board's edge
+            fog: false,
         });
         // each particle has its own size: PointsMaterial has one size for all of them
         material.onBeforeCompile = (shader) => {
@@ -136,16 +150,18 @@ export class FireBurst {
     tick(dt) {
         if (this.t < 0) return;
         this.t += dt;
-        const life = 1.3;
-        if (this.t > life) return this.stop();
-        const mouth = this.mouth();
-        const side = new THREE.Vector3(-this.dir.z, 0, this.dir.x).normalize();
-        const p = new THREE.Vector3();
+        if (this.t > BURST_TIME) return this.stop();
+        const mouth = MOUTH.copy(this.mouth());
+        const side = SIDE.set(-this.dir.z, 0, this.dir.x).normalize();
+        const p = PLACE;
         for (let i = 0; i < this.count; i++) {
-            const [phase, sx, sy] = this.seeds[i];
+            const seed = this.seeds[i];
+            const phase = seed[0];
+            const sx = seed[1];
+            const sy = seed[2];
             // particles leave the mouth one after another and spread as they travel
             const age = (this.t * 1.6 - phase * 0.9 + 1) % 1;
-            const alive = this.t * 1.6 > phase * 0.9 && this.t < life - 0.15 * (1 - age);
+            const alive = this.t * 1.6 > phase * 0.9 && this.t < BURST_TIME - 0.15 * (1 - age);
             if (!alive) {
                 this.hide(i);
                 continue;
@@ -157,15 +173,24 @@ export class FireBurst {
             const along = age * 1.05;
             let lateral = sx * spread;
             let rise = 0;
+            let least = 0;
             // a guard right in front of the mouth that the particle has reached, and how far past its face it would have run
-            let splash = null;
+            let struck = null;
+            let splashed = 0;
             for (const b of this.blockers) {
-                // the flame goes straight over a dwarf lying flat
-                if (b.duck) continue;
+                if (b.duck) {
+                    // a dwarf lying flat it leaves untouched
+                    const near = 1 - THREE.MathUtils.smoothstep(Math.abs(along - b.at) * this.len, ...FLAT_REACH);
+                    least = Math.max(least, near * (OVER_FLAT + 0.2 * Math.abs(sy)));
+                    continue;
+                }
                 if (b.close) {
                     // nothing gets past a guard this close
                     const past = (along - b.face) * this.len;
-                    if (past > 0) splash = { b, past };
+                    if (past > 0) {
+                        struck = b;
+                        splashed = past;
+                    }
                     break;
                 }
                 // from just in front of the dwarf, the flame is pushed out to his sides
@@ -179,24 +204,40 @@ export class FireBurst {
                 rise += 0.25 * part;
             }
             p.fromArray(this.origins, i * 3);
-            const travel = splash ? splash.b.face : along;
-            if (this.legs) {
-                const s = travel * this.len;
-                p.addScaledVector(this.legs.first, Math.min(s, this.legs.length)).addScaledVector(this.legs.rest, Math.max(0, s - this.legs.length));
-            } else p.addScaledVector(this.dir, travel);
-            if (splash) {
-                this.splash(i, p, side, splash.past, age);
+            this.travel(p, struck ? struck.face : along);
+            if (struck) {
+                this.splash(i, p, side, splashed, age);
                 continue;
             }
             p.addScaledVector(side, lateral);
-            p.y += sy * spread * 0.6 - age * 0.25 + rise;
+            p.y = Math.max(least, p.y + sy * spread * 0.6 - age * 0.25 + rise);
             p.toArray(this.pos, i * 3);
             this.paint(i, age);
         }
         this.geo.attributes.position.needsUpdate = true;
         this.geo.attributes.color.needsUpdate = true;
         this.geo.attributes.particleSize.needsUpdate = true;
-        this.points.material.opacity = Math.min(1, (life - this.t) * 3);
+        this.points.material.opacity = Math.min(1, (BURST_TIME - this.t) * 3);
+    }
+
+    /** Moves `p` from the mouth along the burst: 0 leaves it there, 1 puts it at the burst's end. */
+    travel(p, along) {
+        if (!this.legs) return p.addScaledVector(this.dir, along);
+        const s = along * this.len;
+        return p.addScaledVector(this.legs.first, Math.min(s, this.legs.length)).addScaledVector(this.legs.rest, Math.max(0, s - this.legs.length));
+    }
+
+    /**
+     * How strongly the flames light what stands around them, from 0 (out) to about 1. Puts `at` in
+     * the middle of the flames: they run out from the mouth, and stop at a guard held up close to it.
+     */
+    glow(at) {
+        if (this.t < 0) return 0;
+        const guard = this.blockers.find((b) => b.close);
+        const front = Math.min(1, this.t * 1.7, guard ? guard.face : 1);
+        this.travel(at.copy(this.mouth()), front * 0.6);
+        const flicker = 0.88 + 0.08 * Math.sin(this.t * 43) + 0.04 * Math.sin(this.t * 71);
+        return Math.min(1, this.t * 6, (BURST_TIME - this.t) * 3) * flicker;
     }
 
     /**
@@ -211,11 +252,12 @@ export class FireBurst {
             this.hide(i);
             return;
         }
-        const [, sx, sy] = this.seeds[i];
+        const sx = this.seeds[i][1];
+        const sy = this.seeds[i][2];
         const wide = 1.05 + 0.2 * (sy + 0.5);
         const up = 0.08 + 0.55 * Math.abs(sx);
         const reach = SPLASH_REACH * (1 - Math.exp(-past / 0.7));
-        const out = new THREE.Vector3().addScaledVector(this.flat, Math.cos(wide)).addScaledVector(side, Math.sign(sx) * Math.sin(wide));
+        const out = OUT.copy(this.flat).multiplyScalar(Math.cos(wide)).addScaledVector(side, Math.sign(sx) * Math.sin(wide));
         face.addScaledVector(out, reach * Math.cos(up));
         face.y += reach * Math.sin(up) - 0.2 * (reach / SPLASH_REACH) ** 2;
         face.toArray(this.pos, i * 3);

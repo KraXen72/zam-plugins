@@ -7,8 +7,9 @@
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
-// texture and burst), and the Board methods by topic in camera.js, valley.js, hexes.js, play.js,
-// card-art.js, dragon.js, dwarves.js and effects.js.
+// texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
+// light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
+// wounds.js, how the hurt ones look) and effects.js.
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
@@ -16,20 +17,22 @@ import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
-import { boltMesh, loadModels, DWARF_HEIGHT } from "./board/models.js";
+import { loadModels, DWARF_HEIGHT } from "./board/models.js";
 import { fireTexture, FireBurst } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
-import { effectMethods, sparkPoints } from "./board/effects.js";
+import { effectMethods } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { valleyMethods } from "./board/valley.js";
+import { weatherMethods } from "./board/weather.js";
 import { FALL_TIME } from "./anim/dragon-clips.js";
 
-// raycasts use a mesh's bounding-volume tree when it has one (the merged valley does)
+// raycasts use a mesh's bounding-volume tree when it has one (the cliffs, the trees and the remains do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 /**
@@ -121,7 +124,6 @@ class Board {
         this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
-        this.dark = true;
         // effects still to come, in the order of the board time they are due (see later)
         this.timers = [];
         this.pendingAttack = null;
@@ -158,16 +160,16 @@ class Board {
         this.obstacles = [];
         this.addControls();
         this.addLights();
+        this.addWind();
         this.addSky();
         this.addValley(m);
         this.addBoardHexes();
         this.addDragon(m);
         this.addDwarves(m);
+        this.addWeather();
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
-        this.pops = [];
-        this.sparks = [];
-        this.shake = null;
+        this.addEffects();
         this.setTheme(true);
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
@@ -198,6 +200,13 @@ class Board {
         this.active = active;
         if (!active) {
             this.renderer.setAnimationLoop(null);
+            // the last picture stays behind the lobby: not one in the middle of a flash
+            if (this.weather.uniforms.lightning.value.z) {
+                this.weather.lightning.hush();
+                this.animateWeather(0);
+                this.animateLight();
+                this.composer.render(0);
+            }
             // the game is closed: nothing of it plays out later
             this.resetEnding();
             return;
@@ -230,16 +239,10 @@ class Board {
 
     /**
      * Compiles the shaders of everything the board may show later, hidden things included (a
-     * target ring, a see-through dwarf, the net, sparks, a bolt). Otherwise each would stall
+     * target ring, a see-through dwarf, the net, sparks and dust). Otherwise each would stall
      * the frame it first appears in while the GPU compiles its shader.
      */
     precompile() {
-        // sparks and bolts get new materials each time; these copies are never disposed, so
-        // their shaders stay compiled between one burst and the next
-        const keepers = new THREE.Group();
-        keepers.add(sparkPoints(1), sparkPoints(1, { dust: true }), boltMesh());
-        keepers.visible = false;
-        this.scene.add(keepers);
         // the scene renders into the composer's buffer, which picks the shader variants
         const target = this.renderer.getRenderTarget();
         this.renderer.setRenderTarget(this.composer.inputBuffer);
@@ -312,21 +315,26 @@ class Board {
     /**
      * Shows a game state.
      *
-     * @param {{dragon: {pos: number[], netted: boolean, left: number} | null,
+     * @param {{dragon: {pos: number[], netted: boolean, left: number, wounds: number[]} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
      *          reachHexes?: number[][], reachDwarves?: number[],
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
-     *          hover: number[] | null}} view
+     *          hover: number[] | null, tide?: number, progress?: number}} view
+     *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
      *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
      *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
      *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown
      *   over the figures they would land on
+     *   tide, progress: who is winning and how far the game has come (see board/tide.js), which the
+     *   world around the board shows
      */
     update(view) {
         // the first update after another game (see resetEnding) stands everything where it is
         const first = !this.view || view.snap;
+        // a game can open before its moves are there: then the world has nothing to turn from
+        this.followGame(view.tide, view.progress, first || !this.view.dragon || !view.dragon);
         const picked = view.pickedDwarves || [];
         const reachDwarves = view.reachDwarves || [];
         const threats = view.threats || [];
@@ -343,6 +351,8 @@ class Board {
             D.nextFly = false;
             D.pos = to;
             D.hex = view.dragon.pos.slice();
+            if (first) D.woundsDue = 0;
+            this.showDragonWounds();
             // it falls when the killing blow lands (see dragonFallsWith), or lies there already
             if (view.dragon.left > 0) {
                 D.fall = 0;
@@ -356,6 +366,8 @@ class Board {
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
             d.figure.visible = !!v.pos;
+            if (first) d.blowsDue = 0;
+            this.showHurt(i);
             // a dead dwarf lies without his name and health over him
             setHidden(d.label, !v.pos || !v.alive);
             this.showPreview(i, v.pos && v.preview);
@@ -394,7 +406,6 @@ class Board {
             tile.reach = reach.has(key);
             tile.picked = pickedHexes.has(key);
             tile.hover = key === hover;
-            tile.fill.visible = tile.target || tile.reach || tile.picked || tile.hover;
         }
     }
 
@@ -435,7 +446,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.timers.length > 0 || !!this.shake || this.sparks.length > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.timers.length > 0 || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -471,11 +482,13 @@ class Board {
         const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
         if (dragonStep) this.animateDragon(dragonStep);
         this.animateDwarves(dt, idleDue);
-        this.animateHexes();
+        this.animateHexes(dt);
         this.fire.tick(dt);
+        // the light follows how the weather shows the game
+        this.animateWeather(dt);
+        this.animateLight();
         this.animateBolts(dt);
-        this.animateSparks(dt);
-        if (this.windTime) this.windTime.value = this.time;
+        this.animateParticles(dt);
         const shake = this.stepShake(dt);
         if (shake) this.camera.position.add(shake);
         this.composer.render(dt);
@@ -527,4 +540,4 @@ class Board {
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.
-Object.assign(Board.prototype, cameraMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);
+Object.assign(Board.prototype, cameraMethods, lightMethods, weatherMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);

@@ -8,10 +8,10 @@
 // index.html is the page, style.css its styles, and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
-// The models come from free asset packs (see README.md). The dragon is in models/. The others are
-// downloaded at pinned revisions, trimmed to the parts the board uses, compressed (meshopt) and
-// cached in node_modules/.cache. The dwarves' clips leave their model, whose format needs more
-// room to describe them than they take, and become recordings (see anim/recording.js).
+// The models of the dragon and the dwarves are in models/, whose scripts also make the valley here.
+// The dwarves' clips come from a free asset pack (see README.md), downloaded at a pinned revision.
+// They become recordings (see anim/recording.js), because their own format needs more room to
+// describe them than they take. Models and clips are cached in node_modules/.cache.
 //
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
 // markup and styles go into the script. The script, the models and the clips are compressed
@@ -28,9 +28,7 @@ import { basename, dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
-import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
-import { dedup, mergeDocuments, meshopt, prune, quantize, resample, unpartition, weld } from "@gltf-transform/functions";
-import { MeshoptEncoder } from "meshoptimizer";
+import { resample } from "@gltf-transform/functions";
 import { minify as swcMinify } from "@swc/core";
 import { transform as transformCss } from "lightningcss";
 import { optimize as optimizeSvg } from "svgo";
@@ -39,7 +37,8 @@ import { packRecording } from "./anim/pack-recording.js";
 import { FPS, pack } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
-import { cachedModelBytes, fetchedModelSource, inlineModelSource, packedModelSource } from "./model-source.mjs";
+import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
+import { valleyModel } from "./models/valley.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -52,13 +51,14 @@ const webAssets = join(webDir, "assets");
 const cache = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt");
 mkdirSync(cache, { recursive: true });
 
-const KAYKIT = "https://raw.githubusercontent.com/KayKit-Game-Assets";
-const ADVENTURERS = `${KAYKIT}/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf`;
-const HEXAGONS = `${KAYKIT}/KayKit-Medieval-Hexagon-Pack-1.0/84fa4e91af6a88989be7c99e0891cede11f2ca38/addons/kaykit_medieval_hexagon_pack/Assets/gltf`;
 // made by models/sculpt.mjs, already compressed
 const DRAGON = "models/dragon.glb";
+// made by models/dwarf-body-sculpt.mjs, compressed too
+const DWARVES = dwarfModelFiles(here);
 
-/** Dwarf clips the board plays; the Barbarian file carries them for all three dwarves (they share one skeleton). */
+/** The character whose clips all three dwarves play: they are built on its skeleton. */
+const CLIPS_FROM = "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb";
+/** The clips the board plays. */
 const DWARF_CLIPS = [
     "Idle",
     "2H_Melee_Idle",
@@ -70,7 +70,6 @@ const DWARF_CLIPS = [
     "Dodge_Backward",
     "2H_Ranged_Aiming",
     "2H_Ranged_Shoot",
-    "2H_Ranged_Reload",
     "Throw",
     "Block",
     "Block_Hit",
@@ -79,52 +78,8 @@ const DWARF_CLIPS = [
     "Jump_Full_Short",
     "Cheer",
 ];
-/** Meshes each character file contributes. The board assembles the dwarves from these parts. */
-const CHARACTER_PARTS = {
-    Barbarian: [
-        "Barbarian_ArmLeft",
-        "Barbarian_ArmRight",
-        "Barbarian_Body",
-        "Barbarian_Head",
-        "Barbarian_LegLeft",
-        "Barbarian_LegRight",
-        "Barbarian_Cape",
-        "Barbarian_Round_Shield",
-        "1H_Axe",
-        "1H_Axe_Offhand",
-        "Barbarian_Hat",
-    ],
-    Knight: ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body", "Knight_LegLeft", "Knight_LegRight", "Knight_Helmet"],
-    Rogue: ["2H_Crossbow"],
-};
-/** Hexagon pack pieces for the valley around the board, by folder. */
-const SCENERY = {
-    "tiles/base": ["hex_grass", "hex_water"],
-    "decoration/nature": [
-        "hills_A",
-        "hills_A_trees",
-        "hills_B_trees",
-        "hills_C",
-        "hills_C_trees",
-        "mountain_A",
-        "mountain_A_grass",
-        "mountain_A_grass_trees",
-        "mountain_B",
-        "mountain_B_grass_trees",
-        "mountain_C",
-        "mountain_C_grass",
-        "rock_single_A",
-        "rock_single_B",
-        "rock_single_C",
-        "rock_single_D",
-        "rock_single_E",
-        "tree_single_A",
-        "tree_single_B",
-        "trees_A_medium",
-        "trees_B_large",
-        "trees_B_small",
-    ],
-};
+/** The bones its animators moved the others by, which the dwarves do not have. */
+const HELPER_BONES = /IK|^control-/;
 
 async function download(url) {
     const name = createHash("sha256").update(url).digest("hex").slice(0, 16) + "-" + url.split("/").pop();
@@ -136,45 +91,6 @@ async function download(url) {
     const bytes = Buffer.from(await res.arrayBuffer());
     writeFileSync(path, bytes);
     return bytes;
-}
-
-/** Reads a .gltf with its .bin and texture from the hexagon pack. */
-async function readHexPiece(io, folder, name) {
-    const base = `${HEXAGONS}/${folder}/`;
-    const json = JSON.parse((await download(base + name + ".gltf")).toString("utf8"));
-    const resources = {};
-    for (const entry of [...(json.buffers || []), ...(json.images || [])]) {
-        if (entry.uri) resources[entry.uri] = new Uint8Array(await download(base + entry.uri));
-    }
-    return io.readJSON({ json, resources });
-}
-
-async function compress(doc) {
-    // resample drops keyframes that linear interpolation between their neighbours reproduces
-    await doc.transform(resample(), prune(), dedup(), weld(), quantize(), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
-    return doc;
-}
-
-/** Removes every clip whose name is not in `keep`. */
-function removeClips(doc, keep = []) {
-    for (const clip of doc.getRoot().listAnimations()) {
-        if (keep.includes(clip.getName())) continue;
-        // disposing the clip alone leaves its samplers holding the keyframe data
-        clip.listSamplers().forEach((s) => s.dispose());
-        clip.listChannels().forEach((c) => c.dispose());
-        clip.dispose();
-    }
-}
-
-/** One of the characters' files, without its clips. */
-async function buildCharacter(io, name) {
-    const doc = await io.readBinary(await download(`${ADVENTURERS}/${name}.glb`));
-    const keep = new Set(CHARACTER_PARTS[name]);
-    for (const node of doc.getRoot().listNodes()) {
-        if (node.getMesh() && !keep.has(node.getName())) node.dispose();
-    }
-    removeClips(doc);
-    return io.writeBinary(await compress(doc));
 }
 
 /** What three.js calls the part of a bone that a glTF channel moves. */
@@ -204,64 +120,28 @@ function recordChannel(channel) {
 }
 
 /** The dwarves' clips by name, as recordings. */
-async function recordDwarfClips(io) {
-    const doc = await io.readBinary(await download(`${ADVENTURERS}/Barbarian.glb`));
-    removeClips(doc, DWARF_CLIPS);
+async function recordDwarfClips() {
+    const doc = await new NodeIO().readBinary(await download(CLIPS_FROM));
     // drops the keys that linear interpolation between their neighbours reproduces
     await doc.transform(resample());
     const record = (clip) => {
         const duration = Math.max(...clip.listSamplers().flatMap((sampler) => [...sampler.getInput().getArray()]));
-        return [clip.getName(), { duration, tracks: clip.listChannels().map(recordChannel) }];
+        const channels = clip.listChannels().filter((channel) => !HELPER_BONES.test(channel.getTargetNode().getName()));
+        return [clip.getName(), { duration, tracks: channels.map(recordChannel) }];
     };
-    return Object.fromEntries(doc.getRoot().listAnimations().map(record));
+    const clips = doc.getRoot().listAnimations().filter((clip) => DWARF_CLIPS.includes(clip.getName()));
+    return Object.fromEntries(clips.map(record));
 }
 
-/** One file with every scenery piece as a top-level node named after the piece. */
-async function buildScenery(io) {
-    const doc = await io.readJSON({ json: { asset: { version: "2.0" } }, resources: {} });
-    const scene = doc.createScene("scenery");
-    for (const [folder, names] of Object.entries(SCENERY)) {
-        for (const name of names) {
-            const piece = await readHexPiece(io, folder, name);
-            const map = mergeDocuments(doc, piece);
-            for (const pieceScene of piece.getRoot().listScenes()) {
-                const merged = map.get(pieceScene);
-                const group = doc.createNode(name);
-                for (const child of merged.listChildren()) group.addChild(child);
-                scene.addChild(group);
-                merged.dispose();
-            }
-        }
-    }
-    doc.getRoot().setDefaultScene(scene);
-    await doc.transform(unpartition());
-    return io.writeBinary(await compress(doc));
-}
-
-/** The addresses of the model files the build downloads, for the credits. Textures and buffers come from the same folders. */
-function modelSources() {
-    const characters = Object.keys(CHARACTER_PARTS).map((name) => `${ADVENTURERS}/${name}.glb`);
-    const scenery = Object.entries(SCENERY).flatMap(([folder, names]) => names.map((name) => `${HEXAGONS}/${folder}/${name}.gltf`));
-    return [...characters, ...scenery];
-}
-
-/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file or the dragon changes. */
+/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script of the valley changes (see modelCacheName). */
 async function assetModule() {
-    const dragon = readFileSync(join(here, DRAGON));
-    const key = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).update(dragon).digest("hex").slice(0, 16);
-    const path = join(cache, `assets-${key}.js`);
+    const path = join(cache, modelCacheName(here));
     if (existsSync(path)) return readFileSync(path, "utf8");
-    await MeshoptEncoder.ready;
-    const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({
-        "meshopt.encoder": MeshoptEncoder,
-    });
     const assets = {
-        dragon,
-        barbarian: await buildCharacter(io, "Barbarian"),
-        knight: await buildCharacter(io, "Knight"),
-        rogue: await buildCharacter(io, "Rogue"),
-        scenery: await buildScenery(io),
-        dwarfRecording: Buffer.from(JSON.stringify(await recordDwarfClips(io))),
+        dragon: readFileSync(join(here, DRAGON)),
+        ...Object.fromEntries(Object.entries(DWARVES).map(([name, file]) => [name, readFileSync(file)])),
+        valley: await valleyModel(),
+        dwarfRecording: Buffer.from(JSON.stringify(await recordDwarfClips())),
     };
     const packed = {};
     for (const [name, bytes] of Object.entries(assets)) {
@@ -284,6 +164,9 @@ const MEDIA_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".avif": "image
 
 /** The files for the widget's loader to unpack (see packScript), by name; a build adds those the script imports. */
 const packedFiles = { compressed: PACKED ? unpackedModels() : {}, stored: {} };
+
+/** `files` sorted by name. esbuild reads them in another order each time, and the same sources should always give the same widget. */
+const sorted = (files) => Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 function unpackedModels() {
     const files = {};
@@ -416,9 +299,9 @@ function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({
-        local: [DRAGON, ...files.filter((path) => packagePath(path) === null)],
+        local: [DRAGON, ...Object.keys(DWARVES).map(dwarfModelPath), ...files.filter((path) => packagePath(path) === null)],
         packages: [...files.map(packagePath).filter(Boolean), ...fonts],
-        downloads: modelSources(),
+        downloads: [CLIPS_FROM],
     });
     writeFileSync(join(here, "CREDITS.md"), creditsMarkdown(credits));
     // after minifyPage, which would strip the indentation of the licence texts
@@ -453,7 +336,7 @@ async function writeWidget(bundle, inputs) {
         const addPage =
             `document.body.insertAdjacentHTML("afterbegin",${JSON.stringify(markup)});` +
             `document.head.appendChild(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(css)}}));`;
-        const script = packScript(await minifyScript(addPage + bundle), packedFiles);
+        const script = packScript(await minifyScript(addPage + bundle), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
         html = page.replace("<!-- build:style -->", "").replace("<!-- build:page -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
     }
 

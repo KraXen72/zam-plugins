@@ -2,8 +2,27 @@
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { DWARF_IDLE, DWARF_PARTS, addHorns, addWornNet, tuckBeard, assembleDwarf, boundsOf, mouthTip } from "./models.js";
+import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { fireTexture } from "./fire.js";
+import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
+import { noWounds } from "./wounds.js";
+
+/** How bright the light on the figures is: dark steel and deep red have to stand out on a card the size of a thumb. */
+const DWARF_LIGHT = 1.4;
+const DRAGON_LIGHT = 1.65;
+/** How bright the light on the place behind them is. */
+const BACKDROP_LIGHT = 0.28;
+
+/** How much ground a side's picture shows below its figures, next to their height. */
+const SIDE_FOOT = 0.3;
+
+/** Draws the scene with its lights `strength` times as bright, except the glow of fire. */
+function renderLit(r, scene, cam, strength) {
+    const lights = scene.children.filter((o) => o.isLight && !o.isPointLight);
+    for (const light of lights) light.intensity *= strength;
+    r.render(scene, cam);
+    for (const light of lights) light.intensity /= strength;
+}
 
 export const cardArtMethods = {
     /** Bakes the remaining pictures one at a time between frames, then tells the game. */
@@ -36,23 +55,20 @@ export const cardArtMethods = {
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
         const scene = new THREE.Scene();
-        scene.add(new THREE.HemisphereLight("#fff3dd", "#3a2a1a", 1.8));
-        const key = new THREE.DirectionalLight("#ffd9a8", 3.2);
+        scene.add(new THREE.HemisphereLight(MOODS.light.sky, MOODS.light.ground, 1.5));
+        const key = new THREE.DirectionalLight(SUN, 2.8);
         key.position.set(-3, 5, 5);
-        const rim = new THREE.DirectionalLight("#9fc4ff", 2);
+        const rim = new THREE.DirectionalLight(SKYLIGHT, 2.4);
         rim.position.set(4, 3, -5);
-        scene.add(key, rim);
+        // the glow of the dragon's fire: dark in every picture without flames
+        const glow = new THREE.PointLight(FIRE, 0, 4);
+        scene.add(key, rim, glow);
         const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
         const clips = {};
-        for (const c of m.barbarian.animations) clips[c.name] = c;
+        for (const c of m.clips) clips[c.name] = c;
 
         const dwarf = (i, clip, t, x = 0, yaw = 0) => {
-            const { root, bones } = assembleDwarf(m, DWARF_PARTS[i]);
-            if (i === 1) {
-                addHorns(bones);
-                tuckBeard(root.getObjectByName("Barbarian_Head"));
-            }
-            if (i === 2) addWornNet(bones);
+            const { root } = buildDwarf(m, i);
             const mixer = new THREE.AnimationMixer(root);
             mixer.clipAction(clips[clip]).play();
             mixer.setTime(t * clips[clip].duration);
@@ -85,6 +101,9 @@ export const cardArtMethods = {
             geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
             geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
             const material = new THREE.PointsMaterial({ map: fireTexture(), size: 0.75, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+            // the flames light the ground under them and the dragon behind them
+            glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
+            glow.intensity = 14;
             return new THREE.Points(geo, material);
         };
         const breathing = () => {
@@ -97,8 +116,8 @@ export const cardArtMethods = {
             const n = this.makeNet();
             n.visible = true;
             // flying open beside the Netter, its mesh turned towards the viewer
-            n.scale.setScalar(0.5);
-            n.position.set(1.3, 1.0, 0.2);
+            n.scale.setScalar(0.21);
+            n.position.set(0.55, 0.42, 0.08);
             n.rotation.set(1.15, 0, -0.35);
             return n;
         };
@@ -110,7 +129,7 @@ export const cardArtMethods = {
         // crossbow aimed, a dwarf crouched behind his shield.
         const shots = {
             side0: [() => [dragon("roar", 1.5)], [0.55, 0.25, 1]],
-            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -1.5, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 1.5, -0.25)], [0.15, 0.15, 1]],
+            side1: [() => [dwarf(0, DWARF_IDLE[0], 0.2, -0.57, 0.25), dwarf(1, "Idle", 0.5, 0, 0), dwarf(2, "Idle", 0.7, 0.57, -0.25)], [0.15, 0.15, 1]],
             move: [() => [dragon("land", 0.3)], [1, 0.3, 0.6]],
             flight: [() => [dragon("fly", 0.1)], [0.45, -0.05, 1], { air: true }],
             // seen from above the head, so its eye shows open
@@ -119,9 +138,9 @@ export const cardArtMethods = {
             guard: [() => [dragon("guard", 0.6)], [0.35, 0.2, 1]],
             // Step shares its cards with Shield and Strike: the Warden, with shield and axe, steps forward
             step: [() => [dwarf(1, "Walking_A", 0.3)], [0.6, 0.25, 1]],
-            march: [() => [dwarf(1, "Walking_A", 0.1, -1.4), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 1.4)], [0.5, 0.2, 1]],
+            march: [() => [dwarf(1, "Walking_A", 0.1, -0.6), dwarf(0, "Walking_A", 0.5, 0), dwarf(2, "Walking_A", 0.8, 0.6)], [0.5, 0.2, 1]],
             strike: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.28)], [0.6, -0.05, 1]],
-            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.9, 0.3), dwarf(2, "Dualwield_Melee_Attack_Slice", 0.38, 0.9, -0.3)], [0.3, 0.2, 1]],
+            rally: [() => [dwarf(1, "1H_Melee_Attack_Chop", 0.4, -0.4, 0.3), dwarf(2, "Dualwield_Melee_Attack_Slice", 0.38, 0.4, -0.3)], [0.3, 0.2, 1]],
             crossbow: [() => [dwarf(0, "2H_Ranged_Aiming", 0.5)], [0.45, 0.1, 1]],
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1]],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.2, 0.05, 1]],
@@ -132,6 +151,7 @@ export const cardArtMethods = {
         const sideW = Math.min(1200, Math.max(480, Math.ceil(window.innerWidth * dpr * (portrait ? 1 : 0.5))));
         try {
             for (const [kind, [build, dir, extra]] of Object.entries(shots)) {
+                glow.intensity = 0;
                 yield [kind, this.bakeShot(r, scene, cam, m, kind, { build, dir, ...extra }, sideW)];
             }
         } finally {
@@ -146,6 +166,11 @@ export const cardArtMethods = {
      * picture; `air` keeps the ground far below.
      */
     bakeShot(r, scene, cam, m, kind, { build, dir, air = false, close = false }, sideW) {
+        this.calmWorld();
+        // a game may be open already while the pictures bake: they show the dragon without its wounds all the same
+        const { wounds } = this.dragon;
+        const shown = wounds.value;
+        wounds.value = noWounds().value;
         const side = kind.startsWith("side");
         // cards show the picture a little wider than tall (from about 1.1:1 in the hand to 1.35:1 enlarged)
         const w = side ? sideW : 480;
@@ -158,30 +183,40 @@ export const cardArtMethods = {
         scene.add(group);
         group.updateMatrixWorld(true);
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
-        const box = boundsOf(group);
-        // the bounds come from the bones, which stop at the neck: leave room for the heads
-        box.max.y += (box.max.y - box.min.y) * (dragonSide ? 0.06 : 0.4);
+        // the dragon's bones reach all through it, a dwarf's stop at his neck and know nothing of his helmet
+        const box = dragonSide ? boundsOf(group) : new THREE.Box3().setFromObject(group, true);
+        // in the lobby the text covers the foot of a side's picture: its figures stand higher in it
+        const ground = box.min.y;
+        if (side) box.min.y -= (box.max.y - box.min.y) * SIDE_FOOT;
+        else if (dragonSide) box.max.y += (box.max.y - box.min.y) * 0.06;
         const centre = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const span = Math.max(size.y, size.x / cam.aspect, size.z * 0.6);
         // a card starts well back so nothing is cut off, then closes in on the outline
-        const dist = (span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * (side ? 1.25 : 1.8);
+        const dist = (span / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) * (side ? 1.12 : 1.8);
         cam.position.copy(centre).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
         cam.lookAt(centre);
         cam.updateProjectionMatrix();
         if (close) closeOnMouth(group, cam);
         else if (!side) fitToOutline(r, scene, cam, centre, w, h);
         // first the figures alone, to outline them; then the backdrop behind them
-        r.render(scene, cam);
+        renderLit(r, scene, cam, dragonSide ? DRAGON_LIGHT : DWARF_LIGHT);
         const figures = document.createElement("canvas");
         figures.width = w;
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
-        const backdrop = this.artBackdrop(m, box, cam, dragonSide, air);
+        const backdrop = this.artBackdrop(box, ground, cam, dragonSide, air);
         scene.add(backdrop);
+        // the camera may stand behind the cliffs or a rock on its own side of the valley: look past them
+        const { near } = cam;
+        cam.near = cam.position.distanceTo(centre) * 0.45;
+        cam.updateProjectionMatrix();
         scene.background = backdrop.userData.sky;
-        r.render(scene, cam);
+        // the figures already have their picture: only what stands behind them gets darker
+        renderLit(r, scene, cam, BACKDROP_LIGHT);
+        cam.near = near;
+        wounds.value = shown;
         scene.remove(backdrop);
         scene.background = null;
         const out2d = document.createElement("canvas");
@@ -194,38 +229,24 @@ export const cardArtMethods = {
         return out2d.toDataURL("image/jpeg", 0.9);
     },
 
-    /** A ground tile, a mountain and a coloured sky behind a card's figures. */
-    artBackdrop(m, box, cam, dragonSide, air) {
-        const group = new THREE.Group();
+    /** The board's own valley, with its floor at the height `ground`, and a coloured sky behind a card's figures, which fill `box`. */
+    artBackdrop(box, ground, cam, dragonSide, air) {
+        const group = this.copyValley();
         const size = box.getSize(new THREE.Vector3());
-        const span = Math.max(size.x, size.z, size.y * 0.8);
-        const centre = box.getCenter(new THREE.Vector3());
         // a flying figure soars well above the valley floor
-        const floor = air ? box.min.y - span * 1.4 : box.min.y;
-        const ground = m.pieces.hex_grass.clone();
-        ground.scale.setScalar(span * (air ? 5 : 1.6));
-        ground.position.set(centre.x, floor, centre.z);
-        group.add(ground);
-        // the mountain sits behind the figures, seen from the camera
-        const away = centre.clone().sub(cam.position).setY(0).normalize();
-        const mountain = m.pieces[dragonSide ? "mountain_B" : "mountain_A_grass_trees"].clone();
-        mountain.scale.setScalar(span * 1.3);
-        mountain.position.copy(centre).addScaledVector(away, span * 4.5).setY(floor - span * 0.35);
-        group.add(mountain);
+        group.position.y = air ? ground - Math.max(size.x, size.z) * 1.4 : ground;
+        // whichever way the camera looks, the highest cliffs stand behind the figures, and it stands in the
+        // valley itself: for a wide picture the figures step back towards the cliffs
+        const away = box.getCenter(new THREE.Vector3()).sub(cam.position).setY(0);
+        const back = air ? 0 : THREE.MathUtils.clamp(away.length() - 5, 0, 2.2);
+        group.position.addScaledVector(away.normalize(), -back);
+        group.rotation.y = Math.atan2(-away.x, -away.z);
         const c = document.createElement("canvas");
         c.width = 4;
         c.height = 128;
         const g = c.getContext("2d");
         const grad = g.createLinearGradient(0, 0, 0, 128);
-        if (dragonSide) {
-            grad.addColorStop(0, "#2a0b07");
-            grad.addColorStop(0.55, "#8a2a10");
-            grad.addColorStop(1, "#e08a3a");
-        } else {
-            grad.addColorStop(0, "#0c1622");
-            grad.addColorStop(0.55, "#2c4c62");
-            grad.addColorStop(1, "#a7b9a0");
-        }
+        CARD_SKIES[dragonSide ? "dragon" : "dwarves"].forEach((colour, i) => grad.addColorStop([0, 0.55, 1][i], colour));
         g.fillStyle = grad;
         g.fillRect(0, 0, 4, 128);
         const sky = new THREE.CanvasTexture(c);
@@ -254,11 +275,11 @@ function closeOnMouth(group, cam) {
  * Frames the figures on their rendered outline: pans so the outline sits in the middle and
  * moves the camera in or out so it fills the picture inside the margins. Bone-based bounds
  * miss wings, heads and weapons; the outline does not. Two passes correct for perspective.
- * The margins leave room for the window crop on cards (about 5% at the sides in the hand,
+ * The margins leave room for the window crop on cards (about 6% at the sides in the hand,
  * 4% at top and bottom on the enlarged card).
  */
 function fitToOutline(r, scene, cam, centre, w, h) {
-    const margin = { side: 0.09, top: 0.09, bottom: 0.1 };
+    const margin = { side: 0.15, top: 0.09, bottom: 0.1 };
     const halfTan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const right = new THREE.Vector3();
     const up = new THREE.Vector3();

@@ -1,7 +1,7 @@
-// Clips as recordings: every bone's keys, thinned out and packed small. The dragon's clips and the
-// Archer's reload are posed with inverse kinematics, which would freeze a phone for seconds while
-// the board loads, so `run.mjs record` poses them once and saves them in clips.json. The game only
-// reads them back.
+// Clips as recordings: every bone's keys, thinned out and packed small. The dragon's clips, the
+// Archer's reload and his grip are posed with inverse kinematics, which would freeze a phone for
+// seconds while the board loads, so `run.mjs record` poses them once and saves them in clips.json,
+// with where the dwarves' blows land (strikes.js). The game only reads them back.
 import * as THREE from "three";
 
 /** The frames a second that a recording's keys lie on. */

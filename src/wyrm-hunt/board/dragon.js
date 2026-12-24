@@ -5,15 +5,17 @@ import * as THREE from "three";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { fireReactions } from "./fire.js";
-import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, DWARF_HEIGHT } from "./models.js";
+import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, snoutTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
-import { Blender } from "../anim/blend.js";
+import { Blender, LateBones } from "../anim/blend.js";
 import {
     BITE_CONTACT, BITE_FROM_REAR, BITE_RELEASE, BREATHE_FIRE, BREATHE_FROM_INHALE, BREATHE_STOMPS, CLIP_START_AFTER, FALL_HEAD_DOWN, FALL_IMPACT, FALL_TIME, FLY_BEAT,
     FLY_DOWN, LAND_SETTLED, LAND_SINK, LAND_TOUCHDOWN, ROAR_END, ROAR_START, ROAR_STOMPS, TAKEOFF_FROM_ROAR, TAKEOFF_LAUNCH, TAKEOFF_RISE, TAKEOFF_TIME, WALK_SPEED, biteThrash, nettedHeave,
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
+import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, DWARF_BLOWS, Reaction } from "../anim/reaction.js";
+import { GROUND } from "./effects.js";
 
 /**
  * How long a flight from hex to hex takes, in seconds: the take-off, one wing beat, and the
@@ -29,8 +31,9 @@ const BEAT_SURGE = 1.3;
 /** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
 export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
 const WALK_EASE = 0.22;
-/** About how long the dragon takes to turn to something, in seconds. It steps round when it has TURN_STEPS radians or more to go. */
+/** About how long the dragon takes to turn to something, in seconds; to a blow it means to guard against it turns faster, so that it faces it squarely as it lands. It steps round when it has TURN_STEPS radians or more to go. */
 const TURN_TIME = 0.42;
+const GUARD_TURN_TIME = 0.15;
 const TURN_STEPS = 0.3;
 /** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
 const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
@@ -46,7 +49,18 @@ const NET_GONE = 0.7;
 const NEAR_HEX = 2.5;
 /** About how far ahead of the dragon's centre breatheClose holds its jaws (measured on the clip). */
 const CLOSE_MOUTH_AHEAD = 0.76;
-
+/** How long the red flash of a wound lasts, in seconds, and how strong it is: a deep glow, not so bright that the whole dragon turns orange and hides how it reels. */
+const FLASH_TIME = 0.4;
+const FLASH = 0.14;
+/** How long a wounded dragon's neck takes to join the hurt clip, in seconds: a blow knocks its head away from where it was looking, not from the middle. */
+export const NECK_LATE = 0.35;
+/** How wide the dragon's base is, and how far from its middle nothing on the ground is hidden by it. */
+const BASE_RADIUS = 0.8;
+const BASE_EDGE = 0.86;
+/** Which foot comes down when, in parts of a cycle of the walk and of the turn on the spot (each half its time on the ground before its WALK_PHASE, see dragon-clips.js). */
+const TREADS = [["FootR", 0.19], ["ClawR", 0.44], ["FootL", 0.69], ["ClawL", 0.94]];
+/** How much dust a step of the turn raises, next to one of the walk. */
+const TURN_TREADS = 0.5;
 /** The cubic curve through keys [[time, value, slope], ...] (slope per unit of time) at time `s`; outside the keys it holds the end values. */
 function curve(s, list) {
     if (s <= list[0][0]) return list[0][1];
@@ -98,7 +112,7 @@ const ANSWER_HOLD = 0.6;
 
 export const dragonMethods = {
     addDragon(m) {
-        const { model, root, bones } = buildDragon(m);
+        const { model, root, bones, wounds } = buildDragon(m);
         const mixer = new THREE.AnimationMixer(root);
         const actions = {};
         for (const [name, recording] of Object.entries(recorded.dragon)) {
@@ -118,7 +132,7 @@ export const dragonMethods = {
 
         const figure = new THREE.Group();
         // the base can sink into the ground and fade while the dragon flies
-        const base = miniBase(0.8, "#7a1d14");
+        const base = miniBase(BASE_RADIUS, "#7a1d14");
         const baseMaterials = [];
         base.traverse((o) => {
             if (!o.isMesh) return;
@@ -139,6 +153,8 @@ export const dragonMethods = {
             mixer,
             actions,
             blender: new Blender(actions.idle),
+            neck: new LateBones(DRAGON_NECK.map((name) => bones[name])),
+            reaction: new Reaction(model, bones, DRAGON_BODY),
             states: dragonStates((to, from) => this.playDragon(to, CLIP_START_AFTER[from + ">" + to] || 0)),
             clip: "idle",
             // board time until which a crossfade between two clips runs
@@ -147,8 +163,13 @@ export const dragonMethods = {
             net,
             model,
             bones,
+            // how far through its walk or its turn it was in the last frame, null while it does neither, and what it did (see treadDust)
+            tread: null,
+            treading: null,
             materials: [],
             pos: null,
+            // where a blow comes from that it is about to guard against: it turns there already
+            alert: null,
             yaw: 0,
             targetYaw: 0,
             turnSpeed: 0,
@@ -157,8 +178,9 @@ export const dragonMethods = {
             queue: [],
             holdUntil: 0,
             act: null,
-            hurt: 0,
-            hurtRed: false,
+            flash: 0, // how much of a wound's red flash is left, in seconds
+            wounds, // the wounds its body shows, and how many blows are still on their way that will add one (see showDragonWounds)
+            woundsDue: 0,
             netAt: 0, // board time at which the net leaves the Netter's hand
             cast: null, // the net on its way (see animateNet)
             burst: null, // the net torn off
@@ -202,7 +224,7 @@ export const dragonMethods = {
     isDragonAnimating() {
         const D = this.dragon;
         if (!D.figure.visible) return false;
-        if (D.move || D.act || D.queue.length || D.hurt > 0 || this.time < D.holdUntil || this.time < D.fadeUntil) return true;
+        if (D.move || D.act || D.queue.length || D.flash > 0 || D.reaction.isActive(this.time) || this.time < D.holdUntil || this.time < D.fadeUntil) return true;
         // it has left the valley well before 6 seconds; a fallen dragon lies still after FALL_TIME
         if (D.exit) return D.exit.t < 6;
         if (D.fall > 0) return D.fall < FALL_TIME;
@@ -215,9 +237,11 @@ export const dragonMethods = {
         const D = this.dragon;
         this.dragonGrounded();
         D.exit = null;
-        D.act = null;
+        D.act = D.alert = null;
         D.nextFly = false;
-        D.hurt = 0;
+        D.flash = D.woundsDue = 0;
+        D.reaction.clear();
+        D.neck.clear();
         D.netAt = D.blowAt = 0;
         D.cast = D.burst = null;
         D.net.visible = false;
@@ -225,7 +249,6 @@ export const dragonMethods = {
         D.fall = 0;
         D.fallAt = null;
         D.fadeUntil = 0;
-        D.model.position.set(0, 0, 0);
         for (const mat of D.materials) if (mat.name !== "Eyes") mat.emissive.setRGB(0, 0, 0);
         D.mixer.stopAllAction();
         D.blender.start(D.actions.idle.reset().play());
@@ -247,8 +270,13 @@ export const dragonMethods = {
         }
         // a fallen dragon lies still
         if (D.fall > 0 && !held && D.states.send("fall") && D.fall >= FALL_TIME) D.actions.fall.time = D.actions.fall.getClip().duration;
+        D.reaction.release();
+        D.neck.release();
         D.blender.update(dt);
         D.mixer.update(dt);
+        D.neck.pose(t);
+        D.reaction.pose(t);
+        this.treadDust();
 
         // walking on its base or flying between hexes
         let sink = 0;
@@ -264,6 +292,7 @@ export const dragonMethods = {
                 // crouch, up with its downstroke, a surge with every beat, and down onto the
                 // feet as the landing touches down
                 const s = Math.min(1, mv.t) * FLIGHT_TIME;
+                this.launchDust(s, dt);
                 D.figure.position.lerpVectors(mv.from, mv.to, flightTravel(s));
                 D.figure.position.y = flightHeight(s);
                 // the base sinks into the ground once the feet have left it, and is back before they land
@@ -289,10 +318,13 @@ export const dragonMethods = {
             // faster and faster
             const ex = D.exit;
             ex.t += dt;
+            this.launchDust(ex.t, dt);
             const k = Math.max(0, ex.t - TAKEOFF_LAUNCH);
             D.figure.position.copy(ex.from).addScaledVector(ex.away, k * k * 1.2);
             D.figure.position.y = flightClimb(ex.t) + k * k * 0.3;
             sink = baseSink(ex.t);
+        } else if (!D.act && D.alert) {
+            D.targetYaw = yawTowards(D.figure.position, D.alert);
         } else if (!D.act && this.view) {
             // otherwise watch the nearest dwarf
             let best = null;
@@ -309,7 +341,7 @@ export const dragonMethods = {
         }
         // what waited for the dragon to land plays out once the landing has settled
         if (D.queue.length) this.dragonSettle();
-        D.yaw = steer(D, D.yaw, D.targetYaw, TURN_TIME, dt);
+        D.yaw = steer(D, D.yaw, D.targetYaw, D.alert || D.act?.kind === "guard" ? GUARD_TURN_TIME : TURN_TIME, dt);
         this.poseAtRest();
         D.model.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
@@ -329,22 +361,16 @@ export const dragonMethods = {
                 D.act = null;
                 // a rear that was never answered settles back into the stance
                 if (D.states.current === "rear" || D.states.current === "inhale") D.states.send("finished");
-                D.model.position.set(0, 0, 0);
             }
         }
 
-        // a heavy knock, with a red flash when wounded
-        if (D.hurt > 0) {
-            D.hurt = Math.max(0, D.hurt - dt);
-            // a deep red glow, not so bright that the whole dragon turns orange
-            const glow = D.hurtRed ? D.hurt * 0.7 : 0;
+        // a wound flashes red
+        if (D.flash > 0) {
+            D.flash = Math.max(0, D.flash - dt);
+            const glow = (FLASH * D.flash) / FLASH_TIME;
             for (const mat of D.materials)
                 if (mat.name !== "Eyes")
                     mat.emissive.setRGB(glow, glow * 0.05, 0);
-            // the blow knocks the whole body back, it rebounds once and settles as D.hurt dies away
-            const knock = 0.1 * D.hurt * Math.sin(((t - D.hurtAt) * Math.PI * 2) / 0.5);
-            D.model.position.x = -Math.sin(D.yaw) * knock;
-            D.model.position.z = -Math.cos(D.yaw) * knock;
         }
 
         if (D.fall > 0) {
@@ -482,8 +508,37 @@ export const dragonMethods = {
         const build = Math.min(1, a.t / 2.4);
         a.embers = a.t + 0.2 - 0.09 * build;
         const yaw = this.dragon.yaw;
-        const ahead = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(0.15 + 0.15 * build);
-        this.sparkBurst(mouthTip(B), ahead, { color: "#ff9a40", count: 2 + Math.round(3 * build), speed: 0.5 + 0.3 * build, size: 0.12 + 0.05 * build, life: 0.6 });
+        const ahead = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        this.impact("breath", mouthTip(B), ahead, 0.4 + 0.6 * build);
+    },
+
+    /** Dust under each foot that comes down in this frame as the dragon walks or steps round. */
+    treadDust() {
+        const D = this.dragon;
+        const { current } = D.states;
+        const steps = current === "walk" || current === "turn";
+        // the other clip counts its steps from its own start
+        const before = D.treading === current ? D.tread : null;
+        D.treading = current;
+        D.tread = steps ? D.actions[current].time / D.actions[current].getClip().duration : null;
+        const now = D.tread;
+        if (now === null || before === null) return;
+        for (const [foot, at] of TREADS)
+            // the cycle may have started again
+            if (before <= now ? before < at && at <= now : at > before || at <= now)
+                this.impact("treads", this.underFoot(foot), null, current === "walk" ? 1 : TURN_TREADS);
+    },
+
+    /** Dust around the dragon in the frame in which it leaves the ground, `s` seconds after it started to take off. */
+    launchDust(s, dt) {
+        if (s >= TAKEOFF_LAUNCH && s - dt < TAKEOFF_LAUNCH) this.impact("launch", this.dragon.figure.position.clone().setY(GROUND));
+    },
+
+    /** The place on the ground under the bone `foot`, or beside it at the edge of the dragon's base, which would hide what it raises. */
+    underFoot(foot) {
+        const { bones, figure } = this.dragon;
+        const at = bones[foot].getWorldPosition(new THREE.Vector3()).sub(figure.position).setY(0);
+        return at.setLength(Math.max(BASE_EDGE, at.length())).add(figure.position).setY(GROUND);
     },
 
     /**
@@ -492,6 +547,7 @@ export const dragonMethods = {
      */
     dragonGuard(from) {
         const D = this.dragon;
+        D.alert = null;
         D.targetYaw = yawTowards(D.figure.position, from);
         this.startAct({ kind: "guard", t: 0, from: from.clone() });
         D.states.send("guard");
@@ -517,16 +573,12 @@ export const dragonMethods = {
             this.shakeCamera(0.09);
             // dust under its chest and its hips, the length of the flank that hits the ground
             D.model.updateWorldMatrix(true, false);
-            for (const z of [0.25, -0.4]) {
-                const at = D.model.localToWorld(new THREE.Vector3(0, 0, z)).setY(0.15);
-                this.sparkBurst(at, null, { color: "#9a8466", count: 28, speed: 2.4, size: 0.6, life: 1.7, dust: true });
-            }
+            for (const [z, share] of [[0.1, 0.6], [-0.4, 1]]) this.impact("slams", D.model.localToWorld(new THREE.Vector3(0, 0, z)).setY(GROUND), null, share);
         }
         if (before < FALL_HEAD_DOWN && s >= FALL_HEAD_DOWN) {
             this.cue("thud", 0.5);
             // a smaller puff where the head hits the ground, a beat after the body
-            const at = mouthTip(D.bones).setY(0.12);
-            this.sparkBurst(at, null, { color: "#9a8466", count: 18, speed: 1.4, size: 0.4, life: 1.2, dust: true });
+            this.impact("nods", mouthTip(D.bones).setY(GROUND));
         }
     },
 
@@ -564,10 +616,7 @@ export const dragonMethods = {
                 // the wrists stamp down a stride ahead as the jaws land: dust puffs up under each claw
                 at: BITE_CONTACT,
                 run: () => {
-                    for (const claw of [D.bones.ClawL, D.bones.ClawR]) {
-                        const at = claw.getWorldPosition(new THREE.Vector3()).setY(D.figure.position.y + 0.05);
-                        this.sparkBurst(at, null, { color: "#9a8466", count: 10, speed: 1.1, size: 0.3, life: 0.9, dust: true });
-                    }
+                    for (const claw of ["ClawL", "ClawR"]) this.impact("stomps", this.underFoot(claw), null, 0.4);
                 },
             },
         ];
@@ -578,22 +627,20 @@ export const dragonMethods = {
             if (D.states.current !== "biteBlocked") D.actions.biteBlocked = D.blockedBites[DWARF_SHIELD[target] ? "shield" : "weapon"];
             // the guard goes up as the dragon draws back to strike, straight away after a rear,
             // and is up by the time the jaws arrive (see blockDwarf)
-            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, 0, true) });
+            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, BITE_CONTACT - BITE_FROM_REAR, { bite: true }) });
             events.push({
                 at: BITE_CONTACT,
                 run: () => {
                     const d = this.dwarves[target];
-                    this.dragonFlinch(0.4, false);
+                    this.dragonReels(d.figure.position, DRAGON_BLOWS.parried);
                     this.cue("clang");
                     this.shakeCamera(0.03);
                     // the dwarf is shoved back hard behind his guard but holds
                     this.shoveDwarf(target);
                     if (DWARF_SHIELD[target]) this.playDwarf(target, "Block_Hit", { fade: 0.08 });
-                    // sparks fly where the teeth hit it: at the tips of the jaws, posed for this frame
+                    // sparks fly where the snout hits it, posed for this frame
                     D.bones.Head001.updateWorldMatrix(true, false);
-                    D.bones.Jaw002.updateWorldMatrix(true, false);
-                    const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
-                    this.sparkBurst(mouthTip(D.bones), toDragon);
+                    this.guardSparks(target, snoutTip(D.bones));
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 },
             });
@@ -604,11 +651,19 @@ export const dragonMethods = {
                     this.cue("strike");
                     this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
-                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s));
+                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s), dmg);
+                    this.whenPosed(() => this.impact("teeth", mouthTip(D.bones), this.awayFromDragon(this.dwarves[target])));
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
             });
-            events.push({ at: BITE_RELEASE, blow: true, run: () => this.strikeDwarf(target, dies) });
+            events.push({
+                at: BITE_RELEASE,
+                blow: true,
+                run: () => {
+                    this.impact("teeth", mouthTip(D.bones), this.awayFromDragon(this.dwarves[target]), 0.6);
+                    this.strikeDwarf(target, dies, dmg);
+                },
+            });
         }
         this.faceDwarf(target);
         this.startAct({ kind: "bite", t, blocked, events, target });
@@ -645,15 +700,11 @@ export const dragonMethods = {
         D.states.send("breathe");
     },
 
-    /** A dust puff where the dragon's wrist claw on `side` ("L" or "R") stomps into the ground as it braces: around the claw, blown out away from the body. */
+    /** Dust and stones where the dragon's wrist claw on `side` ("L" or "R") stomps into the ground as it braces. */
     braceDust(side) {
-        const D = this.dragon;
-        const at = D.bones["Claw" + side].getWorldPosition(new THREE.Vector3());
-        at.y -= 0.05;
         this.cue("thud", 0.6);
         this.shakeCamera(0.03);
-        const out = at.clone().sub(D.figure.position).setY(0).normalize().multiplyScalar(0.35);
-        this.sparkBurst(at, out, { color: "#9a8466", count: 22, speed: 1.8, size: 0.45, life: 1.1, dust: true });
+        this.impact("stomps", this.underFoot("Claw" + side));
     },
 
     /** Act events for the dust of the wrists' stomps (`stomps`: { L, R }, seconds into the clip), leaving out those at or before `from`, which have happened already. */
@@ -746,30 +797,51 @@ export const dragonMethods = {
                 // breathed at from close, his guard is up well before the flame crosses the gap, and
                 // stays up while it pours (1.3 s, see FireBurst)
                 const close = near && k === 0;
-                this.later(Math.max(0, at - (close ? 0.45 : 0.3)), () => this.blockDwarf(f.target, close ? 1.3 : 0.9));
+                const ready = Math.max(0, at - (close ? 0.45 : 0.3));
+                this.later(ready, () => this.blockDwarf(f.target, at - ready, { hold: close ? 1.3 : 0.9 }));
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
                     this.cue("clang", 0.6);
+                    this.dwarfReels(f.target, DWARF_BLOWS.guarded);
                     const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
-                    this.sparkBurst(spot, toDragon, { color: "#ffb060" });
+                    this.impact("fire", spot, toDragon);
+                    // and go on as long as it pours
+                    for (const more of close ? [0.3, 0.6, 0.9] : [0.3, 0.6]) this.later(more, () => this.impact("fire", spot, toDragon, 0.4));
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "Blocked", "blocked");
                 });
             } else
                 this.later(at, () => {
-                    this.strikeDwarf(f.target, dying.has(f.target));
+                    this.strikeDwarf(f.target, dying.has(f.target), f.dmg);
                     this.popText(d.figure, DWARF_HEIGHT + 0.3, "-" + f.dmg, "hurt");
                 });
         });
         return last;
     },
 
-    /** The dragon is knocked back by a blow and rebounds (see animateDragon); `wounded` adds a red flash and the hurt clip, kept for blows that wound it. */
-    dragonFlinch(strength, wounded = true) {
-        this.dragon.hurt = 0.6 * strength;
-        this.dragon.hurtAt = this.time;
-        this.dragon.hurtRed = wounded;
-        if (wounded) this.dragon.states.send("hurt");
+    /** A blow from `from` lands on the dragon and its body gives way to it, away from there, and springs back (see DRAGON_BLOWS). */
+    dragonReels(from, blow) {
+        this.dragon.reaction.hit(this.time + (blow.late || 0), from, blow);
+    },
+
+    /** Shows on the dragon's body the wounds it has, unless a blow is still on its way: then each wound shows as it lands (see dragonWounded). */
+    showDragonWounds() {
+        const D = this.dragon;
+        if (!D.woundsDue && this.view?.dragon) D.wounds.value.fromArray(this.view.dragon.wounds);
+    },
+
+    /** A wound to `area` (an index into AREAS): it shows, and the dragon recoils in pain and flashes red. */
+    dragonWounded(area) {
+        const D = this.dragon;
+        const shown = D.wounds.value.getComponent(area);
+        // the room may have taken the move back since
+        if (shown < this.view.dragon.wounds[area]) D.wounds.value.setComponent(area, shown + 1);
+        D.woundsDue = Math.max(0, D.woundsDue - 1);
+        this.showDragonWounds();
+        D.flash = FLASH_TIME;
+        if (!D.states.send("hurt")) return;
+        D.reaction.release();
+        D.neck.keep(this.time, NECK_LATE);
     },
 
     /**
@@ -852,7 +924,7 @@ export const dragonMethods = {
         D.holdUntil = this.time + LAND_SETTLED - LAND_TOUCHDOWN;
         this.cue("thud", 0.8);
         this.shakeCamera(0.055);
-        this.sparkBurst(D.figure.position.clone().setY(0.12), null, { color: "#9a8466", count: 32, speed: 1.9, size: 0.5, life: 1.3, dust: true });
+        this.impact("touchdown", D.figure.position.clone().setY(GROUND));
     },
 
     /** Forgets a flight and whatever waited for it to land, when the board jumps to another position. */
