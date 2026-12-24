@@ -45,12 +45,12 @@ export const VALLEY = {
  */
 export const MOODS = {
     dark: {
-        zenith: "#1d262f", horizon: "#5d6a75", mist: "#687682", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 0.9, dragon: 1.16, gloom: 0.93,
+        zenith: "#1d262f", horizon: "#5d6a75", mist: "#626f7a", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 0.9, dragon: 1.08, gloom: 0.87,
         burning: { zenith: "#26160f", horizon: "#8f4c26", mist: "#7d4526", sky: "#cdb8a6", sun: 1.0 },
         clearing: { zenith: "#46617c", horizon: "#c4bda8", mist: "#a09c8e", sky: "#cad2d6", sun: 1.3 },
     },
     light: {
-        zenith: "#4d5b69", horizon: "#a3adb4", mist: "#5d666e", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.09, dragon: 1.4, gloom: 0.9,
+        zenith: "#4d5b69", horizon: "#a3adb4", mist: "#5d666e", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.09, dragon: 1.3, gloom: 0.9,
         burning: { zenith: "#4a3022", horizon: "#c07a48", mist: "#855637", sky: "#d8c6b4", sun: 1.35 },
         clearing: { zenith: "#7fa0bd", horizon: "#e0d8c0", mist: "#a5a396", sky: "#d2dade", sun: 1.7 },
     },

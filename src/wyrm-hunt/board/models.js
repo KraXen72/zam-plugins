@@ -622,14 +622,15 @@ vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
 float hClear = (1.0 - smoothstep(0.03, 0.06, length(fwidth(hAt)))) * smoothstep(0.4, 0.8, vColor.a);
 normal = normalize(max(abs(hSize), 1e-12) * normal + ${HIDE_RELIEF} * hClear * hSlope);`,
         )
-        // on the board, where the figures have a strong light of their own (see lightFigures in light.js), its lit and
-        // its dark side lie closer together: red has no room to get brighter, so the lit one would turn to salmon.
-        // Only the light on it is evened out, not its colours, so the scales stay as clear
+        // on the board the figures have a strong light of their own (see lightFigures in light.js). On the dragon it is
+        // evened out: red has no room to get brighter, so its lit side would turn to salmon. That leaves its colours
+        // alone, so the scales stay as clear, and the light of sun and fire, which adds to it as on the others
         .replace(
             "#include <opaque_fragment>",
             `#ifdef USE_ENVMAP
-float hLight = max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(1e-3, envMapIntensity * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
-outgoingLight = (totalDiffuse + totalSpecular) * 3.1 / (1.0 + 1.4 * hLight) + totalEmissiveRadiance;
+vec3 hOwn = reflectedLight.indirectDiffuse;
+float hLight = max(hOwn.r, max(hOwn.g, hOwn.b)) / max(1e-3, envMapIntensity * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+outgoingLight += (hOwn + reflectedLight.indirectSpecular) * (4.3 / (1.0 + 2.2 * hLight) - 1.0);
 #endif
 #include <opaque_fragment>`,
         );
