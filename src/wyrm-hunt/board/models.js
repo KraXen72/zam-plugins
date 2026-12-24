@@ -617,11 +617,15 @@ export function poseDragon(root, bones) {
 /** How many scales wide the tiling picture of the hide is, and how often it repeats along half the model's length. */
 const HIDE_SCALES = 9;
 const HIDE_REPEATS = 9;
+/** How high the scales stand out, in the board's units. */
+const HIDE_RELIEF = 0.006;
 
 /**
  * Covers the dragon's hide in scales: a tiling picture, projected along the three axes of the
  * bind pose so the model needs no texture coordinates and the scales stay put when it moves.
  * The alpha of the vertex colours says how strongly the scales show (see models/sculpt.mjs).
+ * The same picture, many times larger, spreads old grime over the hide; the scales stand out in
+ * relief, and only their worn tops still have a dull shine.
  */
 function scaleHide(shader) {
     hideTexture ||= scalesTexture();
@@ -638,7 +642,21 @@ vec3 hAt = vHidePos * ${HIDE_REPEATS}.0;
 vec3 hAxis = pow(abs(vHideNormal), vec3(4.0));
 hAxis /= hAxis.x + hAxis.y + hAxis.z;
 float hScale = dot(hAxis, vec3(texture2D(hideTex, hAt.zy).r, texture2D(hideTex, hAt.xz).r, texture2D(hideTex, hAt.xy).r));
-diffuseColor.rgb *= mix(1.0, mix(0.5, 1.35, hScale), vColor.a);`,
+float hGrime = smoothstep(0.35, 0.75, texture2D(hideTex, hAt.zy * 0.07 + hAt.x * 0.05).r);
+diffuseColor.rgb *= mix(1.0, mix(0.45, 1.4, hScale), vColor.a);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.8, 0.68, 0.55), 0.35 * (1.0 - hGrime));`,
+        )
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, roughnessFactor, hScale * hGrime);")
+        .replace(
+            "#include <normal_fragment_maps>",
+            `#include <normal_fragment_maps>
+vec3 hRight = dFdx(vViewPosition);
+vec3 hUp = dFdy(vViewPosition);
+vec3 hAcross = cross(hUp, normal);
+vec3 hAlong = cross(normal, hRight);
+float hSize = dot(hRight, hAcross);
+vec3 hSlope = sign(hSize) * (dFdx(hScale) * hAcross + dFdy(hScale) * hAlong);
+normal = normalize(abs(hSize) * normal + ${HIDE_RELIEF} * vColor.a * hSlope);`,
         );
 }
 
