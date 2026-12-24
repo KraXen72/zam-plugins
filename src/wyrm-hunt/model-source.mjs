@@ -13,7 +13,7 @@ import { DWARF_MODELS } from "./board/dwarf-model.js";
 const CLIPS = "dwarfRecording";
 
 /** The scripts whose valley the build makes and caches. */
-const VALLEY_SOURCES = ["models/valley.mjs", "models/field.mjs"];
+const VALLEY_SOURCES = ["models/valley.mjs", "models/valley-land.mjs", "models/valley-remains.mjs", "models/field.mjs"];
 
 /** Where the model `name` (one of DWARF_MODELS) lies in the game's folder. */
 export const dwarfModelPath = (name) => `models/dwarf-${name.slice("dwarf".length).toLowerCase()}.glb`;

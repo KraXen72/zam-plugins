@@ -1,8 +1,9 @@
-// Board methods for the valley around the board: the ground with its pool, the cliffs and the dry grass
-// (mixed into Board.prototype by board3d.js). models/valley.mjs makes the shapes, valley-material.js
-// what they look like.
+// Board methods for the valley around the board: the ground with its pool, the cliffs, the dry grass, and
+// the trees and remains of old fights (mixed into Board.prototype by board3d.js). models/valley.mjs makes
+// the shapes, valley-material.js what they look like.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { floatGeometry } from "./models.js";
 import { valleyMaterials } from "./valley-material.js";
@@ -13,25 +14,30 @@ const SHADOW_END = 4.7;
 const SHADOW_LENGTH = 1.85;
 
 export const valleyMethods = {
-    /** Puts the valley in the scene. Its cliffs are what the camera keeps clear of. */
+    /** Puts the valley in the scene. The camera keeps clear of its cliffs and trees. */
     addValley(m) {
         this.windTime = { value: 0 };
         const materials = valleyMaterials(this.renderer, this.windTime);
+        m.valley.updateMatrixWorld(true);
         const meshOf = (name) => {
-            const source = m.valley.getObjectByName(name);
-            source.updateWorldMatrix(true, false);
-            const mesh = new THREE.Mesh(floatGeometry(source.geometry).applyMatrix4(source.matrixWorld), materials[name]);
+            // the trees and remains are many meshes, some of them in several places
+            const parts = [];
+            m.valley.getObjectByName(name).traverse((part) => part.isMesh && parts.push(floatGeometry(part.geometry).applyMatrix4(part.matrixWorld)));
+            const mesh = new THREE.Mesh(mergeGeometries(parts), materials[name]);
             mesh.receiveShadow = true;
             return mesh;
         };
         const ground = meshOf("ground");
         ground.geometry.computeVertexNormals();
-        const cliffs = meshOf("cliffs");
-        cliffs.castShadow = true;
-        cliffs.customDepthMaterial = shortShadows();
-        cliffs.geometry.boundsTree = new MeshBVH(cliffs.geometry);
-        this.obstacles.push(cliffs);
-        this.land = { ground, cliffs, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
+        const [cliffs, remains] = ["cliffs", "remains"].map((name) => {
+            const mesh = meshOf(name);
+            mesh.castShadow = true;
+            mesh.customDepthMaterial = shortShadows();
+            mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
+            this.obstacles.push(mesh);
+            return mesh;
+        });
+        this.land = { ground, cliffs, remains, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
         this.scene.add(...Object.values(this.land));
         // the ground fills most of the screen, so it comes last of all solid things, and the cliffs just
         // before it: no pixel is painted that something else hides
@@ -41,17 +47,17 @@ export const valleyMethods = {
 
     /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */
     copyValley() {
-        const { ground, cliffs, grass } = this.land;
+        const { ground, cliffs, remains, grass } = this.land;
         const copy = new THREE.Group();
         const tufts = new THREE.InstancedMesh(grass.geometry, grass.material, grass.count);
         tufts.instanceMatrix = grass.instanceMatrix;
         tufts.instanceColor = grass.instanceColor;
-        return copy.add(new THREE.Mesh(ground.geometry, ground.material), new THREE.Mesh(cliffs.geometry, cliffs.material), tufts);
+        return copy.add(...[ground, cliffs, remains].map(({ geometry, material }) => new THREE.Mesh(geometry, material)), tufts);
     },
 };
 
 /**
- * What the sun sees of the cliffs: as high as they are far from the board, and no higher, so that their
+ * What the sun sees of the cliffs and trees: as high as they are far from the board, and no higher, so that their
  * shadows darken the valley's edge but never reach the board. The figures must stand out alike everywhere on it.
  */
 function shortShadows() {

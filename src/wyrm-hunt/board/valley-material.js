@@ -283,12 +283,32 @@ high += 0.05 * stone * fine.g;
 diffuseColor.rgb = paint * min( open, 1.0 );
 `;
 
-/** A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light `shine`, and fades into the mist with `fog`. */
-function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>" }, parameters) {
+/** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */
+const PAINT_REMAINS = /* glsl */ `
+float grain = texture2D( detailMap, vec2( ( vAt.x + vAt.z ) * 0.9, vAt.y * 0.2 + 0.1 * vAt.x ) ).a;
+diffuseColor.rgb = vColor.rgb * vColor.rgb * ( 0.6 + 0.9 * grain );
+float high = 0.03 * grain;
+`;
+
+/** Has the wind move what the model's alpha says, one way over the whole valley. */
+const SWAY = /* glsl */ `
+float gust = windTime * 1.3 + position.x * 0.5 + position.z * 0.4;
+transformed += vec3( sin( gust ) + 0.4 * sin( gust * 2.3 ) + 0.5, 0.0, 0.5 * cos( gust * 0.8 ) ) * 0.13 * color.a;
+`;
+
+/**
+ * A Lambert material that paints itself with `paint`, whose `high` roughens the surface, adds the light
+ * `shine`, and fades into the mist with `fog`. With `time`, the board's clock as a uniform, the wind moves it.
+ */
+function paintedMaterial(detail, { paint, shine = "", fog = "#include <fog_fragment>", time = null }, parameters) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, colours, { detailMap: { value: detail } });
+        if (time) {
+            shader.uniforms.windTime = time;
+            shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float windTime;").replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY);
+        }
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
         shader.fragmentShader = shader.fragmentShader
             .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
@@ -348,5 +368,6 @@ export function valleyMaterials(renderer, time) {
         grass: grassMaterial(time),
         ground: paintedMaterial(detail, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND }),
         cliffs: paintedMaterial(detail, { paint: PAINT_ROCK }, { flatShading: true }),
+        remains: paintedMaterial(detail, { paint: PAINT_REMAINS, time }, { flatShading: true }),
     };
 }
