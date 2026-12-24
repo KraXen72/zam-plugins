@@ -53,10 +53,12 @@ function handModel() {
 
 /** How card `id` leaves the player's hand, from the move that took it: see leaveHand in handMotion.js. */
 function wayOut(id) {
-    const act = curGame()?.last?.act;
+    const g = curGame();
+    // the hand was swapped, or a draw did not count
+    if (g?.state?.decks[seatOf(g, me)]?.includes(id)) return "deck";
+    const act = g?.last?.act;
     if (!act) return "fade";
     if (act.t === "discard" && act.cards.includes(id)) return "discard";
-    if (act.t === "redraw") return "deck";
     // a block names the hits, not the cards it spends
     return act.t === "respond" || act.card === id ? "play" : "fade";
 }

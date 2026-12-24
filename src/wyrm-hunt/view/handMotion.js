@@ -18,7 +18,7 @@ const LEAN = { rate: 24, damping: 0.9 };
 
 const MOST_LEAN = (6 * Math.PI) / 180;
 const LEAN_SPEED = 1300; // px per second at which a card leans about three quarters of the most
-const STAGGER = 0.08; // seconds between the cards of one draw or discard
+const STAGGER = 0.084; // seconds between the cards of one draw or discard
 const GRAVITY = 5200; // px per second²
 const DISSOLVE_AFTER = 0.14; // seconds a played card rises before it fades
 const LONGEST_FRAME = 0.04;
@@ -195,7 +195,7 @@ export function followFinger(on) {
 /** How fast a card moves sideways, in px per second. */
 export const speedOf = (card) => poses.get(card)?.speed.x || 0;
 
-/** Calls `layout` once, right before the next frame moves the cards. */
+/** Calls `layout` once, right before the next frame moves the cards; null takes back one that waits. */
 export function layoutNextFrame(layout) {
     beforeFrame = layout;
     wake();
@@ -214,7 +214,6 @@ function wake() {
 }
 
 function tick(time) {
-    frame = 0;
     // one late frame must not make the cards jump: a step grows by a third at most. When all
     // frames are slow it catches up within a few
     step = Math.min(last ? (time - last) / 1000 : 1 / 60, step * 1.3, LONGEST_FRAME);
@@ -225,6 +224,8 @@ function tick(time) {
         beforeFrame = null;
         layout();
     }
+    // only now: the layout must not start the clock again
+    frame = 0;
     let isMoving = false;
     for (const [card, pose] of poses) if (advance(card, pose, step)) isMoving = true;
     if (isMoving && !frame) frame = requestAnimationFrame(tick);
@@ -255,7 +256,13 @@ function advance(card, pose, dt) {
             continue;
         }
         if ((falls && (key === "y" || key === "turn")) || rests(now, speed, key, to[key])) continue;
+        const before = now[key] - to[key];
         pull(now, speed, key, to[key], key === "show" || key === "height" ? FADE : soft, dt);
+        // even a card that was thrown stops at its goal
+        if (isCalm && before * (now[key] - to[key]) <= 0) {
+            now[key] = to[key];
+            speed[key] = 0;
+        }
         isMoving = true;
     }
     // the card leans back against its movement; at rest it stands straight

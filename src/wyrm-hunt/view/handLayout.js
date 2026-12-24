@@ -17,6 +17,7 @@ const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 // which on every hover or swipe step costs whole frames, so they are read only when the cards
 // change or the window resizes (see measureHand). `deck` is the place of a card that lies on the deck.
 const size = { card: 0, hand: 0, screen: 0, phone: false, deck: null };
+let sunk = 0; // how far the hand is lowered, in px (see followSink)
 
 /** Reads the sizes again. */
 function measureHand(hand) {
@@ -28,7 +29,7 @@ function measureHand(hand) {
     size.deck = deckPlace(hand);
 }
 
-/** The place of a card that lies on the deck, as large as the deck is; without one, below the hand. */
+/** The place of a card that lies on the deck, as large as the deck is; without one, below the hand. Counted from where the hand stands when it is not lowered. */
 function deckPlace(hand) {
     const deck = document.querySelector(".deck");
     const height = size.card * CARD_HEIGHT;
@@ -37,10 +38,8 @@ function deckPlace(hand) {
     const d = deck.getBoundingClientRect();
     const scale = d.width / size.card;
     // a card stands on the middle of its lower edge
-    return { x: d.left + d.width / 2 - (h.left + h.width / 2), y: d.top + d.height / 2 + (scale * height) / 2 - h.bottom, turn: 0.1, size: scale, height: 0, flip: 1, show: 1 };
+    return { x: d.left + d.width / 2 - (h.left + h.width / 2), y: d.top + d.height / 2 + (scale * height) / 2 - (h.bottom - sunk), turn: 0.1, size: scale, height: 0, flip: 1, show: 1 };
 }
-
-let sunk = 0;
 
 /**
  * While the player aims at the board, style.css lowers the hand's box at once. The cards stay
@@ -83,8 +82,10 @@ export function dealHand(hand, leaving, wayOut, arrived) {
         came.forEach((card, i) => {
             // a move taken back: the card turns round on its way out
             const old = leaving.querySelector(`[data-gone="${card.dataset.id}"]`);
-            if (old) takeOver(card, old);
-            else arriveFrom(card, size.deck, i, arrived);
+            if (old) {
+                takeOver(card, old);
+                holdStill(card, sunk);
+            } else arriveFrom(card, { ...size.deck, y: size.deck.y - sunk }, i, arrived);
         });
         // the wheel turns to them, so the player sees what came
         if (isJoining && wheelMode(cards.length)) wheel.offset = Math.max(0, cards.indexOf(came.at(-1)) + 1 - wheelRange(size.hand, size.card, cards.length).visible);
@@ -269,5 +270,8 @@ export function setupWheelSwipe(hand) {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         hand.removeEventListener("click", click, true);
+        wheel.drag = null;
+        followFinger(false);
+        layoutNextFrame(null);
     };
 }
