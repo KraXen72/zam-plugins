@@ -8,10 +8,11 @@
 // index.html is the page, style.css its styles, and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
-// The models come from free asset packs (see README.md). The dragon and the dwarves' own models are
-// in models/. The others are downloaded at pinned revisions, trimmed to the parts the board uses, compressed (meshopt) and
-// cached in node_modules/.cache. The dwarves' clips leave their model, whose format needs more
-// room to describe them than they take, and become recordings (see anim/recording.js).
+// The dragon and the dwarves' own models are in models/. The other models come from free asset
+// packs (see README.md): they are downloaded at pinned revisions, trimmed to the parts the board
+// uses, compressed (meshopt) and cached in node_modules/.cache. The dwarves' clips leave their
+// model, whose format needs more room to describe them than they take, and become recordings (see
+// anim/recording.js).
 //
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
 // markup and styles go into the script. The script, the models and the clips are compressed

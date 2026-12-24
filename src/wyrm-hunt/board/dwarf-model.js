@@ -21,7 +21,7 @@ export const DETAILS = {
     skin: { repeat: 5, bump: 0.3, shade: 0.25, rough: 0.62, metal: 0 },
     steel: { repeat: 3.6, bump: 0.25, shade: 0.55, rough: 0.48, metal: 0.65 },
     leather: { repeat: 4.5, bump: 0.4, shade: 0.5, rough: 0.68, metal: 0 },
-    mail: { repeat: 8, bump: 0.8, shade: 0.95, rough: 0.5, metal: 0.55 },
+    mail: { repeat: 8, bump: 0.7, shade: 0.8, rough: 0.5, metal: 0.55 },
     cloth: { repeat: 11, bump: 0.2, shade: 0.4, rough: 0.95, metal: 0 },
     hair: { repeat: 7, bump: 0.7, shade: 0.75, rough: 0.8, metal: 0 },
     wood: { repeat: 3, bump: 0.6, shade: 0.6, rough: 0.75, metal: 0 },
@@ -200,8 +200,10 @@ vec3 dUp = dFdy(-vViewPosition);
 vec3 dAcross = cross(dUp, normal);
 vec3 dAlong = cross(normal, dRight);
 float dSize = dot(dRight, dAcross) * faceDirection;
-float dBump = DETAIL_BUMP[dKind] * 0.012;
-normal = normalize(abs(dSize) * normal - sign(dSize) * dBump * (dFdx(dHeight) * dAcross + dFdy(dHeight) * dAlong));`,
+vec3 dTilt = sign(dSize) * DETAIL_BUMP[dKind] * 0.012 * (dFdx(dHeight) * dAcross + dFdy(dHeight) * dAlong);
+// never by more than a half: in a fold seen nearly edge on, the rates are only noise
+dTilt *= min(1.0, 0.5 * abs(dSize) / max(length(dTilt), 1e-12));
+normal = normalize(abs(dSize) * normal - dTilt);`,
             );
     }
 }

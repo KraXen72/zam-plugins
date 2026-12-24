@@ -10,7 +10,7 @@ const HAIR = { kind: "hair", colour: rgb("#4c3423") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#634732") };
 const TUNIC = { kind: "cloth", colour: mottled(rgb("#5b5f55"), 0.12) };
 const MAIL = { kind: "mail", colour: rgb("#8b8d90") };
-const LEATHER = { kind: "leather", colour: mottled(rgb("#5a3a24"), 0.15) };
+const LEATHER = { kind: "leather", colour: mottled(rgb("#5a3a24")) };
 const SOLE = { kind: "leather", colour: rgb("#241a13") };
 const STEEL = { kind: "steel", colour: mottled(rgb("#70757c"), 0.15) };
 const WORN = rgb("#b9bdc2");
@@ -18,9 +18,9 @@ const BRASS = { kind: "steel", colour: rgb("#a07a3a") };
 const WOOD = { kind: "wood", colour: rgb("#4e3724") };
 const FUR = { kind: "hair", colour: rgb("#6f665a") };
 
-/** Above 0 on the part of an arm that lies more than `from` from his middle, and below 0 on the rest of him: his belly is as wide as a sleeve is short. */
-const armFrom = (from) => (p) => Math.min(Math.abs(p[0]) - from, p[1] - 0.9);
-const sleeve = armFrom(0.29);
+/** Above 0 on the part of the arms that lies more than `from` from his middle, below 0 on the rest of him. */
+const armFrom = (from) => (p) => Math.abs(p[0]) - from;
+const sleeve = armFrom(0.33);
 const glove = armFrom(0.46);
 
 export default function plain() {
@@ -31,20 +31,20 @@ export default function plain() {
         // drawn in under the bracers
         press: (p) => 0.014 * smoothstep(0.47, 0.52, Math.abs(p[0])) * smoothstep(0.71, 0.67, Math.abs(p[0])),
     });
-    dwarf.addLegs({ paint: () => LEATHER, top: 0.4 });
+    dwarf.addLegs({ paint: () => LEATHER, top: 0.35 });
     dwarf.addBoots({ paint: LEATHER, sole: SOLE });
     dwarf.addHands({ paint: SKIN });
     dwarf.addHead({ paint: SKIN });
-    dwarf.addBeard({ paint: HAIR, tones: [HAIR, HAIR_LIGHT] });
+    dwarf.addBeard({ paint: HAIR, tones: [HAIR, HAIR_LIGHT], end: 0.66, lift: 0.035 });
 
     // cloth: a gathered skirt with a torn hem
     dwarf.addSkirt({ paint: TUNIC });
     // plates: a belt with its buckle, shoulders, bracers
     const [low, high] = [[0, 0.5, 0], [0, 0.7, 0]];
-    dwarf.plate(wrap(dwarf.torso, high, low, { rows: [0.3, 0.72], angles: allRound(22), lift: 0.022 }), LEATHER, { closed: true, both: false, thickness: 0.024 });
-    const front = surfaceFrom(dwarf.torso, [0, 0.598, 0], [0, 0, 1], 0.036);
+    dwarf.plate(wrap(dwarf.torso, high, low, { rows: [0.3, 0.72], angles: allRound(22), lift: 0.036 }), LEATHER, { closed: true, both: false, thickness: 0.036 });
+    const front = surfaceFrom(dwarf.torso, [0, 0.598, 0], [0, 0, 1], 0.048);
     dwarf.block(front, [0.055, 0.05, 0.012], BRASS, { both: false });
-    dwarf.rivets([0.6, 1.0, 1.4].map((a) => surfaceFrom(dwarf.torso, [0, 0.602, 0], [Math.sin(a), 0, Math.cos(a)], 0.022)), 0.011, BRASS, { field: (p) => dwarf.torso(p) - 0.018 });
+    dwarf.rivets([0.6, 1.0, 1.4].map((a) => surfaceFrom(dwarf.torso, [0, 0.602, 0], [Math.sin(a), 0, Math.cos(a)], 0.036)), 0.011, BRASS, { field: (p) => dwarf.torso(p) - 0.032 });
     dwarf.addPauldrons({ paint: STEEL, rim: WORN });
     dwarf.plate(wrap(dwarf.torso, joint["lowerarm.l"], joint["wrist.l"], { rows: [0.2, 0.55, 0.85], angles: spread(-1.9, 1.9, 7), zero: [0, 1, 0], lift: 0.014 }), STEEL, { rim: WORN });
     dwarf.plate(wrap(dwarf.head, [0, 1.5, -0.01], [0, 1.6, -0.01], { rows: [0.62, 0.3], angles: allRound(14), lift: 0.012 }), LEATHER, { closed: true, both: false, weights: rigid("head") });

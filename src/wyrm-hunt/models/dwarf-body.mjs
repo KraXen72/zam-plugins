@@ -226,9 +226,9 @@ const bootWeights = (p) => {
 
 /* ---- the body ------------------------------------------------------------------------------------- */
 
-/** The colour of `paint` a little lighter and darker in soft patches, so a large surface does not look dipped. */
-export function mottled(colour, strength = 0.25, size = 0.11) {
-    return (p) => scale(colour, 1 + strength * (Math.sin(p[0] / size + 1.3 * Math.sin(p[1] / size)) * Math.sin(p[1] / size * 1.3 + p[2] / size) ));
+/** For a paint: `colour`, a little lighter and darker in soft patches of about `size`, so a large surface does not look dipped. */
+export function mottled(colour, strength = 0.15, size = 0.11) {
+    return ([x, y, z]) => scale(colour, 1 + strength * Math.sin(x / size + 1.3 * Math.sin(y / size)) * Math.sin((1.3 * y + z) / size));
 }
 
 export class DwarfBody extends Sculpture {
@@ -245,7 +245,7 @@ export class DwarfBody extends Sculpture {
         this.weapons = {};
     }
 
-    /** Torso, neck and arms. `paint(p)` may answer by region: an arm starts at |x| = 0.3. `cuts` and `press` as for skin. */
+    /** Torso, neck and arms. `paint(p)` may answer by region: a sleeve can start at |x| = 0.33 (times `bulk`), clear of his sides. `cuts` and `press` as for skin. */
     addTorso({ paint, triangles = 850, cuts, press }) {
         const reach = 0.36 + 0.08 * this.bulk;
         this.skin(this.torso, { min: [-0.74, 0.38, -reach], max: [0.74, 1.3, reach], cell: 0.013, triangles, paint, cuts, press });
@@ -272,7 +272,7 @@ export class DwarfBody extends Sculpture {
 
     /**
      * The bare head with its ears and eyes. A helmet that covers most of it wants few triangles.
-     * `skin` is its paint, `iris` the colour of the eyes.
+     * `iris` is the colour of the eyes; without `eyes` their sockets stay empty.
      */
     addHead({ paint, triangles = 640, iris = rgb("#5a6a70"), eyes = true }) {
         this.skin(this.head, { min: [-0.22, 1.2, -0.22], max: [0.22, 1.69, 0.28], cell: 0.009, triangles, paint: () => paint, weights: rigid("head") });
@@ -304,8 +304,7 @@ export class DwarfBody extends Sculpture {
     /**
      * A beard from the cheeks to `end`, lying `lift` above what it hangs over (armour, say), `width`
      * times as wide as the plain one. Two rows of `locks` locks of hair each, in the paints `tones`,
-     * break up its outline;
-     * `moustache` and `brows` can be left out.
+     * break up its outline; `moustache` and `brows` can be left out.
      */
     addBeard({ paint, tones = [paint], end = 0.62, width = 1, lift = 0.015, triangles = 340, locks = 9, moustache = true, brows = true, seed = 3 }) {
         /** The middle of the beard's back at height `y`: on his chest. */
@@ -355,11 +354,15 @@ export class DwarfBody extends Sculpture {
             }
         if (moustache)
             for (const side of [1, -1]) {
-                const sweep = (dx, dy, dz) => [side * dx * width, dy, dz];
+                // it lies on the beard, not in front of it
+                const sweep = (dx, dy, dz) => {
+                    const x = side * dx * width;
+                    return [x, dy, Math.min(dz, surfaceFrom(beard, [x, dy, 0.1], [0, 0, 1], 0.01)[2])];
+                };
                 lay([sweep(0.006, 1.362, 0.2), sweep(0.05, 1.355, 0.2), sweep(0.098, 1.31, 0.188), sweep(0.125, 1.235, 0.205), sweep(0.128, 1.17, 0.225)], 0.034, 0.024, tones[0]);
                 lay([sweep(0.012, 1.355, 0.195), sweep(0.045, 1.33, 0.212), sweep(0.07, 1.27, 0.222), sweep(0.075, 1.19, 0.245)], 0.03, 0.022, tones[tones.length - 1]);
             }
-        if (brows) this.lock([[0.01, 1.459, 0.196], [0.052, 1.475, 0.188], [0.1, 1.476, 0.156], [0.137, 1.45, 0.12]], 0.022, 0.018, tones[0], { up: [0, 0, 1], weights: rigid("head") });
+        if (brows) this.lock([[0.01, 1.459, 0.196], [0.052, 1.475, 0.188], [0.092, 1.477, 0.162], [0.12, 1.462, 0.139]], 0.022, 0.018, tones[0], { up: [0, 0, 1], weights: rigid("head") });
     }
 
     /**
@@ -368,7 +371,7 @@ export class DwarfBody extends Sculpture {
      * stands out at the hem, `folds` how deep it is gathered, and `torn` how ragged its hem is. The
      * knees are at 0.29: below that a skirt needs a slit in front, or they come through as he runs.
      */
-    addSkirt({ top = 0.58, hem = 0.3, from = 0, to = 2 * Math.PI, columns = 30, rows = 5, flare = 0.09, folds = 0.016, torn = 0.05, lift = 0.02, seed = 1, paint, both = false, ...options }) {
+    addSkirt({ top = 0.58, hem = 0.3, from = 0, to = 2 * Math.PI, columns = 30, rows = 5, flare = 0.09, folds = 0.016, torn = 0.05, lift = 0.012, seed = 1, paint, both = false, ...options }) {
         const closed = to - from > 6.28;
         const random = seededRandom(seed);
         const angles = Array.from({ length: columns }, (_, c) => lerp(from, to, c / (closed ? columns : columns - 1)));
@@ -404,7 +407,9 @@ export class DwarfBody extends Sculpture {
                     // each plate stands off a little at its lower edge, over the next one
                     // and draws in to the body at its front and back
                     const k = shrink + 0.055 * t - 0.07 * (turn / spreadOut) ** 4;
-                    return add(scale(centre, 1), [size[0] * k * Math.sin(tilt) + i * 0.018, size[1] * k * Math.cos(tilt) * Math.cos(turn), size[2] * k * Math.cos(tilt) * Math.sin(turn)].map((x, axis) => (axis === 0 ? x * Math.max(1, this.bulk) : x)));
+                    // outwards the dome stays as wide as the arm that comes out of it
+                    const round = tilt > 0 ? Math.cos(tilt) ** 0.3 : Math.cos(tilt);
+                    return add(scale(centre, 1), [size[0] * k * Math.sin(tilt) + i * 0.018, size[1] * k * round * Math.cos(turn), size[2] * k * round * Math.sin(turn)].map((x, axis) => (axis === 0 ? x * Math.max(1, this.bulk) : x)));
                 });
             });
             const arm = lerp(0.5, 0.85, i / Math.max(1, layers - 1));
