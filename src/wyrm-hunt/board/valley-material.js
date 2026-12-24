@@ -239,8 +239,9 @@ diffuseColor.rgb = paint * open;
 const SHINE_GROUND = /* glsl */ `
 // cinders still glow deep in the charcoal, and each gust fans them
 if ( vBurnt > 0.01 && cinders > 0.0 ) {
-	float bed = smoothstep( 0.45, 1.0, burnt ) * smoothstep( 0.52, 0.72, texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
-	totalEmissiveRadiance += vec3( 1.0, 0.16, 0.02 ) * bed * cinders * ( 0.12 + 0.6 * gustAt( vAt.xz ) );
+	float bed = smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
+	bed *= 0.45 + 0.8 * gustAt( vAt.xz );
+	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.7, 0.5, 0.07 ), bed );
 }
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );

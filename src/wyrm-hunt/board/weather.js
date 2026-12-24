@@ -135,10 +135,10 @@ void main() {
 	float along = position.x * size.x;
 	vec2 at = middle + downwind * along + crosswind * ( position.y * size.y + 0.22 * sin( along * 1.7 - windTime * 0.7 + lot.x * 40.0 ) );
 	vec3 ground = landAt( at );
-	float arch = 1.0 - position.y * position.y;
+	float arch = pow( 1.0 - position.y * position.y, 2.0 );
 	vOn = position.xy;
 	// the raggedness drifts back through it: the wisp rolls over the ground
-	vRagged = vec2( along * 0.9 - windTime * 0.5, position.y * size.y * 5.0 ) + lot.xw * 60.0;
+	vRagged = vec2( along * 0.9 - windTime * 0.5, position.y * size.y * 4.0 + 0.5 * along ) + lot.xw * 60.0;
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
 		* ( 0.35 + 0.65 * gustAt( middle ) )
 		* mix( 0.45, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
@@ -159,15 +159,16 @@ float noise( vec2 p ) {
 }
 void main() {
 	float edge = ( 1.0 - vOn.x * vOn.x ) * ( 1.0 - vOn.y * vOn.y );
-	float ragged = 0.65 * noise( vRagged ) + 0.35 * noise( vRagged * vec2( 2.3, 2.7 ) + 7.0 );
-	float dust = smoothstep( 0.32, 0.85, ragged ) * edge * edge * vThick;
-	gl_FragColor = vec4( mix( earth, mistColour, 0.45 ), 0.42 * dust );
+	float ragged = 0.55 * noise( vRagged ) + 0.3 * noise( vRagged * vec2( 2.3, 2.7 ) + 7.0 ) + 0.15 * noise( vRagged * vec2( 5.1, 6.3 ) + 3.0 );
+	// its edges fray first
+	float dust = smoothstep( 0.0, 0.45, ragged - 0.62 + 0.45 * edge ) * smoothstep( 0.0, 0.5, edge ) * vThick;
+	gl_FragColor = vec4( mix( earth, mistColour, 0.45 ), 0.6 * dust );
 }`,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
     });
-    return weatherMesh(copies(WISPS, 12, 2, 501), material);
+    return weatherMesh(copies(WISPS, 14, 4, 501), material);
 }
 
 /* ---- embers ------------------------------------------------------------------------------------- */
@@ -207,7 +208,7 @@ void main() {
 	vec4 seen = viewMatrix * vec4( place, 1.0 );
 	vec2 flight = ( viewMatrix * vec4( downwind.x, 0.9 * exp( - 1.9 * age ), downwind.y, 0.0 ) ).xy;
 	flight = normalize( flight + 0.0001 );
-	float size = mix( 0.05, 0.085, own.y ) * ( 1.0 - 0.45 * age ) * step( 0.001, vHeat );
+	float size = mix( 0.04, 0.07, own.y ) * ( 1.0 - 0.45 * age ) * step( 0.001, vHeat );
 	seen.xy += size * ( 1.5 * position.x * flight + position.y * vec2( - flight.y, flight.x ) );
 	gl_Position = projectionMatrix * seen;
 }`,
