@@ -1,0 +1,186 @@
+// Pictures and measurements of how the game looks, from fixed cameras in fixed situations, so that
+// those of two builds compare.
+//
+//   node src/wyrm-hunt/look.mjs dwarves    each dwarf close up from all sides, his face, and the pose he was modelled in
+//   node src/wyrm-hunt/look.mjs dragon     the dragon from four sides, on watch and in the air
+//   node src/wyrm-hunt/look.mjs outlines   the dwarves as black outlines 20 pixels tall, shuffled, and who is who (outlines.json)
+//   node src/wyrm-hunt/look.mjs game       the game on a desktop and a phone in both themes, and each dwarf turned three ways at that distance
+//   node src/wyrm-hunt/look.mjs cards      the card pictures
+//   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone
+//   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
+//   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
+//   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
+//   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
+//
+// Several of the first eight can run at once: look.mjs dwarves game measure.
+//
+// env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
+//                         for compare "compare"); so are the folders that compare takes,
+//     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
+//     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, the
+//                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
+//
+// The widget must be built first (pnpm build:wyrm-hunt).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { writePage } from "./anim/run.mjs";
+import { launchBrowser } from "./browser.mjs";
+import { openScene, root, saveArtSheet, serveWidget } from "./jig.mjs";
+import { compare } from "./look/compare.mjs";
+import { COUNTS, counts } from "./look/counts.mjs";
+import { smoke } from "./look/smoke.mjs";
+import { DEVICES, eachStill } from "./look/still.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const looks = join(root, "_artifacts", "look");
+const DWARVES = ["archer", "warden", "netter"];
+/** A figure reads well when it is at least this much lighter or darker than the ground around it (luma, of 100). */
+const CLEAR_DIFFERENCE = 15;
+
+/** The folder a name or a path stands for. */
+const folderOf = (name) => (isAbsolute(name) || /[\\/]/.test(name) ? resolve(name) : join(looks, name));
+
+const save = (out, name, contents) => {
+    writeFileSync(join(out, name), contents);
+    console.log(join(out, name));
+};
+const savePicture = (out, name, dataUrl) => save(out, name, Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
+const saveJson = (out, name, value) => save(out, name, JSON.stringify(value, null, 2) + "\n");
+
+/* ---- the figures by themselves ------------------------------------------------------------------- */
+
+let figuresPage = null;
+/** The page with the figures by themselves (look/figures-page.js), opened once. */
+function openFigures(browser) {
+    figuresPage ??= (async () => {
+        mkdirSync(looks, { recursive: true });
+        const file = await writePage(join(here, "look", "figures-page.js"), join(looks, "figures.html"));
+        const page = await browser.newPage();
+        page.on("pageerror", (e) => console.error("figures: " + e.message));
+        await page.goto(pathToFileURL(file).href);
+        await page.waitForFunction(() => window.figuresReady, null, { timeout: 120000 });
+        return page;
+    })();
+    return figuresPage;
+}
+
+async function dwarves(browser, out) {
+    const page = await openFigures(browser);
+    for (const [i, name] of DWARVES.entries()) {
+        savePicture(out, name + ".png", await page.evaluate((i) => window.dwarfSheet(i, false), i));
+        savePicture(out, name + "-bind.png", await page.evaluate((i) => window.dwarfSheet(i, true), i));
+    }
+}
+
+async function dragon(browser, out) {
+    const page = await openFigures(browser);
+    savePicture(out, "dragon.png", await page.evaluate(() => window.dragonSheet(false)));
+    savePicture(out, "dragon-flying.png", await page.evaluate(() => window.dragonSheet(true)));
+}
+
+async function outlines(browser, out) {
+    const page = await openFigures(browser);
+    const { real, large, key } = await page.evaluate(() => window.outlines(20));
+    savePicture(out, "outlines.png", large);
+    savePicture(out, "outlines-real-size.png", real);
+    saveJson(out, "outlines.json", key);
+}
+
+/* ---- the game --------------------------------------------------------------------------------------- */
+
+const screenshot = async (page, out, name) => {
+    await page.screenshot({ path: join(out, name), animations: "disabled" });
+    console.log(join(out, name));
+};
+
+async function game(browser, out) {
+    await eachStill(browser, async (page, device, theme) => {
+        const name = `game-${device}-${theme}`;
+        await screenshot(page, out, name + ".png");
+        const { real, large } = await page.evaluate(() => window.look.turns(window.wyrmBoard));
+        savePicture(out, name + "-turns.png", large);
+        savePicture(out, name + "-turns-real-size.png", real);
+    });
+}
+
+/** Opens the lobby on `device` and calls `visit(page)`. */
+async function inLobby(browser, device, visit) {
+    const { url, close } = await serveWidget();
+    try {
+        const { context, page } = await openScene(browser, url, { device: DEVICES[device], lobby: true }, "lobby");
+        await page.waitForTimeout(800);
+        await visit(page);
+        await context.close();
+    } finally {
+        close();
+    }
+}
+
+async function lobby(browser, out) {
+    for (const device of Object.keys(DEVICES)) await inLobby(browser, device, (page) => screenshot(page, out, `lobby-${device}.png`));
+}
+
+async function cards(browser, out) {
+    await inLobby(browser, "desktop", async (page) => {
+        const art = await page.evaluate(() => ({ ...window.wyrmBoard.art }));
+        for (const [kind, picture] of Object.entries(art)) savePicture(out, `card-${kind}.jpg`, picture);
+        await saveArtSheet(page, join(out, "cards.png"));
+        console.log(join(out, "cards.png"));
+    });
+}
+
+/* ---- measuring --------------------------------------------------------------------------------------- */
+
+const percent = (share) => (share * 100).toFixed(0) + "%";
+
+async function measure(browser, out) {
+    const figures = await (await openFigures(browser)).evaluate(() => window.measureFigures());
+    const board = {};
+    const luma = {};
+    await eachStill(browser, async (page, device, theme) => {
+        board[device] ??= await page.evaluate(() => window.look.frameCost(window.wyrmBoard));
+        luma[`${device} ${theme}`] = await page.evaluate(() => window.look.luma(window.wyrmBoard));
+    });
+
+    for (const [name, d] of Object.entries(figures.dwarves))
+        console.log(
+            `${name}: ${d.heads.toFixed(1)} heads tall (chin at ${d.chin.toFixed(2)}, top at ${d.top.toFixed(2)}, headgear included), shoulders ${d.shoulders.toFixed(2)} of his height, ` +
+                `head ${percent(d.headShare.withoutGear)} of the figure from the game's camera (${percent(d.headShare.withGear)} with what he carries), ` +
+                `${d.triangles} triangles, ${d.draws} draws, ${d.skeletons} skeleton${d.skeletons === 1 ? "" : "s"}`,
+        );
+    console.log(`Dragon: ${figures.dragon.triangles} triangles, ${figures.dragon.draws} draws`);
+    for (const [device, cost] of Object.entries(board)) console.log(`the board standing still, ${device}: ${cost.triangles} triangles, ${cost.draws} draws`);
+    for (const [screen, all] of Object.entries(luma)) {
+        const parts = Object.entries(all).map(([name, l]) => `${name} ${l.figure} on ${l.ground} (${l.difference > 0 ? "+" : ""}${l.difference}${Math.abs(l.difference) < CLEAR_DIFFERENCE ? ", UNCLEAR" : ""})`);
+        console.log(`luma, ${screen}: ${parts.join(", ")}`);
+    }
+    saveJson(out, "measure.json", { ...figures, board, luma });
+}
+
+/* ---- the command line --------------------------------------------------------------------------------- */
+
+const COMMANDS = { dwarves, dragon, outlines, game, cards, lobby, measure, smoke };
+const [first, ...rest] = process.argv.slice(2);
+const known = [...Object.keys(COMMANDS), "counts", "compare"];
+const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);
+const unknown = wanted.filter((name) => !known.includes(name));
+if (!wanted.length || unknown.length) throw new Error(`${unknown.length ? "no command " + unknown.join(", ") : "name a command"}; there are ${known.join(", ")}`);
+
+const out = folderOf(process.env.OUT || (first === "compare" ? "compare" : "now"));
+mkdirSync(out, { recursive: true });
+if (first === "compare") {
+    if (rest.length !== 2) throw new Error("compare takes two folders");
+    await compare(...rest.map(folderOf), out);
+} else if (first === "counts") {
+    const missing = rest.filter((part) => !COUNTS.includes(part));
+    if (missing.length) throw new Error(`no part ${missing.join(", ")}; there are ${COUNTS.join(", ")}`);
+    await counts(out, rest.length ? rest : COUNTS);
+} else {
+    const browser = await launchBrowser();
+    try {
+        for (const name of wanted) await COMMANDS[name](browser, out);
+    } finally {
+        await browser.close();
+    }
+}

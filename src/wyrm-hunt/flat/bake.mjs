@@ -4,6 +4,8 @@
 //   pnpm flat:wyrm-hunt                  every picture
 //   pnpm flat:wyrm-hunt dragon dwarves   only these (valley, dragon, dwarves, cards)
 //
+// WYRM_GPU=1 draws on the graphics card (see ../browser.mjs).
+//
 // The widget must be built first, and again afterwards to take in the new pictures. Labelled
 // copies of the figures' sheets go to _artifacts/flat/, to look them over, with the pictures as
 // PNGs in _artifacts/flat/lossless/, to compare the AVIFs with.
@@ -12,7 +14,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { DESKTOP, DRAGON, DRAGON_HAND, launch, openScene, root, serveWidget } from "../jig.mjs";
+import { launchBrowser } from "../browser.mjs";
+import { DESKTOP, DRAGON, DRAGON_HAND, openScene, root, serveWidget } from "../jig.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const previewDir = join(root, "_artifacts", "flat");
@@ -30,7 +33,7 @@ function qualityOf(name) {
 async function takePictures(groups) {
     const script = await build({ entryPoints: [join(here, "bake-page.js")], bundle: true, write: false, format: "iife" });
     const { url, close } = await serveWidget();
-    const browser = await launch();
+    const browser = await launchBrowser();
     try {
         const scene = { device: { ...DESKTOP, deviceScaleFactor: 1 }, side: DRAGON, hand: DRAGON_HAND };
         const { page } = await openScene(browser, url, scene, "flat");
