@@ -96,7 +96,8 @@ export const lightMethods = {
     /**
      * A light on the figures alone, from the front and above, where the player looks from: the sun
      * stands behind them, and without it their faces are dark. The pale light behind them draws
-     * their outline. They take it from the scene's environment, which the valley's materials do not see.
+     * their outline. They take it from the scene's environment, which Lambert materials do not see:
+     * whatever belongs to the valley has one of those.
      */
     lightFigures() {
         const sky = new THREE.Mesh(

@@ -71,7 +71,7 @@ export const hexMethods = {
                 pieces.push(g);
             }
         }
-        const rim = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshStandardMaterial({ color: "#b59a6a", roughness: 0.85 }));
+        const rim = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshLambertMaterial({ color: "#b59a6a" }));
         rim.receiveShadow = true;
         this.scene.add(rim);
     },
