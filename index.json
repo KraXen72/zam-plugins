@@ -64,6 +64,14 @@
             "description": "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.",
             "author": "az4521",
             "path": "plugins/moe.crafty.teto-tts"
+        },
+        {
+            "id": "org.zam.community.video-compressor",
+            "name": "Video compressor",
+            "version": "1.0.0",
+            "description": "Shrinks large videos on your device before they upload, so screen recordings send and load faster. Makes H.264 MP4s of up to 1080p at 30 fps.",
+            "author": "KraXen72",
+            "path": "plugins/org.zam.community.video-compressor"
         }
     ],
     "widgets": [

@@ -1,0 +1,19 @@
+{
+  "id": "org.zam.community.video-compressor",
+  "name": "Video compressor",
+  "version": "1.0.0",
+  "description": "Shrinks large videos on your device before they upload, so screen recordings send and load faster. Makes H.264 MP4s of up to 1080p at 30 fps.",
+  "author": "KraXen72",
+  "entry": "main.js",
+  "minAppVersion": "1.69.14",
+  "capabilities": [
+    "messages:send"
+  ],
+  "assets": [
+    {
+      "path": "assets/compress.js",
+      "sha256": "d939ea1d52274fb6f5e721768bf050843fd2505efb361cdd905d21fd9ef34532",
+      "size": 1772743
+    }
+  ]
+}
