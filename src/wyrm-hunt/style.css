@@ -2032,14 +2032,19 @@ button.lrow.pick[aria-pressed="true"] {
     touch-action: none;
 }
 /* the room a card rose from still belongs to it: else it would drop from under a pointer near
-   its lower edge, and rise again, and so on */
-.hand .card.raised::before {
+   its lower edge, and rise again, and so on. It is always there and only stops taps while the
+   card is raised: adding it on every hover would lay the page out each time */
+.hand .card::before {
     content: "";
     position: absolute;
     left: 0;
     right: 0;
     top: 100%;
     height: calc(var(--cw) * 0.4);
+    pointer-events: none;
+}
+.hand .card.raised::before {
+    pointer-events: auto;
 }
 /* a card's back covers its face while it lies face down */
 .card .cover {
