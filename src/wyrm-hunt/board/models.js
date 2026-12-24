@@ -11,8 +11,9 @@ import recorded from "../anim/clips.json";
 import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf } from "./dwarf-model.js";
-import { rotateWorld, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
+import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 import { SUN_AT } from "./palette.js";
+import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
 
 /**
  * Loads every model: the dragon, the dwarves by dwarf index, the clips all three of them play, and
@@ -191,14 +192,14 @@ export const WORN_NET = "worn-net";
  * from his shoulders down to stone weights at his knees, in larger meshes than the net that lands
  * on the dragon (see buildNet), which still show at the board's distance. One mesh, in units of the
  * chest bone. His elbows swing back to z -0.37 between the heights -0.35 and 0.2 when he walks, runs
- * and throws, out to 0.65 on each side, so there it hangs behind that.
+ * and throws, out to 0.65 on each side, so there it hangs behind that. Its morph targets swing it (see
+ * sway.js).
  */
 function addWornNet(bones) {
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
     const MESHES = 5; // meshes across
     const ROPE = 0.014;
     const random = seededRandom(11);
-    const smooth = (t) => t * t * (3 - 2 * t);
 
     // a knot `across` (-1 his right .. 1 his left) and `down` (0 the shoulders .. 1 the hem), round his back
     const knotAt = (across, down) => {
@@ -240,7 +241,19 @@ function addWornNet(bones) {
     }
     rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
-    const worn = new THREE.Mesh(net.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const geometry = net.build();
+    const swings = Object.values(NET_SWINGS).map(() => new Float32Array(net.middles.length * 3));
+    // a rope goes along in one piece all round, or it would get thin
+    net.middles.forEach(({ y, z }, v) => {
+        // the ropes over his shoulders stay where they are
+        const loose = netSwing(Math.max(0, NET_TOP.y - y) * smooth(-z / 0.12));
+        swings[NET_SWINGS.aside][v * 3] = loose;
+        swings[NET_SWINGS.back][v * 3 + 2] = -loose;
+        swings[NET_SWINGS.up][v * 3 + 1] = loose;
+    });
+    geometry.morphAttributes.position = swings.map((ways) => new THREE.BufferAttribute(ways, 3));
+    geometry.morphTargetsRelative = true;
+    const worn = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     worn.name = WORN_NET;
     bones.chest.add(worn);
 }
@@ -250,17 +263,19 @@ const WORN_ROPE = new THREE.Color("#64533b");
 /** Its weights. */
 const STONE = new THREE.Color("#4f4c47");
 
-/** Collects ropes and stones, each in a colour of its own, for one geometry. */
+/** Collects ropes and stones, each in a colour of its own, for one geometry. `middles` has the middle of the rope or the stone at each vertex. */
 function netGeometry() {
-    const [positions, normals, colours, index] = [[], [], [], []];
+    const [positions, normals, colours, index, middles] = [[], [], [], [], []];
     const random = seededRandom(5);
     const up = new THREE.Vector3(0, 1, 0);
-    const vertex = (p, n, { r, g, b }) => {
+    const vertex = (middle, p, n, { r, g, b }) => {
+        middles.push(middle);
         positions.push(p.x, p.y, p.z);
         normals.push(n.x, n.y, n.z);
         colours.push(r, g, b);
     };
     return {
+        middles,
         /** A twisted rope with three sides through `points`, thicker and darker at its ends, where it is knotted. */
         rope(points, radius) {
             const sides = 3;
@@ -275,7 +290,7 @@ function netGeometry() {
                 for (let k = 0; k < sides; k++) {
                     const angle = ((k + i * 0.5) / sides) * Math.PI * 2;
                     const n = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle)).applyQuaternion(turn);
-                    vertex(p.clone().addScaledVector(n, isKnot ? radius * 1.5 : radius), n, colour);
+                    vertex(p, p.clone().addScaledVector(n, isKnot ? radius * 1.5 : radius), n, colour);
                 }
             });
             for (let i = 0; i < last; i++)
@@ -293,7 +308,7 @@ function netGeometry() {
             const squash = new THREE.Vector3(1, 0.8 + 0.4 * random(), 0.75 + 0.2 * random());
             for (let i = 0; i < position.count; i++) {
                 index.push(positions.length / 3);
-                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
+                vertex(centre, new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
             }
         },
         build() {

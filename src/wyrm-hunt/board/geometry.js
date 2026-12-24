@@ -83,12 +83,21 @@ export function steer(turning, current, target, time, dt) {
     return current + (off + pull) * decay - off;
 }
 
-/** The bone with the most weight on vertex `v` of a skinned mesh. */
+/** The bones that a dwarf's beard and the skirts of his coat swing from (see sway.js). */
+const SWINGING = new Set(["beard", "skirt"]);
+
+/** The bone with the most weight on vertex `v` of a skinned mesh. What swings from a bone of its own belongs to the one that carries it. */
 export function strongestBone(mesh, v) {
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    let best = 0;
-    for (let c = 1; c < 4; c++) if (skinWeight.getComponent(v, c) > skinWeight.getComponent(v, best)) best = c;
-    return mesh.skeleton.bones[skinIndex.getComponent(v, best)];
+    const shares = new Map();
+    let best = null;
+    for (let c = 0; c < 4; c++) {
+        const own = mesh.skeleton.bones[skinIndex.getComponent(v, c)];
+        const bone = SWINGING.has(own.name) ? own.parent : own;
+        shares.set(bone, (shares.get(bone) || 0) + skinWeight.getComponent(v, c));
+    }
+    for (const [bone, share] of shares) if (!best || share > shares.get(best)) best = bone;
+    return best;
 }
 
 // these run for several bones in every frame: they allocate nothing

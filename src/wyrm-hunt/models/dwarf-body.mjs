@@ -22,8 +22,15 @@ export * from "./field.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const skeleton = JSON.parse(readFileSync(join(here, "dwarf-body-skeleton.json"), "utf8"));
+/** KayKit's bones, and two of our own that no clip moves: what hangs from them swings along with him on the board (../board/sway.js). */
+const BONES = [
+    ...skeleton.bones,
+    // under his chin, where the beard leaves his face, and in the middle of his belt
+    { name: "beard", parent: "chest", at: [0, 1.2, 0.14], turn: [0, 0, 0, 1] },
+    { name: "skirt", parent: "hips", at: [0, 0.6, 0], turn: [0, 0, 0, 1] },
+];
 /** Where each bone begins in the bind pose. */
-export const joint = Object.fromEntries(skeleton.bones.map((b) => [b.name, b.at]));
+export const joint = Object.fromEntries(BONES.map((b) => [b.name, b.at]));
 
 /** The most triangles a dwarf may have with his weapons. On the board he has 7,000 with all that is added there: 240 for his base, and for the Netter his net (see addWornNet in ../board/models.js), which this does not count. */
 export const MOST_TRIANGLES = 6700;
@@ -74,7 +81,8 @@ export function bodyWeights(point) {
 /**
  * The bones that move a point of a skirt or anything that hangs from the belt: as the body under
  * the belt at its top, then the hips, and the leg behind it by just less than half at the hem, so
- * no leg walks through it. At the back that is partly the shin, which swings up when he runs.
+ * no leg walks through it. At the back that is partly the shin, which swings up when he runs. The
+ * share of the hips goes over to the bone it swings from.
  */
 export function skirtWeights(top, hem) {
     return (p) => {
@@ -83,16 +91,17 @@ export function skirtWeights(top, hem) {
         const left = smoothstep(-0.13, 0.13, p[0]);
         const shin = 0.6 * smoothstep(-0.02, -0.2, p[2]) * smoothstep(0.35, 1, down);
         const legs = [["l", left], ["r", 1 - left]].flatMap(([side, w]) => [["upperleg." + side, share * w * (1 - shin)], ["lowerleg." + side, share * w * shin]]);
-        return tidyWeights([...spineWeights([0, p[1], 0]).map(([bone, w]) => [bone, w * (1 - share)]), ...legs]);
+        const loose = smoothstep(0, 1, down);
+        const held = spineWeights([0, p[1], 0]).flatMap(([bone, w]) => (bone === "hips" ? [["hips", w * (1 - loose)], ["skirt", w * loose]] : [[bone, w]]));
+        return tidyWeights([...held.map(([bone, w]) => [bone, w * (1 - share)]), ...legs]);
     };
 }
 
-/** The bones that move a point of the beard: his head down to the chin, below that the chest, which it lies on. */
+/** The bones that move a point of the beard: his head down to the chin, below that the chest, which it lies on, and more and more the bone it swings from. */
 export function beardWeights(p) {
     const onHead = smoothstep(1.2, 1.32, p[1]);
-    // lower down it bends with the belly, but never hangs from the hips
-    const spine = 0.45 * smoothstep(0.95, 0.75, p[1]);
-    return tidyWeights([["head", onHead], ["chest", (1 - onHead) * (1 - spine)], ["spine", (1 - onHead) * spine]]);
+    const loose = smoothstep(1.2, 0.95, p[1]);
+    return tidyWeights([["head", onHead], ["chest", (1 - onHead) * (1 - loose)], ["beard", (1 - onHead) * loose]]);
 }
 
 /** Always `bone`. */
@@ -487,7 +496,7 @@ function addSkeleton(doc, buffer) {
     const world = {};
     const inverses = [];
     const skin = doc.createSkin("Dwarf");
-    for (const { name, parent, at, turn } of skeleton.bones) {
+    for (const { name, parent, at, turn } of BONES) {
         const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion(...turn).normalize(), new THREE.Vector3(1, 1, 1));
         world[name] = m;
         const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
@@ -497,7 +506,7 @@ function addSkeleton(doc, buffer) {
         skin.addJoint(nodes[name]);
         inverses.push(...m.clone().invert().elements);
     }
-    const root = nodes[skeleton.bones[0].name];
+    const root = nodes[BONES[0].name];
     skin.setInverseBindMatrices(doc.createAccessor().setType("MAT4").setArray(new Float32Array(inverses)).setBuffer(buffer)).setSkeleton(root);
     return { skin, root, nodes };
 }
@@ -512,7 +521,7 @@ function primitive(doc, buffer, { position, normal, colour, weights, indices }, 
         .setAttribute("NORMAL", accessor("VEC3", normal))
         .setAttribute("COLOR_0", accessor("VEC4", colour));
     if (!weights) return out;
-    const index = Object.fromEntries(skeleton.bones.map((b, i) => [b.name, i]));
+    const index = Object.fromEntries(BONES.map((b, i) => [b.name, i]));
     const joints = new Uint8Array(weights.length * 4);
     const shares = new Float32Array(weights.length * 4);
     weights.forEach((list, v) =>
