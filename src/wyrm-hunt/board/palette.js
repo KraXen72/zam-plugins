@@ -35,8 +35,8 @@ export const VALLEY = {
  *   dwarves, dragon    the strength of the light on the figures alone
  */
 export const MOODS = {
-    dark: { zenith: "#1d262f", horizon: "#5d6a75", mist: "#5c6a76", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 1.25, dragon: 1.62 },
-    light: { zenith: "#4d5b69", horizon: "#a3adb4", mist: "#a3aeb7", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.55, dragon: 2.04 },
+    dark: { zenith: "#1d262f", horizon: "#5d6a75", mist: "#5c6a76", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 1.05, dragon: 1.4 },
+    light: { zenith: "#4d5b69", horizon: "#a3adb4", mist: "#a3aeb7", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.28, dragon: 1.64 },
 };
 
 /** The skies behind the card pictures, from top to bottom: smoke behind the dragon, storm clouds behind the dwarves. */
