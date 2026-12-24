@@ -198,11 +198,11 @@ function addFace(dwarf) {
     for (const [x, top, low, thick, turns, both] of [[0, 1.0, 0.62, 0.044, 6, false], [0.074, 1.03, 0.69, 0.039, 5, true], [0.135, 1.09, 0.81, 0.035, 4, true]]) {
         const points = spread(top, low, turns * 2 + 1).map((y, i) => {
             const [, , z] = surfaceFrom(dwarf.beard, [x * 0.72, Math.max(y, 0.8), 0.14], [0, 0, 1], thick * 0.3);
-            const under = thick * [2, 1.3, 0.6][i] || 0;
+            const under = thick * [2.4, 1.7, 0.9, 0.3][i] || 0;
             return [x * lerp(0.92, 1.12, smoothstep(top, low, y)), y, Math.max(z, onTrunk(0, y, 0.04 + thick)[2] - 1.2 * x * x) - under];
         });
         // each swings in one piece: bent between his chest and his belly it would crumple
-        addPlait(dwarf, points, thick, x === 0.074 ? HAIR : HAIR_LIGHT, x === 0.074 ? BONE : CORD, { both, weights: beardWeights([x, 0.82, 0.3]) });
+        addPlait(dwarf, points, thick, HAIR, x === 0.074 ? BONE : CORD, { both, weights: beardWeights([x, 0.82, 0.3]) });
     }
 }
 
@@ -213,35 +213,35 @@ function addPlait(dwarf, points, radius, paint, tie, options) {
     const ahead = normalize(sub(end, points[last - 1]));
     /** The side a strand lies over at point `i`: 1 or -1, and 0 between two turns. */
     const over = (i) => [0, 1, 0, -1][i % 4];
-    const waved = points.map((p, i) => add(p, [over(i) * radius * 0.26, 0, 0]));
-    const swell = (t) => radius * (over(Math.round(t * last)) ? 1.03 : 0.82) * lerp(1.08, 0.66, t);
+    const waved = points.map((p, i) => add(p, [over(i) * radius * 0.2, 0, 0]));
+    const swell = (t) => radius * (over(Math.round(t * last)) ? 1 : 0.88) * lerp(1.05, 0.72, t);
     // the strand that goes under is dark on the one side of the gap, so the strands look slanted
     const strands = {
         ...paint,
         colour: (p) => {
             const i = waved.reduce((best, q, i) => (Math.hypot(...sub(p, q)) < Math.hypot(...sub(p, waved[best])) ? i : best), 0);
             const side = Math.sign(p[0] - waved[i][0]) || 1;
-            return scale(paint.colour(p), over(i) ? (side === over(i) ? 1.12 : 0.7) : side === over(i + 1) ? 0.8 : 0.32);
+            return scale(paint.colour(p), over(i) ? (side === over(i) ? 1.1 : 0.55) : side === over(i + 1) ? 0.75 : 0.25);
         },
     };
     dwarf.tube(waved, swell, strands, { sides: 5, squash: [1, 0.82], up: [0, 0, 1], blunt: true, crease: 1.3, ...options });
     const at = (d) => add(end, scale(ahead, d * radius));
     dwarf.tube([at(-0.35), at(0.4)], () => radius * 0.72, tie, { sides: 6, up: [0, 0, 1], blunt: true, ...options });
-    dwarf.tube([at(0.3), at(1.2), at(2.7)], (t) => radius * (t < 0.2 ? 0.5 : 0.78), paint, { sides: 5, up: [0, 0, 1], ...options });
+    dwarf.tube([at(0.3), at(1.1), at(2.2)], (t) => radius * (t < 0.2 ? 0.5 : 0.85), HAIR_DARK, { sides: 5, up: [0, 0, 1], ...options });
 }
 
 /** The hood: arches from the rim round his face to a seam behind, the tallest drawn up into the point. */
 function addHood(dwarf) {
     const random = seededRandom(31);
-    /** An arch of points from his left shoulder over his head to the right one. `pointed` runs from 0, round, to 1; `aside` moves its top to his left. */
-    const arch = ({ top, z, wide, side, sideZ, foot, footWide, footZ, pointed = 0, aside = 0 }) =>
+    /** An arch of points from his left shoulder over his head to the right one. `pointed` runs from 0, round, to 1; `aside` moves its top to his left. A small `fall` keeps the top alone out where `z` says. */
+    const arch = ({ top, z, wide, side, sideZ, foot, footWide, footZ, pointed = 0, aside = 0, fall = 2 }) =>
         spread(1, -1, 15).map((s, k) => {
             const u = Math.abs(s);
             const wrinkle = wide && 0.011 * Math.sin(k * 2.3 + z * 40);
             if (u <= 0.5) {
                 const q = (u / 0.5) * (Math.PI / 2);
                 const down = lerp(1 - Math.cos(q), Math.sin(q), pointed);
-                return [Math.sign(s) * wide * Math.sin(q) + aside * (1 - Math.sin(q)) ** 2, top - (top - side) * down, lerp(z, sideZ, Math.sin(q) ** 2) + wrinkle];
+                return [Math.sign(s) * wide * Math.sin(q) + aside * (1 - Math.sin(q)) ** 2, top - (top - side) * down, lerp(z, sideZ, Math.sin(q) ** fall) + wrinkle];
             }
             const t = (u - 0.5) / 0.5;
             return [Math.sign(s) * (lerp(wide, footWide, t ** 1.4) + wrinkle), lerp(side, foot, t), lerp(sideZ, footZ, t)];
@@ -252,16 +252,18 @@ function addHood(dwarf) {
         { top: 1.55, z: 0.25, wide: 0.182, side: 1.42, sideZ: 0.165, foot: 1.2, footWide: 0.195, footZ: 0.165, pointed: 0.12 },
         { top: 1.58, z: 0.27, wide: 0.206, side: 1.42, sideZ: 0.17, foot: 1.19, footWide: 0.224, footZ: 0.15, pointed: 0.2 },
         { top: 1.68, z: 0.165, wide: 0.222, side: 1.44, sideZ: 0.07, foot: 1.185, footWide: 0.26, footZ: 0.06, pointed: 0.2 },
-        { top: 1.775, z: 0.03, wide: 0.226, side: 1.45, sideZ: -0.03, foot: 1.185, footWide: 0.275, footZ: -0.04, pointed: 0.4 },
-        // the point stands over his crown, and its end has slumped back and to one side
-        { top: 1.87, z: -0.09, wide: 0.212, side: 1.46, sideZ: -0.115, foot: 1.185, footWide: 0.262, footZ: -0.14, pointed: 0.7, aside: 0.012 },
-        { top: 1.735, z: -0.4, wide: 0.172, side: 1.44, sideZ: -0.18, foot: 1.18, footWide: 0.2, footZ: -0.22, pointed: 0.55, aside: 0.09 },
-        { top: 1.61, z: -0.235, wide: 0.1, side: 1.4, sideZ: -0.222, foot: 1.17, footWide: 0.11, footZ: -0.275, pointed: 0.5 },
-        { top: 1.56, z: -0.235, wide: 0, side: 1.38, sideZ: -0.232, foot: 1.17, footWide: 0, footZ: -0.29 },
+        { top: 1.765, z: 0.03, wide: 0.226, side: 1.45, sideZ: -0.03, foot: 1.185, footWide: 0.275, footZ: -0.04, pointed: 0.4 },
+        { top: 1.83, z: -0.1, wide: 0.212, side: 1.46, sideZ: -0.115, foot: 1.185, footWide: 0.262, footZ: -0.14, pointed: 0.6, aside: 0.01 },
+        // the point leans back and to one side
+        { top: 1.865, z: -0.4, wide: 0.172, side: 1.44, sideZ: -0.17, foot: 1.18, footWide: 0.2, footZ: -0.22, pointed: 0.8, aside: 0.075, fall: 0.5 },
+        { top: 1.66, z: -0.215, wide: 0.1, side: 1.4, sideZ: -0.215, foot: 1.17, footWide: 0.11, footZ: -0.275, pointed: 0.5, aside: 0.015 },
+        { top: 1.57, z: -0.235, wide: 0, side: 1.38, sideZ: -0.232, foot: 1.17, footWide: 0, footZ: -0.29 },
     ].map(arch);
     // black with soot over his brow and at its point
-    const worn = (p) => mix(HOOD.colour(p), rgb("#2b2621"), 0.6 * Math.max(smoothstep(0.15, 0.26, p[2]), smoothstep(-0.18, -0.32, p[2]) * smoothstep(1.6, 1.8, p[1])));
-    const neck = (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.16, 1.36, p[1]));
+    const worn = (p) => mix(HOOD.colour(p), rgb("#2b2621"), 0.6 * Math.max(smoothstep(0.15, 0.26, p[2]), smoothstep(-0.2, -0.36, p[2]) * smoothstep(1.6, 1.8, p[1])));
+    // low on his chest it bends with the coat under it
+    const lying = (p) => blendWeights(trunkWeights(p), rigid("chest"), smoothstep(1.0, 1.12, p[1]));
+    const neck = (p) => blendWeights(lying(p), rigid("head"), smoothstep(1.16, 1.36, p[1]));
     dwarf.tonedSheet(arches.map((row, i) => ({ row, colour: [() => rgb("#17130f"), toned(HOOD.colour, 0.45)][i] || worn })), "cloth", { both: false, crease: 1.0, weights: neck });
     // fur round the opening, which hangs over his brow
     const rim = arches[2].slice(1, -1).map((p) => ({ p: add(p, [0, 0.004, -0.006]), out: normalize([p[0] * 0.9, 0.35 * (p[1] - 1.42), 0.17]) }));

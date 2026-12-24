@@ -381,7 +381,7 @@ export const WORN_NET = "worn-net";
 function addWornNet(bones) {
     const ROWS = 5; // rows of half meshes from the shoulders down to the hem
     const MESHES = 5; // meshes across
-    const ROPE = 0.0165;
+    const ROPE = 0.014;
     const random = seededRandom(11);
     const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -422,9 +422,9 @@ function addWornNet(bones) {
     // a rope over each shoulder and under his beard holds it
     for (const side of [-1, 1]) {
         const corner = rows[0].at(side < 0 ? 0 : -1);
-        net.rope([corner, ...[[0.24, 0.3, 0], [0.19, 0.2, 0.19], [0.12, 0.05, 0.26]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.3);
+        net.rope([corner, ...[[0.3, 0.278, 0], [0.27, 0.215, 0.15], [0.19, 0.075, 0.262], [0.09, -0.02, 0.25]].map(([x, y, z]) => new THREE.Vector3(side * x, y, z))], ROPE * 1.15);
     }
-    rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random(), STONE));
+    rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random()));
 
     const worn = new THREE.Mesh(net.build(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     worn.name = WORN_NET;
@@ -432,7 +432,7 @@ function addWornNet(bones) {
 }
 
 /** Tarred and muddy, darker than the ropes of the net in the air. */
-const WORN_ROPE = new THREE.Color("#7f6e4a");
+const WORN_ROPE = new THREE.Color("#6e5f41");
 /** Its weights. */
 const STONE = new THREE.Color("#4f4c47");
 
@@ -467,19 +467,19 @@ function netGeometry() {
             for (let i = 0; i < last; i++)
                 for (let k = 0; k < sides; k++) {
                     const [a, b] = [first + i * sides + k, first + i * sides + ((k + 1) % sides)];
-                    index.push(a, b + sides, a + sides, a, b, b + sides);
+                    index.push(a, b, a + sides, b, b + sides, a + sides);
                 }
             const end = first + last * sides;
             index.push(first, first + 2, first + 1, end, end + 1, end + 2);
         },
         /** A rough stone about `radius` large at `centre`. */
-        stone(centre, radius, colour) {
-            const tone = colour.clone().multiplyScalar(0.8 + 0.4 * random());
+        stone(centre, radius) {
+            const colour = STONE.clone().multiplyScalar(0.8 + 0.4 * random());
             const { position, normal } = new THREE.IcosahedronGeometry(radius).attributes;
             const squash = new THREE.Vector3(1, 0.8 + 0.4 * random(), 0.75 + 0.2 * random());
             for (let i = 0; i < position.count; i++) {
                 index.push(positions.length / 3);
-                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), tone);
+                vertex(new THREE.Vector3().fromBufferAttribute(position, i).multiply(squash).add(centre), new THREE.Vector3().fromBufferAttribute(normal, i), colour);
             }
         },
         build() {
