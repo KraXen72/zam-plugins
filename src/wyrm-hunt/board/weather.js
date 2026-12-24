@@ -33,17 +33,17 @@ export const WORLD_EFFECTS = {
     embers: true,
     /** The dragon is ahead: trees and thorns burn, the ground around them is scorched, and the edge of the light turns orange. */
     burning: true,
-    /** Smoke from those fires. */
+    /** Smoke from those fires, so none without them. */
     smoke: true,
     /** The dwarves are ahead: patches of sunlight drift over the edges of the valley, the mist thins and the colours return. */
     clearing: true,
-    /** The shafts of light that fall through the clouds then. */
+    /** The shafts of light that fall on those patches, so none without them. */
     shafts: true,
 };
 
 /** How fast the world follows the game: it covers this share of the way in a second, and no more of the tide than that. After about 4 seconds it has caught up. */
 const FOLLOW = 1.2;
-const FASTEST = 0.55;
+const FASTEST = 0.45;
 
 /** How far the tide must be out before the world shows it, and from where on it shows it in full. */
 const SHOWS_FROM = 0.1;
@@ -144,9 +144,9 @@ export const weatherMethods = {
         w.uniforms.clearing.value = w.effects.clearing ? clearing : 0;
         w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
         w.dust.visible = w.effects.dust && moves;
-        w.embers.visible = w.effects.embers && moves;
-        w.flames.visible = w.effects.burning && burning > 0;
-        w.smoke.visible = w.effects.smoke && burning > 0;
-        w.shafts.visible = w.effects.shafts && clearing > 0;
+        w.embers.visible = w.effects.embers && moves && clearing < 1;
+        w.flames.visible = w.uniforms.burning.value > 0;
+        w.smoke.visible = w.effects.smoke && w.flames.visible;
+        w.shafts.visible = w.effects.shafts && w.uniforms.clearing.value > 0;
     },
 };

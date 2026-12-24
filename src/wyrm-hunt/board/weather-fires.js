@@ -67,8 +67,11 @@ void main() {
 	vec2 up = ( viewMatrix * vec4( rises, 0.0 ) ).xy;
 	// seen from above it is shorter, but it never lies flat
 	float tall = mix( 1.25, 1.95, lot.z ) * ( 0.45 + 0.55 * min( 1.0, length( up ) ) ) * ( 0.25 + 0.75 * caught ) * ( 0.94 + 0.06 * sin( windTime * 5.1 + lot.x * 40.0 ) );
+	// right before the camera it does not fill the picture
+	tall = min( tall, - 0.14 * seen.z );
 	up = normalize( up + vec2( 0.0, 0.001 ) );
 	float wide = mix( 0.5, 0.75, lot.x ) * ( 0.5 + 0.5 * caught ) * step( 0.001, vHeat );
+	wide = min( wide, 0.5 * tall );
 	seen.xy += up * tall * ( vOn.y - 0.12 ) + vec2( up.y, - up.x ) * wide * position.x;
 	gl_Position = projectionMatrix * seen;
 }`,

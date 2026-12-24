@@ -48,8 +48,8 @@ void main() {
 	float across = 1.0 - vOn.x * vOn.x;
 	// thinner rays side by side, which come and go as the clouds move
 	float rays = 0.12 + 1.15 * smoothstep( 0.25, 0.8, 0.65 * noise( vec2( vOn.x * 2.3 + vSeed, windTime * 0.17 + vSeed ) ) + 0.35 * noise( vec2( vOn.x * 6.1 - vSeed, windTime * 0.23 ) ) );
-	float light = across * rays * smoothstep( 0.0, 0.12, vOn.y ) * smoothstep( 1.0, 0.2, vOn.y );
-	gl_FragColor = vec4( sunbeam * vec3( 0.68, 0.62, 0.5 ) * light * vBright, 1.0 );
+	float light = across * across * rays * smoothstep( 0.0, 0.16, vOn.y ) * smoothstep( 1.0, 0.2, vOn.y );
+	gl_FragColor = vec4( sunbeam * vec3( 0.7, 0.63, 0.5 ) * light * vBright, 1.0 );
 }`,
         transparent: true,
         depthWrite: false,
