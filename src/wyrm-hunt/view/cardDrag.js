@@ -5,7 +5,7 @@ import { hoverHex, worldHex } from "../ui/board-view.js";
 import { dropCard, takeCard } from "../ui/choices.js";
 import { picksOfDrop, trackDrag } from "../ui/drag.js";
 import { ui } from "../ui/state.js";
-import { picks } from "../ui/turn.js";
+import { PICKING, picks, turnState } from "../ui/turn.js";
 import { arrowOutline } from "./aimArrow.js";
 import { cardTop, cardWidth, isWheel, releaseWheel } from "./handLayout.js";
 import { followCard } from "./handMotion.js";
@@ -79,10 +79,13 @@ export function setupCardDrag(hand) {
         cancel() {
             end();
             if (ui.dragged !== -1) dropCard(null);
+            else hoverHex(null);
         },
     });
 
     const press = (e) => {
+        // while blocking, discarding or waiting, cards are only tapped
+        if (!PICKING.has(turnState())) return;
         const card = e.target.closest(".card");
         // the squares with a picked card's options are buttons of their own
         if (!card || e.target.closest(".choices")) return;

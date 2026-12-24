@@ -6,8 +6,9 @@ import { ui } from "../ui/state.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
-// of the next card fading out at each edge; `offset` is the index of the leftmost card in full view.
-export const wheel = { offset: 0, drag: null, dragged: false, centred: -1 };
+// of the next card fading out at each edge; `offset` is the index of the leftmost card in full
+// view, and `home` is where it was before a dragged card turned to the middle.
+export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
 const CARD_HEIGHT = 1.4; // of its width, as in style.css
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
@@ -237,15 +238,22 @@ function layoutWheel(cards, w, handWidth) {
 /**
  * A newly picked card turns to the middle of the wheel, so its options stay on screen, and so
  * does the card a block would spend. When the card is put back, the wheel settles inside its
- * ends again.
+ * ends again, and after a drag that came to nothing it turns back to where it was.
  */
 function centreSelected(cards, visible, max) {
     const index = cards.findIndex((c) => c.classList.contains("sel") || c.classList.contains("spend"));
     const id = index === -1 ? -1 : Number(cards[index].dataset.id);
     if (id === wheel.centred) return;
+    const isPutBack = cards.some((c) => Number(c.dataset.id) === wheel.centred);
     wheel.centred = id;
-    if (index !== -1) wheel.offset = index - (visible - 1) / 2;
-    else wheel.offset = Math.min(max, Math.max(0, Math.round(wheel.offset)));
+    if (index !== -1) {
+        wheel.home = id === ui.dragged ? wheel.offset : null;
+        wheel.offset = index - (visible - 1) / 2;
+        return;
+    }
+    const rest = isPutBack && wheel.home !== null ? wheel.home : wheel.offset;
+    wheel.home = null;
+    wheel.offset = Math.min(max, Math.max(0, Math.round(rest)));
 }
 
 /**
@@ -267,6 +275,7 @@ export function setupWheelSwipe(hand) {
         if (!wheel.dragged && meaningOf(dx, e.clientY - d.y, true) !== "turn") return;
         followFinger(true);
         wheel.dragged = true;
+        wheel.home = null;
         wheel.offset = d.offset - dx / d.step;
         layoutNextFrame(turn);
     };
