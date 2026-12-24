@@ -12,7 +12,7 @@
 
 import * as THREE from "three";
 import { add, clamp, cross, lerp, mix, normalize, scale, smoothstep, sub } from "./field.mjs";
-import { HEXES, LEEWARD, POOL, chance, offBoard, poolward } from "./valley-land.mjs";
+import { HEXES, LEEWARD, POOL, THORNS, TREES, chance, offBoard, poolward } from "./valley-land.mjs";
 
 /** Nothing comes closer to the middle of a playable hex than this. */
 const CLEARANCE = 1.1;
@@ -458,28 +458,8 @@ const SHAPES = {
 const flat = -Math.PI / 2;
 /** What stands where: the shape, its place (x, z), how it is turned and how large it is (see `placed`), and how high `above` the ground. */
 const PLACES = [
-    // the corners behind the board
-    ["crooked", [-6.1, -3.4], { size: 0.9 }],
-    ["swept", [5.0, -3.9], {}],
-    ["burnt", [-3.5, -5.3], {}],
-    ["snapped", [2.4, -5.6], { turn: 0.5 }],
-    ["fallen", [3.3, -5.4], { turn: 0.3, size: 0.9 }],
-    // the sides
-    ["swept", [-7.9, 0.5], { turn: 0.5, size: 0.82 }],
-    ["snapped", [-6.2, 3.3], {}],
-    ["fallen", [-6.7, 2.3], { turn: 1.05 }],
-    ["crooked", [8.2, 1.7], { turn: 0.6 }],
-    ["young", [6.3, 4.6], {}],
-    ["fallen", [7.5, 2.9], { turn: Math.PI + 0.4 }],
-    // behind the player's back
-    ["young", [-3.4, 6.2], { turn: 0.5, size: 0.95 }],
-
-    ...[
-        [-4.95, -4.75, 1.1], [-5.8, -2.0, 1.25], [-6.4, -0.6, 1.0], [-5.5, 0.1, 0.7], [-6.0, 1.7, 1.15], [-5.0, 3.7, 1.0], [-4.1, 4.7, 0.9],
-        [-1.9, -5.5, 0.95], [0.5, -5.5, 0.8], [4.0, -4.6, 1.1], [5.7, -2.9, 1.2], [6.6, 1.9, 1.2], [5.2, 4.8, 1.0], [7.7, 0.9, 1.0], [1.8, 5.6, 0.9],
-        // out in the mist
-        [-7.5, -1.0, 1.25], [-7.7, 2.7, 1.15], [7.5, 3.3, 1.25], [5.7, 3.8, 1.0], [8.2, -1.2, 0.8],
-    ].map(([x, z, size], n) => [n % 2 ? "thorns" : "thornsLow", [x, z], { size, turn: n * 1.9 }]),
+    ...TREES,
+    ...THORNS.map(([x, z, size], n) => [n % 2 ? "thorns" : "thornsLow", [x, z], { size, turn: n * 1.9 }]),
 
     // a beast that died on the left, long ago
     ["ribs", [-5.35, 1.55], { turn: 1.25, size: 0.95 }],

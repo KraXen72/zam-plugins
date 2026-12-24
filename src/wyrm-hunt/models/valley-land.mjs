@@ -1,6 +1,6 @@
 // The shape of the valley's land, which its scripts share: the playable hexes, the ground, the pool, and
 // where the cliffs stand and how high. valley.mjs makes the ground and the rock from it, valley-remains.mjs
-// puts trees and the remains of old fights on it, and in the game board/weather.js blows dust over it. The units are the board's (see valley.mjs).
+// puts trees and the remains of old fights on it, and in the game board/weather.js blows dust over it and sets it on fire. The units are the board's (see valley.mjs).
 
 import { lerp, smoothstep } from "./field.mjs";
 
@@ -52,6 +52,33 @@ export const SCORCHED = [
     [-2.5, 5.0, 1.15],
     [-3.8, -4.05, 1.1],
     [2.4, -4.6, 0.85],
+];
+
+/** The dead trees: which one (see SHAPES in valley-remains.mjs), its place (x, z), and how it is turned and how large it is. */
+export const TREES = [
+    // the corners behind the board
+    ["crooked", [-6.1, -3.4], { size: 0.9 }],
+    ["swept", [5.0, -3.9], {}],
+    ["burnt", [-3.5, -5.3], {}],
+    ["snapped", [2.4, -5.6], { turn: 0.5 }],
+    ["fallen", [3.3, -5.4], { turn: 0.3, size: 0.9 }],
+    // the sides
+    ["swept", [-7.9, 0.5], { turn: 0.5, size: 0.82 }],
+    ["snapped", [-6.2, 3.3], {}],
+    ["fallen", [-6.7, 2.3], { turn: 1.05 }],
+    ["crooked", [8.2, 1.7], { turn: 0.6 }],
+    ["young", [6.3, 4.6], {}],
+    ["fallen", [7.5, 2.9], { turn: Math.PI + 0.4 }],
+    // behind the player's back
+    ["young", [-3.4, 6.2], { turn: 0.5, size: 0.95 }],
+];
+
+/** The thorn bushes: x, z and how large. */
+export const THORNS = [
+    [-4.95, -4.75, 1.1], [-5.8, -2.0, 1.25], [-6.4, -0.6, 1.0], [-5.5, 0.1, 0.7], [-6.0, 1.7, 1.15], [-5.0, 3.7, 1.0], [-4.1, 4.7, 0.9],
+    [-1.9, -5.5, 0.95], [0.5, -5.5, 0.8], [4.0, -4.6, 1.1], [5.7, -2.9, 1.2], [6.6, 1.9, 1.2], [5.2, 4.8, 1.0], [7.7, 0.9, 1.0], [1.8, 5.6, 0.9],
+    // out in the mist
+    [-7.5, -1.0, 1.25], [-7.7, 2.7, 1.15], [7.5, 3.3, 1.25], [5.7, 3.8, 1.0], [8.2, -1.2, 0.8],
 ];
 
 /** The wind has blown this way for as long as the trees have stood. */

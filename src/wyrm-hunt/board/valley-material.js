@@ -8,8 +8,8 @@
 // that a card picture may lower them.
 
 import * as THREE from "three";
-import { VALLEY } from "./palette.js";
-import { WIND, windUniforms } from "./weather.js";
+import { FIRE, SUNBEAM, VALLEY } from "./palette.js";
+import { LAND, TIDE, WIND, worldUniforms } from "./weather-parts.js";
 
 /** World units covered by one repeat of the detail texture, and its pixels across. */
 const TILE = 6;
@@ -222,9 +222,10 @@ paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.
 high += 0.05 * stone * fine.g;
 
 // fire has left charcoal, with pale ash round it in flakes
-float burnt = vBurnt + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, vBurnt ) );
-float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * step( 0.01, vBurnt );
+float charred = max( vBurnt, blaze.y );
+float burnt = charred + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
+paint = mix( paint, vec3( 0.034, 0.031, 0.029 ) * ( 0.3 + 1.7 * fine.r ), 0.86 * smoothstep( 0.1, 0.6, burnt ) * step( 0.01, charred ) );
+float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * step( 0.01, charred );
 paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
 
 // mud darkens towards the water, and the water shows the sky
@@ -238,7 +239,7 @@ diffuseColor.rgb = paint * open;
 
 const SHINE_GROUND = /* glsl */ `
 // cinders still glow deep in the charcoal, and each gust fans them
-if ( vBurnt > 0.01 && cinders > 0.0 ) {
+if ( charred > 0.01 && cinders > 0.0 ) {
 	float bed = smoothstep( 0.4, 1.1, burnt ) * smoothstep( 0.42, 0.75, 0.6 * fine.r + 0.4 * texture2D( detailMap, uvGround * 2.7 + 0.13 ).r );
 	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
 	totalEmissiveRadiance += cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
@@ -309,7 +310,44 @@ const PAINT_REMAINS = /* glsl */ `
 float grain = texture2D( detailMap, vec2( ( vAt.x + vAt.z ) * 0.9, vAt.y * 0.2 + 0.1 * vAt.x ) ).a;
 diffuseColor.rgb = vColor.rgb * vColor.rgb * ( 0.6 + 0.9 * grain );
 float high = 0.03 * grain;
+// what burns is black, and glows where the bark breaks
+diffuseColor.rgb *= 1.0 - 0.88 * blaze.z;
 `;
+
+const SHINE_REMAINS = /* glsl */ `
+if ( blaze.z > 0.0 ) {
+	vec4 bark = texture2D( detailMap, vec2( vAt.x + vAt.z, vAt.y - 0.3 * vAt.x ) * 0.55 );
+	float crack = smoothstep( 0.45, 0.8, bark.r + 0.2 * sin( vAt.y * 5.0 - windTime * 1.3 + vAt.x * 3.0 + vAt.z * 2.0 ) );
+	totalEmissiveRadiance += blaze.z * ( 0.04 + crack ) * mix( vec3( 0.35, 0.03, 0.002 ), vec3( 1.3, 0.26, 0.025 ), crack );
+}
+`;
+
+/** Before the paint of everything but the grass: what fire (see firesAt) and sun do here. */
+const LOOK_UP = /* glsl */ `
+vec3 blaze = firesAt( vAt.xz );
+float sunlit = sunAt( vAt.xz );
+`;
+
+/** After the paint: when the clouds break, the colours return a little. */
+const REVIVE = /* glsl */ `
+diffuseColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 1.0 + 0.35 * clearing ) );
+`;
+
+/** The light of the fires and of the sun through the gaps in the clouds: \`lit\` holds how strong the two are. It falls from above. */
+const LIGHT_UP = /* glsl */ `
+totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 0.7 * max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ) ) * ( lit.x * FIRELIGHT + lit.y * SUNLIGHT );
+`;
+
+/** The mist glows with it. */
+const GLOW = /* glsl */ `
+#ifdef USE_FOG
+	gl_FragColor.rgb += fogFactor * ( 0.035 * lit.x * FIRELIGHT + 0.02 * lit.y * SUNLIGHT );
+#endif
+`;
+
+const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
+/** What the painting of everything in the valley needs for these. */
+const WORLD = WIND + LAND + TIDE + constant("FIRELIGHT", FIRE, 1.9) + constant("SUNLIGHT", SUNBEAM, 1.75);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `
@@ -328,22 +366,22 @@ function paintedMaterial(detail, weather, { paint, shine = "", fog = "#include <
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } }, windUniforms(weather));
+        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } }, worldUniforms(weather));
         if (burns) {
             shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBurnt = uv.x;");
             shader.uniforms.cinders = weather.cinders;
-            shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;\nuniform float cinders;" + WIND);
+            shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBurnt;\nuniform float cinders;");
         }
         if (sways) {
             shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + WIND).replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY);
         }
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
         shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>", "#include <common>\n" + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
-            .replace("#include <color_fragment>", paint)
+            .replace("#include <common>", "#include <common>\n" + WORLD + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
+            .replace("#include <color_fragment>", LOOK_UP + paint + REVIVE)
             .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
-            .replace("#include <emissivemap_fragment>", shine)
-            .replace("#include <fog_fragment>", fog);
+            .replace("#include <emissivemap_fragment>", shine + "vec2 lit = vec2( blaze.x, sunlit );" + LIGHT_UP)
+            .replace("#include <fog_fragment>", fog + GLOW);
     };
     material.customProgramCacheKey = () => paint;
     return material;
@@ -355,6 +393,9 @@ const BEND = /* glsl */ `
 vUp = position.y;
 vec3 stands = instanceMatrix[ 3 ].xyz;
 vGust = gustAt( stands.xz );
+vec3 blaze = firesAt( stands.xz );
+lit = vec2( blaze.x, 0.65 * sunAt( stands.xz ) );
+vCharred = blaze.y;
 float tremble = sin( windTime * 4.1 + stands.x * 2.9 + stands.z * 2.3 ) + 0.5 * sin( windTime * 9.7 + stands.x * 5.0 );
 vec2 blown = downwind * ( 0.15 * windStrength + 1.25 * vGust + 0.12 * ( 0.3 * windStrength + vGust ) * tremble );
 float bend = position.y * position.y;
@@ -368,16 +409,17 @@ function grassMaterial(weather) {
     const colours = { grassDark: { value: new THREE.Color(VALLEY.grassDark) }, grassLight: { value: new THREE.Color(VALLEY.grassLight) } };
     const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, colours, windUniforms(weather));
-        const varyings = "\nvarying float vUp;\nvarying float vGust;";
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + varyings + WIND).replace("#include <begin_vertex>", BEND);
+        Object.assign(shader.uniforms, colours, worldUniforms(weather));
+        const varyings = "\nvarying float vUp;\nvarying float vGust;\nvarying vec2 lit;\nvarying float vCharred;\n" + WORLD;
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>" + varyings).replace("#include <begin_vertex>", BEND);
         shader.fragmentShader =
             "#undef DOUBLE_SIDED\n" +
             shader.fragmentShader
                 .replace("#include <common>", "#include <common>" + varyings + "\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
                 // laid down, it turns its pale sides up
-                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp );")
-                .replace("#include <fog_fragment>", FOG_GRASS);
+                .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp ) * ( 1.0 - 0.85 * vCharred );" + REVIVE)
+                .replace("#include <emissivemap_fragment>", LIGHT_UP)
+                .replace("#include <fog_fragment>", FOG_GRASS + GLOW);
     };
     material.customProgramCacheKey = () => "grass";
     return material;
@@ -393,6 +435,6 @@ export function valleyMaterials(renderer, weather) {
         grass: grassMaterial(weather),
         ground: paintedMaterial(detail, weather, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burns: true }),
         cliffs: paintedMaterial(detail, weather, { paint: PAINT_ROCK }, { flatShading: true }),
-        remains: paintedMaterial(detail, weather, { paint: PAINT_REMAINS, sways: true }, { flatShading: true }),
+        remains: paintedMaterial(detail, weather, { paint: PAINT_REMAINS, shine: SHINE_REMAINS, sways: true }, { flatShading: true }),
     };
 }

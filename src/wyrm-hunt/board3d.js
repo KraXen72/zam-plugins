@@ -165,7 +165,7 @@ class Board {
         this.addBoardHexes();
         this.addDragon(m);
         this.addDwarves(m);
-        this.addDustAndEmbers();
+        this.addWeather();
         this.fire = new FireBurst(this.scene, fireTexture());
         this.bolts = [];
         this.pops = [];
@@ -479,10 +479,11 @@ class Board {
         this.animateDwarves(dt, idleDue);
         this.animateHexes(dt);
         this.fire.tick(dt);
+        // the light follows how the weather shows the game
+        this.animateWeather(dt);
         this.animateLight();
         this.animateBolts(dt);
         this.animateSparks(dt);
-        this.animateWeather(dt);
         const shake = this.stepShake(dt);
         if (shake) this.camera.position.add(shake);
         this.composer.render(dt);

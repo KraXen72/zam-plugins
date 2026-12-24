@@ -161,6 +161,7 @@ export const cardArtMethods = {
      * picture; `air` keeps the ground far below.
      */
     bakeShot(r, scene, cam, m, kind, { build, dir, air = false, close = false }, sideW) {
+        this.calmWorld();
         const side = kind.startsWith("side");
         // cards show the picture a little wider than tall (from about 1.1:1 in the hand to 1.35:1 enlarged)
         const w = side ? sideW : 480;

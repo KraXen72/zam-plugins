@@ -250,6 +250,13 @@ export const SCENES = {
         length: 10,
         views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, corner: { eye: [6.4, 3.6, 6.6], at: [2.2, 0.3, -0.6] } },
     },
+    tide: {
+        title: "From the dragon's lead to the dwarves'",
+        game: { ...FACE_OFF, tide: 1, progress: 0.8 },
+        moves: [{ at: 2, fx: [], change: (g) => (g.tide = -1) }],
+        length: 9,
+        views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, corner: { eye: [6.4, 3.6, 6.6], at: [2.2, 0.3, -0.6] }, cliffs: { eye: [1.5, 3.4, 9.5], at: [0, 1.1, -1.5] } },
+    },
     game: {
         title: "A turn from the game's camera",
         reel: false,

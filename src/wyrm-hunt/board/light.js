@@ -22,8 +22,10 @@ const FIRE_HEIGHT = 1.3;
 /** How much of the figures' own light the fire outshines, so that they take its colour. */
 const FIRE_GLARE = 0.4;
 
-/** The settings of the mist, which every material reads: `amount` from 0 to 1, and the board's clock. */
-const mist = { amount: 1, time: 0 };
+/** The settings of the mist, which every material reads: `amount` from 0 to 1, how much of it has `lifted`, and the board's clock. */
+const mist = { amount: 1, lifted: 0, time: 0 };
+/** How much of the mist lifts when the clouds break. */
+const LIFTS = 0.5;
 
 /**
  * Three's fog knows only the distance from the camera, so it would also cover the far half of the
@@ -43,7 +45,7 @@ function mistInsteadOfFog() {
         "varying float vFogDepth;",
         `varying float vFogDepth;
 varying vec3 vFogAt;
-struct Mist { float amount; float time; };
+struct Mist { float amount; float lifted; float time; };
 uniform Mist mist;`,
     );
     patch(
@@ -53,7 +55,7 @@ uniform Mist mist;`,
 	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * - 0.05, mist.time * - 0.02 );
 	float mistDrift = 0.72 + 0.28 * sin( mistAt.x + 1.7 * sin( mistAt.y * 0.8 ) ) * sin( mistAt.y * 1.3 - mistAt.x * 0.4 );
 	float mistLow = 0.62 * mistDrift * exp( - 0.9 * max( vFogAt.y, 0.0 ) );
-	fogFactor = mistOut * mist.amount * max( fogFactor, mistLow );
+	fogFactor = mistOut * mist.amount * ( 1.0 - mist.lifted ) * max( fogFactor, mistLow );
 	gl_FragColor.rgb = mix(`,
     );
     // an object is shared, not copied, so one change reaches every material
@@ -173,13 +175,14 @@ void main() {
     setTheme(dark) {
         const mood = MOODS[dark ? "dark" : "light"];
         const { top, horizon } = this.sky.material.uniforms;
-        top.value.set(mood.zenith);
-        horizon.value.set(mood.horizon);
-        this.scene.fog.color.set(mood.mist);
-        this.hemi.color.set(mood.sky);
+        // what changes with who is ahead: [the colour, as it is while nobody is, when the world burns, and when the clouds break]
+        this.moods = [[top.value, "zenith"], [horizon.value, "horizon"], [this.scene.fog.color, "mist"], [this.hemi.color, "sky"]].map(([colour, name]) => [
+            colour,
+            ...[mood, mood.burning, mood.clearing].map((m) => new THREE.Color(m[name])),
+        ]);
+        this.sunMoods = [mood, mood.burning, mood.clearing].map((m) => m.sun);
         this.hemi.groundColor.set(mood.ground);
         this.hemi.intensity = mood.ambient;
-        this.sun.intensity = mood.sun;
         this.fill.intensity = mood.fill;
         this.figureLight = mood.dwarves;
         // Dark red is a dark colour: the dragon needs more of the figures' light than the dwarves to stand
@@ -197,8 +200,13 @@ void main() {
         this.animateLight();
     },
 
-    /** Lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
+    /** Colours sky, mist and light as the game stands, lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
+        const { burning, clearing } = this.weather.uniforms;
+        for (const [colour, calm, burnt, clear] of this.moods) colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value);
+        const [sun, burntSun, clearSun] = this.sunMoods;
+        this.sun.intensity = sun + (burntSun - sun) * burning.value + (clearSun - sun) * clearing.value;
+        this.mist.lifted = LIFTS * clearing.value;
         this.mist.time = this.time;
         const { position } = this.fireLight;
         const glow = this.fire.glow(position);
