@@ -263,7 +263,7 @@ function groundPaint(x, z) {
     let grass = 0.5 + 0.75 * rough(x, z, 0.5, 101) + 0.35 * noise(x, z, 1.7, 104) - 0.16 * trampled - 0.7 * smoothstep(-1.6, 0, behind);
     grass = Math.min(grass, smoothstep(1, 1.45, shore));
     const stones = 0.16 + 0.3 * noise(x, z, 0.7, 111) + 0.2 * noise(x, z, 2.1, 112) + 0.75 * smoothstep(-1.9, -0.2, behind);
-    // the height of the bed under the water's level finds the shore
+    // all of it in the pool, thinning out into the mud around it
     const water = 1 - smoothstep(0.96, 1.5, shore);
     return [clamp(grass), clamp(Math.max(stones, 0.55 * smoothstep(1.6, 1.2, shore))), clamp(water)];
 }

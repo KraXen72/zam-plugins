@@ -33,6 +33,10 @@ export const valleyMethods = {
         this.obstacles.push(cliffs);
         this.land = { ground, cliffs, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
         this.scene.add(...Object.values(this.land));
+        // the ground fills most of the screen, so it comes last of all solid things, and the cliffs just
+        // before it: no pixel is painted that something else hides
+        cliffs.renderOrder = 0.25;
+        ground.renderOrder = 0.5;
     },
 
     /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */

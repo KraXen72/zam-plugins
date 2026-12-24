@@ -100,6 +100,7 @@ const CHARACTER_PARTS = {
     Knight: ["Knight_ArmLeft", "Knight_ArmRight", "Knight_Body", "Knight_LegLeft", "Knight_LegRight", "Knight_Helmet"],
     Rogue: ["2H_Crossbow"],
 };
+
 async function download(url) {
     const name = createHash("sha256").update(url).digest("hex").slice(0, 16) + "-" + url.split("/").pop();
     const path = join(cache, name);
@@ -184,7 +185,7 @@ function modelSources() {
     return Object.keys(CHARACTER_PARTS).map((name) => `${ADVENTURERS}/${name}.glb`);
 }
 
-/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file or a model in models/ changes. */
+/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script of the valley changes (see modelCacheName). */
 async function assetModule() {
     const path = join(cache, modelCacheName(here));
     if (existsSync(path)) return readFileSync(path, "utf8");

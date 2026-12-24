@@ -180,7 +180,7 @@ function drawDetail(renderer) {
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.generateMipmaps = true;
-    texture.anisotropy = 4;
+    texture.anisotropy = 2;
     texture.needsUpdate = true;
     return texture;
 }
@@ -319,6 +319,8 @@ transformed += transpose(mat3(instanceMatrix)) * vec3((sin(gust) + 0.4 * sin(gus
         );
         more?.(shader);
     };
+    // the key three.js makes itself does not tell one `more` from another
+    material.customProgramCacheKey = () => "windy" + more;
     return material;
 }
 

@@ -178,7 +178,7 @@ export const cameraMethods = {
         const hidden = this.raycaster.intersectObjects(this.obstacles, true).length > 0;
         this.raycaster.far = Infinity;
         // the obstacles' shapes are in world units (see addValley)
-        return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM));
+        return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM)?.distance < CAMERA_ROOM);
     },
 
     /** Fits the whole board between the interface's parts, in the middle of the screen. A camera the player has moved stays put. */
