@@ -224,7 +224,7 @@ export const SCENES = {
             },
         ],
         length: 5.6,
-        views: { side: { eye: [6.2, 2.8, 2.6], at: [0, 0.5, 1.4] } },
+        views: { side: { eye: [6.8, 3.4, 4.2], at: [0, 0.4, 1.9] } },
     },
     "dragon-dies": {
         title: "The dragon falls and the dwarves cheer",

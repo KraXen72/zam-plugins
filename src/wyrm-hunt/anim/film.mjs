@@ -22,7 +22,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchBrowser } from "../browser.mjs";
 import { cachedModels } from "./run.mjs";
-import { sourceHash } from "./source-hash.mjs";
+import { fallsHash, sourceHash } from "./source-hash.mjs";
 import { hasWindowsBrowser, openInWindows } from "./windows-browser.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -178,8 +178,11 @@ async function filmReel(pages, args) {
 }
 
 // a film shows the game, which plays the recorded clips
-const recorded = JSON.parse(readFileSync(join(here, "clips.json"), "utf8")).source;
-if (!process.env.SOURCE && recorded !== sourceHash()) throw new Error("the clips have changed since they were recorded: run pnpm anim:wyrm-hunt record");
+const recordedSource = (name) => JSON.parse(readFileSync(join(here, name), "utf8")).source;
+if (!process.env.SOURCE) {
+    if (recordedSource("clips.json") !== sourceHash()) throw new Error("the clips have changed since they were recorded: run pnpm anim:wyrm-hunt record");
+    if (recordedSource("dwarf-falls.json") !== fallsHash()) throw new Error("the deaths have changed since they were recorded: run pnpm anim:wyrm-hunt falls");
+}
 
 mkdirSync(out, { recursive: true });
 const file = await writePage();

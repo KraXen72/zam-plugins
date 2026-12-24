@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowser } from "../browser.mjs";
 import { inlineModelSource, modelCacheName } from "../model-source.mjs";
-import { sourceHash } from "./source-hash.mjs";
+import { fallsHash, sourceHash } from "./source-hash.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..", "..");
@@ -109,13 +109,13 @@ async function main() {
             const url = await page.evaluate(([names, i, o]) => window.harness.dwarfSheet(names, i, JSON.parse(o)), [clip.split(","), Number(extra) || 0, JSON.stringify(options)]);
             console.log(savePng("dwarf-" + clip.split(",")[0], url));
         } else if (command === "falls") {
-            const recordings = [];
+            const falls = [];
             for (const i of clip ? [Number(clip)] : [0, 1, 2]) {
                 const fall = await page.evaluate((n) => window.harness.fallSheet(n), i);
-                recordings.push(fall.recording);
+                falls.push(fall.recording);
                 console.log(savePng("fall-dwarf" + i, fall.sheet), "reach", fall.reach.toFixed(2), "below ground", JSON.stringify(fall.sunk.map((s) => [s.t.toFixed(2), +s.lowest.toFixed(3)])));
             }
-            if (!clip) writeFileSync(join(here, "dwarf-falls.json"), JSON.stringify(recordings) + "\n");
+            if (!clip) writeFileSync(join(here, "dwarf-falls.json"), JSON.stringify({ source: fallsHash(), falls }) + "\n");
         } else if (command === "record") {
             const recording = await page.evaluate(() => window.harness.record());
             const path = join(here, "clips.json");
