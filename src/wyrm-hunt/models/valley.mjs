@@ -21,7 +21,7 @@ import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
-import { clamp, lerp, polygonize, smoothstep } from "./field.mjs";
+import { blend, clamp, lerp, polygonize, smoothstep } from "./field.mjs";
 
 const SQRT3 = Math.sqrt(3);
 
@@ -133,7 +133,7 @@ function blocksAt(x, z) {
     for (let di = -2; di <= 2; di++)
         for (let dk = -2; dk <= 2; dk++) {
             const [a, b] = [i + di, k + dk];
-            const [mx, mz] = [(a + 0.1 + 0.8 * chance(a, b, 43)) * BLOCK_WIDTH, (b + 0.1 + 0.8 * chance(a, b, 44)) * BLOCK_WIDTH];
+            const [mx, mz] = [(a + 0.2 + 0.6 * chance(a, b, 43)) * BLOCK_WIDTH, (b + 0.2 + 0.6 * chance(a, b, 44)) * BLOCK_WIDTH];
             middles.push({ mx, mz, distance: Math.hypot(bx - mx, bz - mz), a, b });
         }
     middles.sort((p, q) => p.distance - q.distance);
@@ -153,7 +153,8 @@ function columnAt(x, z) {
     const blocks = blocksAt(x, z).map(({ depth, a, b }) => {
         // each block stands a little farther out or back than its neighbours, and is broken off at its own height
         const back = 0.7 * chance(a, b, 51);
-        const height = top + 1.2 * (chance(a, b, 52) - 0.55);
+        // (not much higher than they are, or a narrow one would stand like a tooth)
+        const height = top + 0.75 * (chance(a, b, 52) - 0.55);
         const layers = [];
         let set = back;
         for (let j = 0; j * LAYER < height; j++) {
@@ -180,8 +181,9 @@ function solidRock([x, y, z]) {
     let field = Infinity;
     for (const { crack, layers } of blocks) {
         let block = Infinity;
-        for (const { out, top } of layers) block = Math.min(block, Math.max(out, level - top));
-        field = Math.min(field, Math.max(block, crack));
+        // where a ledge leaves only a sharp corner of a block standing, that has broken off
+        for (const { out, top } of layers) block = Math.min(block, Math.max(-blend(-out, -crack, 0.9), level - top));
+        field = Math.min(field, block);
     }
     return field;
 }
