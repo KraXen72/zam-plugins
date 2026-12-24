@@ -95,18 +95,18 @@ function groundHeight(x, z) {
  * the board, and how high they are. They are low towards the player, so that they hide nothing.
  */
 const CLIFFS = [
-    { foot: 6.0, top: 3.5 },
-    { foot: 6.7, top: 4.3 },
-    { foot: 7.9, top: 3.5 },
-    { foot: 9.0, top: 2.7 },
-    { foot: 8.2, top: 2.6 },
-    { foot: 7.5, top: 2.0 },
+    { foot: 6.1, top: 3.6 },
+    { foot: 6.4, top: 4.3 },
+    { foot: 7.2, top: 3.6 },
+    { foot: 8.6, top: 2.8 },
+    { foot: 7.4, top: 2.7 },
+    { foot: 7.0, top: 2.1 },
     { foot: 7.2, top: 1.5 },
-    { foot: 7.6, top: 2.0 },
-    { foot: 7.1, top: 2.9 },
-    { foot: 6.8, top: 3.5 },
-    { foot: 7.5, top: 4.2 },
-    { foot: 6.6, top: 4.5 },
+    { foot: 7.0, top: 2.1 },
+    { foot: 6.3, top: 2.9 },
+    { foot: 6.1, top: 3.5 },
+    { foot: 6.9, top: 4.2 },
+    { foot: 6.4, top: 4.6 },
 ];
 
 /** How far (x, z) lies behind the foot of the cliffs, and how high they stand there. */
@@ -115,7 +115,7 @@ function cliffAt(x, z) {
     const i = Math.floor(part);
     const [a, b] = [CLIFFS[i], CLIFFS[(i + 1) % CLIFFS.length]];
     const t = smoothstep(0, 1, part - i);
-    return { behind: Math.hypot(x, z) - lerp(a.foot, b.foot, t) + 0.75 * noise(x, z, 0.42, 21) + 0.3 * noise(x, z, 1.1, 22), top: lerp(a.top, b.top, t) };
+    return { behind: Math.hypot(x, z) - lerp(a.foot, b.foot, t) + 0.85 * noise(x, z, 0.42, 21) + 0.4 * noise(x, z, 1.1, 22), top: lerp(a.top, b.top, t) };
 }
 
 /** The rock breaks into blocks about this wide. */
@@ -123,7 +123,7 @@ const BLOCK_WIDTH = 1.35;
 /** The thickness of its layers. */
 const LAYER = 0.46;
 /** The layers dip a little, all the same way. */
-const dip = (x, z) => 0.07 * x - 0.05 * z + 0.3 * noise(x, z, 0.16, 31);
+const dip = (x, z) => 0.1 * x + 0.07 * z + 0.4 * noise(x, z, 0.2, 31);
 
 /** The blocks near (x, z): how deep the point lies in each (negative outside it), and the number that decides its shape. */
 function blocksAt(x, z) {
@@ -158,7 +158,7 @@ function columnAt(x, z) {
     const { behind, top } = cliffAt(x, z);
     const blocks = blocksAt(x, z).map(({ depth, a, b }) => {
         // each block stands a little farther out or back than its neighbours, and is broken off at its own height
-        const back = 0.75 * chance(a, b, 51);
+        const back = 1.15 * chance(a, b, 51);
         const height = top + 1.1 * (chance(a, b, 52) - 0.55);
         const layers = [];
         let set = back;

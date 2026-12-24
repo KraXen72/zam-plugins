@@ -118,7 +118,7 @@ float cracks( vec2 uv, vec2 period, float seed ) {
 float layers( vec2 uv ) {
 	const float count = 11.0;
 	// they swell and thin out, and are ragged at the edge
-	float v = uv.y * count + 1.5 * noise( uv, vec2( 2, 5 ), 71.0 ) + 0.5 * noise( uv, vec2( 9, 11 ), 72.0 ) + 0.16 * noise( uv, vec2( 47, 37 ), 73.0 );
+	float v = uv.y * count + 3.2 * noise( uv, vec2( 2, 5 ), 71.0 ) + 1.1 * noise( uv, vec2( 7, 13 ), 72.0 ) + 0.3 * noise( uv, vec2( 47, 37 ), 73.0 );
 	float bed = floor( v );
 	float in_bed = v - bed;
 	vec3 own = chance( vec2( bed, 0.0 ), vec2( count ), 74.0 );
@@ -126,7 +126,7 @@ float layers( vec2 uv ) {
 	float seam = smoothstep( 0.0, 0.1 + 0.1 * own.z, in_bed ) * ( 1.0 - 0.6 * smoothstep( 0.93, 1.0, in_bed ) );
 	seam = mix( 1.0, seam, 0.25 + 0.75 * smoothstep( 0.35, 0.65, noise( uv, vec2( 7, 9 ), 79.0 ) ) );
 	float ragged = abs( noise( uv + vec2( 0.0, own.x ), vec2( 13, 5 ), 80.0 ) - 0.5 );
-	float broken = mix( 1.0, smoothstep( 0.0, 0.035, ragged ), 0.7 * step( 0.45, own.y ) );
+	float broken = mix( 1.0, smoothstep( 0.0, 0.03, ragged ), 0.55 * step( 0.5, own.y ) );
 	float fine = mix( 1.0, smoothstep( 0.0, 0.05, abs( noise( uv + vec2( 0.0, own.z ), vec2( 41, 17 ), 81.0 ) - 0.5 ) ), 0.35 );
 	return ( 0.35 + 0.5 * own.x + 0.15 * in_bed ) * ( 0.25 + 0.75 * seam ) * ( 0.45 + 0.55 * broken ) * fine;
 }
@@ -213,7 +213,7 @@ float high = 0.045 * fine.r;
 
 float grown = smoothstep( 0.0, 0.22, vColor.g + 0.75 * ( wide.r - 0.5 ) + 0.4 * ( fine.b - 0.5 ) - 0.42 );
 paint = mix( paint, mix( grassDark, grassLight, fine.b ) * ( 0.8 + 0.45 * wide.b ), grown );
-high = mix( high, 0.03 + 0.05 * fine.b, grown );
+high = mix( high, 0.02 + 0.028 * fine.b, grown );
 
 float stone = smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b * ( 1.0 - 0.7 * grown ) );
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.g ), stone );
@@ -242,13 +242,14 @@ const PAINT_ROCK = /* glsl */ `
 vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
 // a face is painted from the side that it looks to; the slopes are taken before that choice, which would break them
 bool sideways = abs( facing.x ) > abs( facing.z );
-vec3 onFace = vAt / ${FACE_TILE.toFixed(1)};
+// the beds of the rock dip, all the same way
+vec3 onFace = ( vAt - vec3( 0.0, 0.2 * vAt.x + 0.14 * vAt.z, 0.0 ) ) / ${FACE_TILE.toFixed(1)};
 vec3 slopeX = dFdx( onFace );
 vec3 slopeY = dFdy( onFace );
 vec4 side = sideways ? textureGrad( detailMap, onFace.zy, slopeX.zy, slopeY.zy ) : textureGrad( detailMap, onFace.xy + 0.31, slopeX.xy, slopeY.xy );
 vec4 fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
 // the layers have their own tones
-float bed = texture2D( detailMap, vec2( 0.43, ( vAt.y - 0.07 * vAt.x + 0.05 * vAt.z ) * 0.19 + 0.02 * fine.r ) ).r;
+float bed = texture2D( detailMap, vec2( 0.43, ( vAt.y - 0.2 * vAt.x - 0.14 * vAt.z ) * 0.19 + 0.02 * fine.r ) ).r;
 float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
 float open = vColor.r / 0.8;
 
