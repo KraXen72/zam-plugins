@@ -1,6 +1,6 @@
 // The valley around the board: trampled ground with a small dark pool, broken cliffs, fallen rock,
-// and the places where dry grass grows. The build makes it with valleyModel() and stores it with the
-// other models; board/valley.js draws it.
+// the places where dry grass grows, and the trees and remains of valley-remains.mjs. The build makes it
+// with valleyModel() and stores it with the other models; board/valley.js draws it.
 //
 // Its units are the board's: a hex has a radius of 1, the middle hex lies at the origin, and y is up.
 // The player's camera stands at +z, so -z is the back of the valley.
@@ -12,6 +12,9 @@
 //   green  how much dry grass grows there
 //   blue   how thickly small stones lie there
 //   alpha  on the ground water: 1 in the pool, less in the mud around it; on rock loose earth and rubble
+//   u      (a texture coordinate, on the ground only) how far fire has burnt it
+//
+// The trees and remains do carry colours (see valley-remains.mjs).
 
 import { Document, NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
@@ -22,100 +25,10 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { blend, clamp, lerp, polygonize, smoothstep } from "./field.mjs";
+import { POOL, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough } from "./valley-land.mjs";
+import { makeRemains, underThorns } from "./valley-remains.mjs";
 
-const SQRT3 = Math.sqrt(3);
-
-// ---- repeatable chance -----------------------------------------------------------------------
-
-/** A number in [0, 1) for whole numbers a, b, c: always the same one. */
-function chance(a, b = 0, c = 0) {
-    let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1440662683);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h = Math.imul(h ^ (h >>> 15), 1911520717);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Smooth noise over the ground, from -1 to 1, with bumps about 1 / `frequency` apart. */
-function noise(x, z, frequency, seed) {
-    x = x * frequency + 100;
-    z = z * frequency + 100;
-    const [i, k] = [Math.floor(x), Math.floor(z)];
-    const [u, w] = [smoothstep(0, 1, x - i), smoothstep(0, 1, z - k)];
-    const near = lerp(chance(i, k, seed), chance(i + 1, k, seed), u);
-    const far = lerp(chance(i, k + 1, seed), chance(i + 1, k + 1, seed), u);
-    return lerp(near, far, w) * 2 - 1;
-}
-
-/** Noise with finer noise on it. */
-const rough = (x, z, frequency, seed) => 0.6 * noise(x, z, frequency, seed) + 0.27 * noise(x, z, frequency * 2.3, seed + 1) + 0.13 * noise(x, z, frequency * 5.1, seed + 2);
-
-// ---- the shape of the land -------------------------------------------------------------------
-
-/** The middles of the 19 playable hexes. */
-const HEXES = [];
-for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) HEXES.push([1.5 * q, SQRT3 * (r + q / 2)]);
-
-/** How far (x, z) lies outside the playable hexes; negative on them. */
-function offBoard(x, z) {
-    let least = Infinity;
-    for (const [cx, cz] of HEXES) {
-        const [dx, dz] = [Math.abs(x - cx), Math.abs(z - cz)];
-        least = Math.min(least, Math.max(dz, (SQRT3 * dx + dz) / 2) - SQRT3 / 2);
-    }
-    return least;
-}
-
-/** The pool: its middle, its radii, and how high its water stands. */
-const POOL = { x: 6.7, z: -0.45, rx: 1.15, rz: 1.65, level: -0.16 };
-
-/** How far (x, z) lies from the middle of the pool, as a share of the way to its shore. */
-const poolward = (x, z) => Math.hypot((x - POOL.x) / POOL.rx, (z - POOL.z) / POOL.rz) + 0.28 * noise(x, z, 0.9, 71) + 0.1 * noise(x, z, 2.7, 72);
-
-/** The height of the ground, without the cliffs and the rocks on it. The playable part lies just below 0. */
-function groundHeight(x, z) {
-    const off = offBoard(x, z);
-    const level = -0.009 + 0.006 * noise(x, z, 1.4, 1);
-    if (off < 0.3) return level;
-    // it climbs from the trampled ground over humps and broken steps
-    const wild = smoothstep(0.3, 2.4, off);
-    const step = 0.16;
-    const humps = 0.12 + 0.3 * rough(x, z, 0.55, 5);
-    const steps = Math.round(humps / step + 0.35 * noise(x, z, 3.1, 8)) * step;
-    let y = level + wild * (Math.max(-0.03, lerp(humps, steps, 0.45)) + 0.13 * Math.max(0, off - 0.8));
-    const shore = poolward(x, z);
-    if (shore < 1.8) y = lerp(Math.min(y, POOL.level + 0.35 * (shore - 1)), y, smoothstep(1.05, 1.8, shore));
-    return y;
-}
-
-/**
- * The cliffs, by direction from the back over the right: where their foot stands from the middle of
- * the board, and how high they are. They are low towards the player, so that they hide nothing.
- */
-const CLIFFS = [
-    { foot: 5.3, top: 3.4 },
-    { foot: 5.9, top: 4.2 },
-    { foot: 7.2, top: 3.4 },
-    { foot: 9.1, top: 2.5 },
-    { foot: 7.7, top: 2.3 },
-    { foot: 7.3, top: 1.8 },
-    { foot: 7.1, top: 1.2 },
-    { foot: 7.2, top: 1.5 },
-    { foot: 6.7, top: 2.3 },
-    { foot: 6.0, top: 3.3 },
-    { foot: 6.4, top: 4.2 },
-    { foot: 5.7, top: 4.4 },
-];
-
-/** How far (x, z) lies behind the foot of the cliffs, and how high they stand there. */
-function cliffAt(x, z) {
-    const part = ((Math.atan2(x, -z) / (2 * Math.PI) + 1) % 1) * CLIFFS.length;
-    const i = Math.floor(part);
-    const [a, b] = [CLIFFS[i], CLIFFS[(i + 1) % CLIFFS.length]];
-    const t = smoothstep(0, 1, part - i);
-    const behind = Math.hypot(x, z) - lerp(a.foot, b.foot, t) + 0.75 * noise(x, z, 0.42, 21) + 0.35 * noise(x, z, 1.1, 22);
-    // wherever they bend, they leave the board and the pool some room
-    return { behind: Math.min(behind, offBoard(x, z) - 0.95, 1.6 * (poolward(x, z) - 1.3) - 1.3), top: lerp(a.top, b.top, t) };
-}
+// ---- the rock --------------------------------------------------------------------------------
 
 /** The rock breaks into blocks about this wide. */
 const BLOCK_WIDTH = 1.9;
@@ -254,6 +167,16 @@ function makeGround() {
     return geometry;
 }
 
+/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes and before the rubble. */
+const SCORCHED = [
+    [5.05, -0.2, 0.95],
+    [-2.5, 5.0, 1.15],
+    [-3.8, -4.05, 1.1],
+    [2.4, -4.6, 0.85],
+];
+/** How burnt the ground is at (x, z), from 0 to 1. */
+const scorched = (x, z) => clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + 0.4 * rough(x, z, 1.3, 161)))) * smoothstep(0.05, 0.4, offBoard(x, z));
+
 /** Grass, stones and water at a place on the ground, from 0 to 1. */
 function groundPaint(x, z) {
     const off = offBoard(x, z);
@@ -261,7 +184,7 @@ function groundPaint(x, z) {
     const shore = poolward(x, z);
     const trampled = 1 - smoothstep(-0.6, 1.4, off);
     let grass = 0.5 + 0.75 * rough(x, z, 0.5, 101) + 0.35 * noise(x, z, 1.7, 104) - 0.16 * trampled - 0.7 * smoothstep(-1.6, 0, behind);
-    grass = Math.min(grass, smoothstep(1, 1.45, shore));
+    grass = Math.min(grass, smoothstep(1, 1.45, shore), 1 - 2 * scorched(x, z));
     const stones = 0.16 + 0.3 * noise(x, z, 0.7, 111) + 0.2 * noise(x, z, 2.1, 112) + 0.75 * smoothstep(-1.9, -0.2, behind);
     // all of it in the pool, thinning out into the mud around it
     const water = 1 - smoothstep(0.96, 1.5, shore);
@@ -333,6 +256,8 @@ function makeBoulders() {
 /** How far a shadow reaches, and how dark the deepest one is. */
 const SHADE_REACH = 1.6;
 const SHADE_DEPTH = 0.75;
+/** How much darker the ground is in the middle of a thorn bush. */
+const THICKET_SHADE = 0.45;
 const DIRECTIONS = Array.from({ length: 48 }, (_, i) => {
     const y = 1 - (2 * (i + 0.5)) / 48;
     const turn = i * Math.PI * (3 - Math.sqrt(5));
@@ -382,7 +307,7 @@ function rockPaint({ x, y, z }, n) {
     const thin = sculpted ? clamp(1 + rock([x - n.x * 0.16, y - n.y * 0.16, z - n.z * 0.16]) / 0.16) : 0.4;
     const loose = sculpted || behind <= 0.2 ? smoothstep(-0.02, 0.1, solidRock([x, y, z]) - rubble([x, y, z])) : clamp(0.5 + rough(x, z, 0.9, 143));
     const stones = Math.max(flat, loose) * clamp(0.62 - 0.14 * Math.max(0, behind) + 0.5 * noise(x, z, 1.3, 142));
-    return { values: [grass, stones, loose], lighter: 0.14 * thin - 0.04 };
+    return { values: [grass, stones, loose], lighter: 0.14 * thin - 0.04 - THICKET_SHADE * underThorns(x, z) };
 }
 
 /** Dry grass on top of a boulder, and worn edges all over it. */
@@ -402,8 +327,8 @@ function placeTufts(bvh) {
         const shore = poolward(x, z);
         if (off < 0.28 || behind > 0.1 || shore < 1.02) continue;
         const [grass] = groundPaint(x, z);
-        // fewer on the far bank, where they would stand pale in the mist before the dark water
-        const reeds = shore < 1.4 ? (x < POOL.x + 0.2 ? 0.55 : 0.08) : 0;
+        // fewer on the far bank, where they stand pale in the mist before the dark water
+        const reeds = shore < 1.4 ? (x < POOL.x + 0.2 ? 0.55 : 0.12) : 0;
         if (chance(n, 3, 151) > (reeds || smoothstep(0.4, 0.95, grass))) continue;
         // on top of whatever lies there; not on boulders
         const hit = bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 3, z), up.clone().negate()), THREE.DoubleSide);
@@ -431,7 +356,26 @@ function checkPlayable(ground) {
         }
 }
 
-/** The valley's meshes: `ground`, `cliffs`, and the places of the grass as the points of `tufts`. */
+/** Lays baked shadows over the colours of a tree or a remain, which are the square roots of its paint: its own, and those of the ground it stands on. */
+function shadeRemain(geometry) {
+    const { position, normal, color } = geometry.attributes;
+    const bvh = boundsOf([geometry, new THREE.CircleGeometry(4, 8).rotateX(-Math.PI / 2)]);
+    const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let v = 0; v < position.count; v++) {
+        const shade = Math.sqrt(openness(bvh, p.fromBufferAttribute(position, v), n.fromBufferAttribute(normal, v)));
+        // coarse steps pack better
+        color.setXYZW(v, ...[color.getX(v) * shade, color.getY(v) * shade, color.getZ(v) * shade, color.getW(v)].map((value) => Math.round(value * 51) / 51));
+    }
+}
+
+/** A mesh as the tree of its triangles, to look for what stands where. */
+function boundsOf(geometries) {
+    const all = mergeGeometries(geometries.map(plain));
+    all.setIndex(Array.from({ length: all.attributes.position.count }, (_, i) => i));
+    return new MeshBVH(all);
+}
+
+/** The valley: its `meshes` `ground`, `cliffs`, and the places of the grass as the points of `tufts`; and the `remains` that stand on it (see makeRemains). */
 async function sculptValley() {
     await MeshoptSimplifier.ready;
     const ground = makeGround();
@@ -441,34 +385,50 @@ async function sculptValley() {
         joined.computeVertexNormals();
         return joined;
     });
-    const all = mergeGeometries([ground, cliffs, boulders].map(plain));
-    all.setIndex(Array.from({ length: all.attributes.position.count }, (_, i) => i));
-    const bvh = new MeshBVH(all);
-    addPaint(ground, bvh, ({ x, z }) => ({ values: groundPaint(x, z) }));
+    const land = boundsOf([ground, cliffs, boulders]);
+    const down = new THREE.Vector3(0, -1, 0);
+    const remains = makeRemains((x, z) => land.raycastFirst(new THREE.Ray(new THREE.Vector3(x, 9, z), down), THREE.DoubleSide).point.y);
+    const bvh = boundsOf([ground, cliffs, boulders, ...remains.flatMap(({ geometry, places }) => places.map((place) => plain(geometry).applyMatrix4(place)))]);
+    addPaint(ground, bvh, ({ x, z }) => ({ values: groundPaint(x, z), lighter: -THICKET_SHADE * underThorns(x, z) }));
+    const { position } = ground.attributes;
+    ground.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(Array.from({ length: position.count }, (_, i) => [scorched(position.getX(i), position.getZ(i)), 0]).flat()), 2));
     addPaint(cliffs, bvh, rockPaint);
     addPaint(boulders, bvh, boulderPaint);
-    return { ground, cliffs: mergeGeometries([cliffs, boulders]), tufts: placeTufts(bvh) };
+    for (const { geometry } of remains) shadeRemain(geometry);
+    return { meshes: { ground, cliffs: mergeGeometries([cliffs, boulders]), tufts: placeTufts(land) }, remains };
 }
 
 // ---- writing the file ------------------------------------------------------------------------
 
 /** The valley as the bytes of a compressed .glb file. The board works out the normals. */
 export async function valleyModel() {
-    const meshes = await sculptValley();
+    const { meshes, remains } = await sculptValley();
     await MeshoptEncoder.ready;
     const doc = new Document();
     const buffer = doc.createBuffer();
     const scene = doc.createScene("Valley");
     const accessor = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
-    for (const [name, { attributes, index }] of Object.entries(meshes)) {
+    const addMesh = (name, { attributes, index }) => {
         const primitive = doc.createPrimitive().setAttribute("POSITION", accessor("VEC3", attributes.position.array)).setAttribute("COLOR_0", accessor("VEC4", attributes.color.array));
+        if (attributes.uv) primitive.setAttribute("TEXCOORD_0", accessor("VEC2", attributes.uv.array));
         if (index) primitive.setIndices(accessor("SCALAR", new Uint32Array(index.array)));
         else primitive.setMode(0); // points
-        scene.addChild(doc.createNode(name).setMesh(doc.createMesh(name).addPrimitive(primitive)));
+        return doc.createMesh(name).addPrimitive(primitive);
+    };
+    for (const [name, geometry] of Object.entries(meshes)) {
+        scene.addChild(doc.createNode(name).setMesh(addMesh(name, geometry)));
+        console.log(`${name}: ${geometry.attributes.position.count} vertices${geometry.index ? `, ${geometry.index.count / 3} triangles` : ""}`);
     }
-    for (const [name, { attributes, index }] of Object.entries(meshes)) console.log(`${name}: ${attributes.position.count} vertices${index ? `, ${index.count / 3} triangles` : ""}`);
+    // each tree and remain is one mesh, with a node for every place where it stands
+    const standing = doc.createNode("remains");
+    scene.addChild(standing);
+    for (const { geometry, places } of remains) {
+        const mesh = addMesh("", geometry);
+        for (const place of places) standing.addChild(doc.createNode().setMesh(mesh).setMatrix(place.elements.map((value) => +value.toFixed(3))));
+    }
+    const trianglesOf = (count) => remains.reduce((sum, { geometry, places }) => sum + (geometry.index.count / 3) * count(places), 0);
+    console.log(`remains: ${trianglesOf(() => 1)} triangles, ${trianglesOf((places) => places.length)} with every place`);
     await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8, quantizePosition: 13 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
     const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
     return io.writeBinary(doc);
 }
-
