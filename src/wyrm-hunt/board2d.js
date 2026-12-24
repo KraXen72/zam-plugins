@@ -19,7 +19,7 @@ import { playMethods } from "./flat/play.js";
 
 const DRAGON_TAG_HEIGHT = 1.9;
 const DRAGON_TAG_SHIFT = 0.75;
-const DWARF_TAG_HEIGHT = 1.35;
+const DWARF_TAG_HEIGHT = 1.5;
 
 /** The pixels of the two canvases together cost the processor time, so very fine screens get at most this many each. */
 const MOST_PIXELS = 3_500_000;
