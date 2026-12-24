@@ -98,7 +98,7 @@ export const weatherMethods = {
             lightning: new Lightning(),
             // how much of a flash setWorld holds the lightning at, or null
             flash: null,
-            // the most gloom in this theme (see setTheme)
+            // the most gloom in this theme, unless the sun breaks through it (see setTheme)
             darkest: 1,
             // how the game stands (see tide.js), how the world shows it so far, and what setWorld holds it at
             game: { tide: 0, progress: 0 },
