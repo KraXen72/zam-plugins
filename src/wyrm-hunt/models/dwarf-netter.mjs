@@ -8,12 +8,12 @@ const MUD = rgb("#3a3025");
 const RUST = rgb("#6b3a20");
 
 /** Soaked and smeared, in patches large enough to show from the game's camera. */
-const grimy = (colour) => (p) => mix(colour(p), rgb("#2b231c"), 0.75 * smoothstep(0.55, 0.82, patches([p[2], p[1], p[0]], 0.08)));
-const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#6b655d"), 0.8, MUD)) };
-const COAT = { kind: "cloth", colour: grimy(battered(rgb("#66503f"), 0.6, MUD)) };
-const HIDE = { kind: "leather", colour: grimy(battered(rgb("#6d5140"), 0.5, MUD)) };
-const HIDE_EDGE = chipped(rgb("#927460"), rgb("#4d3a2d"));
-const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#4d3d32"), 0.4, MUD) };
+const grimy = (colour) => (p) => mix(colour(p), rgb("#28221c"), 0.8 * smoothstep(0.5, 0.75, patches([p[2], p[1], p[0]], 0.08)));
+const HOOD = { kind: "cloth", colour: grimy(battered(rgb("#6a665f"), 0.8, MUD)) };
+const COAT = { kind: "cloth", colour: grimy(battered(rgb("#574a3a"), 0.6, MUD)) };
+const HIDE = { kind: "leather", colour: grimy(battered(rgb("#5c4c3b"), 0.5, MUD)) };
+const HIDE_EDGE = chipped(rgb("#857259"), rgb("#453829"));
+const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#483c31"), 0.4, MUD) };
 const SOLE = { kind: "leather", colour: rgb("#241d17") };
 const SASH = { kind: "cloth", colour: battered(rgb("#6d3a33"), 0.7, rgb("#3f2a24")) };
 const RAG = { kind: "cloth", colour: grimy(battered(rgb("#776c5c"), 0.8, MUD)) };
@@ -128,12 +128,12 @@ function addArms(dwarf) {
     // a torn sleeve that hangs from the upper arm
     const random = seededRandom(23);
     const sleeve = (x, r, drop, ragged = 0) => allRound(10).map((a) => [x + ragged * random(), elbow[1] - drop + Math.cos(a) * r, elbow[2] + 0.012 + Math.sin(a) * r * 1.05]);
-    dwarf.tonedSheet([{ row: sleeve(0.3, 0.118, 0), colour: toned(COAT.colour, 0.6) }, { row: sleeve(0.43, 0.126, 0.01), colour: COAT.colour }, { row: sleeve(0.475, 0.134, 0.016, 0.075), colour: toned(COAT.colour, 0.85) }].reverse(), "cloth", { closed: true, crease: 1.2, weights: (p) => blendWeights(rigid("upperarm.l"), rigid("lowerarm.l"), 0.5 * smoothstep(0.4, 0.5, p[0])) });
+    dwarf.tonedSheet([{ row: sleeve(0.3, 0.114, 0), colour: toned(COAT.colour, 0.6) }, { row: sleeve(0.43, 0.121, 0.01), colour: COAT.colour }, { row: sleeve(0.475, 0.128, 0.016, 0.075), colour: toned(COAT.colour, 0.85) }].reverse(), "cloth", { closed: true, crease: 1.2, weights: (p) => blendWeights(rigid("upperarm.l"), rigid("lowerarm.l"), 0.5 * smoothstep(0.4, 0.5, p[0])) });
     // the forearms are bound with strips of rag, and leather over that
-    const cuff = { zero: [0, 1, 0], angles: allRound(9) };
+    const cuff = { zero: [0, 1, 0], angles: allRound(8) };
     const bound = wrap(dwarf.torso, elbow, wrist, { ...cuff, rows: [0.3, 0.44, 0.55, 0.69, 0.8, 0.98], lift: (r) => 0.012 + 0.007 * Math.cos(r * Math.PI * 5) });
     dwarf.tonedSheet(bound.map((row, r) => ({ row: row.map(([x, y, z]) => [x + 0.022 * Math.sin((z / 0.1) * 1.5), y, z]), colour: toned(RAG.colour, r % 2 ? 0.4 : 1) })), "cloth", { closed: true, crease: 0.9, weights: rigid("lowerarm.l") });
-    dwarf.addHands({ paint: DARK_LEATHER, triangles: 160 });
+    dwarf.addHands({ paint: DARK_LEATHER, triangles: 150 });
 
     // fur over both shoulders
     const centre = [0.222, 1.095, 0];
@@ -163,7 +163,7 @@ const ARM = { kind: "skin", colour: battered(rgb("#8a6a5a"), 0.8, rgb("#4a3a2f")
 
 function addLegs(dwarf) {
     dwarf.addLegs({ paint: () => ({ ...COAT, colour: toned(COAT.colour, 0.75) }), top: 0.38, triangles: 120 });
-    dwarf.addBoots({ paint: DARK_LEATHER, sole: SOLE, triangles: 156 });
+    dwarf.addBoots({ paint: DARK_LEATHER, sole: SOLE, triangles: 146 });
     const shin = joint["lowerleg.l"];
     // rags wound round the shins, under a cuff of fur
     const ring = (y, r) => allRound(8).map((a) => [shin[0] + Math.sin(a) * r, y + 0.012 * Math.sin(a + 1), Math.cos(a) * r - 0.008]);
@@ -187,7 +187,7 @@ function addFace(dwarf) {
     dwarf.addEyes(rgb("#8b9890"));
     // heavy brows drawn down over his nose
     dwarf.lock([[0.004, 1.448, 0.204], [0.042, 1.462, 0.206], [0.088, 1.482, 0.186], [0.135, 1.478, 0.15]], 0.032, 0.03, HAIR, { up: [0, 0, 1], ...onHead });
-    dwarf.addBeard({ paint: HAIR_DARK, tones: [HAIR, HAIR_DARK, HAIR_LIGHT], end: 0.8, lift: 0.05, width: 1.12, triangles: 200, locks: 8, brows: false, seed: 14 });
+    dwarf.addBeard({ paint: HAIR_DARK, tones: [HAIR, HAIR_DARK, HAIR_LIGHT], end: 0.8, lift: 0.05, width: 1.12, triangles: 180, locks: 8, brows: false, seed: 14 });
     // it ends in braids tied with cord and bone, the middle one down to his belt
     for (const [x, yTop, low, thick, turns, both] of [[0, 0.93, 0.62, 0.043, 5, false], [0.082, 0.98, 0.7, 0.038, 5, true], [0.155, 1.08, 0.83, 0.034, 4, true]]) {
         const on = (y) => {
@@ -248,7 +248,7 @@ function addHood(dwarf) {
         { top: 1.67, z: -0.25, wide: 0, side: 1.42, sideZ: -0.262, foot: 1.18, footWide: 0, footZ: -0.275 },
     ].map(arch);
     // bleached where the weather gets at it, and black with soot over his brow
-    const worn = (p) => mix(mix(HOOD.colour(p), rgb("#98907f"), 0.35 * smoothstep(1.66, 1.82, p[1])), rgb("#2b2621"), 0.5 * smoothstep(0.16, 0.27, p[2]));
+    const worn = (p) => mix(mix(HOOD.colour(p), rgb("#8d8678"), 0.3 * smoothstep(1.66, 1.82, p[1])), rgb("#2b2621"), 0.5 * smoothstep(0.16, 0.27, p[2]));
     const neck = (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.16, 1.36, p[1]));
     dwarf.tonedSheet(arches.map((row, i) => ({ row, colour: [() => rgb("#17130f"), toned(HOOD.colour, 0.45)][i] || worn })), "cloth", { both: false, crease: 1.0, weights: neck });
     // fur round the opening, which hangs over his brow
@@ -260,7 +260,7 @@ function addHood(dwarf) {
         const middle = scale(cell.reduce(add), 0.25);
         const out = normalize(cross(sub(cell[2], cell[0]), sub(cell[3], cell[1])));
         const lifted = cell.map((p, k) => add(mix(p, middle, 0.12 + 0.12 * (k % 2)), scale(out, 0.007)));
-        dwarf.add(lifted.map((p) => ({ p, colour: HIDE.colour(p), kind: "leather" })), [[0, 1, 2], [0, 2, 3]], { both: false, shadows: false, ...onHead });
+        dwarf.add(lifted.map((p) => ({ p, colour: toned(DARK_LEATHER.colour, 1.1)(p), kind: "leather" })), [[0, 1, 2], [0, 2, 3]], { both: false, shadows: false, ...onHead });
     }
 
     // its cowl lies over his shoulders and chest, and ends in rags

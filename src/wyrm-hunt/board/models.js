@@ -573,26 +573,29 @@ function addWornNet(bones) {
     for (let row = 0; row < ROWS; row++) {
         const shift = row % 2 ? 0 : -1;
         rows[row].forEach((knot, k) => {
-            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) net.rope([knot, sagging(knot, next), next], ROPE, 3);
+            for (const next of [rows[row + 1][k + shift], rows[row + 1][k + shift + 1]]) if (next) net.rope([knot, sagging(knot, next), next], ROPE);
         });
     }
     // the edges: a cord along the shoulders, down both sides and round the hem
     const sides = [0, -1].map((at) => rows.filter((_, row) => row % 2 === 0 || row === ROWS).map((knots) => knots.at(at)));
-    for (const knots of [rows[0], rows[ROWS], ...sides]) net.rope(knots, ROPE * 1.35, 4);
+    // between two knots a cord also draws in, towards his back
+    const slack = (knots) => knots.flatMap((knot, k) => (k ? [sagging(knots[k - 1], knot).multiply(new THREE.Vector3(0.95, 1, 0.97)), knot] : [knot]));
+    for (const knots of [rows[0], rows[ROWS], ...sides]) net.rope(slack(knots), ROPE * 1.15);
     // two strips of it hang forward over his shoulders and hold it there, so it shows from the front too
     for (const side of [-1, 1]) {
-        const strip = [[0.312, 0.02, 0.15], [0.225, 0.2, 0.15], [0.07, 0.295, 0.155], [-0.09, 0.305, 0.165]].map(([y, z, x], row) =>
+        // from the top down the knots of its inner edge, beside his beard; the outer edge lies lower, on his arm
+        const strip = [[0.15, 0.312, 0.02], [0.15, 0.225, 0.2], [0.155, 0.07, 0.295], [0.165, -0.09, 0.305]].map(([x, y, z], row) =>
             [0, 1].map((outer) => new THREE.Vector3(side * (x + outer * 0.17), y - outer * (0.03 + 0.015 * row), z - outer * 0.075)),
         );
         const behind = side < 0 ? rows[0] : [...rows[0]].reverse();
-        for (const outer of [0, 1]) net.rope([behind[1 - outer], ...strip.map((knots) => knots[outer])], ROPE * 1.2, 3);
+        for (const outer of [0, 1]) net.rope([behind[1 - outer], ...strip.map((knots) => knots[outer])], ROPE);
         for (let row = 0; row < strip.length - 1; row++) {
             const corners = [...strip[row], ...strip[row + 1]];
             const middle = corners.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(0.25);
             middle.z += 0.015;
-            for (const corner of corners) net.rope([corner, middle], ROPE, 3);
+            for (const corner of corners) net.rope([corner, middle], ROPE * 0.85);
         }
-        for (const knot of strip.at(-1)) net.stone(knot, 0.042, STONE);
+        for (const knot of strip.at(-1)) net.stone(knot, 0.04, STONE);
     }
     rows[ROWS].forEach((knot) => net.stone(knot, 0.055 + 0.015 * random(), STONE));
 
@@ -603,8 +606,8 @@ function addWornNet(bones) {
 
 /** Tarred and muddy, darker than the ropes of the net in the air. */
 const WORN_ROPE = new THREE.Color("#756850");
-/** The weights at its hem. */
-const STONE = new THREE.Color("#77726a");
+/** Its weights. */
+const STONE = new THREE.Color("#66625b");
 
 /** Collects ropes and stones, each in a colour of its own, for one geometry. */
 function netGeometry() {
@@ -617,8 +620,9 @@ function netGeometry() {
         colours.push(r, g, b);
     };
     return {
-        /** A twisted rope of `sides` sides through `points`, open at its ends and thicker and darker there, where it is knotted. */
-        rope(points, radius, sides) {
+        /** A twisted rope with three sides through `points`, thicker and darker at its ends, where it is knotted. */
+        rope(points, radius) {
+            const sides = 3;
             const tone = 0.75 + 0.5 * random();
             const first = positions.length / 3;
             const last = points.length - 1;
