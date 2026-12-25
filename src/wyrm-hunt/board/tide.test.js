@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, DWARVES, SIDE_DRAGON, SIDE_DWARVES, initialState } from "../rules.js";
-import { tideOf } from "./tide.js";
+import { isBlaze, tideOf } from "./tide.js";
 
 const SPENDABLE = [0, 1, 12, 25, 36];
 
@@ -22,6 +22,17 @@ function* games() {
 }
 
 const lessOf = (list, i, by) => list.with(i, list[i] + by);
+
+describe("isBlaze", () => {
+    it("waits for the answer to the dwarves' last card, which may still kill the dragon", () => {
+        // no card is left, so the tide is wholly the dragon's already
+        const st = game({ spent: 40 });
+        expect(tideOf(st)).toEqual({ tide: 1, progress: 1 });
+        expect(isBlaze({ ...tideOf(st), over: false })).toBe(false);
+        expect(isBlaze({ ...tideOf({ ...st, winner: SIDE_DRAGON }), over: true })).toBe(true);
+        expect(isBlaze({ ...tideOf({ ...st, winner: SIDE_DWARVES }), over: true })).toBe(false);
+    });
+});
 
 describe("tideOf", () => {
     it("starts with nobody ahead", () => {

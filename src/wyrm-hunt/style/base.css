@@ -594,15 +594,15 @@ input {
     display: block;
     touch-action: none;
 }
-/* the flat board's valley in the light of the morning, once the dwarves have won */
-#stage canvas.morning {
+/* the flat board's valley once a side has won: in the light of the morning, or in flames */
+#stage canvas.aftermath {
     opacity: 0;
     transition: opacity 4s ease-in-out;
 }
-#stage canvas.morning.shows {
+#stage canvas.aftermath.shows {
     opacity: 1;
 }
-#stage canvas.morning.at-once {
+#stage canvas.aftermath.at-once {
     transition: none;
 }
 /* the board under keyboard control: a frame just inside the screen's edge */

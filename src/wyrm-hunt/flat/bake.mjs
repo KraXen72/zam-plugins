@@ -19,6 +19,7 @@ import { writeAvif } from "./encode.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const previewDir = join(root, "_artifacts", "flat");
+/** What it can take, always in this order, whatever the order on the command line: a figure's sheet hides the valley from what comes after it. */
 const GROUPS = ["valley", "dragon", "dwarves", "cards"];
 
 /** Takes the pictures in the widget's page (see bake-page.js). */
@@ -57,7 +58,7 @@ async function writeAvifs(folder, pictures) {
 
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!GROUPS.includes(name)) throw new Error(`no pictures named ${name}; there are ${GROUPS.join(", ")}`);
-const { pictures, previews, cutOff } = await takePictures(wanted.length ? wanted : GROUPS);
+const { pictures, previews, cutOff } = await takePictures(GROUPS.filter((name) => !wanted.length || wanted.includes(name)));
 writePngs(previewDir, previews);
 writePngs(join(previewDir, "lossless"), pictures);
 if (cutOff.length) throw new Error(`these poses are cut off by their cell's edge; change the sheet's halfSize or lift in camera.js:\n  ${cutOff.join("\n  ")}`);
