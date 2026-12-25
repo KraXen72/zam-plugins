@@ -394,7 +394,7 @@ export function movedBlockText({ st, slot, blocks }) {
 export function refusalOf(state, ctx, event) {
     const no = eventRefusal(state, ctx, event);
     // a tap on the deck at the wrong time also says what it is for
-    return no && event.type === "draw" && ctx.st?.decks[ctx.slot]?.length ? { ...no, text: `${no.text} Your deck gives you two cards for one action.` } : no;
+    return no && event.type === "draw" && ctx.st?.decks[ctx.slot]?.length ? { ...no, text: `${no.text} Two cards cost one action.` } : no;
 }
 function eventRefusal(state, ctx, event) {
     // a move that could not be sent can always be taken back

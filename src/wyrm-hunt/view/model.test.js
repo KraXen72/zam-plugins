@@ -4,7 +4,7 @@ import { ALL_HEXES, CARDS, actorOf, applyAct, initialState, legalActions, rng, s
 import { me } from "../ui/state.js";
 import { game } from "../ui/turn-fixture.js";
 import { picks, pickableHexes, syncTurn, turnSend, turnState, whyNot } from "../ui/turn.js";
-import { hintOf, playLabel, promptOf, woundParts } from "./model.js";
+import { actionsText, areaText, deckText, dwarfText, hintOf, playLabel, promptOf, woundParts } from "./model.js";
 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("./store.js", () => ({ say() {}, refreshView() {} }));
@@ -127,5 +127,31 @@ describe("the prompt", () => {
         expect(promptOf(seat(st, 0)).text).toBe("2 actions left. Your dragon is netted: break free, play a card or draw two.");
 
         expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("1 action left. Your dragon is netted: play a card or draw two.");
+    });
+});
+
+describe("what the readouts say", () => {
+    const start = () => structuredClone(applyAct(applyAct(initialState(sha256("words")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+
+    it("tells a full row, a dead dwarf and a used Fury from the others", () => {
+        const st = start();
+        st.dragon.w = [4, 1, 2, 0];
+        expect([0, 1, 2].map((a) => areaText(st, a))).toEqual([
+            "Armour: 4 of 4 wounds. The dragon's first 4 wounds go here.",
+            "Flight: 1 of 2 wounds. When it is full, the dragon can't fly.",
+            "Fire is full of wounds: the dragon can't breathe fire.",
+        ]);
+        st.dwarves[0] = { ...st.dwarves[0], hp: 0, alive: false };
+        st.furyUsed = true;
+        expect([dwarfText(st, 0), dwarfText(st, 1)]).toEqual(["The Archer is dead, so nobody can shoot the Crossbow.", "Warden: 6 of 6 health. The dwarves have used their Fury."]);
+    });
+
+    it("counts the actions of whoever has the turn, and what a draw brings and costs", () => {
+        const st = Object.assign(start(), { turn: 1, actionsUsed: 1, actionsMax: 2 });
+        expect([actionsText(st, 1), actionsText(st, 0)]).toEqual(["You have 1 action left. Playing a card or drawing costs one.", "The dwarves have 1 action left. Playing a card or drawing costs one."]);
+        st.hands[1] = [...st.hands[1], ...st.decks[1].splice(0, 5 - st.hands[1].length)];
+        expect(deckText(st, 1)).toBe(`Draw two for one action. ${st.decks[1].length} cards left. You hold 5 cards, so you then discard one.`);
+        st.decks[1].length = 1;
+        expect(deckText(st, 1)).toBe("Draw one for one action. 1 card left.");
     });
 });

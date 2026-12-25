@@ -149,7 +149,8 @@ function readyHint(st, slot) {
     return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
 }
 
-/* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ---- */
+/* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ----
+   Under an attack a phone has one line for it, so they are short. */
 
 /** The deck of the player in seat `slot`, on their turn. */
 export function deckText(st, slot) {
@@ -157,34 +158,34 @@ export function deckText(st, slot) {
     const then = over ? ` You hold ${cards(st.hands[slot].length)}, so you then discard ${IN_WORDS[over]}.` : "";
     return `Draw ${IN_WORDS[drawn]} for one action. ${cards(st.decks[slot].length)} left.${then}`;
 }
-export const handText = (held) => `You hold ${cards(held)}. If you have more than ${HAND_MAX} after an action, you discard down to ${HAND_MAX}.`;
+export const handText = (held) => `You hold ${cards(held)}. With more than ${HAND_MAX} you have to discard.`;
 
-export const timerText = (left) => `The dwarves have ${cards(left)} left, in their deck and hand. When they run out, the dragon wins.`;
+export const timerText = (left) => `The dwarves have ${cards(left)} left. At zero, the dragon wins.`;
 
 export function actionsText({ turn, actionsMax, actionsUsed }, slot) {
     const who = turn === slot ? "You have" : turn === SIDE_DRAGON ? "The dragon has" : "The dwarves have";
     const left = actionsMax - actionsUsed;
-    return `${who} ${left ? actions(left) : "no actions"} left this turn. Playing a card or drawing two costs one.`;
+    return `${who} ${left ? actions(left) : "no actions"} left. Playing a card or drawing costs one.`;
 }
 
 /** The dragon as a whole, and row `a` of its wounds. */
-export const dragonText = (st) => `The dragon has ${WOUNDS - totalWounds(st)} of ${WOUNDS} health left. When it is gone, the dwarves win.`;
+export const dragonText = (st) => `The dragon has ${WOUNDS - totalWounds(st)} of ${WOUNDS} health left. At zero, the dwarves win.`;
 export function areaText(st, a) {
     const { name, cap } = AREAS[a];
-    const has = `${name}: ${st.dragon.w[a]} of ${cap} wounds. `;
-    if (!a) return has + `The dragon's first ${cap} wounds go here.`;
-    return has + (st.dragon.w[a] < cap ? `When this row is full, the dragon ${AREA_LOSS[a]}.` : `The row is full, so the dragon ${AREA_LOSS[a]}.`);
+    const wounds = st.dragon.w[a];
+    if (a && wounds === cap) return `${name} is full of wounds: the dragon ${AREA_LOSS[a]}.`;
+    return `${name}: ${wounds} of ${cap} wounds. ` + (a ? `When it is full, the dragon ${AREA_LOSS[a]}.` : `The dragon's first ${cap} wounds go here.`);
 }
-export const NET_TEXT = "The dragon is caught in a net. It can't move or fly until it spends a whole turn breaking free.";
+export const NET_TEXT = "The dragon is netted: no Move or Flight until it breaks free.";
 
 /** The dwarves as a whole, and dwarf i. */
-export const dwarvesText = (st) => `The dwarves have ${st.dwarves.reduce((sum, { hp }) => sum + hp, 0)} health left. When all three are dead, the dragon wins.`;
+export const dwarvesText = (st) => `The dwarves have ${st.dwarves.reduce((sum, { hp }) => sum + hp, 0)} health left. If all three die, the dragon wins.`;
 export function dwarfText(st, i) {
     const { name, hp } = DWARVES[i];
     const { alive, hp: left } = st.dwarves[i];
-    const only = ["Only he can shoot the Crossbow.", "Once a game he can take a wound for Fury, a third action.", "Only he can throw the Net."][i];
-    if (!alive) return `The ${name} is dead` + [", so nobody can shoot the Crossbow.", ", so the dwarves have no Fury.", ", so nobody can throw the Net."][i];
-    return `${name}: ${left} of ${hp} health left. ${i === 1 && st.furyUsed ? "The dwarves have used their Fury." : only}`;
+    if (!alive) return `The ${name} is dead, so ` + ["nobody can shoot the Crossbow.", "the dwarves have no Fury.", "nobody can throw the Net."][i];
+    const fury = st.furyUsed ? "The dwarves have used their Fury." : "Fury takes one for a third action, once a game.";
+    return `${name}: ${left} of ${hp} health. ` + ["Only he can shoot the Crossbow.", fury, "Only he can throw the Net."][i];
 }
 
 /** Where the wounds past the armour land now: they start on a part of the dragon, and a tap moves them. */
