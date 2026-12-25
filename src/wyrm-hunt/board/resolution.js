@@ -14,14 +14,17 @@
 // three times as long after each time that was too much. If even the lowest resolution does not help, the time
 // goes elsewhere (the page's own work, the browser's): then the board stays sharp.
 
-/** Frames per measurement. */
+/** Frames per measurement. A phone that draws half of its screen's pace shows it sooner: after so many. */
 const BATCH = 40;
+const HALF_BATCH = 20;
+/** Frames before the first look at the screen's pace. */
+const FIRST_PEEK = 10;
 /** A frame longer than this many refresh intervals missed a refresh. */
 const MISSED = 1.5;
 /** A frame longer than this many refresh intervals waited for something besides the board, such as the page's scripts, unless most of them do. */
 const STALLED = 3.5;
-/** A batch with this many frames that missed a refresh is slow. */
-const SLOW_FRAMES = 4;
+/** A batch is slow when this share of its frames missed a refresh. */
+const SLOW = 0.1;
 /** Slow batches in a row that lower the resolution: a short burst of work, such as the start of a camera turn, does not. */
 const SLOW_BATCHES = 2;
 /** A batch with at most this many counts towards raising it again. */
@@ -33,9 +36,10 @@ const MOST_PATIENCE = 800;
 const GIVES_UP_FOR = 240;
 /** A rise is on trial for this many batches: if one of them is slow, it was too much. */
 const TRIAL_BATCHES = 6;
-/** How much sharper each rise makes it, and how much less sharp a small step down. */
+/** How much sharper each rise makes it, and how much less sharp a small step down, and the next one if that has not helped. */
 const RISE = 1.15;
 const STEP_DOWN = 0.85;
+const NEXT_STEP_DOWN = 0.7;
 /** How much of a refresh interval a frame should take, and how much of it does not depend on the resolution (measured on a phone). */
 const GOAL = 0.9;
 const FIXED = 0.4;
@@ -45,8 +49,8 @@ const HELPED = 0.75;
 const SIXTY = 1000 / 60;
 /** Refreshes in a row without a picture that show the screen's pace, after one that still waits for the last picture. */
 const PEEKS = 3;
-/** When a finger starts to move, a phone's browser needs a few refreshes to get up to its pace. */
-const GETS_GOING = 6;
+/** When a finger starts to move, a phone's browser needs a moment to get up to its pace. */
+const GETS_GOING = 2;
 /** The first frames after a change pay for it. */
 const SETTLES = 4;
 /** Frames longer than this are pauses (a hidden tab, card pictures baking), not the board's own cost. */
@@ -63,9 +67,10 @@ export class Resolution {
         this.isUrgent = false;
         // the screen's refresh interval in ms while the player moves the camera, 0 until it is known
         this.interval = 0;
-        // the refreshes of a peek so far, or null; and the batch that waits for it, or null
+        // the refreshes of a peek so far, or null; the batch that waits for it, or null; and whether there was a peek since the last verdict
         this.gaps = null;
         this.waiting = null;
+        this.hasPeeked = false;
         // how many refreshes the player has moved the camera for
         this.moving = 0;
         this.settling = 0;
@@ -78,7 +83,7 @@ export class Resolution {
         // how many batches it leaves things as they are, once a lower resolution has not helped, and how many the next time
         this.givenUp = 0;
         this.givesUpFor = GIVES_UP_FOR;
-        // the last change, while it is not known whether it was good: { from, delay }, or for a rise { from, isRise, batches }
+        // the last change, while it is not known whether it was good: { from, delay, isSecond }, or for a rise { from, isRise, batches }
         this.trial = null;
     }
 
@@ -90,8 +95,8 @@ export class Resolution {
     sample(ms, isMoved, isCapped = false) {
         if (this.min === this.max) return null;
         this.moving = isMoved ? this.moving + 1 : 0;
+        if (this.gaps) return null;
         if (this.waiting) {
-            if (this.gaps) return null;
             const batch = this.waiting;
             this.waiting = null;
             return this.judge(batch, this.interval);
@@ -103,7 +108,9 @@ export class Resolution {
         }
         const frames = isMoved ? this.moved : this.rested;
         frames.push(ms);
-        if (frames.length < BATCH) return null;
+        if (isMoved && !this.interval && frames.length === FIRST_PEEK) this.gaps = [];
+        const isOver = frames.length === BATCH || (frames.length === HALF_BATCH && isMoved && this.interval > 0 && delayOf(frames, this.interval).isHalfRate);
+        if (!isOver) return null;
         if (!isMoved) {
             this.rested = [];
             // frames at 60 a second do not show whether the board holds a faster screen's pace, only whether it is slower than that
@@ -112,10 +119,11 @@ export class Resolution {
         }
         this.moved = [];
         // a batch quicker than the screen was thought to be: the board has moved to another one
-        const pace = [...frames].sort((a, b) => a - b)[BATCH / 10];
+        const pace = [...frames].sort((a, b) => a - b)[frames.length / 10];
         if (pace < this.interval * 0.8) this.interval = pace;
-        const isKnown = this.interval && (this.givenUp || this.ratio === this.min || !delayOf(frames, this.interval).isSlow);
-        if (isKnown) return this.judge(frames, this.interval);
+        // before it goes down, it looks whether the board has moved to a slower one
+        const isSure = this.interval && (this.hasPeeked || this.givenUp || this.ratio === this.min || !delayOf(frames, this.interval).isSlow);
+        if (isSure) return this.judge(frames, this.interval);
         this.waiting = frames;
         this.gaps = [];
         return null;
@@ -133,10 +141,12 @@ export class Resolution {
         if (this.gaps.length <= PEEKS) return true;
         this.interval = Math.min(SIXTY, middle(this.gaps.slice(1)));
         this.gaps = null;
+        this.hasPeeked = true;
         return false;
     }
 
     judge(frames, interval) {
+        this.hasPeeked = false;
         if (this.givenUp > 0) {
             this.givenUp--;
             return null;
@@ -173,7 +183,8 @@ export class Resolution {
             return next;
         }
         if (ratio > this.min) {
-            const next = this.change(this.min);
+            const next = this.change(trial.isSecond ? this.min : ratio * NEXT_STEP_DOWN);
+            trial.isSecond = true;
             // still against the resolution that was the first to be too slow
             this.trial = trial;
             return next;
@@ -199,10 +210,10 @@ export class Resolution {
 
 /** How a batch of frames kept up with a screen that refreshes every `interval` ms: how many missed a refresh, by how many refreshes the average one came too late, and what that means. */
 function delayOf(frames, interval) {
-    const isOften = frames.filter((ms) => ms > interval * STALLED).length > BATCH / 4;
+    const isOften = frames.filter((ms) => ms > interval * STALLED).length > frames.length / 4;
     // a frame or two over a stall are the page's own work, which a lower resolution would not speed up
     const own = isOften ? frames : frames.filter((ms) => ms <= interval * STALLED);
     const missed = own.filter((ms) => ms > interval * MISSED).length;
     const delay = own.reduce((sum, ms) => sum + Math.max(0, ms / interval - 1), 0) / own.length;
-    return { missed, delay, isSlow: missed >= SLOW_FRAMES, isHalfRate: missed > BATCH / 2 };
+    return { missed, delay, isSlow: missed >= SLOW * frames.length, isHalfRate: missed > frames.length / 2 };
 }

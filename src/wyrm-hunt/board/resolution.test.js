@@ -78,6 +78,23 @@ describe("the board's resolution", () => {
         }
     });
 
+    it("finds it in quick flicks too, with a finger that hardly rests on the screen", () => {
+        for (const cost of [EVEN, LATE]) {
+            const phone = new Screen({ hz: 120, rested: 60, cost });
+            const flick = () => {
+                phone.play(0.25);
+                phone.play(0.1, false);
+            };
+            for (let i = 0; i < 8; i++) flick();
+            const { ratio } = phone;
+            expect(phone.changes.length).toBeGreaterThan(0);
+            for (let i = 0; i < 20; i++) flick();
+            expect(phone.changes.length).toBeLessThanOrEqual(2);
+            expect(phone.ratio).toBeCloseTo(ratio, 0);
+            expect(phone.play(2).share).toBeGreaterThan(0.94);
+        }
+    });
+
     it("tells a phone that shows every second refresh from a screen with 60 Hz", () => {
         // both show a frame every 16.7 ms
         const phone = new Screen({ hz: 120, rested: 60, cost: () => 14 }).play(1);
@@ -167,7 +184,7 @@ describe("the board's resolution", () => {
         const page = new Screen({ hz: 120, cost: () => 5, hitch: (n) => (n % 3 ? 0 : 9) }).play(20);
 
         expect(page.ratio).toBe(2);
-        expect(page.changes.length).toBeLessThanOrEqual(3);
+        expect(page.changes.length).toBeLessThanOrEqual(4);
     });
 
     it("moves on to another screen's pace", () => {
