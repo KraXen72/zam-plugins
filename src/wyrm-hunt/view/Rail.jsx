@@ -1,7 +1,7 @@
 // The rail beside the board (board/areas.js): the one place that tells the player what they can do now, why
 // something is refused, and that holds the buttons and the hits of an attack. It never covers a hex. The turn
 // machine says what is allowed (whyNot in ui/turn.js); a button that does nothing now is greyed and says why.
-import { createEffect, createMemo, createSignal, Index, Match, on, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
@@ -68,12 +68,19 @@ export function Rail(props) {
         return { aiming, wounding: state === "wounds", attacked: !!hits, warned: isWarned, asks: !!asks };
     };
     let rail;
+    // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
     let isByKeyboard = false;
-    // a button that a key pressed may go with what it did: the focus moves on, and does not fall off the page
+    onMount(() => {
+        // noted before the button does its thing, which redraws at once. A click without a pointer came from the keyboard
+        rail.addEventListener("click", (e) => (isByKeyboard = e.detail === 0), true);
+        const byPointer = () => (isByKeyboard = false);
+        document.addEventListener("pointerdown", byPointer, true);
+        onCleanup(() => document.removeEventListener("pointerdown", byPointer, true));
+    });
+    // a button may go with what it did: the focus moves on, and does not fall off the page
     createEffect(() => {
         model();
         if (!isByKeyboard || document.activeElement !== document.body) return;
-        isByKeyboard = false;
         (rail.querySelector("button") || document.querySelector(".hand .card-press"))?.focus();
     });
     return (
@@ -83,8 +90,6 @@ export function Rail(props) {
             role="group"
             aria-label="What you can do"
             ref={rail}
-            // a click without a pointer came from the keyboard
-            onClick={(e) => (isByKeyboard = e.detail === 0)}
             // a held key must not press the button that comes next
             onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
         >
