@@ -92,6 +92,6 @@ function giveUp(g, move) {
         Sfx.cancel();
         Sfx.play("error");
     }
-    reportFailure(g.gid, "Your move couldn't be sent, so it was taken back. Check your connection and try again.");
+    reportFailure(g.gid, "Your move wasn't sent, so it was taken back. Try again.");
     refresh();
 }

@@ -2,7 +2,7 @@ import "./room-stubs.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { flash } from "../view/store.js";
+import { say } from "../view/store.js";
 import { cardClick, clickDeck, press, tapHex } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me } from "./state.js";
@@ -12,7 +12,7 @@ vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: () => null
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("../audio.js", () => ({ sound() {}, music() {} }));
 vi.mock("./sound.js", () => ({ playFx() {} }));
-vi.mock("../view/store.js", () => ({ flash: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
+vi.mock("../view/store.js", () => ({ say: vi.fn(), endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
 vi.mock("./practice.js", async (original) => ({ ...(await original()), botSoon() {} }));
 
 const cardWith = (side, ...kinds) => CARDS.findIndex((c) => c.side === side && c.opts.map((o) => o.k).join() === kinds.join());
@@ -33,7 +33,7 @@ vi.stubGlobal("requestAnimationFrame", () => 0);
 beforeEach(() => {
     closeGame();
     vi.restoreAllMocks();
-    flash.mockClear();
+    say.mockClear();
     games.clear();
 });
 
@@ -60,11 +60,11 @@ describe("a card too many to discard", () => {
         const [first, second] = g.state.hands[1];
 
         cardClick(first);
-        expect(flash).not.toHaveBeenCalled();
+        expect(say).not.toHaveBeenCalled();
         cardClick(second);
 
         expect(picks().discard).toEqual([first]);
-        expect(flash).toHaveBeenCalledWith("You only have to discard 1 card. Tap a picked one to keep it instead.");
+        expect(say).toHaveBeenCalledWith("You only have to discard 1 card. Tap a picked one to keep it instead.");
     });
 });
 
@@ -81,7 +81,7 @@ describe("a move that the game may not send", () => {
         tapHex(2, 0);
         tapHex(1, 0);
 
-        expect(flash).toHaveBeenCalledWith("Zam hasn't given this game permission to send moves.");
+        expect(say).toHaveBeenCalledWith("Zam hasn't given this game permission to send moves.", true);
         expect(g.n).toBe(0);
         expect(turnState()).toBe("ready");
         expect(picks().card).toBe(-1);
@@ -110,7 +110,7 @@ describe("a tap that is refused", () => {
 
         tapHex(0, 0);
 
-        expect(flash).toHaveBeenCalledWith("Tap the dwarf who should strike.");
+        expect(say).toHaveBeenCalledWith("Tap the dwarf who should strike.");
         expect(turnState()).toBe("target");
     });
 
@@ -121,7 +121,7 @@ describe("a tap that is refused", () => {
 
         cardClick(shield);
 
-        expect(flash).toHaveBeenCalledWith("You can only use a Shield to block an attack.");
+        expect(say).toHaveBeenCalledWith("You can only use a Shield to block an attack.");
         expect(picks().card).toBe(march);
     });
 });

@@ -82,8 +82,10 @@ export function hintOf(g) {
             // an attack only waits for an answer when there is a card to block with
             const defence = KIND_NAME[defenceKind(slot)];
             const held = st.hands[slot].filter((id) => hasDefence(id, slot)).length;
-            if (sel.blocks.length) return "Confirm the block, or tap the blocked hit again.";
-            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it!";
+            if (!held) return "You have no " + defence + " to block with.";
+            if (sel.blocks.length && sel.blocks.length < Math.min(held, st.pending.hits.length)) return "Block another hit, or confirm.";
+            if (sel.blocks.length) return "Confirm the block, or cancel it.";
+            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it.";
         }
         case "discarding": {
             const missing = st.needDiscard - sel.discard.length;

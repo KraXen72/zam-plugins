@@ -4,9 +4,10 @@ import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
 import { sound, music } from "./audio.js";
 import { keepAreas } from "./board/areas-page.js";
+import { hk } from "./rules.js";
 import { cursorHex, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, press as pressButton, setOpt, tapHex } from "./ui/choices.js";
-import { ON_BOARD, picks, turnState, whyNot } from "./ui/turn.js";
+import { ON_BOARD, pickableHexes, picks, turnState, whyNot } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, openLaunched, parseLaunch } from "./ui/launch.js";
@@ -23,7 +24,7 @@ import { curGame, refresh } from "./ui/screens.js";
 import { playFx } from "./ui/sound.js";
 import { CAP_MEMBERS, CAP_SEND, displayNames, EVENT_TYPE, games, LAUNCH_KEY, me, ui, WIDGET_BUNDLE_ID } from "./ui/state.js";
 import { applyTheme, loadRoom } from "./ui/sync.js";
-import { flash, refreshView, showLobbyNote } from "./view/store.js";
+import { refreshView, say, showLobbyNote } from "./view/store.js";
 import { App } from "./view/App.jsx";
 
 /* ---------------------------------------------------------------------------
@@ -113,7 +114,9 @@ const stage = document.getElementById("stage");
 keepAreas(document.getElementById("app"));
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
+    let h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
+    // during an attack the board takes taps only on whoever is hit
+    if (h && turnState() === "blocking" && !pickableHexes().has(hk(h[0], h[1]))) h = null;
     hoverHex(h);
     // a style write, even of the same value, can restyle the page; this runs on every pointer move
     const cursor = h ? "pointer" : "default";
@@ -188,7 +191,7 @@ ZamWidget.onEvent((ev) => {
     sendWaiting(g);
     revealDue();
     openLaunched(g.gid);
-    if (isOpen(g.gid) && ev.content.kind === "start" && lostSeat(g)) flash("Another player joined first, so you can only watch this game.");
+    if (isOpen(g.gid) && ev.content.kind === "start" && lostSeat(g)) say("Another player joined first, so you can only watch this game.", true);
     showNews(g);
 });
 listenForDirect(showNews);
@@ -199,7 +202,7 @@ function showNews(g) {
         refreshView();
         return;
     }
-    if (g.wasCorrected) flash("The last move was not the one the room has, so the board was corrected.");
+    if (g.wasCorrected) say("The room has another last move, so the board was corrected.", true);
     g.wasCorrected = false;
     if (g.last && g.last.live && !g.last.shown) {
         g.last.shown = true;

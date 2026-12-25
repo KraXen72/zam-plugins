@@ -26,6 +26,21 @@
     width: 50%;
     height: 50%;
 }
+/* in a low bar the paper is smaller than the button: a clear border, which takes taps too, makes it as large as a
+   finger. The paper's own border and shadow then follow its picture */
+:where([data-bar="low"]) .topbar .token-btn {
+    box-sizing: border-box;
+    width: calc(var(--topbar-height) + 2 * var(--topbar-reach));
+    height: calc(var(--topbar-height) + 2 * var(--topbar-reach));
+    margin: calc(-1 * var(--topbar-reach));
+    border: var(--topbar-reach) solid transparent;
+    background-clip: padding-box;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        inset 0 0 0 1px color-mix(in srgb, var(--paper-4) 80%, black),
+        inset 0 0 0 3px rgba(143, 111, 66, 0.18);
+    filter: drop-shadow(0 2px 0 var(--paper-4)) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));
+}
 .topbar .players {
     /* grid shares the room out so that only the long name is cut */
     display: grid;
@@ -544,9 +559,9 @@
 
 /* ==== The rail ======================================================================================= */
 
-/* what the player is asked, and the buttons that answer it: always in the same place beside the
-   board, so nothing here covers a hex */
-.game .tray {
+/* what the player is asked, what the game has to say, and the buttons that answer: always in the same place
+   beside the board, so nothing here covers a hex */
+.game .rail {
     position: absolute;
     inset: var(--rail);
     display: flex;
@@ -554,29 +569,63 @@
     align-items: center;
     gap: 10px;
 }
-.tray > * {
+.rail > * {
     pointer-events: auto;
 }
-/* the tray itself lets taps through to the board; "#app > section > *" would catch them */
-#app > section.game > .tray {
+/* the rail itself lets taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .rail,
+.rail .words {
     pointer-events: none;
 }
-/* a warning, e.g. why a greyed-out card cannot be played: below the buttons, which keep their places */
-.tray .notice {
-    order: 1;
+/* the prompt, and in its place for a few seconds what the game has to say, right above the buttons. The room for
+   three lines is always there, so that few sentences are long enough to move the buttons */
+.rail .words {
+    display: grid;
+    align-content: end;
+    justify-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 74px;
+    color: var(--paper-0);
+    font-size: 16px;
+    line-height: 1.3;
+    text-align: center;
+}
+.rail:not(.asks) .words {
+    min-height: 0;
+}
+.rail :is(.prompt, .notice) {
+    grid-area: 1 / 1;
+    align-self: end;
+}
+.rail :is(.prompt, .notice, .lesson) {
     max-width: 100%;
-    text-wrap: balance;
-    padding: 8px 16px;
+    padding: 6px 14px;
     border-radius: 8px;
-    background: rgba(16, 12, 9, 0.8);
+    text-wrap: balance;
+}
+.rail :is(.prompt, .lesson) {
+    background: rgba(16, 12, 9, 0.72);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.rail.warned .prompt {
+    visibility: hidden;
+}
+.rail .prompt .title {
+    font: 400 19px/1.15 "Almendra SC", serif;
+    /* the crimson of the paper is too dark to read on this label */
+    color: #ff9a6a;
+}
+/* the extra sentence of a Rail (its children) stands under the prompt, or in its place where there is no room for both */
+.rail .lesson {
+    pointer-events: auto;
+}
+/* e.g. why a greyed card cannot be played */
+.rail .notice {
+    background: rgba(16, 12, 9, 0.86);
     box-shadow:
         0 0 0 1px rgba(200, 69, 47, 0.55),
         0 6px 18px rgba(0, 0, 0, 0.45);
-    color: var(--paper-0);
-    font-size: 17px;
-    line-height: 1.3;
-    text-align: center;
-    pointer-events: none;
     animation:
         notice-in 0.25s var(--ease-settle) both,
         notice-shake 0.4s 0.1s,
@@ -601,28 +650,15 @@
         opacity: 0;
     }
 }
-/* what to do now: a quiet dark label above the buttons */
-.tray .prompt {
-    max-width: 100%;
-    padding: 6px 14px;
-    border-radius: 8px;
-    background: rgba(16, 12, 9, 0.72);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    color: var(--paper-0);
-    font-size: 16px;
-    line-height: 1.3;
-    text-align: center;
-    text-wrap: pretty;
-    pointer-events: none;
-}
-.tray .prompt .title {
-    font: 400 19px/1.15 "Almendra SC", serif;
-    color: var(--crimson-hi);
-}
-.tray .btn {
+.rail .btn {
     min-height: 44px;
 }
-.tray .buttons {
+/* it does nothing now, and says why when tapped */
+.rail .btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    filter: grayscale(0.85) brightness(0.72);
+}
+.rail .buttons {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -652,7 +688,7 @@
 }
 
 /* the wound choice lies over the moves */
-.tray.wounding ~ .log {
+.rail.wounding ~ .log {
     visibility: hidden;
 }
 
@@ -821,29 +857,27 @@
     .btn.fury .orb {
         --size: 16px;
     }
-    .tray .prompt {
-        padding: 4px 10px;
+    .rail .words {
         font-size: 13px;
         line-height: 1.2;
     }
-    .tray .prompt .title {
-        font-size: 15px;
+    .rail :is(.prompt, .notice, .lesson) {
+        padding: 4px 8px;
     }
-    .tray .btn {
+    :is([data-shape="tall"] .rail, .rail.attacked) .words:has(.lesson) .prompt {
+        display: none;
+    }
+    :is([data-shape="tall"] .rail, .rail.attacked).warned .lesson {
+        visibility: hidden;
+    }
+    /* on one line in the narrowest column */
+    .rail .prompt .title {
+        font-size: 14px;
+    }
+    .rail .btn {
         padding: 0 12px;
         font-size: 15px;
         line-height: 1.1;
-    }
-    /* a warning takes the prompt's place for its few seconds */
-    .tray .notice {
-        order: 0;
-        min-width: 0;
-        padding: 4px 10px;
-        font-size: 13px;
-        line-height: 1.2;
-    }
-    .tray.warned .prompt {
-        display: none;
     }
 }
 
@@ -864,11 +898,10 @@
 }
 @media (min-width: 840px) {
     :where([data-shape="tall"], [data-shape="square"]) {
-        .tray .prompt,
-        .tray .notice {
+        .rail .words {
             font-size: 15px;
         }
-        .tray .prompt .title {
+        .rail .prompt .title {
             font-size: 17px;
         }
     }
@@ -891,16 +924,25 @@
 
 :where([data-shape="square"]) {
     /* narrow columns on either side of the board */
-    .tray .btn {
+    .game .rail {
+        gap: 8px;
+    }
+    .rail .words {
+        min-height: 72px;
+    }
+    .rail .buttons {
+        gap: 6px;
+    }
+    .rail .btn {
         gap: 5px;
         max-width: 100%;
         padding: 0 8px;
         white-space: normal;
     }
-    .tray .btn .orb {
+    .rail .btn .orb {
         --size: 16px;
     }
-    .tray .btn .orb + .orb {
+    .rail .btn .orb + .orb {
         margin-left: -9px;
     }
     .game .log {
@@ -932,37 +974,54 @@
 /* the rail is a strip across the screen: the prompt, and its buttons beside it. The latest move has
    the strip while nothing is asked */
 :where([data-shape="tall"]) {
-    .game .tray {
+    .game .rail {
         flex-direction: row;
         justify-content: center;
         gap: 8px;
     }
-    .tray .prompt .title,
-    .tray .prompt .text {
+    .rail .words {
+        flex: 0 1 auto;
+        width: auto;
+        min-height: 0;
+    }
+    /* a line of the rail lies close under the ledgers */
+    .ledger {
+        padding-bottom: 4px;
+    }
+    .ledger .lrow {
+        min-height: 19px;
+    }
+    /* at most three lines have room */
+    .rail .notice.long {
+        padding-block: 2px;
+        font-size: 12px;
+        line-height: 1.15;
+    }
+    .rail .prompt :is(.title, .text) {
         display: inline;
     }
-    .tray .prompt .title::after {
+    .rail .prompt .title::after {
         content: " ";
     }
-    .tray .buttons {
+    .rail .buttons {
         flex: none;
         flex-wrap: nowrap;
         gap: 6px;
     }
+    /* its line stands right above the rail's words, with a finger's height around it */
     .game .log {
         inset: var(--rail);
-        bottom: auto;
         width: fit-content;
         max-width: 100%;
-        margin: 0 auto;
-        /* a finger's height around one line */
-        padding: 11px 0;
+        height: fit-content;
+        margin: auto auto 12px;
+        padding: 10px 0 12px;
     }
-    .tray.asks ~ .log {
+    .rail:is(.asks, :has(.lesson)) ~ .log {
         visibility: hidden;
     }
     /* below that move, while the other side plays */
-    .tray:not(.asks) {
+    .rail:not(.asks) {
         align-items: flex-end;
     }
 }
@@ -972,13 +1031,13 @@
     #app > section.game > .fuse {
         pointer-events: none;
     }
-    .game .tray {
+    .game .rail {
         /* a picked card at the right end reaches up to its buttons */
         z-index: 2;
         gap: 6px;
     }
-    /* the hand lies over the rail unless it makes way for a pick: then the tray stands above it, over the board */
-    .game .tray:not(.aiming) {
+    /* the hand lies over the rail unless it makes way for a pick: then the rail stands above it, over the board */
+    .game .rail:not(.aiming) {
         inset: auto 150px calc(var(--cw) * 1.4 + 24px + var(--safe-bottom));
         flex-flow: row wrap;
         justify-content: center;

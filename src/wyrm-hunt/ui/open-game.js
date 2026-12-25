@@ -120,7 +120,7 @@ export function gameRecord(gid, seen = -1, since = null) {
         // scene plays, "shown", or "away" when the player has put it away to look at the board
         result: null,
 
-        notice: live(null), // the warning above the tray, { text }
+        sentence: live(null), // what the rail says for a few seconds, { text, isNews }
         band: live(null), // whose turn it now is, on a band across the board, { text, mine }
         detail: live(-1), // the card a long press opened in full, or -1
         cost: live(false), // whether the pointer is on something that costs an action (a playable card, the deck)

@@ -7,7 +7,7 @@ import { turnState } from "./turn.js";
 import { storeSet } from "./dom.js";
 import { addMention, seal, unseal } from "./host.js";
 import { postInvite } from "./invite.js";
-import { flash, refreshView, showLobbyNote, wantInvite } from "../view/store.js";
+import { refreshView, say, showLobbyNote, wantInvite } from "../view/store.js";
 import { nameOf } from "./members.js";
 import { awaited, isOpen, stopWaiting } from "./open-game.js";
 import { applyLocal, botSoon } from "./practice.js";
@@ -44,11 +44,11 @@ export function sendAct(act) {
     const g = curGame();
     if (!g || !g.state) return;
     if (turnState() === "watching") {
-        flash("It's not your turn.");
+        say("It's not your turn.");
         return;
     }
     if (!g.local && !ZamWidget.hasCapability(CAP_SEND)) {
-        flash("Zam hasn't given this game permission to send moves.");
+        say("Zam hasn't given this game permission to send moves.", true);
         // back to the state the rules call for: the turn machine waits for this move to go
         refresh();
         return;
@@ -58,7 +58,7 @@ export function sendAct(act) {
     stopWaiting(awaited());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
-    if (!isLegal) flash("The rules don't allow that move.");
+    if (!isLegal) say("The rules don't allow that move.", true);
     refresh();
     if (g.local) botSoon(g);
 }

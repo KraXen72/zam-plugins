@@ -10,7 +10,7 @@ const PARTS = [
     [".prompt", "prompt"],
     [".hit", "attack slip"],
     [".btn.fury", "Fury button"],
-    [".tray .btn", "tray button"],
+    [".rail .btn", "rail button"],
     [".card", "hand card"],
     [".ledger.dragon", "dragon ledger"],
     [".ledger.dwarves", "dwarf ledger"],
@@ -22,11 +22,11 @@ const PARTS = [
     [".hand-count", "hand count"],
     [".actions", "action orbs"],
     [".log", "move log"],
-    [".tray", "tray box"],
+    [".rail", "rail box"],
     [".turn-band", "turn band"],
 ];
 /** Boxes that only hold others, as long as they have no background. */
-const BOXES = "#app, .game, .tray, .ledgers, .hand, .pile, .leaving, .hits, .buttons, .choices, .ending, .topbar, .tools, .tool-list, .players";
+const BOXES = "#app, .game, .rail, .words, .ledgers, .hand, .pile, .leaving, .hits, .buttons, .choices, .ending, .topbar, .tools, .tool-list, .players, .log";
 
 /** Below this opacity a part does not hide what is under it, and can't be read. */
 const FAINT = 0.15;

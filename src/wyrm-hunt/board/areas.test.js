@@ -66,7 +66,7 @@ describe("areasOf", () => {
         for (const [i, [name, a]] of all.entries()) {
             for (const [other, b] of all.slice(i + 1)) {
                 // on a tall screen the board goes round the corners; that no hex touches them is tested below
-                const isCorner = shape === "tall" && name === "board" && ["actions", "handCount", "deck"].includes(other);
+                const isCorner = shape === "tall" && name === "board" && ["actions", "handCount", "deck", "recentre"].includes(other);
                 if (!isCorner) expect(overlap(a, b), `${name} and ${other}`).toBe(false);
             }
         }
@@ -86,6 +86,8 @@ describe("areasOf", () => {
     it.each(SCREENS)("leaves every hex free on both boards at %i by %i", (w, h, insets) => {
         const layout = areasOf(w, h, insets);
         const { board, ...others } = layout.areas;
+        // on a tall screen this button shows only once the hexes have been slid away
+        if (layout.shape === "tall") delete others.recentre;
         const isIn = ({ x, y }, { left, top, right, bottom }, margin) => x > left - margin && x < right + margin && y > top - margin && y < bottom + margin;
         for (const [name, project] of Object.entries(camerasFor(w, h))) {
             const points = hexesOn(layout, project).flatMap(outlineOf);

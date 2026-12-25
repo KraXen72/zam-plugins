@@ -2,7 +2,7 @@
 // left, which hexes and dwarves take the next pick, what a pick changes, and which state of the
 // turn machine (turn.js) it leads to. Dragging asks the same functions what a card could become
 // before anything is picked (drag.js).
-import { ALL_HEXES, AREAS, DIRS, fitAlloc, hk, onBoard, playOptions, setupHexOk, woundPlan } from "../rules.js";
+import { ALL_HEXES, AREAS, DIRS, fitAlloc, hasDefence, hk, onBoard, playOptions, setupHexOk, woundPlan } from "../rules.js";
 
 /** What the player has picked towards a play, before the first pick. */
 export const NO_PLAY = {
@@ -153,6 +153,24 @@ export function pickArea(ctx, { a }) {
     return { ...ctx, alloc, woundOrder: order.filter((x) => x !== k).concat([k]) };
 }
 
+/* ---- answering an attack --------------------------------------------------------------------- */
+
+/**
+ * The hit of the attack that a tap on hex (q, r) means, or -1 when nobody who is hit stands there. A figure hit
+ * more than once stands for its first open hit, as long as there is a card left to block it with, then for a
+ * blocked one.
+ */
+export function hitAt({ st, slot, blocks }, q, r) {
+    const dwarf = dwarfAt(st, q, r);
+    if (dwarf === -1 && !dragonAt(st, q, r)) return -1;
+    // the rules call the dragon -1
+    const his = st.pending.hits.flatMap((h, i) => (h.target === dwarf ? [i] : []));
+    if (his.length < 2) return his[0] ?? -1;
+    const cardsLeft = st.hands[slot].filter((id) => hasDefence(id, slot)).length - blocks.length;
+    const open = his.find((i) => !blocks.includes(i));
+    return open !== undefined && cardsLeft > 0 ? open : (his.find((i) => blocks.includes(i)) ?? his[0]);
+}
+
 /* ---- the state a pick leads to --------------------------------------------------------------- */
 
 /** Whether another dwarf could still join the chosen Rally or March. */
@@ -231,11 +249,13 @@ export function targetsIn(state, ctx) {
 }
 
 /**
- * Every hex that takes a tap, as hk keys: the targets, the hexes the target dwarves stand on, the
- * dragon's while it is clear who strikes it in a Rally, and, while a dwarf is up, his own hex, which
- * puts him down, and those of the others who could move instead.
+ * Every hex that takes a tap, as hk keys. During an attack: the hexes of whoever is hit, while the player has a
+ * card to block with. Else: the targets, the hexes the target dwarves stand on, the dragon's while it is clear who
+ * strikes it in a Rally, and, while a dwarf is up, his own hex, which puts him down, and those of the others who
+ * could move instead.
  */
 export function pickableIn(state, ctx) {
+    if (state === "blocking") return hitHexes(ctx);
     const { hexes, dwarves } = targetsIn(state, ctx);
     const { st, cands, cur, seq } = ctx;
     for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
@@ -244,6 +264,11 @@ export function pickableIn(state, ctx) {
     const movers = moversOf(ctx);
     for (const i of movers) if (i !== cur || movers.size > 1 || seq.length) hexes.add(keyAt(st.dwarves[i].pos));
     return hexes;
+}
+
+function hitHexes({ st, slot }) {
+    if (!st.hands[slot].some((id) => hasDefence(id, slot))) return new Set();
+    return new Set(st.pending.hits.map(({ target }) => keyAt(target === -1 ? st.dragon.pos : st.dwarves[target].pos)));
 }
 
 /* ---- the ways a card can go ------------------------------------------------------------------ */

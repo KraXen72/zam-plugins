@@ -10,7 +10,7 @@
 // scene director (ui/scenes.js), as on the 3D board.
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
-import { fillLabel, makeLabel, setHidden, tagHeight } from "./board/labels.js";
+import { fillLabel, makeLabel, setHidden, tagTransform } from "./board/labels.js";
 import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
@@ -337,17 +337,17 @@ class FlatBoard {
     placeLabels() {
         for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
         this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.netted ? NET_HEIGHT : 0), this.dragonTagShift());
-        for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
-        this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
+        for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT, 0, true);
+        this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5, 0, true);
     }
 
     /** Puts a label over whoever stands at the point `at`, up at `height` and `shift` to the right. */
-    placeLabel(label, at, height, shift = 0) {
+    placeLabel(label, at, height, shift = 0, staysOver = false) {
         if (label.hidden || !at) return;
         // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
         const foot = this.toScreen(at.x, at.y || 0, at.z);
         const above = project(shift, height, 0);
-        const transform = `translate(${(foot.x + above.x * foot.unit).toFixed(1)}px, ${tagHeight(foot.y + above.y * foot.unit, foot.y, this.areaTop).toFixed(1)}px) translate(-50%, -100%)`;
+        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.areaTop, middle: this.width / 2, staysOver });
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;

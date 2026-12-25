@@ -26,12 +26,12 @@
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
 import { actorOf, blockCards, hasDefence, wireAct } from "../rules.js";
 import { refusalOf } from "./reasons.js";
-import { NO_PLAY, aimsOf, pickArea, pickCard, pickOption, pickTarget, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
+import { NO_PLAY, aimsOf, hitAt, pickArea, pickCard, pickOption, pickTarget, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
 
 /** The states in which the player is picking a play: a card, its option, its targets and its wounds. */
 export const PICKING = new Set(["ready", "option", "target", "more", "confirm", "wounds"]);
-/** The states in which taps on the board place dwarves or pick targets. */
-export const ON_BOARD = new Set(["placing", "placed", "target", "more", "confirm"]);
+/** The states in which taps on the board place dwarves, pick targets or block hits. */
+export const ON_BOARD = new Set(["placing", "placed", "target", "more", "confirm", "blocking"]);
 
 function emptyContext() {
     return {
@@ -91,6 +91,9 @@ function toggleBlock(ctx, { i }) {
 }
 /** A defence card blocks the next open hit. */
 const blockNext = (ctx) => toggleBlock(ctx, { i: ctx.st.pending.hits.findIndex((_, i) => !ctx.blocks.includes(i)) });
+/** A tap on a figure that is hit blocks the hit it stands for. */
+const blockHere = (ctx, { q, r }) => toggleBlock(ctx, { i: hitAt(ctx, q, r) });
+const isBlockedHere = (ctx, { q, r }) => ctx.blocks.includes(hitAt(ctx, q, r));
 /** Whether the picked blocks spend card `id` already. */
 const isSpent = ({ st, slot, blocks }, { id }) => blockCards(st.hands[slot], slot, blocks.length).includes(id);
 
@@ -126,6 +129,8 @@ const machine = createMachine(
             keep("blocking"),
             sync,
             transition("block", "blocking", reduce(toggleBlock)),
+            transition("tap", "sent", guard(isBlockedHere), answer),
+            transition("tap", "blocking", reduce(blockHere)),
             transition("card", "sent", guard(isSpent), answer),
             transition("card", "blocking", reduce(blockNext)),
             transition("respond", "sent", answer),

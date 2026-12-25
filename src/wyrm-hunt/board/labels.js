@@ -41,12 +41,28 @@ export function fillLabel(label, { letter, text, title, threats }) {
 /** How tall a tag is, with a little air. */
 const TAG_HEIGHT = 26;
 
+/** How far beside a figure's foot its tag stands clear of him, as a share of how high it is held. */
+const ASIDE = 0.55;
+/** How far past the middle of the board, in px, a figure has to be before his tag changes sides: a shake of the camera stays within that. */
+const ACROSS = 24;
+/** From which share of its height on a tag that has come down stands wholly beside its figure. */
+const LOWERED = 0.4;
+
 /**
- * How far down the screen the lower edge of a tag stands that belongs at `y`: a figure on the farthest hex would
- * wear it behind the ledgers, so there it comes down over the figure, to the `top` of the board's area (see
- * areas.js), but never below the figure's `foot`.
+ * The CSS transform that holds a tag over the point `x` across the screen, its lower edge `y` down it. A figure on
+ * the farthest hex, whose `foot` is that far down, would wear it behind the ledgers: there it comes down to the `top`
+ * of the board's area (see areas.js), but never below his foot. Then it would hide him, so the lower it comes, the
+ * further it goes aside, away from the `middle` of the board. With `staysOver`, for a word that is gone soon, it does
+ * not. The side is kept on the `label`: a figure on the middle hex would else change it with every shake.
  */
-export const tagHeight = (y, foot, top) => Math.max(y, Math.min(foot, top + TAG_HEIGHT));
+export function tagTransform(label, { x, y, foot, top, middle, staysOver }) {
+    if (!label.side || (x - middle) * label.side < -ACROSS) label.side = x < middle - ACROSS ? -1 : 1;
+    const lowered = Math.max(y, Math.min(foot, top + TAG_HEIGHT));
+    const height = foot - y;
+    const share = staysOver || lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
+    const aside = share * label.side;
+    return `translate(${(x + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
+}
 
 /** Shows or hides an element, touching the DOM only when that changes. */
 export function setHidden(el, hidden) {

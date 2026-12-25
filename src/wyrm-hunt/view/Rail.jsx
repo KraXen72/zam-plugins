@@ -1,8 +1,8 @@
-// The prompts in the rail beside the board (board/areas.js): what the player can do now that is not a
-// card. Keep or swap the starting hand, confirm the dwarves' places, pick a card's option, answer an attack, discard,
-// play or cancel a picked play, break free, join, or play again.
-import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
-import { DWARVES, KIND_NAME, defenceKind, hasDefence } from "../rules.js";
+// The rail beside the board (board/areas.js): the one place that tells the player what they can do now, why
+// something is refused, and that holds the buttons and the hits of an attack. It never covers a hex. The turn
+// machine says what is allowed (whyNot in ui/turn.js); a button that does nothing now is greyed and says why.
+import { createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
 import { opened } from "../ui/open-game.js";
@@ -12,10 +12,10 @@ import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { endFlash, flashed, watch } from "./store.js";
+import { endAnswer, endSentence, sentence, watch } from "./store.js";
 
-/** What the tray offers now, from the game and the turn machine. */
-function trayModel() {
+/** What the rail offers now, from the game and the turn machine. */
+function railModel() {
     watch();
     const g = curGame();
     const st = g.state;
@@ -28,52 +28,76 @@ function trayModel() {
     // while the result shows, it has these buttons
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
     m.placing = state === "placing" || state === "placed";
-    // a card is picked, and the player picks its target on the board, or has just picked it
-    m.aiming = ON_BOARD.has(state) && !m.placing;
-    m.warned = !!flashed();
     m.isPicked = sel.card !== -1;
+    // a card is picked, and the player picks its target on the board, or has just picked it
+    m.aiming = ON_BOARD.has(state) && m.isPicked;
     m.playLabel = whyNot({ type: "play" }) ? "" : playLabel();
-    m.canDiscard = !whyNot({ type: "discard" });
-    m.breakFree = state === "ready" && !whyNot({ type: "breakfree" });
     m.canRedraw = !whyNot({ type: "redraw" });
+    // it stays, greyed, when an action of this turn is used: a tap then says what it costs
+    m.breakFree = state === "ready" && slot === SIDE_DRAGON && st.dragon.netted;
     m.choosing = cardOptions().length > 0;
-    if (st && st.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : [], state === "blocking");
+    if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
+    m.isWarned = !!sentence();
     // while the other side plays, the prompt only says so
-    m.asks = m.warned || m.join || m.rematch || !!m.hits || (state !== "watching" && !!promptOf(g).text);
+    m.asks = m.isWarned || m.join || m.rematch || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
     return m;
 }
 
-/** One entry per hit of the attack waiting for an answer: who is hit, by what, how hard. */
-function hitsOf(st, blocks, mine) {
+/** One entry per hit of the attack waiting for an answer: who is hit, by what, how hard, and whether the player can block it. */
+function hitsOf(st, blocks) {
     const P = st.pending;
-    const canBlock = mine && st.hands[P.defender].some((id) => hasDefence(id, P.defender));
-    return P.hits.map((h, i) => {
-        const by = P.by ? P.by[i] : undefined;
-        return {
-            i,
-            target: h.target,
-            name: h.target === -1 ? "Dragon" : DWARVES[h.target].name,
-            dmg: h.dmg,
-            blocked: blocks.includes(i),
-            kind: P.k || null,
-            by,
-            canBlock,
-            defence: defenceKind(P.defender),
-        };
-    });
+    return P.hits.map((h, i) => ({
+        i,
+        target: h.target,
+        name: h.target === -1 ? "Dragon" : DWARVES[h.target].name,
+        dmg: h.dmg,
+        blocked: blocks.includes(i),
+        kind: P.k || null,
+        by: P.by ? P.by[i] : undefined,
+        canBlock: !whyNot({ type: "block", i }),
+        defence: defenceKind(P.defender),
+    }));
 }
 
-export function Tray() {
-    const model = createMemo(trayModel, undefined, { equals: false });
-    // what stands around the tray makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
+/** `props.children` is an extra sentence under the prompt, such as a lesson. */
+export function Rail(props) {
+    const model = createMemo(railModel, undefined, { equals: false });
+    // what stands around the rail makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
     const classes = () => {
-        const { aiming, state, warned, asks } = model();
-        return { aiming, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
+        const { aiming, state, isWarned, asks, hits } = model();
+        return { aiming, wounding: state === "wounds", attacked: !!hits, warned: isWarned, asks: !!asks };
     };
+    let rail;
+    // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
+    let isByKeyboard = false;
+    onMount(() => {
+        // noted before the button does its thing, which redraws at once. A click without a pointer came from the keyboard
+        rail.addEventListener("click", (e) => (isByKeyboard = e.detail === 0), true);
+        const byPointer = () => (isByKeyboard = false);
+        document.addEventListener("pointerdown", byPointer, true);
+        onCleanup(() => document.removeEventListener("pointerdown", byPointer, true));
+    });
+    // a button may go with what it did: the focus moves on, and does not fall off the page
+    createEffect(() => {
+        model();
+        if (!isByKeyboard || document.activeElement !== document.body) return;
+        (rail.querySelector("button") || document.querySelector(".hand .card-press"))?.focus();
+    });
     return (
-        <div class="tray" classList={classes()}>
-            <Notice />
-            <Prompt />
+        <div
+            class="rail"
+            classList={classes()}
+            role="group"
+            aria-label="What you can do"
+            ref={rail}
+            // a held key must not press the button that comes next
+            onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
+        >
+            <div class="words">
+                <Prompt />
+                <Sentence />
+                {props.children}
+            </div>
             <Switch>
                 <Match when={model().state === "hands"}>
                     <div class="buttons">
@@ -103,19 +127,14 @@ export function Tray() {
                     </div>
                 </Match>
                 <Match when={model().hits}>
-                    <Hits hits={model().hits} blocking={model().state === "blocking"} anyBlocked={model().sel.blocks && model().sel.blocks.length > 0} />
+                    <Hits hits={model().hits} blocking={model().state === "blocking"} anyBlocked={model().hits.some((h) => h.blocked)} />
                 </Match>
                 <Match when={model().state === "discarding"}>
                     <div class="buttons">
-                        <button
-                            type="button"
-                            class="btn primary"
-                            disabled={!model().canDiscard}
-                            onClick={() => press("discard")}
-                        >
+                        <ActButton type="discard">
                             <Icon name="close" />
                             Discard {model().sel.discard.length}/{model().st.needDiscard}
-                        </button>
+                        </ActButton>
                     </div>
                 </Match>
                 <Match when={model().isPicked}>
@@ -133,12 +152,12 @@ export function Tray() {
             </Switch>
             <Show when={model().breakFree}>
                 <div class="buttons">
-                    <button type="button" class="btn primary" title="This takes your whole turn" onClick={() => press("breakfree")}>
+                    <ActButton type="breakfree" title="This takes your whole turn">
                         <Orb />
                         <Orb />
                         <Icon name="breakfree" />
                         Break free
-                    </button>
+                    </ActButton>
                 </div>
             </Show>
             <Show when={model().join}>
@@ -155,16 +174,29 @@ export function Tray() {
     );
 }
 
-/**
- * A warning in the rail, such as why a greyed-out card cannot be played. Each new one replaces the
- * last and plays its entrance again.
- */
-function Notice() {
+/** A button of the turn machine that also shows while it does nothing (see whyNot): then it is greyed, and a tap says why. */
+function ActButton(props) {
+    const no = () => {
+        watch();
+        return whyNot({ type: props.type });
+    };
     return (
-        <Show when={flashed()} keyed>
-            {(warning) => (
-                <div class="notice" role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endFlash(warning)}>
-                    {warning.text}
+        <button type="button" class="btn primary" aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => press(props.type)}>
+            {props.children}
+        </button>
+    );
+}
+
+/**
+ * What the game has to say, such as why a greyed card cannot be played (see say in store.js). It takes the
+ * prompt's place for a few seconds. Each new one replaces the last and plays its entrance again.
+ */
+function Sentence() {
+    return (
+        <Show when={sentence()} keyed>
+            {(said) => (
+                <div class="notice" classList={{ long: said.text.length > 90 }} role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endSentence(said)}>
+                    {said.text}
                 </div>
             )}
         </Show>
@@ -182,6 +214,8 @@ function Prompt() {
         undefined,
         { equals: (a, b) => a.title === b.title && a.text === b.text },
     );
+    // the player has gone on to something else: what an earlier tap was told no longer matters
+    createEffect(on(prompt, endAnswer, { defer: true }));
     return (
         <Show when={prompt().title || prompt().text}>
             <div class="prompt" aria-live="polite">
@@ -240,68 +274,69 @@ export function PlayAgain(props) {
     );
 }
 
+/** What a tap on hit `h` does, for a pointer that rests on it and for a screen reader. */
+function hitLabel(h) {
+    // two hits on the dragon differ only in who strikes
+    const hit = h.name + " takes " + h.dmg + (h.by === undefined ? "" : " from the " + DWARVES[h.by].name);
+    if (!h.canBlock) return hit + ".";
+    return h.blocked ? h.name + ": blocked. Tap again to confirm." : hit + ". Tap to block.";
+}
+
 /**
- * The attack waiting for an answer: a dark slip per hit. A defender with a card to block with
- * taps a hit to block it (and again to answer), or answers with the buttons below.
+ * The attack waiting for an answer: a dark slip per hit. A defender with a card to block with taps a hit, or
+ * the figure on the board, to block it (and again to answer), or answers with the buttons below.
  */
 function Hits(props) {
     return (
         <>
             <div class="hits">
                 <Index each={props.hits}>
-                    {(h, n) => {
-                        const says = () => {
-                            const hit = h().name + " takes " + h().dmg;
-                            if (!h().canBlock) return hit;
-                            return h().blocked ? h().name + ": blocked. Tap again to confirm." : hit + ". Tap to block.";
-                        };
-                        return (
-                            <button
-                                type="button"
-                                class="paper dark hit"
-                                classList={{ blocked: h().blocked, blockable: h().canBlock }}
-                                ref={torn("tb", 3, 70 + n)}
-                                style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
-                                disabled={!h().canBlock}
-                                aria-pressed={h().blocked}
-                                title={says()}
-                                // on a small screen the slip shows only the seal
-                                aria-label={says()}
-                                onClick={() => tapHit(h().i)}
-                            >
-                                <span class="name">{h().name}</span>
-                                <span class="portrait">
-                                    <Show when={h().target !== -1} fallback={<Wax class="face" icon="dragon" />}>
-                                        <Wax class="face" kind={DWARF_SEAL[h().target]}>
-                                            {DWARF_LETTER[h().target]}
-                                        </Wax>
-                                    </Show>
-                                    <Wax class="dmg" kind="blood">
-                                        −{h().dmg}
+                    {(h, n) => (
+                        <button
+                            type="button"
+                            class="paper dark hit"
+                            classList={{ blocked: h().blocked, blockable: h().canBlock, struck: h().target === -1 }}
+                            ref={torn("tb", 3, 70 + n)}
+                            style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
+                            // a tap on it still says why it can't be blocked
+                            aria-disabled={h().canBlock ? undefined : "true"}
+                            aria-pressed={h().canBlock ? h().blocked : undefined}
+                            title={hitLabel(h())}
+                            aria-label={hitLabel(h())}
+                            onClick={() => tapHit(h().i)}
+                        >
+                            <span class="portrait">
+                                <Show when={h().target !== -1} fallback={<Wax class="face" icon="dragon" />}>
+                                    <Wax class="face" kind={DWARF_SEAL[h().target]}>
+                                        {DWARF_LETTER[h().target]}
                                     </Wax>
+                                </Show>
+                                <Wax class="dmg" kind="blood">
+                                    −{h().dmg}
+                                </Wax>
+                            </span>
+                            <span class="name">{h().name}</span>
+                            <Show when={h().kind}>
+                                <span class="by">
+                                    <Icon name={h().kind} />
+                                    {KIND_NAME[h().kind]}
+                                    <Show when={h().by !== undefined}>
+                                        <b> · {DWARF_LETTER[h().by]}</b>
+                                    </Show>
                                 </span>
-                                <Show when={h().kind}>
-                                    <span class="by">
-                                        <Icon name={h().kind} />
-                                        {KIND_NAME[h().kind]}
-                                        <Show when={h().by !== undefined}>
-                                            <b> · {DWARF_LETTER[h().by]}</b>
-                                        </Show>
-                                    </span>
-                                </Show>
-                                <Show when={h().canBlock}>
-                                    <span class="btn block call">
-                                        <Icon name={h().defence} />
-                                        Block
-                                    </span>
-                                </Show>
-                                <span class="stamp">
+                            </Show>
+                            <Show when={h().canBlock}>
+                                <span class="btn block call">
                                     <Icon name={h().defence} />
-                                    Blocked
+                                    Block
                                 </span>
-                            </button>
-                        );
-                    }}
+                            </Show>
+                            <span class="stamp">
+                                <Icon name={h().defence} />
+                                Blocked
+                            </span>
+                        </button>
+                    )}
                 </Index>
             </div>
             <Show when={props.blocking}>

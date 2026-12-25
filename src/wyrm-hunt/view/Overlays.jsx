@@ -10,7 +10,7 @@ import { ui } from "../ui/state.js";
 import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
-import { PlayAgain } from "./Tray.jsx";
+import { PlayAgain } from "./Rail.jsx";
 import { detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */

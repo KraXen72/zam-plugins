@@ -31,22 +31,24 @@
     opacity: 1;
 }
 /* Use the existing prompt and Play/Cancel actions, one on either side of the sheet. */
-#app .game .tray.wounding {
+#app .game .rail.wounding {
     --offset: min(var(--wound-space) * var(--wound-zoom) + 12px, 50vh - 48px);
     inset: 50% 0 auto;
     pointer-events: none;
     z-index: 6;
 }
-.game .tray.wounding .prompt,
-.game .tray.wounding .buttons {
+.game .rail.wounding .words,
+.game .rail.wounding .buttons {
     position: absolute;
     animation: wound-in 0.2s var(--ease-paper);
 }
-.game .tray.wounding .prompt {
+.game .rail.wounding .words {
     bottom: var(--offset);
+    justify-self: center;
+    width: 100%;
     font-size: 18px;
 }
-.game .tray.wounding .buttons {
+.game .rail.wounding .buttons {
     top: var(--offset);
 }
 @keyframes wound-in {
@@ -97,7 +99,7 @@ button.lrow.pick[aria-pressed="true"] {
 
 /* ==== An attack to answer ======================================================================= */
 
-/* an incoming attack: a dark slip per hit, a row in the rail: who is hit, by what, for how much */
+/* an incoming attack: a dark slip per hit, a row in the rail: who is hit, by what, for how much, and Block */
 .hits {
     display: grid;
     gap: 6px;
@@ -109,8 +111,9 @@ button.lrow.pick[aria-pressed="true"] {
     grid-template-columns: auto 1fr auto;
     align-items: center;
     gap: 0 14px;
-    min-height: 52px;
-    padding: 5px 10px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 10px;
     border: 0;
     background: none;
     text-align: left;
@@ -121,24 +124,18 @@ button.lrow.pick[aria-pressed="true"] {
         threat 1.6s ease-in-out infinite;
     transition: transform 0.2s var(--ease-settle);
 }
-/* nobody can tap it: it only says what is coming */
-.hit:disabled {
+/* it only says what is coming; a tap says why it can't be blocked */
+.hit[aria-disabled="true"] {
     cursor: default;
     animation: slip-in 0.5s var(--ease-paper) both;
 }
-.hit:hover:not(:disabled) {
+.hit.blockable:hover {
     transform: translateY(-1px);
 }
 @keyframes threat {
     50% {
         filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
     }
-}
-.hit .name {
-    grid-area: 1 / 2;
-    align-self: end;
-    font: 400 16px/1.1 "Almendra SC", serif;
-    letter-spacing: 0.04em;
 }
 .hit .portrait {
     grid-area: 1 / 1 / span 2;
@@ -154,6 +151,12 @@ button.lrow.pick[aria-pressed="true"] {
     bottom: -4px;
     --size: 23px;
     font-size: 12px;
+}
+.hit .name {
+    grid-area: 1 / 2;
+    align-self: end;
+    font: 400 16px/1.1 "Almendra SC", serif;
+    letter-spacing: 0.04em;
 }
 .hit .by {
     grid-area: 2 / 2;
@@ -382,135 +385,17 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 
-/* a low window: three slips and the buttons still fit above the deck */
-@media (max-height: 760px) {
-    :where([data-shape="wide"]) {
-        .tray.attacked {
-            gap: 8px;
-        }
-        .tray.attacked .prompt .title,
-        .hit .by {
-            display: none;
-        }
-        .hit {
-            min-height: 44px;
-        }
-        .hit .name {
-            grid-area: 1 / 2 / span 2;
-            align-self: center;
-        }
-    }
-}
-@media (max-height: 640px) {
-    :where([data-shape="wide"]) {
-        .tray.attacked {
-            gap: 6px;
-        }
-        .tray.attacked .prompt {
-            padding: 3px 10px;
-            font-size: 14px;
-        }
-        .hits {
-            grid-auto-flow: column;
-        }
-        .hit {
-            justify-content: center;
-            grid-template-columns: auto;
-            padding: 4px;
-        }
-        .hit :is(.name, .call) {
-            display: none;
-        }
-        .hit .stamp {
-            grid-area: 1 / 1 / span 2;
-            font-size: 12px;
-        }
-    }
-}
-/* in a narrow column a slip has room for the seal and one word: whether it can be blocked, else who is hit */
-:where([data-shape="square"]) {
-    .tray.attacked .buttons {
-        flex-wrap: nowrap;
-    }
-    .tray.attacked .buttons .btn {
-        padding: 0 5px;
-    }
-    .tray.attacked .btn.block .icon {
-        display: none;
-    }
-    .hit {
-        grid-template-columns: auto 1fr;
-        min-height: 44px;
-        padding: 4px 8px;
-    }
-    .hit .face {
-        --size: 32px;
-        font-size: 15px;
-    }
-    .hit .by,
-    .hit.blockable .name,
-    .hit :is(.call, .stamp) .icon {
-        display: none;
-    }
-    .hit .name,
-    .hit .call,
-    .hit .stamp {
-        grid-area: 1 / 2 / span 2;
-        align-self: center;
-        justify-self: center;
-    }
-    .hit .name {
-        font-size: 14px;
-    }
-    .hit .call {
-        min-height: 28px;
-        padding: 0 8px;
-        font-size: 14px;
-    }
-    .hit .stamp {
-        padding: 1px 4px;
-        font-size: 12px;
-    }
-}
-/* the slips and the buttons share a row as tall as a finger, with a line of text above */
-:where([data-shape="tall"], [data-shape="short"]) {
-    .game .tray.attacked {
-        flex-wrap: wrap;
-        align-content: flex-start;
-        gap: 0 6px;
-    }
-    .tray.attacked .prompt {
-        flex: 0 0 100%;
-        padding: 0;
-        background: none;
-        box-shadow: none;
-        font-size: 13px;
-        line-height: 12px;
-        text-shadow:
-            0 1px 2px #0a0602,
-            0 0 5px #0a0602;
-    }
-    .tray.attacked .prompt .title {
-        display: none;
-    }
-    /* a warning takes the line of the prompt */
-    .tray.attacked .notice {
-        flex: 0 0 100%;
-        padding: 0;
-        line-height: 12px;
-    }
+/* where a slip is narrow, Block stands under the name */
+:where([data-shape="tall"], [data-shape="square"], [data-shape="short"]) {
     .hits {
-        display: flex;
-        width: auto;
+        gap: 4px;
     }
     .hit {
-        display: flex;
-        justify-content: center;
-        gap: 12px;
-        min-width: 48px;
-        height: 44px;
-        min-height: 0;
-        padding: 0 10px 0 5px;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-content: center;
+        gap: 0 10px;
+        min-height: 44px;
+        padding: 2px 6px 3px 5px;
     }
     .hit .face {
         --size: 30px;
@@ -520,137 +405,229 @@ button.lrow.pick[aria-pressed="true"] {
         --size: 20px;
         font-size: 11px;
     }
-    .hit .portrait {
-        order: -1;
-    }
-    .hit .by,
-    .hit.blockable .name,
-    .hit .call .icon,
-    .tray.attacked .btn.block .icon {
-        display: none;
-    }
     .hit .name {
-        align-self: center;
-        font-size: 13px;
+        font-size: 14px;
+        line-height: 15px;
+        letter-spacing: 0;
     }
-    .hit .call {
-        min-height: 26px;
-        padding: 0 6px;
-        font-size: 13px;
+    .hit .by {
+        font-size: 12px;
     }
-    /* with a third slip there is no room for the names */
-    .hits:has(> :nth-child(3)) .name {
+    .hit.blockable .by .icon,
+    .hit.blockable:not(.struck) .by,
+    .hit.blockable.struck .name,
+    .hit :is(.call, .stamp) .icon,
+    .rail.attacked .btn.block .icon {
         display: none;
+    }
+    /* two hits on the dragon differ only in who strikes, and his seal says who is hit */
+    .hit.blockable.struck .by {
+        grid-area: 1 / 2;
+        align-self: end;
+        font-weight: 700;
+        line-height: 15px;
+        white-space: nowrap;
+    }
+    .hit .call,
+    .hit .stamp {
+        grid-area: 2 / 2;
+        justify-content: center;
+        min-height: 23px;
+        padding: 0 4px;
+        border-radius: 5px;
+        font: 700 13px/16px "Almendra", serif;
+        letter-spacing: 0;
+    }
+    /* only as wide as its word: a wider one, tilted, sticks out of the slip */
+    .hit .stamp {
+        justify-self: start;
+        min-height: 20px;
+        border-width: 1.5px;
+        background: none;
+        font-size: 12px;
+        rotate: -4deg;
+    }
+    .rail.attacked .buttons {
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+}
+:where([data-shape="square"]) .rail.attacked .buttons .btn {
+    padding: 0 5px;
+}
+/* three rows and the buttons have to fit in the column of the smallest window */
+@media (max-width: 699px) {
+    :where([data-shape="square"]) {
+        .rail.attacked {
+            gap: 3px;
+        }
+        .rail.attacked:has(.hit:nth-child(3)) {
+            .words {
+                min-height: 39px;
+                font-size: 12px;
+                line-height: 13px;
+            }
+            .words > * {
+                padding: 0 2px;
+            }
+            .prompt .title {
+                font-size: 14px;
+                line-height: 13px;
+            }
+        }
+        .hits {
+            gap: 2px;
+        }
+    }
+}
+/* the slips and the buttons share a row as tall as a finger, with a line of text above */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .game .rail.attacked {
+        display: grid;
+        /* the line of text above spans the free columns too, so its length does not widen the slips */
+        grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto minmax(0, 1fr);
+        align-content: end;
+        gap: 2px 0;
+    }
+    /* a sentence of two lines grows upwards, over the edge of the ledgers and not over a hex */
+    .rail.attacked .words {
+        grid-column: 1 / -1;
+        height: 14px;
+        min-height: 0;
+        font-size: 13px;
+        line-height: 14px;
+    }
+    .rail.attacked .words > * {
+        padding: 0 8px;
+        border-radius: 5px;
+    }
+    .rail.attacked .prompt .title {
+        font-size: 13px;
+        line-height: 14px;
+    }
+    .hits {
+        grid-column: 2;
+        grid-auto-flow: column;
+        width: auto;
+        min-width: 0;
+    }
+    .rail.attacked .buttons {
+        grid-column: 3;
+        margin-left: 4px;
+    }
+    .hits:not(:has(.hit:nth-child(3))) ~ .buttons {
+        margin-left: 8px;
+    }
+    .hit {
+        height: 44px;
+    }
+}
+/* room for three slips beside both buttons */
+@media (max-width: 480px), (max-height: 480px) {
+    :where([data-shape="tall"], [data-shape="short"]) {
+        .hit {
+            column-gap: 7px;
+            padding: 3px 3px 3px 2px;
+        }
+        .hit .face {
+            --size: 26px;
+        }
+        .hit .dmg {
+            --size: 17px;
+            right: -7px;
+            bottom: -6px;
+        }
+        .hit .name {
+            font: 700 13px/15px "Almendra", serif;
+        }
+        .hit .call,
+        .hit .stamp {
+            padding: 0 2px;
+            font-size: 12px;
+        }
+        .rail.attacked .buttons .btn {
+            padding: 0 7px;
+            font-size: 14px;
+        }
+        /* the longest words go in two lines */
+        .rail.attacked .buttons .btn.block {
+            width: min-content;
+            white-space: normal;
+        }
     }
 }
 @media (max-width: 400px) {
     :where([data-shape="tall"]) {
-        .hit .name {
-            display: none;
-        }
-        .hits,
-        .tray.attacked .buttons {
-            gap: 4px;
-        }
-    }
-}
-/* the narrowest columns have room for two slips side by side, without a word */
-@media (max-width: 699px) {
-    :where([data-shape="square"]) {
-        .tray.attacked {
-            gap: 6px;
-        }
-        .tray.attacked:has(.hit:nth-child(3)) .prompt .title {
-            display: none;
-        }
-        .tray.attacked .prompt .title {
-            font-size: 14px;
-        }
-        .tray.attacked .buttons {
-            gap: 6px;
-        }
         .hits {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
+            gap: 3px;
         }
         .hit {
-            display: grid;
-            grid-template-columns: auto;
-            justify-content: center;
-            width: 58px;
+            column-gap: 6px;
         }
-        .hit .portrait {
-            left: -4px;
+        .hit .face {
+            --size: 24px;
         }
-        .hit .name {
-            display: none;
+        .hit :is(.name, .stamp) {
+            font-size: 12px;
+        }
+        .rail.attacked .buttons .btn {
+            padding: 0 5px;
+            font-size: 13px;
         }
     }
 }
-/* where a slip has no room for a word, a small shield at the seal says that a tap blocks the hit, and a blue
-   ring that it is blocked */
-@media (max-width: 699px) {
-    :where([data-shape="tall"], [data-shape="square"], [data-shape="short"]) {
-        .hit .stamp,
-        .hits:has(> :nth-child(3)) .hit .call,
-        .hits:has(.blocked) .hit .call {
-            position: absolute;
-            grid-area: auto;
-            inset: 1px 1px auto auto;
-            display: flex;
-            justify-content: center;
-            width: 20px;
-            height: 20px;
-            min-height: 0;
-            padding: 0;
-            border: 1.5px solid var(--woad-hi);
-            border-radius: 50%;
-            background: var(--woad);
-            font-size: 0;
-            rotate: none;
+/* a low window: three slips and the buttons still fit above the deck */
+@media (max-height: 760px) {
+    :where([data-shape="wide"]) {
+        .rail.attacked {
+            gap: 6px;
         }
-        .hit:not(.blocked) .stamp,
-        .hits .hit.blocked .call {
+        .rail.attacked .words {
+            min-height: 0;
+        }
+        .rail.attacked :is(.prompt, .notice) {
+            padding: 3px 10px;
+            font-size: 14px;
+        }
+        .rail.attacked .prompt .title {
             display: none;
         }
-        .hit .stamp .icon,
-        .hits:has(> :nth-child(3)) .hit .call .icon,
-        .hits:has(.blocked) .hit .call .icon {
-            display: block;
-            width: 13px;
-            height: 13px;
-            font-size: 13px;
+        .hits {
+            gap: 4px;
         }
-        .hit.blocked .portrait {
-            filter: none;
+        .hit {
+            min-height: 44px;
         }
-        .hit.blocked .face {
-            outline: 3px solid var(--woad-hi);
-        }
-        .hit.blocked .dmg {
-            opacity: 0.35;
+        .hit .face {
+            --size: 32px;
         }
     }
-    :where([data-shape="square"]) {
-        .hits .hit .call {
-            position: absolute;
-            grid-area: auto;
-            inset: 1px 1px auto auto;
-            justify-content: center;
-            width: 20px;
-            height: 20px;
-            min-height: 0;
-            padding: 0;
-            border: 1.5px solid var(--woad-hi);
-            border-radius: 50%;
-            font-size: 0;
+}
+@media (max-height: 640px) {
+    :where([data-shape="wide"]) {
+        .hits {
+            grid-auto-flow: column;
         }
-        .hits .hit .call .icon {
-            display: block;
-            width: 13px;
-            height: 13px;
+        .hit {
+            grid-template-columns: auto auto;
+            justify-content: center;
+            gap: 1px 10px;
+            padding: 4px;
+        }
+        .hit .name {
             font-size: 13px;
+            letter-spacing: 0;
+        }
+        .hit.blockable .by,
+        .hit :is(.call, .stamp) .icon {
+            display: none;
+        }
+        .hit .call,
+        .hit .stamp {
+            grid-area: 2 / 2;
+            min-height: 0;
+            padding: 0 4px;
+            font: 700 12px/17px "Almendra", serif;
         }
     }
 }

@@ -5,7 +5,7 @@
 // refreshView(), which ticks one signal; every component that reads the game calls watch() first,
 // so it recomputes from the current state. A few things have signals of their own: what only the
 // interface knows (the lobby's picks, whether the rules are open) here, and what shows for a moment
-// over a game (a warning, the turn band, a card in full) in that game's record, so it ends with it.
+// over a game (a sentence in the rail, the turn band, a card in full) in that game's record, so it ends with it.
 import { createSignal } from "solid-js";
 import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
@@ -23,30 +23,39 @@ export function refreshView() {
     setTick((n) => n + 1);
 }
 
-/* ---- a warning above the tray for a few seconds ------------------------------------------- */
+/* ---- a sentence in the rail for a few seconds --------------------------------------------- */
 
-/** The warning over the open game, { text }, or null. */
-export const flashed = () => opened()?.notice.get() ?? null;
+/** What the rail beside the board says now, { text, isNews }, or null. */
+export const sentence = () => opened()?.sentence.get() ?? null;
 
 /**
- * Shows `text` above the open game's tray for a few seconds, e.g. "That move is not legal." The
- * notice ends itself when its fade-out finishes; the timer only clears a warning no tray showed.
+ * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
+ * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
+ * can't be played, goes as soon as the player is asked something else; `isNews`, such as a move that could not
+ * be sent, stays its time.
  */
-export function flash(text) {
-    // a new object each time, so a repeated warning plays its entrance again
-    const warning = { text };
-    opened()?.notice.set(warning);
-    setTimeout(() => endFlash(warning), 8000);
+export function say(text, isNews = false) {
+    // a new object each time, so a repeated sentence plays its entrance again
+    const said = { text, isNews };
+    opened()?.sentence.set(said);
+    // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
+    setTimeout(() => endSentence(said), 8000);
 }
 
-/** Clears `warning`, unless a newer one has replaced it. */
-export function endFlash(warning) {
-    if (flashed() === warning) opened().notice.set(null);
+/** Clears `said`, unless a newer sentence has replaced it. */
+export function endSentence(said) {
+    if (sentence() === said) opened().sentence.set(null);
+}
+
+/** Clears the answer to an earlier tap; news stays. */
+export function endAnswer() {
+    const said = sentence();
+    if (said && !said.isNews) endSentence(said);
 }
 
 /** Says what went wrong in game `gid`: over the game while it is open, else in the lobby. */
 export function reportFailure(gid, text) {
-    if (isOpen(gid)) flash(text);
+    if (isOpen(gid)) say(text, true);
     else showLobbyNote(text, true);
 }
 

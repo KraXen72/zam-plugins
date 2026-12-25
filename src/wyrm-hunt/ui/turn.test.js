@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CARDS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
+import { CARDS, actorOf, applyAct, hk, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
 import { game, pickingState, tapsFor } from "./turn-fixture.js";
-import { picks, syncTurn, targetsNow, turnSend, turnState } from "./turn.js";
+import { pickableHexes, picks, syncTurn, targetsNow, turnSend, turnState, whyNot } from "./turn.js";
 
 describe("turn machine", () => {
     it("follows the rules: hand decision, placing, then the dragon's first move", () => {
@@ -100,6 +100,52 @@ describe("turn machine", () => {
         expect(picks().alloc).toEqual([2, 2]);
         turnSend({ type: "area", a: 3 });
         expect(picks().alloc).toEqual([3, 2]);
+    });
+
+    describe("a tap on the board during an attack", () => {
+        const tap = (q, r) => turnSend({ type: "tap", q, r });
+        const cardWith = (kind) => CARDS.findIndex((c) => c.opts.length === 1 && c.opts[0].k === kind);
+        /** The dragon at [0, 0], the Archer, Warden and Netter around him, and an attack by the side that does not hold `hand`. */
+        function attack(slot, hand, hits) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("tap")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            st.dwarves.forEach((d, i) => (d.pos = [[0, 2], [0, 1], [1, 0]][i]));
+            st.hands[slot] = hand;
+            st.turn = 1 - slot;
+            st.pending = { attacker: 1 - slot, defender: slot, k: slot ? "fire" : "rally", by: slot ? [] : [1, 2], hits, alloc: [] };
+            syncTurn(game(st), slot);
+        }
+
+        it("blocks the hit on a dwarf, and answers when he is tapped again", () => {
+            attack(1, [cardWith("shield")], [{ target: 1, dmg: 2 }, { target: 0, dmg: 2 }]);
+            expect([...pickableHexes()].sort()).toEqual([hk(0, 1), hk(0, 2)].sort());
+
+            tap(0, 2);
+            expect([turnState(), picks().blocks]).toEqual(["blocking", [1]]);
+            tap(0, 1); // the one Shield goes to the Warden instead
+            expect(picks().blocks).toEqual([0]);
+            tap(0, 1);
+            expect(picks().act).toEqual({ t: "respond", block: [0] });
+        });
+
+        it("blocks one hit on the dragon after another, and answers when no Guard is left", () => {
+            attack(0, [cardWith("guard"), cardWith("bite")], [{ target: -1, dmg: 1 }, { target: -1, dmg: 1 }]);
+
+            tap(0, 0);
+            expect([turnState(), picks().blocks]).toEqual(["blocking", [0]]);
+            tap(0, 0);
+            expect(picks().act).toEqual({ t: "respond", block: [0] });
+        });
+
+        it("says why it blocks nothing", () => {
+            attack(1, [cardWith("shield")], [{ target: 1, dmg: 2 }]);
+            expect(whyNot({ type: "tap", q: 1, r: 0 }).text).toBe("The Netter is not hit by this attack.");
+            expect(whyNot({ type: "tap", q: 0, r: 0 }).text).toBe("The dragon is not hit by this attack.");
+            expect(whyNot({ type: "tap", q: 2, r: 0 }).text).toBe("First answer the attack.");
+
+            attack(1, [cardWith("strike")], [{ target: 1, dmg: 2 }]);
+            expect(whyNot({ type: "tap", q: 0, r: 1 }).text).toBe("You have no Shield to block with.");
+            expect(pickableHexes().size).toBe(0);
+        });
     });
 
     it("makes the picks that have only one answer", () => {

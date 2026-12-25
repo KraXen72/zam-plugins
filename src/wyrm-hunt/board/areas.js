@@ -40,7 +40,8 @@ export function shapeOf(w, h) {
  * much as the wider inset, so the board stands in the middle.
  *
  * In a tall screen the board's area reaches down between the corners: the action orbs, the deck and the hand count
- * lie in it, clear of every hex. No other two areas overlap, except on a short screen (see above).
+ * lie in it, clear of every hex, and so does the button that brings a slid view back (`recentre`), which shows only
+ * then. No other two areas overlap, except on a short screen (see above).
  */
 export function areasOf(w, h, insets = NO_INSETS) {
     const side = Math.max(insets.left, insets.right);
@@ -55,6 +56,9 @@ export function areasOf(w, h, insets = NO_INSETS) {
 const box = (left, top, right, bottom) => ({ left, top, right, bottom });
 
 const LAYOUTS = { wide, square, tall, short };
+
+/** The least a finger finds, across and down. */
+export const FINGER = 44;
 
 const LEDGER_WIDTH = 268;
 const EDGE = 12;
@@ -74,7 +78,7 @@ function wide(w, h) {
     const deckTop = h - 18 - deckWidth * CARD_HEIGHT - 14;
     const countTop = deckTop - 32;
     // the button that brings the view back stands on the count
-    const recentreTop = countTop - 52;
+    const recentreTop = countTop - 2 - FINGER;
     return {
         cardWidth,
         topbar: box(EDGE, 10, w - EDGE, WIDE_TOPBAR_BOTTOM),
@@ -87,7 +91,7 @@ function wide(w, h) {
         board: box(column, 116 + HEAD_ROOM * h, w - column, handTop - GAP),
         hand: box((w - handWidth) / 2, handTop, (w + handWidth) / 2, h - 14),
         actions: box(22, h - 22 - WIDE_ORBS.height, WIDE_ORBS.right, h - 22),
-        recentre: box(w - 20 - deckWidth, recentreTop, w - 20, recentreTop + 42),
+        recentre: box(w - 20 - FINGER, recentreTop, w - 20, recentreTop + FINGER),
         handCount: box(w - 20 - deckWidth, countTop, w - 20, deckTop - 5),
         deck: box(w - 20 - deckWidth, deckTop, w - 10, h - 10),
     };
@@ -122,19 +126,23 @@ function smallCorners(w, handTop, deckWidth) {
     };
 }
 
+/** The button that brings a slid view back, above the deck of a small screen. */
+const onDeck = ({ right, top }) => box(right - EDGE - FINGER, top - 8 - FINGER, right - EDGE, top - 8);
+
 function square(w, h) {
     const cardWidth = clamp(84, Math.min(0.16 * w, 0.17 * h), 140);
     const handTop = h - (cardWidth * CARD_HEIGHT + 12);
     const column = Math.max(138, 0.18 * w);
     const corners = smallCorners(w, handTop, clamp(52, column - 84, 80));
-    const recentre = box(w - 54, corners.deck.top - 52, w - 12, corners.deck.top - 10);
+    const recentre = onDeck(corners.deck);
     const { head, headBottom } = smallHead(w, 44);
     const top = headBottom + GAP;
     const boardTop = headBottom + HEAD_ROOM * h;
     return {
         cardWidth,
         ...head,
-        rail: box(8, top, column - GAP, corners.actions.top - 8),
+        // in the smallest window three hits and their buttons need all of its height
+        rail: box(8, headBottom + 1, column - GAP, corners.actions.top - 3),
         log: box(w - column + GAP, top, w - 8, recentre.top - 8),
         board: box(column, boardTop, w - column, handTop - GAP),
         ...corners,
@@ -147,17 +155,21 @@ function tall(w, h) {
     const cardWidth = clamp(84, Math.min(0.26 * w, 0.132 * h), 140);
     const handTop = h - (cardWidth * CARD_HEIGHT + 10);
     const margin = BOARD_MARGIN * w;
-    // the button that brings a slid view back stands on the deck, where the board is no longer in its area
     // on the smallest phones the hexes need every pixel of the height
-    const { head, headBottom } = smallHead(w, h < 700 ? 36 : 44);
-    const railBottom = headBottom + 56;
+    const isLow = h < 700;
+    const { head, headBottom } = smallHead(w, isLow ? 36 : 44);
+    // a line of text and a row of buttons
+    const railBottom = headBottom + (isLow ? 56 : 60);
+    const corners = smallCorners(w, handTop, 50);
     return {
         cardWidth,
         ...head,
         // the last move shows here too, while nothing is asked
         rail: box(8, headBottom, w - 8, railBottom),
         board: box(margin, railBottom + GAP, w - margin, handTop - GAP),
-        ...smallCorners(w, handTop, 50),
+        ...corners,
+        // it shows only once the player has slid the view, and may then cover a corner of a hex; a tap on it frees it again
+        recentre: onDeck(corners.deck),
         hand: box(8, handTop, w - 8, h - 10),
     };
 }
@@ -185,6 +197,7 @@ function short(w, h) {
         board: box(column, 106, w - column, h - pickedCardHeight - GAP),
         hand: box((w - handWidth) / 2, handTop, (w + handWidth) / 2, h - 14),
         actions: box(22, h - 22 - WIDE_ORBS.height, WIDE_ORBS.right, h - 22),
+        recentre: box(w - 20 - FINGER, deckTop - 40 - FINGER, w - 20, deckTop - 40),
         handCount: box(w - 20 - deckWidth, deckTop - 32, w - 20, deckTop - 5),
         deck: box(w - 20 - deckWidth, deckTop, w - 10, h - 10),
     };

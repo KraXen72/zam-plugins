@@ -1,7 +1,8 @@
 // Puts the areas of the screen (areas.js) into the page, for the styles: the shape as the root's `data-shape`,
-// a card's width as `--cw` (with `data-cards` "small" or "large"), and each area as a variable that is a value for `inset`, e.g. `--rail`.
+// a card's width as `--cw` (with `data-cards` "small" or "large"), `data-bar` "low" where the
+// top bar is less than a finger high, and each area as a variable that is a value for `inset`, e.g. `--rail`.
 
-import { areasOf } from "./areas.js";
+import { FINGER, areasOf } from "./areas.js";
 
 /** Below this width a card's texts are too small to read at the card's own scale. */
 const SMALL_CARD = 120;
@@ -24,8 +25,11 @@ function applyAreas() {
     root.dataset.shape = layout.shape;
     root.dataset.cards = layout.cardWidth < SMALL_CARD ? "small" : "large";
     root.style.setProperty("--cw", layout.cardWidth + "px");
-    // the round buttons fill the top bar
-    root.style.setProperty("--topbar-height", layout.areas.topbar.bottom - layout.areas.topbar.top + "px");
+    // the round buttons fill the top bar, and take taps a little beyond a low one
+    const barHeight = layout.areas.topbar.bottom - layout.areas.topbar.top;
+    root.style.setProperty("--topbar-height", barHeight + "px");
+    root.style.setProperty("--topbar-reach", Math.max(0, (FINGER - barHeight) / 2) + "px");
+    root.dataset.bar = barHeight < FINGER ? "low" : "full";
     // from here the dragon's ledger glides to the middle of the screen for the wound choice
     root.style.setProperty("--ledger-left", layout.areas.dragonLedger.left + "px");
     root.style.setProperty("--ledger-top", layout.areas.dragonLedger.top + "px");

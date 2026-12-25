@@ -5,7 +5,7 @@
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { picksOfDrop } from "./drag.js";
-import { flash } from "../view/store.js";
+import { endAnswer, say } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { curGame, refresh } from "./screens.js";
@@ -18,15 +18,16 @@ function pick(event) {
         explain(event);
         return false;
     }
+    endAnswer();
     if (turnState() === "sent") sendAct(picks().act);
     else refresh();
     return true;
 }
-/** Tells the player why `event` is refused. A wrong hex stays without an answer here. */
+/** Tells the player why `event` is refused. A wrong hex for a card or a dwarf stays without an answer here. */
 function explain(event) {
     const { text, ask } = whyNot(event);
     if (ask) ui.board3d?.pulseDwarves(ask);
-    if (ask || event.type !== "tap") flash(text);
+    if (ask || event.type !== "tap" || turnState() === "blocking") say(text);
 }
 
 /** A press on one of the game's buttons; `type` is its name in the turn machine (see whyNot in turn.js). */
@@ -35,7 +36,9 @@ export function press(type) {
 }
 /** Puts back the picked card and its targets, or the picked blocks. */
 export function cancelPick() {
-    if (turnSend("cancel")) refresh();
+    if (!turnSend("cancel")) return;
+    endAnswer();
+    refresh();
 }
 
 const DOUBLE_CLICK_MS = 400;
@@ -100,8 +103,13 @@ export function boardPick(clientX, clientY) {
     const h = worldHex(clientX, clientY);
     if (h) tapHex(h[0], h[1]);
 }
-/** A tap on board hex (q, r): places a dwarf, or picks a target of the play. */
+/** A tap on board hex (q, r): places a dwarf, picks a target of the play, or blocks the hit on the figure there. */
 export function tapHex(q, r) {
+    if (turnState() === "blocking") {
+        // a second tap answers the attack, which has a sound of its own
+        if (pick({ type: "tap", q, r }) && turnState() === "blocking") sound("lock", { v: 0.7 });
+        return;
+    }
     const isPlacing = picks().st?.phase === "setup";
     const placedBefore = placedCount();
     if (!pick({ type: "tap", q, r }) || !isPlacing) return;
