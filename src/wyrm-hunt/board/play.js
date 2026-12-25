@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { AREAS } from "../rules.js";
-import { ANSWER_AFTER, DRAGON } from "../ui/scenes.js";
+import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { FALL_IMPACT } from "../anim/dragon-clips.js";
 import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
 import { DRAGON_BLOWS, DWARF_BLOWS } from "../anim/reaction.js";
@@ -38,10 +38,12 @@ export const playMethods = {
         const need = (who, seconds) => needed.set(who, Math.max(needed.get(who) || 0, seconds));
 
         for (const f of fx) {
-            if (f.t === "dragon") need(DRAGON, this.moveDragon(after.dragon.pos, !!f.fly));
-            else if (f.t === "dwarves")
+            if (f.t === "dragon") {
+                // it may have gone round and come back
+                if (!isSameHex(after.dragon.pos, before.dragon.pos)) need(DRAGON, this.moveDragon(after.dragon.pos, !!f.fly));
+            } else if (f.t === "dwarves")
                 after.dwarves.forEach(({ pos }, i) => {
-                    if (String(pos) !== String(before.dwarves[i].pos)) need(i, this.moveDwarf(i, pos));
+                    if (!isSameHex(pos, before.dwarves[i].pos)) need(i, this.moveDwarf(i, pos));
                 });
             else if (f.t === "net") this.netDragon(need);
             else if (f.t === "free" || f.t === "fury") {

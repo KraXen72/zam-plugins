@@ -2,7 +2,7 @@
 // The methods are copied onto the board (see board2d.js).
 import { AREAS, DIRS } from "../rules.js";
 import { DRAGON_SIDE, DWARVES_SIDE, hexCentre } from "../board/geometry.js";
-import { ANSWER_AFTER, DRAGON } from "../ui/scenes.js";
+import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { HURT_TIME, lengthOf } from "./figures.js";
 
 const NETTER = 2;
@@ -40,11 +40,12 @@ export const playMethods = {
         for (const effect of fx) {
             switch (effect.t) {
                 case "dragon":
-                    need(DRAGON, this.moveTo(this.dragon, after.dragon.pos, { fly: effect.fly, taken: takenHexes(after, DRAGON) }));
+                    // it may have gone round and come back
+                    if (!isSameHex(after.dragon.pos, before.dragon.pos)) need(DRAGON, this.moveTo(this.dragon, after.dragon.pos, { fly: effect.fly, taken: takenHexes(after, DRAGON) }));
                     break;
                 case "dwarves":
                     after.dwarves.forEach(({ pos }, i) => {
-                        if (String(pos) !== String(before.dwarves[i].pos)) need(i, this.moveTo(this.dwarves[i], pos, { taken: takenHexes(after, i) }));
+                        if (!isSameHex(pos, before.dwarves[i].pos)) need(i, this.moveTo(this.dwarves[i], pos, { taken: takenHexes(after, i) }));
                     });
                     break;
                 case "net":

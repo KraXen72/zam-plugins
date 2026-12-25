@@ -85,7 +85,8 @@ const machine = createMachine(
     () => ({ attack: null, over: false }),
 );
 
-const isSameHex = (a, b) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+/** Whether two hexes ([q, r], or null for none) are the same. */
+export const isSameHex = (a, b) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
 
 /** What a board's view has of the state `st` of the rules: the figures, and the attack that waits for an answer. */
 export function figuresOf(st) {
@@ -142,10 +143,13 @@ export function castAfter(cast, fx) {
 
         // one that hits nobody has nothing to wait for
         if (f.t === "attack") attack = f.targets.length ? attackIn(fx) : null;
-        else if (f.t === "hit" || f.t === "block" || f.t === "wound") attack = null;
+        else if (isOutcome(f)) attack = null;
     }
     return { ...cast, dragon, dwarves, attack };
 }
+
+/** Whether an effect is what becomes of an attack. */
+const isOutcome = ({ t }) => t === "hit" || t === "block" || t === "wound";
 
 /** The attack among the effects of a move, answered or not; null for none. */
 function attackIn(fx) {
@@ -153,8 +157,25 @@ function attackIn(fx) {
     return attack ? { k: attack.k, by: attack.by, targets: attack.targets, dir: fx.find((f) => f.t === "fire")?.dir } : null;
 }
 
+/**
+ * Whether the rules could make a move with the effects `fx` from `cast`. When the board has missed a move or a
+ * correction, the figures can look right after it all the same: a dead dwarf who is bitten once more stays dead.
+ */
+function isPossible({ dragon, dwarves, attack }, fx) {
+    const isDead = (who) => who !== DRAGON && !dwarves[who].alive;
+    const makesAttack = fx.some((f) => f.t === "attack");
+    if (makesAttack ? attack : !attack && fx.some(isOutcome)) return false;
+    return !fx.some(
+        (f) =>
+            (f.t === "hit" && isDead(f.target)) ||
+            (f.t === "attack" && [...f.by, ...f.targets].some(isDead)) ||
+            (f.t === "net" && dragon.netted) ||
+            (f.t === "free" && !dragon.netted),
+    );
+}
+
 /** What tells two casts apart: how many wounds are left follows from the others. */
-const looksOf = ({ dragon, dwarves, attack }) => JSON.stringify([dragon && [dragon.pos, dragon.netted, dragon.wounds], dwarves.map(({ pos, hp, alive }) => [pos, hp, alive]), attack && attack.k]);
+const looksOf = ({ dragon, dwarves, attack }) => JSON.stringify([dragon && [dragon.pos, dragon.netted, dragon.wounds], dwarves.map(({ pos, hp, alive }) => [pos, hp, alive]), attack && [attack.k, attack.by, attack.targets, attack.dir]]);
 const looksSame = (a, b) => looksOf(a) === looksOf(b);
 
 /** `cast` with the dwarves where `other` has them. */
@@ -163,13 +184,15 @@ const withPlacesOf = (cast, other) => ({ ...cast, dwarves: cast.dwarves.map((d, 
 /** The figures that a scene needs. Its `attack` is the one it makes or answers. */
 function figuresIn({ fx, winner, before, after, attack }) {
     const needed = new Set();
-    if (attack && fx.some((f) => ["attack", "hit", "block", "wound"].includes(f.t))) for (const who of [DRAGON, ...attack.by, ...attack.targets]) needed.add(who);
+    if (attack && fx.some((f) => f.t === "attack" || isOutcome(f))) for (const who of [DRAGON, ...attack.by, ...attack.targets]) needed.add(who);
     for (const f of fx) {
         if (f.t === "hit" || f.t === "block") needed.add(f.target);
-        else if (["dragon", "wound", "net", "free", "fury"].includes(f.t)) needed.add(DRAGON);
+        else if (["wound", "net", "free", "fury"].includes(f.t)) needed.add(DRAGON);
         if (f.t === "net") needed.add(NETTER);
         if (f.t === "fury") needed.add(WARDEN);
     }
+    // a move can end on the hex where it began
+    if (after.dragon && !isSameHex(after.dragon.pos, before.dragon.pos)) needed.add(DRAGON);
     after.dwarves.forEach((d, i) => {
         if (before.dwarves[i].pos && !isSameHex(d.pos, before.dwarves[i].pos)) needed.add(i);
     });
@@ -241,6 +264,7 @@ export function createScenes(stage, onResult = () => {}) {
         const scenes = [];
         let before = cast;
         for (const { fx, ...rest } of moves) {
+            if (!isPossible(before, fx)) return null;
             const played = castAfter(before, fx);
             const after = fx.some((f) => f.t === "dwarves" || f.t === "setup") ? withPlacesOf(played, next) : played;
             const scene = { fx, ...rest, before, after, attack: attackIn(fx) || before.attack, waited: 0 };
@@ -261,6 +285,7 @@ export function createScenes(stage, onResult = () => {}) {
 
     /** Starts the scenes whose figures are free. No scene overtakes another that needs one of the same. */
     function startFree() {
+        if (!queue.length) return;
         const taken = new Set();
         const waiting = queue;
         queue = [];

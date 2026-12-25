@@ -33,10 +33,13 @@ const BOARDS = {
             let before = null;
             const D = board.dragon;
             let dragonAt = null;
+            let clip = null;
             return (say, passed, hasJumped, isOver) => {
                 const went = dragonAt && !hasJumped ? D.figure.position.distanceTo(dragonAt) : 0;
-                if (went > 0.002 && !["walk", "turn", "takeoff", "fly", "land"].includes(D.clip)) say(`the dragon slides over the board in its clip "${D.clip}"`);
+                // a frame that hurries can have the end of a walk and the start of what waited for it
+                if (went > 0.002 && D.clip === clip && !["walk", "turn", "takeoff", "fly", "land"].includes(D.clip)) say(`the dragon slides over the board in its clip "${D.clip}"`);
                 dragonAt = D.figure.position.clone();
+                clip = D.clip;
 
                 const now = board.dwarves.map((d) => ({ base: d.figure.position.clone(), body: at(d) }));
                 board.dwarves.forEach((d, i) => {
@@ -101,6 +104,7 @@ describe.each(Object.entries(BOARDS))("random games on %s", (_, { open, watch, s
         board.perform = (scene) => {
             for (const who of scene.figures) if (board.isMoving(who)) say(`figure ${who} is still on its way`);
             const [move] = made.splice(made.findIndex(({ fx }) => fx === scene.fx), 1);
+            seen.deaths += scene.fx.filter(({ t }) => t === "dead").length;
             if (move.waited > LONGEST_WAIT + 1.5 * FRAME) say(`a move waited ${move.waited} s`);
             seen.scenes++;
             return perform.call(board, scene);
@@ -122,6 +126,8 @@ describe.each(Object.entries(BOARDS))("random games on %s", (_, { open, watch, s
         const open_ = () => {
             game = applyAct(initialState(sha256(seed + random())), { t: "keep" });
             game = applyAct(game, pick(legalActions(game).filter(({ t }) => t === "place")));
+            // so weak that some of them die
+            for (const d of game.dwarves) d.hp = 1 + (random() % 3);
             past = [];
             show(true);
         };
@@ -140,6 +146,14 @@ describe.each(Object.entries(BOARDS))("random games on %s", (_, { open, watch, s
                 game = past.pop();
                 show();
                 seen.back++;
+            },
+            corrected() {
+                if (!past.length) return;
+                game = past.pop();
+                advance();
+                made.push({ fx: game.fx, waited: 0 });
+                board.play(game.fx, game.winner === -1 ? undefined : game.winner, game.reason, () => {});
+                show();
             },
             missed() {
                 if (game.winner !== -1) return;
@@ -189,10 +203,11 @@ describe.each(Object.entries(BOARDS))("random games on %s", (_, { open, watch, s
     }
 
     it("ends as the game stands, and nobody slides or jumps there", { timeout: 60_000 }, async () => {
-        const seen = { scenes: 0, back: 0, dropped: 0, settled: 0 };
-        for (let i = 0; i < 4; i++) await play("board" + i, 40, seen);
+        const seen = { scenes: 0, back: 0, dropped: 0, deaths: 0, settled: 0 };
+        for (let i = 0; i < 6; i++) await play("board" + i, 40, seen);
         expect(seen.scenes).toBeGreaterThan(80);
         expect(seen.back + seen.dropped).toBeGreaterThan(5);
+        expect(seen.deaths).toBeGreaterThan(5);
         expect(seen.settled).toBeGreaterThan(15);
     });
 });

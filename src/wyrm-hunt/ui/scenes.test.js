@@ -32,11 +32,13 @@ function accountant(lengthOf = () => 1, late = () => 0) {
             for (const blow of board.blows) if (blow.state === "due") blow.state = "dropped";
         },
         stand: (who, cast) => void board.shown.set(who, copy(partOf(cast, who))),
-        hold: (attack) => void (board.held = attack.k),
+        hold: (attack) => void (board.held = attack),
         mark: (view) => void (board.marked = view),
         isMoving: (who) => board.time < (board.movingUntil.get(who) ?? 0),
         perform(scene) {
             const needed = new Map();
+            const isAnswer = scene.fx.some(({ t }) => t === "hit" || t === "block" || t === "wound") && !scene.fx.some(({ t }) => t === "attack");
+            if (isAnswer && JSON.stringify(scene.attack) !== JSON.stringify(board.held)) throw new Error("an answer to an attack that is not held");
             for (const who of scene.figures) {
                 if (board.time < (board.busyUntil.get(who) ?? 0) || board.isMoving(who)) throw new Error(`two scenes on figure ${who}`);
                 if (JSON.stringify(board.shown.get(who)) !== JSON.stringify(partOf(scene.before, who))) throw new Error(`figure ${who} missed a scene`);
@@ -46,7 +48,7 @@ function accountant(lengthOf = () => 1, late = () => 0) {
                 board.movingUntil.set(who, board.time + length + late());
                 board.shown.set(who, copy(partOf(scene.after, who)));
             }
-            board.held = scene.after.attack?.k ?? null;
+            if (scene.after.attack !== scene.before.attack) board.held = scene.after.attack;
             for (const f of scene.fx) {
                 if (f.t !== "hit" && f.t !== "wound") continue;
                 const blow = { state: "due" };
@@ -170,7 +172,7 @@ describe("an attack that waits for its answer", () => {
     it("is there again when the game opens again (B8)", () => {
         const board = accountant();
         board.director.show({ ...START, attack: { k: "bite", by: [], targets: [1] } });
-        expect([board.director.state, board.held]).toEqual(["held", "bite"]);
+        expect([board.director.state, board.held]).toEqual(["held", { k: "bite", by: [], targets: [1] }]);
     });
 
     it("knows the way of a fire from where its targets stand", () => {
@@ -205,6 +207,34 @@ describe("a state that does not follow from the last one", () => {
         board.director.play({ fx: [{ t: "dragon", to: [0, 0] }, { t: "wound", area: 0 }] });
         board.director.show(START);
         expect([board.jumps, board.shown.get(DRAGON)]).toEqual([2, START.dragon]);
+    });
+
+    it("is one with an answer to an attack that the board has not seen", () => {
+        const board = standing();
+        // the room's events came in the wrong order, and both moves are played at once
+        board.make([{ t: "block", target: 1 }]);
+        expect([board.jumps, board.scenes.length, board.marked.dragon.pos]).toEqual([2, 0, [0, 0]]);
+    });
+
+    it("is one where a dead dwarf is killed again: the killing bite was corrected to another", () => {
+        const board = standing();
+        const killed = [bite(1), { t: "hit", target: 1, dmg: 4 }, { t: "dead", target: 1 }];
+        board.make(killed);
+        board.wait(2);
+        board.make(killed);
+        expect([board.jumps, board.scenes.length]).toEqual([2, 1]);
+    });
+
+    it("is one with another attack in the place of the one that waits", () => {
+        const board = standing(() => ANSWER_AFTER);
+        board.make([strike(1)]);
+        board.wait(1);
+        board.setCast(() => copy({ ...START, attack: { k: "strike", by: [0], targets: [DRAGON] } }));
+        expect([board.jumps, board.held.by]).toEqual([2, [0]]);
+        // a corrected move comes with its effects
+        board.director.play({ fx: [strike(2)] });
+        board.setCast(() => copy({ ...START, attack: { k: "strike", by: [2], targets: [DRAGON] } }));
+        expect([board.jumps, board.held.by, board.director.state]).toEqual([3, [2], "held"]);
     });
 
     it("is one where the same move went elsewhere", () => {
@@ -371,7 +401,7 @@ describe("random games", () => {
             const { state } = director;
             const dueBlows = board.blows.filter((blow) => blow.state === "due").length;
             if (["still", "held"].includes(state) && dueBlows) say("a blow is still on its way");
-            if (state === "held" && !game.pending) say("the board holds an attack that nobody made");
+            if (state === "held" && JSON.stringify(board.held) !== JSON.stringify(figuresOf(game).attack)) say("the board holds another attack");
             if (state === "still" && game.pending) say("the board has forgotten the attack");
             if (["closing", "result"].includes(state) && game.winner === -1) say("the game goes on");
             if (state !== "playing" && state !== "closing" && game.winner !== -1 && state !== "result") say("the game is over");
