@@ -154,7 +154,8 @@ function figureMask(board) {
     });
     // an older build has them in the figures
     if (bases) {
-        set(bases.shadows, "visible", false);
+        // not the mesh, which the bases show and hide themselves
+        set(bases.shadows.material, "visible", false);
         set(bases.stones, "material", baseColour);
     }
     set(scene, "background", null);
