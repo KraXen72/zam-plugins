@@ -6,6 +6,7 @@ import { musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
 import { avatarOf } from "../ui/members.js";
+import { onMotionChange } from "../motion.js";
 import { setShakeEnabled, shakeEnabled } from "../ui/shake.js";
 
 const MUSIC_ICON =
@@ -61,6 +62,7 @@ export function Token(props) {
 const [musicOn, setMusicOn] = createSignal(musicEnabled());
 const [soundOn, setSoundOn] = createSignal(!Sfx.muted);
 const [shakeOn, setShakeOn] = createSignal(shakeEnabled());
+onMotionChange(() => setShakeOn(shakeEnabled()));
 
 export function MusicToggle() {
     return (

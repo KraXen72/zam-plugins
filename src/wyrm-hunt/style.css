@@ -3323,3 +3323,45 @@ button.lrow.pick[aria-pressed="true"] {
     color: var(--ink-2);
     --size: 18px;
 }
+
+/* ==== Less motion =============================================================================== */
+
+/* nothing pulses, flashes or shakes: what a pulse says shows in a steady light */
+@media (prefers-reduced-motion: reduce) {
+    .orb.pulse::after,
+    .orb.next,
+    .token-btn.armed,
+    .board3d-label .threat,
+    .board-hint,
+    .player-tag .sending,
+    .player-tag.active,
+    .player-tag.active::after,
+    .fuse.low .end,
+    .slot.ghost,
+    .preselected .lrow[aria-pressed="true"]::after {
+        animation: none;
+    }
+    .orb.next {
+        filter: brightness(0.6) saturate(0.6);
+    }
+    .token-btn.armed {
+        box-shadow:
+            0 2px 0 var(--crimson-deep),
+            0 0 0 4px rgba(200, 69, 47, 0.25);
+    }
+    .fuse.low .end {
+        box-shadow: 0 0 16px 4px rgba(200, 69, 47, 0.6);
+    }
+    .slot.ghost {
+        opacity: 0.5;
+    }
+    .tray .notice {
+        animation:
+            notice-in 0.25s var(--ease-settle) both,
+            notice-out 0.4s 4.5s forwards;
+    }
+    .hit:not(.blocked) {
+        animation: slip-in 0.5s var(--ease-paper) both;
+        filter: drop-shadow(0 0 7px rgba(214, 40, 40, 0.75)) var(--lift-2);
+    }
+}
