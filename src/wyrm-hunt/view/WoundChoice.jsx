@@ -1,6 +1,6 @@
-// The wound choice: which part of the dragon takes the wounds that go past its armour. A sheet over the hand,
-// in the hand's own area (board/areas.js), so the board and the dragon's ledger stay free. The rail asks the
-// question and holds Play and Cancel.
+// The wound choice: which part of the dragon takes the wounds that go past its armour. A sheet in the hand's
+// place (board/areas.js), so the board and the dragon's ledger stay free. The rail asks the question and holds
+// Play and Cancel.
 import { createMemo, Index, Show } from "solid-js";
 import { pickArea } from "../ui/choices.js";
 import { draggedCard } from "../ui/press.js";
@@ -25,40 +25,57 @@ export function WoundChoice() {
     const model = createMemo(
         () => {
             watch();
-            return asksForPlace() ? woundParts(curGame().state) : null;
+            if (!asksForPlace()) return null;
+            // until the player picks a part, the marked ones are the game's own pick
+            return { parts: woundParts(curGame().state), isPreselected: !picks().woundOrder.length };
         },
         undefined,
         { equals: false },
     );
+    return <Show when={model()}>{(shown) => <Sheet parts={shown().parts} isPreselected={shown().isPreselected} />}</Show>;
+}
+
+function Sheet(props) {
+    let isPressed = false;
+    const press = (e, a) => {
+        // the second click of a double click on the card, whose place the sheet has just taken
+        if (e.detail > 1 && !isPressed) return;
+        isPressed = true;
+        pickArea(a);
+    };
     return (
-        <Show when={model()}>
-            {(parts) => (
-                <div class="paper wound-choice" classList={{ preselected: !picks().woundOrder.length }} ref={torn("t", 4, 21)} role="group" aria-label="Where the wound goes">
-                    <Index each={parts()}>
-                        {(part, a) => (
-                            <button
-                                type="button"
-                                class="wound-row"
-                                classList={{ losing: part().isPicked && !part().left }}
-                                // a tap on a part that can't take a wound says why
-                                aria-disabled={part().isLocked ? "true" : undefined}
-                                aria-pressed={part().isLocked ? undefined : part().isPicked}
-                                onClick={() => pickArea(a)}
-                            >
-                                <Show when={!a}>
-                                    <Wax icon="dragon" />
-                                </Show>
-                                <Icon name={AREA_ICON[a]} />
-                                <span class="name">{part().name}</span>
-                                <span class="effect">
-                                    <Numbers text={effectOf(part())} />
-                                </span>
-                                <Drops wounds={part().wounds} total={part().cap} coming={part().coming} />
-                            </button>
-                        )}
-                    </Index>
-                </div>
-            )}
-        </Show>
+        <div
+            class="paper wound-choice"
+            classList={{ preselected: props.isPreselected }}
+            ref={torn("t", 4, 21)}
+            role="group"
+            aria-label="Where the wound goes"
+            // the key that picked the card may still be held
+            onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
+        >
+            <Index each={props.parts}>
+                {(part, a) => (
+                    <button
+                        type="button"
+                        class="wound-row"
+                        classList={{ losing: part().isPicked && !part().left }}
+                        // a tap on a part that can't take a wound says why
+                        aria-disabled={part().isLocked ? "true" : undefined}
+                        aria-pressed={part().isLocked ? undefined : part().isPicked}
+                        onClick={(e) => press(e, a)}
+                    >
+                        <Show when={!a}>
+                            <Wax icon="dragon" />
+                        </Show>
+                        <Icon name={AREA_ICON[a]} />
+                        <span class="name">{part().name}</span>
+                        <span class="effect">
+                            <Numbers text={effectOf(part())} />
+                        </span>
+                        <Drops wounds={part().wounds} total={part().cap} coming={part().coming} />
+                    </button>
+                )}
+            </Index>
+        </div>
     );
 }

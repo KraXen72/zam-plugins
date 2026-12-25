@@ -420,6 +420,11 @@
     visibility: hidden;
     transition: visibility 0s 0.4s;
 }
+/* a second click must not put back the card on its way out */
+.game .rail.wounding ~ .hand .card,
+.game .rail.wounding ~ .hand .card::before {
+    pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
     .card .choices,
     .card.discard::after {

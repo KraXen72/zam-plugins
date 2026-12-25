@@ -59,7 +59,7 @@ function hitsOf(st, blocks) {
 /** `props.children` is an extra sentence under the prompt, such as a lesson. */
 export function Rail(props) {
     const model = createMemo(railModel, undefined, { equals: false });
-    // what stands around the rail makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
+    // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
         const { aiming, isWarned, asks, hits } = model();
         return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks };
