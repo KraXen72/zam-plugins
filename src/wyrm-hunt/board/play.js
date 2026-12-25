@@ -2,7 +2,6 @@
 // (mixed into Board.prototype by board3d.js). When each starts is up to ui/scenes.js.
 
 import * as THREE from "three";
-import { AREAS } from "../rules.js";
 import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { FALL_IMPACT } from "../anim/dragon-clips.js";
 import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
@@ -10,6 +9,7 @@ import { DRAGON_BLOWS, DWARF_BLOWS } from "../anim/reaction.js";
 import { CROSSFADE, NET_LANDS } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";
 import { DRAGON_SIDE, DWARVES_SIDE, angleBetween, yawTowards } from "./geometry.js";
+import { woundWords } from "./labels.js";
 
 // seconds from the start of the Netter's throw until the net leaves his hand
 const NET_RELEASE = 0.7;
@@ -99,11 +99,12 @@ export const playMethods = {
         if (isGuarded) this.dragonBlocks(attack, delay, need);
         if (wounds.length) {
             this.later(delay, () => this.dragonStruck(attack, wounds.length));
+            const words = woundWords(wounds.map(({ area }) => area));
             wounds.forEach(({ area }, n) =>
                 this.later(delay + n * WOUNDS_APART, () => {
                     this.dragonWounded(area);
                     this.cue("strike");
-                    this.popText(this.dragon.figure, 1.7, "-1 " + AREAS[area].name, "hurt");
+                    if (words[n]) this.popText(this.dragon.figure, 1.7, words[n], "hurt");
                 }),
             );
             // the killing blow fells it
@@ -129,7 +130,7 @@ export const playMethods = {
                     this.dwarfReels(i, DWARF_BLOWS.repelled);
                     this.weaponLands(i, "wings");
                 }
-            this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
+            this.popText(this.dragon.figure, 1.7, "Blocked", "blocked");
             this.cue("thud", 0.5);
         });
     },

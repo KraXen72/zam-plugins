@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { reportFailure, say } from "../view/store.js";
-import { boardPick, cardClick, clickDeck, dropCard, press, tapHex, tapHit } from "./choices.js";
+import { boardPick, cardClick, clickDeck, dropCard, isFuryAsked, press, pressFury, tapHex, tapHit } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me, ui } from "./state.js";
 import { picks, turnState } from "./turn.js";
@@ -42,6 +42,33 @@ beforeEach(() => {
     vi.restoreAllMocks();
     say.mockClear();
     games.clear();
+});
+
+describe("a press on Fury", () => {
+    it("says what it costs first, and uses it when pressed again", () => {
+        const g = openDwarves();
+        const now = vi.spyOn(performance, "now").mockReturnValue(10000);
+        vi.spyOn(window.localStorage, "setItem");
+        const health = () => g.state.dwarves[1].hp;
+        pressFury();
+        expect([health(), said()]).toEqual([6, expect.stringMatching(/costs the Warden 1 health/)]);
+        // no tip says it again
+        expect(window.localStorage.setItem).toHaveBeenLastCalledWith("wyrmhunt.lessons", expect.stringContaining("fury"));
+        // a double click is no answer
+        pressFury();
+        expect([health(), isFuryAsked()]).toEqual([6, true]);
+        // after a move it asks again
+        press("draw");
+        expect(isFuryAsked()).toBe(false);
+        pressFury();
+        expect(health()).toBe(6);
+        // a slow reader is no later than a quick one
+        now.mockReturnValue(90000);
+        pressFury();
+        expect([health(), g.state.actionsMax]).toEqual([5, 3]);
+        pressFury();
+        expect([health(), said()]).toEqual([5, "The dwarves can use Fury only once in a game."]);
+    });
 });
 
 describe("clicks on the deck", () => {
@@ -197,6 +224,20 @@ describe("a tap that is refused", () => {
         tapHit(1);
         expect(picks().blocks).toEqual([1]);
         expect(said()).toBe("You have only one Shield. It blocks this hit now.");
+    });
+
+    it("tells which card blocks when the player tapped another one", () => {
+        const [march, shield] = [cardWith(1, "march", "shield"), cardWith(1, "shield")];
+        openDwarves((st) => {
+            st.hands[1] = [march, shield];
+            st.pending = { attacker: 0, defender: 1, k: "bite", by: [], hits: [{ target: 1, dmg: 2 }], alloc: [] };
+        });
+        cardClick(march);
+        expect([picks().blocks, said()]).toEqual([[0], "The block spends a plain Shield, so you keep March 1."]);
+        press("cancel");
+        say.mockClear();
+        cardClick(shield);
+        expect([picks().blocks, said()]).toEqual([[0], undefined]);
         // taken back and put on the other hit, it moves without a word
         press("cancel");
         say.mockClear();

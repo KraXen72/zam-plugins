@@ -798,7 +798,7 @@
         font-size: 11px;
     }
     .card .opt {
-        gap: 5px;
+        gap: 4px;
     }
     .card .opt .wax,
     .card .text.single .opt .wax {
@@ -807,11 +807,34 @@
     .card .opt .name,
     .card .text.single .opt .name {
         font-size: 12px;
+        letter-spacing: -0.02em;
         white-space: nowrap;
     }
     .card .opt .val,
     .card .text.single .opt .val {
         font-size: 15px;
+    }
+    .card .text .opt.long {
+        gap: 2px;
+        .wax {
+            --size: 14px;
+        }
+        .name {
+            font-size: 11px;
+        }
+        .val {
+            font-size: 13px;
+        }
+    }
+    .card .choice .name.long {
+        font-size: 10.5px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+        /* clear of the light between the two */
+        translate: -5px 0;
+    }
+    .card .choice:last-child .name.long {
+        translate: 5px 0;
     }
     /* the next card covers so much of each that its value would hide */
     .hand.crowded .opt .wax {

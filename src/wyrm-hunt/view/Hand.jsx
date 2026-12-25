@@ -189,7 +189,7 @@ export function Card(props) {
                                     <Show when={i() > 0}>
                                         <span class="or">or</span>
                                     </Show>
-                                    <span class={"opt" + (look().lost && look().lost[i()] ? " lost" : "")} title={look().lost && look().lost[i()] ? look().lost[i()].text : undefined}>
+                                    <span class={"opt" + (look().lost && look().lost[i()] ? " lost" : "") + (isLong(o) ? " long" : "")} title={look().lost && look().lost[i()] ? look().lost[i()].text : undefined}>
                                         <Wax kind={card.side ? "woad" : ""} icon={o.k} />
                                         <span class="name">{KIND_NAME[o.k]}</span>
                                         <Show when={o.n}>
@@ -235,6 +235,9 @@ function followPick(press) {
     else (document.querySelector(".wound-row[aria-pressed=true]") || press).focus();
 }
 
+/** Whether an option's name and number need smaller letters to fit on a phone's card: "Crossbow 1". */
+const isLong = ({ k }) => KIND_NAME[k].length > 7;
+
 /** One option of a picked card with two, as a glowing square above the card; a tap chooses it. */
 function Choice(props) {
     const o = props.option;
@@ -253,7 +256,7 @@ function Choice(props) {
             }}
         >
             <Wax kind={props.side ? "woad" : ""} icon={o.k} />
-            <span class="name">
+            <span class={"name" + (isLong(o) ? " long" : "")}>
                 {KIND_NAME[o.k]}
                 <Show when={o.n}>
                     <span class="num">{o.n}</span>

@@ -5,11 +5,12 @@
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { picksOfDrop, takesDrop } from "./drag.js";
-import { endAnswer, say } from "../view/store.js";
+import { endAnswer, refreshView, say } from "../view/store.js";
+import { tookLesson } from "./lessons.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
-import { dropRefusal, movedBlockText } from "./reasons.js";
+import { dropRefusal, movedBlockText, otherBlockText } from "./reasons.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
 import { PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
@@ -39,6 +40,10 @@ function sayWhatFollows(event, { state, blocks }) {
     const now = picks().blocks;
     const isMoved = now.length > 0 && now.length === blocks.length && now.some((i) => !blocks.includes(i));
     if (isMoved) tell(movedBlockText(picks()));
+    else if (event.type === "card" && now.length > blocks.length) {
+        const other = otherBlockText(picks(), event.id);
+        if (other) tell(other);
+    }
 }
 /**
  * Tells the player why something is refused (see whyNot): the sentence in the rail, and for a tap or a drop on the
@@ -79,6 +84,24 @@ export function clickDeck() {
     const isDouble = now - deckClickedAt < DOUBLE_CLICK_MS;
     deckClickedAt = now;
     if (!isDouble) press("draw");
+}
+/** The state of the game in which Fury was pressed once, and when. */
+let furyAsked = { st: null, at: 0 };
+/** Whether the next press on Fury uses it: until something else is done. */
+export const isFuryAsked = () => !!furyAsked.st && furyAsked.st === picks().st && !whyNot({ type: "fury" });
+/**
+ * A press on Fury, which costs health and comes once in a game: the first one says so, and the next one uses it. The
+ * second one of a double click means nothing.
+ */
+export function pressFury() {
+    const now = performance.now();
+    if (whyNot({ type: "fury" })) press("fury");
+    else if (!isFuryAsked()) {
+        furyAsked = { st: picks().st, at: now };
+        tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap again to use it.");
+        tookLesson("fury");
+        refreshView();
+    } else if (now - furyAsked.at >= DOUBLE_CLICK_MS) press("fury");
 }
 
 export function cardClick(id) {

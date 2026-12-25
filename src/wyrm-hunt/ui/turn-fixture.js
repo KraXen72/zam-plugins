@@ -24,6 +24,10 @@ export function pickingState(seed, moves) {
     throw new Error("no state to pick a play in");
 }
 
+const isAt = (p, [q, r]) => p[0] === q && p[1] === r;
+/** Whether somebody stays where he is in play `o`. No tap picks that: a tap on the dwarf being moved puts him down. */
+export const staysPut = (st, o) => !!o.moves?.some(([i, ...hex]) => isAt(st.dwarves[i].pos, hex)) || (!!o.to && isAt(st.dragon.pos, o.to));
+
 /** The taps that pick play `o` on the board: its dwarves and hexes in order. */
 export function tapsFor(st, o) {
     const at = (p) => ({ type: "tap", q: p[0], r: p[1] });

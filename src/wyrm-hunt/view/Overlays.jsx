@@ -85,7 +85,7 @@ const kw = (icon, text) => (
 
 /** The rules on torn pages, and the credits from the build. */
 const PAGES = [
-    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>, <>Cards that the dwarves play, block with or discard shorten the bar. Cards that they draw don't.</>]],
+    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>, <>Cards that the dwarves play, block with or discard shorten the bar. Cards that they draw don't.</>, <>The valley shows who is ahead: it burns for the dragon, and the sun breaks through for the dwarves.</>]],
     [
         "Your turn",
         "wait",

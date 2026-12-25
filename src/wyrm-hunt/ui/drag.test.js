@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_HEXES, CARDS, actorOf, applyAct, hk, initialState, keyOf, playOptions, sha256 } from "../rules.js";
 import { dropTargets, picksOfDrop, takesDrop } from "./drag.js";
-import { game, pickingState, tapsFor } from "./turn-fixture.js";
+import { game, pickingState, staysPut, tapsFor } from "./turn-fixture.js";
 import { picks, syncTurn, turnSend, turnState } from "./turn.js";
 
 describe("letting a card go", () => {
@@ -120,8 +120,7 @@ describe("letting a card go", () => {
                 }
 
                 for (const o of plays) {
-                    // tapping the dwarf being moved puts him down, so staying put is not a tap
-                    if (o.moves?.some(([i, q, r]) => st.dwarves[i].pos[0] === q && st.dwarves[i].pos[1] === r)) continue;
+                    if (staysPut(st, o)) continue;
                     const isDone = () => !!picks().chosen && keyOf(picks().chosen) === keyOf(o);
                     const finish = (taps) => {
                         if (turnState() === "option") turnSend({ type: "option", oi: o.opt });

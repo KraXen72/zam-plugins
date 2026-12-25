@@ -5,7 +5,7 @@ import { nameOf } from "../ui/members.js";
 import { otherOptionReason } from "../ui/reasons.js";
 import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
-import { asksForWounds } from "../ui/turn-plays.js";
+import { aimsOf, asksForWounds } from "../ui/turn-plays.js";
 import { picks, pickableHexes, turnState, whyNot } from "../ui/turn.js";
 
 /**
@@ -22,11 +22,14 @@ export function statusOf(g) {
     const actor = actorOf(st);
     if (st.phase === "hands") return actor === slot ? ["Keep your starting hand?", "mine"] : ["The dragon is choosing its starting hand.", ""];
     if (st.phase === "setup") return actor === slot ? ["Place your dwarves.", "mine"] : ["Waiting for the dwarves to be placed.", ""];
-    if (st.pending) return actor === slot ? ["Incoming attack!", "warn"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
+    if (st.pending) return actor === slot ? [attackName(st), "warn"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
     if (st.needDiscard) return actor === slot ? ["You have more than six cards.", "warn"] : [nameOf(g.players[actor]) + " is discarding.", ""];
     if (actor === slot) return ["Your move.", "turn"];
     return [nameOf(g.players[actor]) + " to move.", "turn"];
 }
+
+/** The attack that waits for an answer, e.g. "Incoming Bite!". */
+export const attackName = ({ pending }) => `Incoming ${KIND_NAME[pending.k] ?? "attack"}!`;
 
 /** What an undealt game waits for. The deal takes a message from each player, which can take a while. */
 function waitingForDeal(g, slot) {
@@ -88,7 +91,7 @@ export function hintOf(g) {
         case "hands":
             return "Keep these cards, or swap them all for four new ones. You can swap once.";
         case "placing":
-            return "Tap a glowing hex for the " + DWARVES[sel.place.indexOf(null)].name + ".";
+            return placingHint(sel.place.indexOf(null));
         case "placed":
             return "Confirm the placement, or tap a dwarf to pick him up again.";
         case "blocking": {
@@ -98,7 +101,7 @@ export function hintOf(g) {
             if (!held) return "You have no " + defence + " to block with.";
             if (sel.blocks.length && sel.blocks.length < Math.min(held, st.pending.hits.length)) return "Block another hit, or confirm.";
             if (sel.blocks.length) return "Confirm the block, or cancel it.";
-            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it.";
+            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap Block to use " + (held === 1 ? "it." : "one.");
         }
         case "discarding": {
             const missing = st.needDiscard - sel.discard.length;
@@ -108,20 +111,33 @@ export function hintOf(g) {
         case "ready":
             return readyHint(st, slot);
         case "option":
-            return pickableHexes().size ? "Pick a use above the card, or tap a glowing target." : "Pick a use above the card.";
+            return `Pick a use above the card${WAYS_TO_TAP[clearTargets(sel)]}.`;
         case "target":
             return targetHint(st, sel);
         case "more":
-            if (sel.chosen.moves) return "Move another dwarf, or press Play.";
-            return "Tap another dwarf to join the attack, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
+            if (sel.chosen.moves) return "Tap a second dwarf to move him too, or press Play.";
+            return "Tap a second dwarf to strike with both, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
         case "confirm":
             return "Tap the card again or its target to play it.";
         case "wounds":
             return woundHint(st, sel);
         default:
-            return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
+            if (!g.local || actorOf(st) === slot) return "";
+            return st.pending ? "The computer decides whether to block." : "The computer is thinking.";
     }
 }
+
+/** What a tap on the board can do while a card waits for its option: nothing, when no target says which one is meant; where only some do, those are brighter. */
+const WAYS_TO_TAP = { none: "", some: ", or tap a bright target", all: ", or tap a glowing target" };
+function clearTargets(sel) {
+    const clear = pickableHexes();
+    const { hexes, dwarves, dragon } = aimsOf("option", sel);
+    const all = [...hexes, ...[...dwarves].map((i) => hk(...sel.st.dwarves[i].pos)), ...(dragon ? [hk(...sel.st.dragon.pos)] : [])];
+    return !clear.size ? "none" : all.every((key) => clear.has(key)) ? "all" : "some";
+}
+
+/** Where dwarf i goes at the start, and what he is good at, which helps to choose. */
+const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots in straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
 
 const actions = (n) => n + (n === 1 ? " action" : " actions");
 const cards = (n) => n + (n === 1 ? " card" : " cards");
@@ -146,8 +162,11 @@ function readyHint(st, slot) {
     }
     const last = ways.at(-1);
     const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
-    const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : st.hands[slot].length ? ". None of your cards is of use now" : ". You hold no cards";
-    return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
+    const isIdle = !canPlay && st.hands[slot].length > 0;
+    const why = isNetted ? ". Your dragon is netted" + (isIdle ? ", and no card is of use" : "") : isIdle ? ". None of your cards is of use now" : canPlay ? "" : ". You hold no cards";
+    // the dragon opens the game with a single action
+    const left = st.actionsMax === 1 ? "Your first turn has 1 action" : `${actions(st.actionsMax - st.actionsUsed)} left`;
+    return `${left}${why}: ${what}.`;
 }
 
 /* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ----
@@ -169,7 +188,6 @@ export const timerText = (left, isOver) => (isOver ? `The dwarves had ${cards(le
 export function actionsText({ turn, actionsMax, actionsUsed, pending, needDiscard }, slot) {
     const who = turn === slot ? "You have" : turn === SIDE_DRAGON ? "The dragon has" : "The dwarves have";
     const left = actionsMax - actionsUsed;
-    // the orbs are dark until the attack is answered, or the cards are discarded
     const isBusy = pending || needDiscard;
     return `${who} ${left ? actions(left) : "no actions"} left` + (isBusy ? " after this." : ". A card or a draw costs one.");
 }

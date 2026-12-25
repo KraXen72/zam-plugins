@@ -7,6 +7,7 @@
 import { ZamWidget } from "../widget-api.js";
 import { refreshView, reportFailure } from "../view/store.js";
 import { createErrand } from "./errand.js";
+import { syncLessons } from "./lessons.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
 import { CAP_SEND, EVENT_TYPE, games, me } from "./state.js";
@@ -32,6 +33,8 @@ function redrawSoon() {
     isRedrawDue = true;
     queueMicrotask(() => {
         isRedrawDue = false;
+        // news of a message takes the place of a tip
+        syncLessons();
         refreshView();
     });
 }

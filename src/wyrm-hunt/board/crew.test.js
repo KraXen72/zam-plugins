@@ -92,7 +92,7 @@ describe("the mesh of all dwarves", () => {
         const [archer, warden] = partsOf(game.board);
         const see = (change) => {
             const { view } = game.board;
-            game.refresh({ dwarves: view.dwarves.map((d, i) => ({ ...d, ghost: false, preview: null, ...change[i] })) });
+            game.refresh({ dwarves: view.dwarves.map((d, i) => ({ ...d, ghost: false, preview: null, leaves: false, ...change[i] })) });
             game.step(0.1);
             for (const mesh of [crew, ghosts]) mesh.skeleton.update();
         };
@@ -111,7 +111,15 @@ describe("the mesh of all dwarves", () => {
         expect(ghosts.material.opacities.value[1]).toBe(0.8);
         expect(farthestOff(ghosts, warden)).toBeLessThan(1e-4);
 
+        // his move is picked: he stands there and no longer here
+        see({ 0: { preview: [-2, 1], leaves: true } });
+        expect(isGone(crew, archer[0])).toBe(true);
+        expect(isGone(ghosts, archer[0])).toBe(false);
+        expect(ghosts.material.opacities.value[0]).toBe(0.8);
+        expect(dwarves[0].base.fade).toBe(0.4);
+
         see({});
+        expect(isGone(crew, archer[0])).toBe(false);
         expect(ghosts.material.visible).toBe(false);
         expect(farthestOff(crew, warden)).toBeLessThan(1e-4);
         expect(dwarves[1].base.fade).toBe(1);

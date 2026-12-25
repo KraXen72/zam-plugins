@@ -70,6 +70,8 @@ const SHOVED = 0.2;
 const SHOVED_HOLD = 0.45;
 const SHOVED_BACK = 0.4;
 export const SHOVED_TIME = SHOVED_HOLD + SHOVED_BACK;
+/** How solid the copy of a dwarf is that shows where a move would take him. */
+const PLANNED = 0.55;
 // what takes his body off its place on the board
 const AWAY = new Set(["run", "strike", "shoved", "duck", "bitten", "thrown"]);
 // crossed weapons are up and down again within PARRY_TIME, besides the time they are held against
@@ -287,7 +289,7 @@ export const dwarfMethods = {
             // a see-through copy that shows where a move would take this dwarf; fainter than
             // the placing ghost, so it reads as a plan and not as a second dwarf
             const preview = build(i, info);
-            this.setGhost(preview, true, 0.55);
+            this.setGhost(preview, true, PLANNED);
             const wornNet = d.root.getObjectByName(WORN_NET);
             return Object.assign(d, {
                 ring,
@@ -332,7 +334,7 @@ export const dwarfMethods = {
             shape,
             (i) => {
                 const d = this.dwarves[i];
-                if (d.ghost && d.figure.visible) return d;
+                if (d.ghost && d.figure.visible && !d.leaves) return d;
                 return d.preview.figure.visible ? d.preview : null;
             },
             true,
@@ -582,6 +584,14 @@ export const dwarfMethods = {
         if (!at) return;
         p.figure.position.copy(hexCentre(at[0], at[1]));
         if (this.dragon.pos) p.root.rotation.y = yawTowards(p.figure.position, this.dragon.figure.position);
+    },
+
+    /** Shows dwarf `d` as good as gone to the hex picked for him: there his copy stands, nearly solid, and here only the faint base. */
+    setLeaving(d, on) {
+        if (!!d.leaves === on) return;
+        d.leaves = on;
+        this.setGhost(d.preview, true, on ? 0.8 : PLANNED);
+        if (on) this.setGhost(d, true, 0.4);
     },
 
     /**

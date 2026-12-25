@@ -149,6 +149,7 @@ export const MOMENTS = {
         // attacked, and tapped a card that can't block
         "hits2-refused": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), cards: ["fire 2"], needs: attacked(2) },
         // a tip where it has the least room: the longest one in the turn, and beside each kind of button
+        "tip-hands": { state: "hands", hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" }, lesson: "card-details", needs: withTip({ ...IN_GAME, "Keep button": 1, "New hand button": 1 }) },
         "tip-turn": { state: "ready", hand: DRAGON_HAND, lesson: "goal", needs: withTip(TURN[DRAGON]) },
         "tip-net": { state: "ready", hand: DRAGON_HAND, netted: true, lesson: "net", needs: withTip({ ...TURN[DRAGON], "Break free button": 1 }) },
         "tip-fire": { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"], lesson: "fire", needs: withTip(PICKED[DRAGON]) },
@@ -184,10 +185,10 @@ export const MOMENTS = {
         // two wounds, with the armour and one part full
         "wound-full": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [4, 2, 1, 1], cards: ["strike 2"], taps: [[0, 1]], needs: wounding(2) },
         refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"], needs: TURN[DWARVES] },
-        "tip-placing": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, lesson: "placing", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
-        "tip-turn": { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, lesson: "timer", needs: withTip(TURN[DWARVES]) },
+        "tip-new-hand": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2]], lesson: "new-hand", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
+        "tip-placed": { state: "placed", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2], [0, 2], [2, 0]], lesson: "card-details", needs: withTip({ ...IN_GAME, "New hand button": 1, "Confirm button": 1 }) },
+        "tip-turn": { state: "ready", hand: DWARF_CARDS.slice(0, 4), pieces: TWO_NEAR, rules: { actionsUsed: 1 }, lesson: "timer", needs: withTip(TURN[DWARVES]) },
         "tip-attack": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), lesson: "blocking", needs: { ...attacked(3), tip: 1 } },
-        "tip-wound": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]], lesson: "armour", needs: withTip(wounding(3)) },
         waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
         // the longest reason for the end of a game

@@ -6,7 +6,7 @@ import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } f
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { tell } from "../ui/choices.js";
+import { isFuryAsked, pressFury, tell } from "../ui/choices.js";
 import { repeatLessons } from "../ui/lessons.js";
 import { nameOf } from "../ui/members.js";
 import { opened } from "../ui/open-game.js";
@@ -341,8 +341,9 @@ export function ActionOrbs() {
             const st = g.state;
             if (!st || st.winner !== -1 || st.phase !== "play") return null;
             const slot = seatOf(g, me);
-            const left = st.pending || st.needDiscard ? 0 : st.actionsMax - st.actionsUsed;
-            const mine = actorOf(st) === slot;
+            const left = st.actionsMax - st.actionsUsed;
+            // dim in the other side's turn, and until an attack is answered or the cards are discarded
+            const mine = st.turn === slot && !st.pending && !st.needDiscard;
             const spending = PICKING.has(turnState()) && (costHovered() || picks().card >= 0);
             const orbs = [];
             for (let i = 0; i < st.actionsMax; i++) {
@@ -372,10 +373,14 @@ export function ActionOrbs() {
 
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
 function FuryButton() {
+    const isAsked = () => {
+        watch();
+        return isFuryAsked();
+    };
     return (
-        <ActButton type="fury" class="fury" title="Once a game: the Warden takes a wound, and the dwarves get a third action">
+        <ActButton type="fury" class={"fury" + (isAsked() ? " primary" : "")} onPress={pressFury} onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()} title="Once a game: the Warden takes a wound, and the dwarves get a third action">
             <Orb state="plus" />
-            Fury
+            {isAsked() ? "Use Fury" : "Fury"}
         </ActButton>
     );
 }

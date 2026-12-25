@@ -302,7 +302,8 @@ input {
 }
 @keyframes orb-flicker {
     50% {
-        filter: brightness(0.6) saturate(0.6);
+        /* never as dark as a spent one */
+        filter: brightness(0.82);
     }
 }
 
@@ -671,6 +672,10 @@ input {
     border-radius: 0 50% 50% 50%;
     background: radial-gradient(circle at 60% 60%, #ff8a7a 0%, #d02a2e 30%, var(--blood) 62%, #5a0a0e 100%);
     transform: rotate(45deg);
+}
+/* with the hits of an attack on it, there is no room for it beside a neighbour's tag */
+.board3d-label.dragon:has(.threat)::after {
+    content: none;
 }
 /* incoming damage on a tag: red wax, or blue and struck through once a block is picked */
 .board3d-label .threat {

@@ -3,6 +3,7 @@
 import { lessMotion } from "../motion.js";
 import { DIRS } from "../rules.js";
 import { hexCentre, smooth, SQRT3 } from "../board/geometry.js";
+import { pickedPlaces } from "../board/labels.js";
 import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
 import { HURT_TIME, newState } from "./figures.js";
 
@@ -40,6 +41,9 @@ function glowPicture(colour, edge, depth) {
     return picture;
 }
 
+/** How solid a dwarf still is on the hex he is about to leave. */
+const LEAVING = 0.3;
+
 export const drawMethods = {
     /** Draws a frame: the lit hexes and the shadows on the ground, then everything that stands on it. */
     draw() {
@@ -48,7 +52,7 @@ export const drawMethods = {
         c.clearRect(0, 0, this.width, this.height);
         c.imageSmoothingQuality = "high";
 
-        const standing = [...this.plannedDwarves(), ...this.figures().map((figure) => ({ figure, opacity: this.isGhost(figure) ? 0.75 : 1 }))];
+        const standing = [...this.plannedDwarves(), ...this.figures().map((figure) => ({ figure, opacity: this.opacityOf(figure) }))];
         this.drawHexes(c);
         for (const effect of this.effects) if (effect.kind === "ring") this.drawPulse(c, effect, this.progressOf(effect));
         for (const { figure, opacity } of standing) this.drawShadow(c, figure, opacity);
@@ -65,18 +69,20 @@ export const drawMethods = {
         return (this.time - effect.start) / effect.length;
     },
 
-    /** Whether a figure is a dwarf shown on the hovered hex, before the player places him there. */
-    isGhost(figure) {
-        return figure !== this.dragon && this.view.dwarves[figure.number].ghost;
+    /** How solid a figure is: a dwarf on the hovered hex, before the player places him there, and one whose move is picked are fainter. */
+    opacityOf(figure) {
+        if (figure === this.dragon) return 1;
+        const { ghost, leaves } = this.view.dwarves[figure.number];
+        return leaves ? LEAVING : ghost ? 0.75 : 1;
     },
 
     /** The plan of a move: a fainter copy of each moving dwarf where it would take him. */
     plannedDwarves() {
-        return this.view.dwarves.flatMap(({ pos, preview }, i) => {
+        return this.view.dwarves.flatMap(({ pos, preview, leaves }, i) => {
             if (!pos || !preview) return [];
             const { x, z } = hexCentre(preview[0], preview[1]);
             const figure = { ...this.dwarves[i], ...newState(), at: { x, y: 0, z }, visible: true };
-            return [{ figure, opacity: 0.55 }];
+            return [{ figure, opacity: leaves ? 0.8 : 0.55 }];
         });
     },
 
@@ -118,7 +124,8 @@ export const drawMethods = {
         const isHover = (h) => hovered.some((a) => h[0] === a[0] && h[1] === a[1]);
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
 
-        const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
+        const places = pickedPlaces(view);
+        const isPicked = (h) => places.some((p) => p[0] === h[0] && p[1] === h[1]);
 
         for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.43, depth: 0.32 });
         for (const h of view.targetHexes) {
@@ -127,7 +134,7 @@ export const drawMethods = {
             else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.95, depth: 0.32 + 0.14 * pulse });
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });
-        for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
+        for (const hex of places) this.lightHex(c, hex, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
         const { hex, glow } = this.tapAnswer;
         if (glow) {
             c.save();

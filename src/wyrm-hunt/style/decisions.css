@@ -276,11 +276,13 @@
    holds, then fades. Only transform and opacity animate */
 .turn-band {
     position: absolute;
+    /* over the hand, as the blows of the last move still land on the board */
+    inset: var(--hand);
     left: 0;
     right: 0;
-    top: 42%;
-    height: 104px;
-    translate: 0 -50%;
+    z-index: 4;
+    /* over the cards' pictures: their names can be read under it */
+    height: 72px;
     display: grid;
     place-items: center;
     opacity: 0;
