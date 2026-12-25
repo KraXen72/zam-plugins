@@ -294,7 +294,7 @@ input {
     will-change: opacity;
 }
 .actions > .orb::before {
-    inset: -1.5px;
+    inset: 0;
     background: #000;
 }
 /* the glow of an action still to use */
