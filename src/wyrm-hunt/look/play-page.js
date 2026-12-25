@@ -1,10 +1,10 @@
 // The part of look.mjs play that runs in the built widget's page (see play.mjs): it lets the game's time pass, holds what the
 // screen shows against the rules after every move, and says where the next tap towards a move has to go.
-import { DWARVES, HAND_MAX, WOUNDS, actorOf, applyAct, hasDefence, keyOf, legalActions, onBoard, totalWounds } from "../rules.js";
+import { ALL_HEXES, DWARVES, HAND_MAX, WOUNDS, actorOf, applyAct, hasDefence, hk, keyOf, legalActions, onBoard, totalWounds } from "../rules.js";
 import { BOARDS } from "../board/standing.js";
 import { DRAGON } from "../ui/scenes.js";
 import { tapsFor } from "../ui/turn-fixture.js";
-import { playsOf } from "../ui/turn-plays.js";
+import { playsOf, targetsIn } from "../ui/turn-plays.js";
 import { nameOf, tapTaker } from "./seen-page.js";
 import "./taps-page.js";
 
@@ -167,8 +167,14 @@ function checkScreen() {
     // the marks and tags on the board
     const { view } = board;
     if (!view?.dragon) return say("the board does not show the game");
-    if (["placing", "placed", "target", "more"].includes(state) && !$(".game.dragging")) for (const [q, r] of view.targetHexes) if (w.whyNot({ type: "tap", q, r }) && !(kind === "flat" && isAt([q, r], st.dragon.pos))) say("a hex glows that takes no tap", `${q},${r}`);
     if (isOver(g)) return;
+    // a dragged card lights what it can be let go on instead
+    if (!$(".game.dragging")) {
+        const { hexes, dwarves } = targetsIn(state, sel);
+        compare("other hexes glow", view.targetHexes.map(String), ALL_HEXES.filter(([q, r]) => hexes.has(hk(q, r))).map(String));
+        compare("other dwarves are ringed", view.targetDwarves.slice().sort(), [...dwarves].sort());
+        if (["placing", "placed", "target", "more"].includes(state)) for (const [q, r] of view.targetHexes) if (w.whyNot({ type: "tap", q, r })) say("a hex glows that takes no tap", `${q},${r}`);
+    }
     const tagOf = (label) => (label.hidden ? null : JSON.parse(label.dataset.key).slice(1).filter((_, i) => i !== 1));
     const hitsOn = (target) => (st.pending?.hits ?? []).flatMap((hit, i) => (hit.target === target ? [{ target, dmg: hit.dmg, blocked: sel.blocks.includes(i) }] : []));
     compare("the dragon's tag is another one", tagOf(board.dragon.label), [String(WOUNDS - totalWounds(st)), hitsOn(DRAGON)]);
@@ -192,9 +198,9 @@ function checkFigures(isStill) {
         });
         return;
     }
-    // the end has a scene of its own: the dragon leaves the valley, or the dwarves come together to cheer
-    if (isOver(g)) return;
     const [is, should] = [standing(board), expected(st)];
+    // the end has a scene of its own: the dragon leaves the valley, or the dwarves come together to cheer
+    if (isOver(g)) return compare("others lie dead", is.dwarves.map((d) => d.isDead), should.dwarves.map((d) => d.isDead));
     if (!isStill && !st.pending) for (const { dragon } of [is, should]) dragon.act = dragon.pose = null;
     if (!isStill && is.dragon.act === "brace") is.dragon.act = "inhale";
     if (is.dragon.act === null && clock.now - movedAt > HOLDS_ITS_BREATH) should.dragon.act = null;
@@ -401,6 +407,8 @@ function picked() {
     return JSON.stringify([w.curGame()?.n, w.turnState(), card, opt, picks, seq, cur, alloc, discard, blocks, place]);
 }
 let promise = null;
+/** A tap that needs no answer. */
+const BESIDE = "a tap beside the board";
 /** What the browser has told the page since the last tap began, to tell a tap that the game ignores from one that never came. */
 let events = [];
 let pressed = null;
@@ -423,7 +431,7 @@ function beforeTap([x, y]) {
     else if (el && !tapTaker([x, y])) {
         const hex = board.hexAt(x, y);
         event = hex && onBoard(...hex) ? { type: "tap", q: hex[0], r: hex[1] } : null;
-        if (!event) promise = { name: "a tap beside the board", no: { text: "" }, before: picked() };
+        if (!event) promise = { name: BESIDE, no: { text: "" }, before: picked() };
     }
     if (promise) promise.el = el;
     if (event) promise = { el, name: event.type === "card" ? "a card" : `hex ${event.q},${event.r}`, no: w.whyNot(event), before: picked() };
@@ -434,10 +442,11 @@ function afterTap() {
     const { el, name, no, before } = promise;
     promise = null;
     // the browser gives a tap at an edge to what it thinks the finger meant
-    if (pressed !== el) return;
+    if (pressed && pressed !== el) return;
     const has = picked() !== before;
     if (!no && !has) say("a tap that is allowed does nothing", `${name} (${events.join(", ")})`);
     if (no && has) say("a tap that is refused does something", `${name}: ${no.text}`);
+    if (no && !no.text && name !== BESIDE) say("a tap that is refused has no answer", name);
     if (no?.text && !has && wordsOf($(".notice")) !== no.text.replace(/\s+/g, " ")) say("a tap that is refused gets another answer, or none", `${name}: "${wordsOf($(".notice"))}" instead of "${no.text}" (${events.join(", ")})`);
 }
 
@@ -450,7 +459,11 @@ window.play = {
     afterTap,
     checkScreen,
     checkAtRest,
-    stepTo,
+    stepTo(act) {
+        const step = stepTo(act);
+        // the open menu of the tools lies over it: a tap on its button closes it
+        return step.problem && $(".tools.open") ? on($(".tools.open .more"), "the button that closes the menu") : step;
+    },
     /** Where the player is: in the lobby, in front of a dialog, or in the game, and whether the move is theirs. */
     look() {
         const g = w.curGame();

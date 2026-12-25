@@ -3,6 +3,7 @@
 import { LoopRepeat, Vector3 } from "three";
 import { clipOf } from "../anim/dragon-states.js";
 import { DWARF_STRIKES } from "../anim/strikes.js";
+import { IDLES } from "../flat/camera.js";
 import { hexCentre } from "./geometry.js";
 import { hurtOf } from "./wounds.js";
 
@@ -57,7 +58,7 @@ export const BOARDS = {
                 if (ignored) say(ignored);
                 board.dwarves.forEach((d, i) => {
                     const { current } = d.states;
-                    if (!CLIPS[current].includes(d.clip.endsWith("Idle") ? "" : d.clip)) say(`dwarf ${i} plays "${d.clip}" in the state "${current}"`);
+                    if (!CLIPS[current].includes(d.clip === IDLES[i] ? "" : d.clip)) say(`dwarf ${i} plays "${d.clip}" in the state "${current}"`);
                 });
                 const went = dragonAt && !hasJumped ? D.figure.position.distanceTo(dragonAt) : 0;
                 // a frame that hurries can have the end of a walk and the start of what waited for it
@@ -101,7 +102,23 @@ export const BOARDS = {
         }),
     },
     flat: {
-        watch: () => () => {},
+        /** What a frame may not show, as on the 3D board. */
+        watch(board) {
+            let before = null;
+            return (say, passed, hasJumped) => {
+                const figures = [board.dragon, ...board.dwarves];
+                figures.forEach(({ at, move, act }, i) => {
+                    const who = i ? `dwarf ${i - 1}` : "the dragon";
+                    if (move && act) say(`${who} slides over the board in its pose "${act.poses[0][0]}"`);
+                    const was = before?.[i];
+                    if (!was || !at || hasJumped || move || was.isMoving) return;
+                    const far = Math.hypot(at.x - was.x, at.z - was.z);
+                    // a frame that hurries can have a whole way in it
+                    if (far > 0.03 + 12 * passed) say(`${who} jumps ${far.toFixed(2)}`);
+                });
+                before = figures.map(({ at, move }) => at && { ...at, isMoving: !!move });
+            };
+        },
         standing: ({ dragon: D, dwarves, netted }) => ({
             dragon: { at: [D.at.x, D.at.y, D.at.z], netted, pose: D.act?.poses[0][0] ?? null, isDead: D.down },
             dwarves: dwarves.map((d) => ({ at: [d.at.x, d.at.y, d.at.z], isDead: d.down })),

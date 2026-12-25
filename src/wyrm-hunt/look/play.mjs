@@ -145,6 +145,8 @@ class Player {
         // a finger or a mouse, but the same sizes for each
         this.sizes = SIZES.filter((size) => deviceOf(size).hasTouch === this.device.hasTouch);
         this.loads = 0;
+        // the page counts from 0 again after each
+        this.movesBefore = 0;
     }
 
     fault({ what, detail }) {
@@ -318,6 +320,7 @@ class Player {
         },
         async "loads the page again"() {
             const kept = await this.ask("state");
+            this.movesBefore += (await this.ask("look")).moves;
             await this.page.mouse.move(1, 1);
             await this.load();
             await this.page.click('button:has-text("Continue")', { force: true });
@@ -464,7 +467,7 @@ class Player {
         }
         for (const fault of await this.ask("takeFaults")) this.fault(fault);
         if (this.steps.length >= LONGEST_GAME) this.fault({ what: "the game never ends", detail: `${LONGEST_GAME} steps` });
-        return (await this.ask("look")).moves;
+        return this.movesBefore + (await this.ask("look")).moves;
     }
 
     /** Takes a picture of the game at its first fault. */

@@ -22,6 +22,27 @@ async function openFlat() {
 
 const OPEN = { "3d": async () => (await openBoard()).board, flat: openFlat };
 
+describe("the flat board's dragon, whose own way ends the game", () => {
+    it("roars once it stands, and then leaves the valley", async () => {
+        const board = await openFlat();
+        const look = BOARDS.flat.watch(board);
+        const view = { dragon: { pos: [2, 0], netted: false, left: 11, wounds: [0, 0, 0, 0] }, dwarves: [[-2, 0], [-2, 1], [-2, 2]].map((pos) => ({ pos, hp: 1, alive: true })), attack: null, targetHexes: [], targetDwarves: [], hover: null };
+        board.update({ ...view, snap: true });
+        board.play([{ t: "dragon", to: [-1, 0], fly: false }], 0, "time");
+        board.update({ ...view, dragon: { ...view.dragon, pos: [-1, 0] }, over: true });
+        const poses = new Set();
+        let clock = board.lastTick;
+        for (let t = 0; t < 7; t += FRAME) {
+            const before = board.time;
+            board.loop((clock += 1000 * FRAME));
+            look((what) => expect.unreachable(what), board.time - before, false);
+            poses.add(board.poseOf(board.dragon));
+        }
+        expect(poses).toContain("roar");
+        expect(board.dragon.visible).toBe(false);
+    });
+});
+
 describe.each(Object.entries(BOARDS))("random games on the %s board", (kind, { watch, standing, expected }) => {
     async function play(seed, steps, seen) {
         const random = rng(sha256(seed).slice(0, 32));

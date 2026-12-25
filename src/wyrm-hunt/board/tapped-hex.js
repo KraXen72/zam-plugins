@@ -18,8 +18,8 @@ export function tappedHex(view, figures, ground) {
     const isLit = (hex) => view.targetHexes.some((target) => isSame(target, hex));
     const isTarget = ({ number, hex }) => isHit(number) || isLit(hex) || (number === DRAGON ? view.dragonRing === "target" : view.targetDwarves.includes(number));
     const isTargetGround = () => isLit(ground) || view.dwarves.some(({ pos, alive }, number) => alive && pos && isSame(pos, ground) && isTarget({ number, hex: pos }));
-    const standsThere = ({ number, hex }) => number !== DRAGON && !!ground && isSame(hex, ground);
-    if (front && isTarget(front)) return figures.find((figure) => standsThere(figure) && isTarget(figure))?.hex ?? front.hex;
+    const standsThere = ({ hex }) => !!ground && isSame(hex, ground);
+    if (front && isTarget(front)) return ((front.number === DRAGON && figures.find((figure) => standsThere(figure) && isTarget(figure))) || front).hex;
     if (ground && isTargetGround()) return ground;
     const isPickable = (hex) => !!view.pickableHexes?.some((pickable) => isSame(pickable, hex));
     const behind = figures.find(isTarget) ?? figures.find(({ hex }) => isPickable(hex));

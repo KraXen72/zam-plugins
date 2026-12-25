@@ -61,7 +61,7 @@ export const FLIGHT_SHEET = {
 };
 
 const ATTACKS = ["2H_Ranged_Shoot", "1H_Melee_Attack_Chop", "Dualwield_Melee_Attack_Slice"];
-const IDLES = ["2H_Melee_Idle", "Idle", "Idle"];
+export const IDLES = ["2H_Melee_Idle", "Idle", "Idle"];
 export const DWARF_SHEET = {
     halfSize: 1.35,
     lift: 0.35,
