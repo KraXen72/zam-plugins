@@ -84,6 +84,9 @@ export function installRecorder({ framed }) {
 
     let drawsSeen = 0;
     let waiting = [];
+    // the browser hands over a finger's moves right before the refresh that shows them
+    let moved = false;
+    addEventListener("pointermove", () => (moved = true), { capture: true, passive: true });
     // asked for before the board's loop at every refresh, so it comes first: what was drawn since the last tick is that refresh's frame
     const tick = (t) => {
         requestAnimationFrame(tick);
@@ -91,9 +94,11 @@ export function installRecorder({ framed }) {
             if (run.draws !== drawsSeen) run.drawn.push(run.frames.length - 1);
             drawsSeen = run.draws;
             run.frames.push(t);
+            run.moved.push(moved);
             const { canvas, widths } = run;
             if (canvas.width !== widths.at(-1)[1]) widths.push([t, canvas.width]);
         }
+        moved = false;
         if (waiting.length) for (const done of waiting.splice(0)) done(t);
     };
     requestAnimationFrame(tick);
@@ -185,11 +190,11 @@ export function installRecorder({ framed }) {
             // the board's loop comes next in this very refresh
             stopTimer = graphics ? timeGraphics(window.wyrmBoard) : null;
             drawsSeen = 0;
-            run = { canvas, cssWidth, frames: [t], drawn: [], widths: [[t, canvas.width]], long: [], draws: 0, triangles: 0, passes: 0, pixels: 0 };
+            run = { canvas, cssWidth, frames: [t], moved: [false], drawn: [], widths: [[t, canvas.width]], long: [], draws: 0, triangles: 0, passes: 0, pixels: 0 };
         },
         /**
-         * Stops at the next refresh. Returns the times of the refreshes (`frames`), at which of them the board drew
-         * (`drawn`, as places in `frames`), the canvas's `ratios` [time, canvas pixels per CSS pixel], the long frames
+         * Stops at the next refresh. Returns the times of the refreshes (`frames`), whether a finger had `moved`
+         * before each, at which of them the board drew (`drawn`, as places in `frames`), the canvas's `ratios` [time, canvas pixels per CSS pixel], the long frames
          * and the totals of what WebGL drew.
          */
         async stop() {

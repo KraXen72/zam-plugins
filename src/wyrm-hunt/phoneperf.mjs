@@ -55,6 +55,11 @@
 // input and reports the frames the page took, what the board drew in them
 // (GPU-independent counts) and the main thread's work.
 //
+// Chrome on Android refreshes a page 120 times a second only while a finger moves on it, and 60 times
+// otherwise, whatever the screen does. So frames are judged by what was on offer when they were drawn: the cases
+// `idle` and `action`, which nobody touches, run at 60. The browser itself moves the fingers: touches sent one by one
+// from here come too unevenly to keep it at 120.
+//
 // The page is loaded with the jig's seeded random numbers, so every run deals the same hand.
 //
 // A line that starts with VOID says why the numbers before it are worth nothing; the exit code is then 1.
@@ -119,14 +124,8 @@ async function playWheel(page) {
     const width = await page.eval("innerWidth");
     for (let round = 0; round < 4; round++) {
         const { hand } = await handGeometry(page);
-        let [x, y] = hand;
-        await page.touch("touchStart", [[x, y]]);
-        for (let i = 0; i < 50; i++) {
-            x = Math.min(width - 10, Math.max(10, x + (random() - 0.5) * 140));
-            await page.touch("touchMove", [[x, y + (random() - 0.5) * 20]]);
-            await sleep(6);
-        }
-        await page.touch("touchEnd");
+        const across = () => [width * (0.1 + 0.8 * random()), hand[1] + (random() - 0.5) * 20];
+        for (let i = 0; i < 4; i++) await page.swipe([hand, across(), across()], 700 + 1500 * random());
         await sleep(150);
         for (let i = 0; i < 6; i++) {
             const now = await handGeometry(page);
@@ -139,33 +138,23 @@ async function playWheel(page) {
     }
 }
 
-/** Turns the board's camera with one finger, slowly and abruptly, then pinches it in and out. */
+/** A function for places on the board that a finger can start from or go to, at the pace of `random`. */
+async function boardPlaces(page, random) {
+    const [w, h] = await page.eval("[innerWidth, innerHeight]");
+    return { middle: [w / 2, h * 0.4], near: () => [w * (0.4 + 0.2 * random()), h * (0.35 + 0.1 * random())], far: () => [w * (0.08 + 0.84 * random()), h * (0.18 + 0.4 * random())] };
+}
+
+/** Turns the board's camera with one finger, slowly and abruptly, then pinches it in and out, with short rests. */
 async function playCamera(page) {
     const random = sequence(3);
-    const [w, h] = await page.eval("[innerWidth, innerHeight]");
-    const [cx, cy] = [w / 2, h * 0.4];
+    const { middle, near, far } = await boardPlaces(page, random);
     for (let round = 0; round < 5; round++) {
-        let [x, y] = [cx, cy];
-        await page.touch("touchStart", [[x, y]]);
-        for (let i = 0; i < 40; i++) {
-            // every few moves the direction jumps: a slow drift, then a fast flick
-            const speed = i % 10 < 6 ? 8 : 45;
-            x += (random() - 0.5) * 2 * speed;
-            y += (random() - 0.5) * 2 * speed;
-            await page.touch("touchMove", [[x, y]]);
-            await sleep(8);
-        }
-        await page.touch("touchEnd");
+        // a slow drift there and back, then a fast flick
+        await page.swipe([near(), far(), far()], 450);
+        await page.swipe([near(), far()], 2500);
         await sleep(100);
-        // a pinch: two fingers spreading and closing
-        let spread = 60;
-        await page.touch("touchStart", [[cx - spread, cy], [cx + spread, cy]]);
-        for (let i = 0; i < 20; i++) {
-            spread = Math.max(30, Math.min(400, spread + (i < 10 ? 25 : -25)));
-            await page.touch("touchMove", [[cx - spread, cy], [cx + spread, cy]]);
-            await sleep(10);
-        }
-        await page.touch("touchEnd");
+        await page.pinch(middle, 2, 600);
+        await page.pinch(middle, 0.5, 600);
         await sleep(100);
     }
 }
@@ -173,55 +162,16 @@ async function playCamera(page) {
 /** How long the case `erratic` plays. */
 const ERRATIC_MS = 15_000;
 
-/** One gesture of the case `erratic`: how long it takes, and where the fingers are at the share `s` (0 to 1) of it. */
-function erraticGesture(random, w, h) {
-    const between = (least, most) => least + (most - least) * random();
-    const size = Math.min(w, h);
-    const from = [w * between(0.35, 0.65), h * between(0.3, 0.5)];
-    const way = between(0, 2 * Math.PI);
-    const along = (distance) => [from[0] + Math.cos(way) * distance, from[1] + Math.sin(way) * distance];
-    const kind = random();
-    // a flick, let go at full speed
-    if (kind < 0.4) {
-        const far = size * between(0.4, 0.8);
-        return { ms: between(80, 160), at: (s) => [along(far * s)] };
-    }
-    // a finger that stays down and turns back again and again
-    if (kind < 0.7) {
-        const turns = Math.round(between(3, 7));
-        const far = size * between(0.2, 0.5);
-        return { ms: turns * between(60, 120), at: (s) => [along(far * Math.sin(s * turns * Math.PI))] };
-    }
-    // a pinch in and out, that slides as well
-    const times = Math.round(between(1, 3));
-    const [near, wide] = [size * 0.1, size * between(0.25, 0.4)];
-    return {
-        ms: times * between(140, 260),
-        at: (s) => {
-            const spread = near + (wide - near) * (0.5 - 0.5 * Math.cos(s * times * 2 * Math.PI));
-            const [x, y] = along(size * 0.15 * s);
-            return [[x - spread, y], [x + spread, y]];
-        },
-    };
-}
-
-/**
- * Turns and zooms the camera as fast as fingers go, without a pause. The fingers follow the clock, so they
- * go the same ways at the same times however fast the page answers. Each move waits for the page to take the last.
- */
+/** Turns and zooms the camera as fast as fingers go, without a pause: flicks let go at full speed, sudden turns back, pinches in and out. */
 async function playErratic(page) {
     const random = sequence(5);
-    const [w, h] = await page.eval("[innerWidth, innerHeight]");
-    const begin = performance.now();
-    for (let due = 0; due < ERRATIC_MS; ) {
-        const { ms, at } = erraticGesture(random, w, h);
-        await page.touch("touchStart", at(0));
-        for (let s = 0; s < 1; ) {
-            s = Math.min(1, (performance.now() - begin - due) / ms);
-            await page.touch("touchMove", at(s));
-        }
-        await page.touch("touchEnd");
-        due += ms;
+    const { near, far } = await boardPlaces(page, random);
+    for (const end = performance.now() + ERRATIC_MS; performance.now() < end; ) {
+        const kind = random();
+        const speed = 1500 + 2500 * random();
+        if (kind < 0.4) await page.swipe([near(), far()], speed);
+        else if (kind < 0.7) await page.swipe([near(), far(), far()], speed);
+        else await page.pinch(near(), random() < 0.5 ? 0.4 : 2.5, 900 + 900 * random());
     }
 }
 
@@ -292,7 +242,7 @@ function emulatedScreen(text) {
     return { width: Number(width), height: Number(height), ratio: Number(ratio), mobile: false };
 }
 
-/** Loads the page again, and prints what it runs on and how it started. Returns the screen's refresh interval in ms. */
+/** Loads the page again, and prints what it runs on and how it started. Returns how often the page refreshes at most, in ms: `moving` while a finger moves, and `resting`. */
 async function load(page, name) {
     if (SCREEN) {
         const { width, height, mobile } = SCREEN;
@@ -304,14 +254,19 @@ async function load(page, name) {
     if (page.widget) await page.sendToWidget("Emulation.setCPUThrottlingRate", { rate: 1 });
     await page.reload();
     await page.waitFor("window.wyrmBoard && window.wyrmBoard.artDone", 120000);
-    // the lobby stops the board, so the page refreshes as fast as the screen does
+    // the lobby stops the board, so the page refreshes as fast as the browser lets it
     await sleep(500);
     const start = await page.eval("window.speed.start()");
-    const interval = refreshInterval(await page.eval("window.speed.refreshes(60)", true));
     const { renderer, width, height, ratio } = await page.eval("window.speed.screen()");
-    console.log(`-- ${name}${FRAMED ? " in an iframe" : ""}: a page of ${(start.bytes / 1024).toFixed(0)} KB, ${width}x${height} at ${ratio.toFixed(2)}, a refresh every ${interval.toFixed(1)} ms, drawn by ${renderer}`);
+    const refreshes = async () => refreshInterval(await page.eval("window.speed.refreshes(60)", true));
+    const resting = await refreshes();
+    const place = [width / 2, height * 0.9];
+    const swipe = page.swipe([place, [place[0] + 100, place[1]], place], 100);
+    const moving = await refreshes();
+    await swipe;
+    console.log(`-- ${name}${FRAMED ? " in an iframe" : ""}: a page of ${(start.bytes / 1024).toFixed(0)} KB, ${width}x${height} at ${ratio.toFixed(2)}, a refresh every ${moving.toFixed(1)} ms under a moving finger and every ${resting.toFixed(1)} ms without, drawn by ${renderer}`);
     console.log(startLines(start).join("\n"));
-    return interval;
+    return { moving, resting };
 }
 
 /** Starts a practice game on the loaded page and sets it up as the settings say. */
@@ -366,18 +321,20 @@ async function isVoid(page) {
 }
 
 /** A recording as lines of text. */
-function report(name, interval, recording) {
+function report(name, intervals, recording) {
     const { frames, drawn, long, work, graphics, heap, profile } = recording;
     const refreshes = percentiles(gapsOf(frames));
     const board = percentiles(gapsOf(drawn.map((at) => frames[at])));
-    const { within, heldUp, mean } = pace(recording, interval);
+    const { moving, resting } = pace(recording, intervals);
+    const kept = ({ count, within, mean, heldUp }) => `${(within * 100).toFixed(1)}% of ${count}, mean ${mean.toFixed(1)} ms, ${heldUp} longer than two refreshes`;
     const steps = resolutions(recording);
     const total = (key) => long.reduce((sum, frame) => sum + frame[key], 0).toFixed(0);
     const each = (n, digits = 0) => (n / Math.max(1, drawn.length)).toFixed(digits);
     const spread = (at) => `median ${at(0.5).toFixed(1)}, 95th ${at(0.95).toFixed(1)}, worst ${at(1).toFixed(1)}`;
     return [
         `${name}: ${frames.length - 1} refreshes, board drew ${drawn.length} frames at resolution ${steps.at(-1).ratio.toFixed(2)}${FIXED ? " (held there)" : ""}`,
-        drawn.length && `  within one refresh: ${(within * 100).toFixed(1)}% of the drawn frames; mean ${mean.toFixed(1)} ms; ${heldUp} longer than two refreshes`,
+        moving.count && `  within one refresh of ${intervals.moving.toFixed(1)} ms, under a moving finger: ${kept(moving)}`,
+        resting.count && `  within one refresh of ${intervals.resting.toFixed(1)} ms, without one: ${kept(resting)}`,
         `  resolution over time: ${steps.map(({ ratio, seconds }) => `${ratio.toFixed(2)} for ${seconds.toFixed(1)} s`).join(", ")}`,
         `  refresh ms: ${spread(refreshes)}`,
         `  drawn frame ms: ${spread(board)}`,
@@ -392,7 +349,7 @@ function report(name, interval, recording) {
 }
 
 /** Plays the scene with one of PARTS switched off after another, and the untouched board before and after each. Returns whether the numbers hold. */
-async function comparePlays(page, name, interval, scene) {
+async function comparePlays(page, name, intervals, scene) {
     await page.eval("window.speedView = [window.wyrmBoard.camera.position.clone(), window.wyrmBoard.controls.target.clone()]");
     /** One play from the same view as all others, as ms per drawn frame, or null when it is void. */
     const play = async () => {
@@ -401,7 +358,8 @@ async function comparePlays(page, name, interval, scene) {
         await sleep(1500);
         const recording = await record(page, scene);
         if (await isVoid(page)) return null;
-        const { mean, within } = pace(recording, interval);
+        const { moving, resting } = pace(recording, intervals);
+        const { mean, within } = moving.count ? moving : resting;
         const { graphics, work, drawn } = recording;
         return { within, ms: { script: work.script / drawn.length, frame: mean, ...(graphics && { graphics: percentiles(graphics)(0.5) }) } };
     };
@@ -436,12 +394,12 @@ async function comparePlays(page, name, interval, scene) {
 
 /** Measures one case on a freshly loaded page. Returns whether its numbers hold. */
 async function measure(page, name, scene) {
-    const interval = await load(page, name);
+    const intervals = await load(page, name);
     if (!scene.play) return !(await isVoid(page));
     await startGame(page, scene);
-    if (PARTS) return comparePlays(page, name, interval, scene);
+    if (PARTS) return comparePlays(page, name, intervals, scene);
     const recording = await record(page, scene);
-    console.log(report(name, interval, recording).join("\n"));
+    console.log(report(name, intervals, recording).join("\n"));
     return !(await isVoid(page));
 }
 

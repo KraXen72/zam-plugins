@@ -17,20 +17,26 @@ export function percentiles(list) {
 }
 
 /**
- * The screen's refresh interval, from `gaps` between refreshes while the page does nothing. A tenth from
+ * The page's refresh interval, from `gaps` between refreshes while the page does nothing. A tenth from
  * the fastest, so neither a page that is still busy nor one early callback counts.
  */
 export const refreshInterval = (gaps) => percentiles(gaps)(0.1);
 
 /**
- * How the drawn frames of a recording kept up with a screen that refreshes every `interval` ms. A frame
- * is as long as the page's next refresh takes to come after it, so idle motion that the board
- * draws at every other refresh on purpose does not count as late.
+ * How the drawn frames of a recording kept up with the refreshes that the browser offers: one every
+ * `intervals.moving` ms while a finger moves, and every `intervals.resting` ms otherwise. A frame is as long as
+ * the page's next refresh takes to come after it, so idle motion that the board draws at every other
+ * refresh on purpose does not count as late. Returns both kinds of frames apart.
  */
-export function pace({ frames, drawn }, interval) {
-    const lengths = drawn.map((at) => frames[at + 1] - frames[at]);
-    const count = (limit, within) => lengths.filter((ms) => ms <= limit * interval === within).length;
-    return { mean: mean(lengths), within: count(FITS, true) / lengths.length, heldUp: count(HELD_UP, false) };
+export function pace({ frames, moved, drawn }, intervals) {
+    const of = (moving) => {
+        const interval = moving ? intervals.moving : intervals.resting;
+        // the refresh after the finger's last move is slow again, whatever the frame before it cost
+        const lengths = drawn.filter((at) => (moved[at] && moved[at + 1]) === moving).map((at) => frames[at + 1] - frames[at]);
+        const upTo = (limit) => lengths.filter((ms) => ms <= limit * interval).length;
+        return { count: lengths.length, mean: mean(lengths), within: upTo(FITS) / lengths.length, heldUp: lengths.length - upTo(HELD_UP) };
+    };
+    return { moving: of(true), resting: of(false) };
 }
 
 /** The resolutions of a recording in turn, with the seconds each lasted: [{ ratio, seconds }]. */

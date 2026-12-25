@@ -146,6 +146,21 @@ export class Page {
         }
     }
 
+    /** One finger goes through `places` (two or three, in CSS pixels) in straight lines at `speed` pixels a second, and lets go on the way. The browser moves it, once for each refresh. */
+    async swipe([from, to, back], speed) {
+        const way = (place) => ({ x: Math.round(place[0] - from[0]), y: Math.round(place[1] - from[1]) });
+        const { x: xDistance, y: yDistance } = way(to);
+        // the browser's word for it: where the finger ends when it turns back
+        const { x: xOverscroll, y: yOverscroll } = back ? way(back) : { x: 0, y: 0 };
+        const turns = back && !xOverscroll && !yOverscroll ? { xOverscroll: 1 } : { xOverscroll, yOverscroll };
+        await this.send("Input.synthesizeScrollGesture", { x: Math.round(from[0]), y: Math.round(from[1]), xDistance, yDistance, ...turns, speed: Math.round(speed), preventFling: false, gestureSourceType: "touch" });
+    }
+
+    /** Two fingers around `place` spread (`scale` above 1) or close, at `speed` pixels a second. */
+    async pinch([x, y], scale, speed) {
+        await this.send("Input.synthesizePinchGesture", { x: Math.round(x), y: Math.round(y), scaleFactor: scale, relativeSpeed: Math.round(speed), gestureSourceType: "touch" });
+    }
+
     /** Fingers on the screen at `points`, in CSS pixels. */
     touch(type, points = []) {
         return this.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
