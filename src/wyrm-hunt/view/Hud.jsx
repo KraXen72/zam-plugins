@@ -362,7 +362,13 @@ export function FuryButton() {
     };
     return (
         <Show when={canUse()}>
-            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => press("fury")}>
+            <button
+                type="button"
+                class="btn fury"
+                title="The Warden takes a wound, and the dwarves get a third action"
+                // the second click of a double click is meant for the card that lay over it
+                onClick={(e) => e.detail > 1 || press("fury")}
+            >
                 <Orb state="plus" />
                 Fury
             </button>
