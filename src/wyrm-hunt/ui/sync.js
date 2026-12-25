@@ -48,7 +48,6 @@ export function readWholeGame(gid) {
         .then(() => {
             wholeReads.delete(gid);
             if (games.has(gid)) sendWaiting(games.get(gid));
-            revealDue();
             if (bar) bar.set(null);
             if (isOpen(gid)) refresh();
             refreshView();

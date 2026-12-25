@@ -1,5 +1,4 @@
 // Sending room events: moves, new games, joining, and revealing the creator's seed.
-import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { sha256, randomHex, actorOf } from "../rules.js";
 import { sound } from "../audio.js";
@@ -132,11 +131,15 @@ export function revealDue() {
             if (s && HEX32.test(s) && sha256(s) === g.seedHash) seed = s;
         }
         if (!seed) continue;
-        g.errands.start ??= roomErrand({
-            // names the join it accepts, so every device seats the same player
-            prepare: () => ZamGames.link(g.gid, { v: 1, kind: "start", seed, join: g.join.id }),
-            onFailed: () => reportFailure(g.gid, `The cards of your game with ${nameOf(g.join.sender)} couldn't be dealt. Check your connection and try again.`),
-        });
+        if (!g.errands.start) {
+            // Names the join it accepts, so every device seats the same player. A later try names the same one, since
+            // an earlier try may have reached the room
+            const content = { v: 1, kind: "start", seed, join: g.join.id };
+            g.errands.start = roomErrand({
+                prepare: () => ZamGames.link(g.gid, content),
+                onFailed: () => reportFailure(g.gid, `The cards of your game with ${nameOf(g.join.sender)} couldn't be dealt. Check your connection and try again.`),
+            });
+        }
         g.errands.start.go();
     }
 }
