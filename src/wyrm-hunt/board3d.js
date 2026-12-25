@@ -284,6 +284,8 @@ class Board {
         const askForInputs = async () => {
             await this.graphicsDone();
             for (const program of [...this.renderer.info.programs]) {
+                // in a game the frames keep it busy, and the answer would come behind all of them
+                if (this.active) await this.graphicsDone();
                 const from = performance.now();
                 program.getUniforms();
                 program.getAttributes();
