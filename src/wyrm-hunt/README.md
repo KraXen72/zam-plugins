@@ -46,7 +46,7 @@ The cases are `idle`, `camera` (turns and pinches with short rests), `erratic` (
 | Setting | What it does |
 | --- | --- |
 | `EMULATE=1`, `EMULATE=2560x1440@1` | Runs on this computer, as a phone or as a screen of that size and pixel ratio. |
-| `IFRAME=1` | Runs the widget in an iframe with the sandbox of the Zam app (`look/speed-frame.html`). |
+| `IFRAME=1` | Runs the widget in an iframe with the sandbox of the Zam app (`look/speed-frame.html`). In Chrome on Android its long frames are not known. |
 | `FIXED=1.0` | Holds the board at that resolution, and has it draw idle motion at every refresh. |
 | `PARTS=post,ground` | Switches one part of the board off after another within one page and prints what each costs. `PARTS=all` takes every part of `look/speed-parts.js`. |
 | `GPUTIME=1` | Times the graphics card, in browsers that allow it. Chrome on a Mali phone does not. |
@@ -58,7 +58,7 @@ How to read the numbers:
 - **Under a moving finger** and **without one** are counted apart, because Chrome on Android refreshes a page 120 times a second only while a finger moves on it, and 60 times otherwise. So `idle` and `action` run at 60 there, however fast the board is. The tool measures both rates in the lobby, where the board rests.
 - **Resolution over time** shows how the board lowered or raised its sharpness. Two builds compare only at the same resolution: use `FIXED`.
 - **Script per drawn frame** is the number that repeats best. Compare builds in turn (A B, B A), and only numbers of the same version of the tool.
-- **Graphics card time** depends on the card's clock, which falls when the card has little to do.
+- **Graphics card time** depends on the card's clock, which falls when the card has little to do. So do not subtract or compare two such times. `PARTS` prints them without a cost.
 - **`start`** prints when the board stood and when its pictures were done. Builds with `board/start-marks.js` also print each step, because `?perf` sets a performance mark there. The first page of a new browser compiles every shader, so it takes seconds longer than the next.
 - A line that starts with **`VOID`** (a lost WebGL context, a hidden page, disturbed timers) means that the run counts for nothing. The exit code is then 1.
 

@@ -101,9 +101,10 @@ function usablePowerPreference(allowEmulated) {
  * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
  */
 export async function create(stage, options) {
+    markStart("lobby built");
     const powerPreference = usablePowerPreference(options.allowEmulated);
     if (!powerPreference) throw new Error("no WebGL 2 on a graphics card");
-    markStart("lobby built");
+    markStart("graphics card checked");
     const m = await loadModels(options.onModel);
     markStart("models loaded");
     await options.beforeBuild?.();

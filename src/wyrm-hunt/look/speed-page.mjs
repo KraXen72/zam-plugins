@@ -38,7 +38,7 @@ export async function openDesktop({ framed, vsync, ratio }) {
     const browser = await launchBrowser([`--remote-debugging-port=${port}`, `--force-device-scale-factor=${ratio}`, ...(vsync ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"])]);
     const cdp = `http://127.0.0.1:${port}`;
     const address = `http://127.0.0.1:${server.address().port}/${framed ? "frame" : "widget"}.html`;
-    await fetch(`${cdp}/json/new?${address}?theme=dark%26perf%26board=3d`, { method: "PUT" });
+    await fetch(`${cdp}/json/new?${address}?board=3d`, { method: "PUT" });
     const close = async () => {
         await browser.close();
         server.close();
@@ -58,7 +58,11 @@ export class Page {
             ws.onopen = resolve;
             ws.onerror = () => reject(new Error("cannot reach " + target.webSocketDebuggerUrl));
         });
-        const page = new Page(ws, { framed, script });
+        const url = new URL(target.url);
+        url.searchParams.set("theme", "dark");
+        // the board and the game show themselves to scripts
+        url.searchParams.set("perf", "");
+        const page = new Page(ws, { framed, script, url: url.href });
         // not the target's id: on Android that is a number of the tab
         page.mainFrame = (await page.send("Page.getFrameTree")).frameTree.frame.id;
         await page.prepare();
@@ -67,14 +71,15 @@ export class Page {
         return page;
     }
 
-    constructor(ws, { framed, script }) {
-        Object.assign(this, { ws, framed, script, mainFrame: null });
+    constructor(ws, { framed, script, url }) {
+        Object.assign(this, { ws, framed, script, url, mainFrame: null });
         this.nextId = 0;
         this.pending = new Map();
         // where the widget runs: a devtools session (none: the page's own) and a script context in it
         this.widget = null;
         ws.onmessage = (event) => this.receive(JSON.parse(event.data));
         ws.onclose = () => {
+            this.widget = null;
             for (const { reject } of this.pending.values()) reject(new Error("the browser closed the tab"));
             this.pending.clear();
         };
@@ -110,6 +115,7 @@ export class Page {
 
     /** Sends a command to the page, or to the devtools session `sessionId`. */
     send(method, params = {}, sessionId = undefined) {
+        if (this.ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error("the browser closed the tab"));
         const id = ++this.nextId;
         return new Promise((resolve, reject) => {
             this.pending.set(id, { resolve, reject });
@@ -133,7 +139,7 @@ export class Page {
     /** Loads the page again. The widget is there once waitFor() finds something in it. */
     async reload() {
         this.widget = null;
-        await this.send("Page.reload");
+        await this.send("Page.navigate", { url: this.url });
     }
 
     /** Waits until `expression` is true in the widget. */

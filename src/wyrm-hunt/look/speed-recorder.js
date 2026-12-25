@@ -124,7 +124,7 @@ export function installRecorder({ framed }) {
             });
         });
 
-    /** Puts a timer of the graphics card around each frame of the board, where the browser has one. Returns how to stop, which returns how to get the times (ms). */
+    /** Readies a timer of the graphics card for each frame of the board, where the browser has one. Returns how to start it, which returns how to stop it, which returns how to get the times (ms). */
     const timeGraphics = ({ composer, renderer }) => {
         const gl = renderer.getContext();
         const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
@@ -132,14 +132,6 @@ export function installRecorder({ framed }) {
         // whatever broke the timers before this does not count
         gl.getParameter(timer.GPU_DISJOINT_EXT);
         const queries = [];
-        const { render } = composer;
-        composer.render = function (dt) {
-            const query = gl.createQuery();
-            queries.push(query);
-            gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
-            render.call(this, dt);
-            gl.endQuery(timer.TIME_ELAPSED_EXT);
-        };
         const read = async () => {
             const times = [];
             const until = performance.now() + 5000;
@@ -155,8 +147,18 @@ export function installRecorder({ framed }) {
             return times;
         };
         return () => {
-            delete composer.render;
-            return read;
+            const { render } = composer;
+            composer.render = function (dt) {
+                const query = gl.createQuery();
+                queries.push(query);
+                gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+                render.call(this, dt);
+                gl.endQuery(timer.TIME_ELAPSED_EXT);
+            };
+            return () => {
+                delete composer.render;
+                return read;
+            };
         };
     };
 
@@ -198,9 +200,10 @@ export function installRecorder({ framed }) {
         async record(graphics) {
             const canvas = document.querySelector(".board3d");
             const cssWidth = canvas.clientWidth;
+            const startTimer = graphics ? timeGraphics(window.wyrmBoard) : null;
             const t = await nextRefresh();
             // the board's loop comes next in this very refresh
-            stopTimer = graphics ? timeGraphics(window.wyrmBoard) : null;
+            stopTimer = startTimer?.();
             drawsSeen = 0;
             run = { canvas, cssWidth, frames: [t], moved: [false], turned: 0, drawn: [], widths: [[t, canvas.width]], long: [], draws: 0, triangles: 0, passes: 0, pixels: 0 };
         },

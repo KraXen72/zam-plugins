@@ -9,8 +9,8 @@
 //   2. adb reverse tcp:8790 tcp:8790
 //   3. adb forward tcp:9222 localabstract:chrome_devtools_remote
 //   4. adb shell "am start -a android.intent.action.VIEW \
-//        -d 'http://127.0.0.1:8790/widgets/com.zam.wyrm-hunt/widget.html?theme=dark\&perf' com.android.chrome"
-//   5. node src/wyrm-hunt/phoneperf.mjs idle camera action
+//        -d 'http://127.0.0.1:8790/widgets/com.zam.wyrm-hunt/widget.html' com.android.chrome"
+//   5. node src/wyrm-hunt/phoneperf.mjs idle camera action (it adds ?theme=dark&perf by itself)
 //   6. close the tab, then adb forward --remove tcp:9222, adb reverse --remove tcp:8790
 //      and stop the server
 //
@@ -29,7 +29,8 @@
 //   PORT, CDP      phone: the server's port and the devtools address
 //   WIDGET         phone: the widget's path on the server
 //   IFRAME=1       the widget runs in an iframe like the Zam app's (look/speed-frame.html). On the phone the
-//                  server must have that page beside the widget, as frame.html, and the tab must show it.
+//                  server must have that page beside the widget, as frame.html, and the tab must show it. Long
+//                  frames are only known when the browser gives the iframe a process of its own (the desktop's does).
 //   EMULATE=1      without a phone: a 412x915 touch screen at 2.625 on this computer. EMULATE=2560x1440@1
 //                  is a screen of that size and pixel ratio. Needs WYRM_GPU=1. Its frame times are this
 //                  computer's, not a phone's.
@@ -44,7 +45,8 @@
 //                  Prints what each part costs. A cost below the spread of the untouched runs says nothing.
 //                  Implies FIXED=1.0.
 //   GPUTIME=1      times the graphics card's work on each frame, in a browser that has timer queries (the
-//                  desktop's; not Chrome on a phone with a Mali chip)
+//                  desktop's; not Chrome on a phone with a Mali chip). A card with little to do slows down its
+//                  clock, so two such times do not compare unless both runs keep it equally busy.
 //   ALLOC=1        samples the JavaScript heap: bytes allocated per drawn frame
 //   PROFILE=1      prints the functions with the most own time
 //   SETUP='<js>'   runs the script in the page once the game has started, e.g. to try a change
@@ -308,7 +310,7 @@ async function record(page, scene) {
         layouts: passed("LayoutCount"),
         restyles: passed("RecalcStyleCount"),
     };
-    return { ...recording, work, heap, profile, graphics };
+    return { ...recording, work, heap, profile, graphics, ownProcess: !!page.widget.sessionId };
 }
 
 /** Prints why the numbers of this page, and of a `recording` of `scene` on it, are worth nothing, if they are. Returns whether they are. */
@@ -330,7 +332,9 @@ function report(name, intervals, recording) {
     const kept = ({ count, within, mean, heldUp }) => `${(within * 100).toFixed(1)}% of ${count}, mean ${mean.toFixed(1)} ms, ${heldUp} longer than two refreshes`;
     const steps = resolutions(recording);
     const total = (key) => long.reduce((sum, frame) => sum + frame[key], 0).toFixed(0);
-    const each = (n, digits = 0) => (n / Math.max(1, drawn.length)).toFixed(digits);
+    // BOARD=0 draws nothing
+    const [per, count] = drawn.length ? ["drawn frame", drawn.length] : ["refresh", frames.length - 1];
+    const each = (n, digits = 0) => (n / count).toFixed(digits);
     const spread = (at) => `median ${at(0.5).toFixed(1)}, 95th ${at(0.95).toFixed(1)}, worst ${at(1).toFixed(1)}`;
     return [
         `${name}: ${frames.length - 1} refreshes, board drew ${drawn.length} frames at resolution ${steps.at(-1).ratio.toFixed(2)}${FIXED ? " (held there)" : ""}`,
@@ -338,13 +342,13 @@ function report(name, intervals, recording) {
         resting.count && `  within one refresh of ${intervals.resting.toFixed(1)} ms, without one: ${kept(resting)}`,
         `  resolution over time: ${steps.map(({ ratio, seconds }) => `${ratio.toFixed(2)} for ${seconds.toFixed(1)} s`).join(", ")}`,
         `  refresh ms: ${spread(refreshes)}`,
-        `  drawn frame ms: ${spread(board)}`,
-        `  per drawn frame: ${each(recording.draws)} draw calls, ${each(recording.triangles / 1000, 1)}k triangles, ${each(recording.passes, 1)} passes, ${each(recording.pixels / 1e6, 2)}M pixels`,
+        drawn.length && `  drawn frame ms: ${spread(board)}`,
+        drawn.length && `  per drawn frame: ${each(recording.draws)} draw calls, ${each(recording.triangles / 1000, 1)}k triangles, ${each(recording.passes, 1)} passes, ${each(recording.pixels / 1e6, 2)}M pixels`,
         env.GPUTIME && (graphics ? `  graphics card ms per frame: ${spread(percentiles(graphics))}` : "  graphics card: this browser has no timer for it"),
-        `  main thread ms: script ${work.script.toFixed(0)} (${each(work.script, 2)} per drawn frame), style ${work.style.toFixed(0)}, layout ${work.layout.toFixed(0)}, all tasks ${work.all.toFixed(0)} (${each(work.all, 2)} per drawn frame)`,
+        `  main thread ms: script ${work.script.toFixed(0)} (${each(work.script, 2)} per ${per}), style ${work.style.toFixed(0)}, layout ${work.layout.toFixed(0)}, all tasks ${work.all.toFixed(0)} (${each(work.all, 2)} per ${per})`,
         `  layouts ${work.layouts}, style recalcs ${work.restyles}`,
-        `  long frames ${long.length}, blocking ${total("blocking")} ms (script ${total("script")}, style+layout ${total("style")}, render ${total("render")})`,
-        heap && `  allocated ${each(allocated(heap.head) / 1024, 1)} KB per drawn frame`,
+        FRAMED && !recording.ownProcess ? "  long frames: the browser does not report those of an iframe in the page's own process" : `  long frames ${long.length}, blocking ${total("blocking")} ms (script ${total("script")}, style+layout ${total("style")}, render ${total("render")})`,
+        heap && `  allocated ${each(allocated(heap.head) / 1024, 1)} KB per ${per}`,
         profile && topFunctions(profile),
     ].filter(Boolean);
 }
@@ -365,7 +369,8 @@ async function comparePlays(page, name, intervals, scene) {
         return { within, ms: { script: work.script / drawn.length, frame: mean, ...(graphics && { graphics: percentiles(graphics)(0.5) }) } };
     };
     const line = (part, { ms, within }, cost) => {
-        const numbers = Object.entries(ms).map(([key, value]) => `${key} ${value.toFixed(2)}${cost ? ` (costs ${cost[key].toFixed(2)})` : ""}`);
+        // the graphics card slows its clock down when it has less to do, so its times do not add up
+        const numbers = Object.entries(ms).map(([key, value]) => `${key} ${value.toFixed(2)}${cost && key !== "graphics" ? ` (costs ${cost[key].toFixed(2)})` : ""}`);
         console.log(`  ${part.padEnd(10)} ${numbers.join(", ")}, ${(within * 100).toFixed(1)}% within one refresh`);
     };
     console.log(`${name}, one part off at a time, at resolution ${FIXED.toFixed(2)}: ms per drawn frame`);
