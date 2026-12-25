@@ -6,7 +6,9 @@ import { openBoard } from "./headless-board.js";
 import { applyAct, initialState, legalActions, rng, sha256, wireAct } from "../rules.js";
 import { DRAGON, LONGEST_WAIT, figuresOf } from "../ui/scenes.js";
 import { clipOf } from "../anim/dragon-states.js";
+import { DWARF_STRIKES } from "../anim/strikes.js";
 import { hexCentre } from "./geometry.js";
+import { DWARF_IDLE } from "./models.js";
 import { hurtOf } from "./wounds.js";
 
 const FRAME = 1 / 60;
@@ -26,6 +28,27 @@ async function openFlat() {
 const lean = ({ hips, head }) => head.getWorldPosition(new Vector3()).sub(hips.getWorldPosition(new Vector3())).angleTo(new Vector3(0, 1, 0));
 const at = (figure) => figure.root.getWorldPosition(new Vector3());
 
+/** The clips a dwarf may show in each state (see anim/dwarf-states.js); "" stands for the one in which he stands and breathes. */
+const CLIPS = {
+    idle: [""],
+    turn: ["Walking_A"],
+    // he comes to a stand as he arrives
+    run: ["Running_A", ""],
+    ready: DWARF_STRIKES.map(({ clip }) => clip),
+    strike: [...DWARF_STRIKES.map(({ clip }) => clip), "Dodge_Backward"],
+    aim: ["2H_Ranged_Aiming"],
+    shoot: ["2H_Ranged_Shoot", "Reload"],
+    cast: ["Throw"],
+    guard: ["", "Block"],
+    shoved: ["", "Block_Hit"],
+    duck: [""],
+    bitten: ["Hit_B"],
+    thrown: ["Hit_B", "Jump_Land", "Walking_A"],
+    meet: ["Running_A", "", "Cheer"],
+    cheer: ["Jump_Full_Short", "Cheer"],
+    fall: ["Fall"],
+};
+
 const BOARDS = {
     "the 3D board": {
         open: async () => (await openBoard()).board,
@@ -35,7 +58,23 @@ const BOARDS = {
             const D = board.dragon;
             let dragonAt = null;
             let clip = null;
+            // whatever the board asks of a dwarf fits what he does: a run that he ignored would leave him behind
+            let ignored = null;
+            board.dwarves.forEach(({ states }, i) => {
+                const { send } = states;
+                states.send = (type, act) => {
+                    const from = states.current;
+                    const isTaken = send(type, act);
+                    if (!isTaken && type !== "finished") ignored = `dwarf ${i} ignores "${type}" in the state "${from}"`;
+                    return isTaken;
+                };
+            });
             return (say, passed, hasJumped, isOver) => {
+                if (ignored) say(ignored);
+                board.dwarves.forEach((d, i) => {
+                    const { current } = d.states;
+                    if (!CLIPS[current].includes(d.clip === DWARF_IDLE[i] ? "" : d.clip)) say(`dwarf ${i} plays "${d.clip}" in the state "${current}"`);
+                });
                 const went = dragonAt && !hasJumped ? D.figure.position.distanceTo(dragonAt) : 0;
                 // a frame that hurries can have the end of a walk and the start of what waited for it
                 if (went > 0.002 && D.clip === clip && !["walk", "turn", "takeoff", "fly", "land"].includes(D.clip)) say(`the dragon slides over the board in its clip "${D.clip}"`);
@@ -54,7 +93,7 @@ const BOARDS = {
 
                 const now = board.dwarves.map((d) => ({ base: d.figure.position.clone(), body: at(d) }));
                 board.dwarves.forEach((d, i) => {
-                    if (!before || hasJumped || isOver || d.lie) return;
+                    if (!before || hasJumped || isOver || d.states.current === "fall") return;
                     const slid = now[i].base.distanceTo(before[i].base);
                     if (slid > 0.002 && lean(d.bones) > 0.6) say(`dwarf ${i} slides over the board, leaning ${lean(d.bones).toFixed(2)}`);
                     const far = now[i].body.distanceTo(before[i].body);
@@ -68,7 +107,7 @@ const BOARDS = {
         standing({ dragon: D, dwarves }) {
             return {
                 dragon: { at: D.figure.position.toArray(), wounds: D.wounds.value.toArray(), netted: D.net.visible, act: D.states.act && D.clip !== "fall" ? D.states.current : null, isDead: D.clip === "fall" },
-                dwarves: dwarves.map((d) => ({ at: d.figure.position.toArray(), hurt: d.hurt.value, lies: lean(d.bones) > 0.7, isDead: d.dead })),
+                dwarves: dwarves.map((d) => ({ at: d.figure.position.toArray(), hurt: d.hurt.value, lies: lean(d.bones) > 0.7, isDead: d.states.current === "fall" })),
             };
         },
         /** How it should stand in state `st`. */

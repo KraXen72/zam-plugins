@@ -15,6 +15,7 @@ const FRAME = 1 / 60;
 
 const strike = (by, area) => [{ t: "attack", k: "strike", by: [by], targets: [-1] }, { t: "wound", area }];
 const bite = (target, dmg) => [{ t: "attack", k: "bite", by: [], targets: [target] }, { t: "hit", target, dmg }];
+const does = (dwarf, what) => dwarf.states.current === what;
 /** The move that sends dwarf i to `hex`. */
 const run = (game, i, hex) => game.make([{ t: "dwarves" }], (st) => (st.dwarves[i].pos = hex));
 
@@ -50,7 +51,7 @@ describe("a move that comes while the last one plays", () => {
         game.make(bite(1, 2));
         game.step(0.5);
         expect(dragon.clip).toBe("bite");
-        game.until(() => dwarves[1].knock, 3);
+        game.until(() => does(dwarves[1], "thrown"), 3);
     });
 
     it("lets a dwarf stand whose death is taken back before the jaws reach him", async () => {
@@ -61,9 +62,9 @@ describe("a move that comes while the last one plays", () => {
         let most = 0;
         game.step(5, () => (most = Math.max(most, game.tilt(1))));
 
-        const { dead, lie, base } = game.board.dwarves[1];
+        const { states, base } = game.board.dwarves[1];
         expect(most, "how far he leaned").toBeLessThan(UPRIGHT);
-        expect({ dead, lies: !!lie, hasBase: base.visible, clip: game.clip(1) }).toEqual({ dead: false, lies: false, hasBase: true, clip: "Idle" });
+        expect({ does: states.current, hasBase: base.visible, clip: game.clip(1) }).toEqual({ does: "idle", hasBase: true, clip: "Idle" });
     });
 
     it("does not slide a dwarf over the board who lies flat under the fire when he is to run", async () => {
@@ -72,7 +73,7 @@ describe("a move that comes while the last one plays", () => {
         game.make([{ t: "fire", dir: 0 }, { t: "attack", k: "fire", by: [], targets: [0, 1] }]);
         game.step(1.5);
         game.make([{ t: "block", target: 0 }, { t: "block", target: 1 }]);
-        game.until(() => archer.duck, 3);
+        game.until(() => does(archer, "duck"), 3);
         game.step(0.9);
         expect(game.tilt(0)).toBeGreaterThan(1.4);
 
@@ -88,7 +89,7 @@ describe("a move that comes while the last one plays", () => {
         const game = await openBoard();
         const warden = game.board.dwarves[1];
         game.make(bite(1, 2));
-        game.until(() => warden.knock, 5);
+        game.until(() => does(warden, "thrown"), 5);
         game.step(0.3);
 
         run(game, 1, [0, 2]);
@@ -98,7 +99,7 @@ describe("a move that comes while the last one plays", () => {
         whileMoving(game, warden.figure, 5, () => {
             // he comes to a stand over the last of the way
             if (warden.figure.position.distanceTo(goal) > 0.2) clips.add(game.clip(1));
-            if (warden.knock) thrown++;
+            if (does(warden, "thrown")) thrown++;
         });
         expect([...clips], "what he plays on his way").toEqual(["Running_A"]);
         expect(thrown, "frames in which he runs and is thrown").toBe(0);
@@ -115,7 +116,7 @@ describe("a move that comes while the last one plays", () => {
         let runs = 0;
         whileMoving(game, warden.figure, 6, () => {
             runs++;
-            for (const what of ["shake", "knock"]) if (warden[what]) seen.add(what);
+            for (const what of ["bitten", "thrown"]) if (does(warden, what)) seen.add(what);
         });
         expect([...seen], "what still happens to him while he runs").toEqual([]);
         expect(runs).toBeGreaterThan(20);
@@ -154,7 +155,7 @@ describe("a move that comes while the last one plays", () => {
         const { dragon, dwarves } = game.board;
         game.make(bite(1, 1));
         game.make(bite(0, 1));
-        game.until(() => dwarves[1].knock, 5);
+        game.until(() => does(dwarves[1], "thrown"), 5);
         const strikes = () => game.cues.filter(({ name }) => name === "strike");
         const head = () => dragon.bones.Head001.getWorldPosition(new Vector3());
         // the frame in which the second bite takes over from the first
@@ -247,6 +248,45 @@ describe("a move that comes while the last one plays", () => {
         expect(farthest, "how far his body went from one frame to the next").toBeLessThan(0.15);
         expect(game.cues.filter(({ name }) => name === "strike")).toHaveLength(2);
         expect(game.board.dragon.wounds.value.x).toBe(2);
+    });
+});
+
+describe("a dwarf does one thing at a time", () => {
+    it("stops loading his crossbow when he throws himself down under the fire", async () => {
+        const game = await openBoard({ dragon: [-2, 0], dwarves: [[0, 0], [1, 0], [2, -2]] });
+        const { Reload } = game.board.dwarves[0].actions;
+        game.make([{ t: "attack", k: "crossbow", by: [0], targets: [-1] }, { t: "wound", area: 0 }]);
+        game.until(() => Reload.isRunning(), 5);
+        game.make([{ t: "fire", dir: 0 }, { t: "attack", k: "fire", by: [], targets: [0, 1] }]);
+        game.step(0.7);
+        game.make([{ t: "block", target: 0 }, { t: "hit", target: 1, dmg: 1 }]);
+        game.until(() => game.tilt(0) > 1.4, 5);
+        game.step(0.3);
+        expect(Reload.isRunning(), "his hands still load it").toBe(false);
+    });
+
+    it("flies out of the dragon's jaws from where he hung in them", async () => {
+        const game = await openBoard();
+        game.make(bite(1, 2));
+        game.until(() => does(game.board.dwarves[1], "bitten"), 5);
+        game.step(0.3);
+        let before = game.body(1).y;
+        let drop = 0;
+        game.step(2, () => {
+            const { y } = game.body(1);
+            drop = Math.max(drop, before - y);
+            before = y;
+        });
+        expect(drop, "how far he drops in a frame").toBeLessThan(0.05);
+    });
+
+    it("stands still again after the feast, with nothing left to draw at the full rate", async () => {
+        const game = await openBoard({ wounds: [4, 2, 2, 2] });
+        game.make(strike(1, 3));
+        game.step(20);
+        const [a, b, c] = game.board.dwarves.map(({ figure }) => figure.position);
+        expect(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), "how far apart they stand").toBeLessThan(1);
+        expect(game.board.isAnimating()).toBe(false);
     });
 });
 

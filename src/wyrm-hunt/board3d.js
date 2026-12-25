@@ -377,9 +377,7 @@ class Board {
 
     /** Whether figure `who` is on its way, striking, reeling or down in the mud. */
     isMoving(who) {
-        if (who === DRAGON) return !!this.dragon.move;
-        const { move, knock, shake, lunge, duck } = this.dwarves[who];
-        return !!(move || knock || shake || lunge || duck);
+        return who === DRAGON ? !!this.dragon.move : this.isDwarfAway(who);
     }
 
     /** Shows figure `who` as it is in `cast` (see ui/scenes.js), at once. */
