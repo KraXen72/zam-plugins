@@ -27,12 +27,12 @@ import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
-import { hexMethods, targetRing } from "./board/hexes.js";
+import { AIMED_AT, hexMethods, targetRing } from "./board/hexes.js";
 import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
-import { TapAnswer } from "./board/tap-answer.js";
+import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
@@ -186,7 +186,7 @@ class Board {
         this.bases = new Bases();
         this.addDragon(m);
         // just outside his base
-        this.dragon.ring = targetRing(0.83, 0.93);
+        this.dragon.ring = targetRing(0.83, 0.93, AIMED_AT);
         this.dragon.figure.add(this.dragon.ring);
         this.addDwarves(m);
         this.scene.add(this.bases);
@@ -364,7 +364,8 @@ class Board {
      *   instead of the pulsing ring that marks a dwarf you can pick
      *   reachHexes, reachDwarves: what a hovered card could reach, or a picked one with either of its options, lit faintly and steadily
      *   aimedHexes: the hexes that go with the one under the pointer: the line of a fire
-     *   dragonRing: whether the play is aimed at the dragon: "target" if a tap on it does something, "still" if not
+     *   dragonRing: whether the play is aimed at the dragon: "target" if a tap on it does something, "still" if not.
+     *   It has the blue of a target hex, since a golden ring marks a dwarf to tap
      *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown
      *   over the figures they would land on
      *   tide, progress: who is winning and how far the game has come (see board/tide.js), which the
@@ -408,13 +409,14 @@ class Board {
         const picked = view.pickedDwarves || [];
         const reachDwarves = view.reachDwarves || [];
         const threats = view.threats || [];
+        const hover = new Set([view.hover, ...(view.aimedHexes || [])].map(String));
         this.view = view;
         const D = this.dragon;
         if (view.dragon) fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
         setHidden(D.label, !view.dragon);
         D.ring.visible = !!view.dragonRing;
         D.ringFaint = view.dragonRing === "still";
-        noteNeighbours([{ label: D.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: this.dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+        this.hasLookedAround = false;
 
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
@@ -428,12 +430,13 @@ class Board {
             const target = view.targetDwarves.includes(i) && !picked.includes(i);
             d.ring.visible = target || reachDwarves.includes(i);
             d.ringFaint = !target;
+            // over the glow of a hex under the pointer
+            d.ringFull = hover.has(String(v.pos));
         });
 
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
         const reach = new Set((view.reachHexes || []).map((h) => h[0] + "," + h[1]));
         const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
-        const hover = new Set([view.hover, ...(view.aimedHexes || [])].map(String));
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
             tile.reach = reach.has(key);
@@ -534,7 +537,16 @@ class Board {
         this.animateBolts(dt);
     }
 
+    /** Notes who stands beside whom, for the tags, once the figures have got there. */
+    lookAround() {
+        const { view, dragon, dwarves } = this;
+        if (this.hasLookedAround || !view || !this.scenes.hasPlayedOut) return;
+        this.hasLookedAround = true;
+        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+    }
+
     placeLabels() {
+        this.lookAround();
         this.placeLabel(this.dragon.label, this.dragon.figure.position, DRAGON_TAG_HEIGHT);
         for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height, true);
         for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_TAG_HEIGHT);
@@ -542,14 +554,17 @@ class Board {
         if (this.tapAnswer.el) this.placeAnswer();
     }
 
-    /** Holds the answer to a tap over its hex, inside the board's area. */
+    /** Holds the answer to a tap at its hex. */
     placeAnswer() {
         const { tapAnswer, camera, width, height } = this;
-        const base = LABEL_BASE.copy(tapAnswer.at).project(camera);
-        const at = LABEL_AT.copy(tapAnswer.at);
-        at.y += tapAnswer.height;
-        at.project(camera);
-        tapAnswer.place(((base.x + 1) / 2) * width, ((1 - at.y) / 2) * height, ((1 - base.y) / 2) * height, this.area);
+        const downAt = (up) => {
+            const at = LABEL_AT.copy(tapAnswer.at);
+            at.y += up;
+            return ((1 - at.project(camera).y) / 2) * height;
+        };
+        const foot = downAt(0);
+        const x = ((LABEL_AT.x + 1) / 2) * width;
+        tapAnswer.place({ x, foot, rise: foot - downAt(OVER_HEX), tagRise: foot - downAt(tapAnswer.tagHeight) }, this.areas);
     }
 
     /**
@@ -569,7 +584,7 @@ class Board {
         const { elements } = this.camera.matrixWorld;
         TO_THE_RIGHT.x = elements[0];
         TO_THE_RIGHT.z = elements[2];
-        const transform = tagTransform(label, { x, y: down(at.y), foot: down(base.y), top: this.area.top, middle: this.width / 2, staysOver, right: TO_THE_RIGHT });
+        const transform = tagTransform(label, { x, y: down(at.y), foot: down(base.y), top: this.areas.board.top, middle: this.width / 2, staysOver, right: TO_THE_RIGHT });
         // a still camera and figure leave the label where it is, and the page unstyled
         if (label.placedAt === transform) return;
         label.placedAt = transform;

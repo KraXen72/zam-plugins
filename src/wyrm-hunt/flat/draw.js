@@ -114,7 +114,8 @@ export const drawMethods = {
         // for less motion a target holds still at its brightest
         const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.pulseTime * 4);
         const picked = view.pickedDwarves || [];
-        const isHover = (h) => [view.hover, ...(view.aimedHexes || [])].some((a) => a && h[0] === a[0] && h[1] === a[1]);
+        const hovered = [view.hover, ...(view.aimedHexes || [])].filter(Boolean);
+        const isHover = (h) => hovered.some((a) => h[0] === a[0] && h[1] === a[1]);
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
 
         const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
@@ -131,16 +132,16 @@ export const drawMethods = {
         if (glow) {
             c.save();
             // light on the 3D board is stronger than paint here
-            c.globalAlpha = Math.min(1, 1.3 * glow);
+            c.globalAlpha = Math.min(1, 1.5 * glow);
             this.lightHex(c, hex, WRONG, { line: 0.05, edge: 1, depth: 0.9 });
             c.restore();
         }
 
         for (const i of view.reachDwarves || []) this.drawGroundRing(c, this.dwarves[i], 0.6, "rgba(255, 211, 110, 0.45)");
-        for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
+        for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${isHover(view.dwarves[i].pos) ? 1 : 0.55 + 0.45 * pulse})`);
+        // golden rings are for the dwarves to tap; what a play is aimed at is blue, like the hexes
         const { dragonRing } = view;
-        if (dragonRing === "still") this.drawGroundRing(c, this.dragon, 0.88, "rgba(255, 211, 110, 0.65)");
-        if (dragonRing === "target") this.drawGroundRing(c, this.dragon, 0.88 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
+        if (dragonRing) this.drawGroundRing(c, this.dragon, dragonRing === "still" ? 0.88 : 0.88 + 0.04 * pulse, `rgba(${TARGET}, ${dragonRing === "still" ? 0.65 : 0.65 + 0.35 * pulse})`);
     },
 
     /**

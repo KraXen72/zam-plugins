@@ -7,8 +7,12 @@ import { dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf } from "./turn-
 const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
 const because = (tag, text) => ({ tag, text });
+/** A reason whose sentence says what to tap, which means nothing to a player who has let a dragged card go. */
+const advise = (tag, text) => ({ tag, text, isAdvice: true });
 const cards = (n) => (n === 1 ? "1 card" : n + " cards");
 const hexes = (n) => (n === 1 ? "1 hex" : n + " hexes");
+/** The same in a sentence, whose font has a 1 that looks like a letter. */
+const hexesInWords = (n) => (n === 1 ? "one hex" : `${["no", "one", "two", "three"][n] ?? n} hexes`);
 
 /* ---- cards ------------------------------------------------------------------------------------ */
 
@@ -122,10 +126,18 @@ export function tapRefusal(state, ctx, q, r) {
         case "blocking":
             return hitRefusal(ctx, q, r);
         case "confirm":
-            return because("Not the target", "That is not what this card is aimed at. Tap the glowing target or the card.");
+            return advise("Not the target", "That is not what this card is aimed at. Tap the glowing target or the card.");
         default:
             return first(state);
     }
+}
+
+/** Why the picked card has no use on hex (q, r), on which it was let go. */
+export function dropRefusal(state, ctx, q, r) {
+    if (ctx.opt === -1) return because("No use there", "Neither use of this card works there. Pick one of them first.");
+    // with its wounds still to be placed, its target is as clear as that of a card that waits for Play
+    const no = tapRefusal(state === "wounds" ? "confirm" : state, ctx, q, r);
+    return no.isAdvice ? because(no.tag, "The card is of no use there. Let it go on a hex or figure that glows.") : no;
 }
 
 /** Why hex (q, r) is no target of the picked option. */
@@ -138,26 +150,26 @@ function targetRefusal(ctx, q, r) {
     switch (k) {
         case "move":
             if (name) return taken(name);
-            return hexDist(st.dragon.pos, [q, r]) > n ? because(`Too far: ${hexes(n)} at most`, `Your dragon moves up to ${hexes(n)} with this card.`) : wayBlocked(n);
+            return hexDist(st.dragon.pos, [q, r]) > n ? because(`Too far: ${hexes(n)} at most`, `Your dragon moves up to ${hexesInWords(n)} with this card.`) : wayBlocked(n);
         case "flight":
             return name ? taken(name) : because("Already there", "Your dragon is there already. It flies to another hex.");
         case "bite":
             if (name) return because("Not next to the dragon", `The ${name} is not next to your dragon, so it can't bite there.`);
-            return because(isDragon ? "Your dragon" : "No dwarf there", "Your dragon bites a dwarf next to it. Tap a glowing one.");
+            return advise(isDragon ? "Your dragon" : "No dwarf there", "Your dragon bites a dwarf next to it. Tap a glowing one.");
         case "fire":
-            if (isDragon) return because("Your dragon", "Tap a glowing line to breathe fire along it.");
+            if (isDragon) return advise("Your dragon", "Tap a glowing line to breathe fire along it.");
             return DIRS.some((_, dir) => fireLine(st, dir).some((hex) => hex[0] === q && hex[1] === r))
                 ? because("Nobody in line", "No dwarf stands in that direction, so the fire would hit nobody.")
                 : because("Not in line", "Fire goes in a straight line from your dragon, and that hex is not on one.");
         case "strike":
         case "rally":
             if (isDragon) return { ...because("Who strikes?", k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike."), ask: [...new Set(cands.flatMap((c) => c.dwarves))] };
-            return name ? because("Not next to the dragon", `The ${name} is not next to the dragon, so he can't strike it.`) : because("No dwarf there", "Tap a glowing dwarf to strike with him.");
+            return name ? because("Not next to the dragon", `The ${name} is not next to the dragon, so he can't strike it.`) : advise("No dwarf there", "Tap a glowing dwarf to strike with him.");
         default:
             return moveRefusal(ctx, q, r, i);
     }
 }
-const wayBlocked = (n) => because("Way blocked", `No free way leads there in ${hexes(n)}.`);
+const wayBlocked = (n) => because("Way blocked", `No free way leads there in ${hexesInWords(n)}.`);
 
 /** Why hex (q, r), with dwarf i on it before the play, takes no pick in a Step or March. */
 function moveRefusal({ st, cands, seq, cur }, q, r, i) {
@@ -166,15 +178,15 @@ function moveRefusal({ st, cands, seq, cur }, q, r, i) {
     const arriving = seq.find((m) => m[1] === q && m[2] === r);
     if (arriving) return because("Taken", `The ${DWARVES[arriving[0]].name} is going there.`);
     if (cur === -1) {
-        if (i === -1) return because("Pick a dwarf", "First tap the dwarf who should move.");
+        if (i === -1) return advise("Pick a dwarf", "First tap the dwarf who should move.");
         if (hasMoved(i)) return because("Has moved", `The ${DWARVES[i].name} is moving already. Tap another dwarf.`);
         return because("No way out", `The ${DWARVES[i].name} has no free hex to go to.`);
     }
     const mover = DWARVES[cur].name;
-    if (i === cur) return because("Pick a hex", `Only the ${mover} can move. Tap a glowing hex for him.`);
+    if (i === cur) return advise("Pick a hex", `Only the ${mover} can move. Tap a glowing hex for him.`);
     if (dragonAt(st, q, r)) return taken("dragon");
     if (i !== -1 && !hasMoved(i)) return taken(DWARVES[i].name);
-    return hexDist(st.dwarves[cur].pos, [q, r]) > n ? because(`Too far: ${KIND_NAME[k]} moves ${n}`, `The ${mover} moves up to ${hexes(n)} with this card.`) : wayBlocked(n);
+    return hexDist(st.dwarves[cur].pos, [q, r]) > n ? because(`Too far: ${KIND_NAME[k]} moves ${n}`, `The ${mover} moves up to ${hexesInWords(n)} with this card.`) : wayBlocked(n);
 }
 
 /* ---- options, hits and wounds ------------------------------------------------------------------- */

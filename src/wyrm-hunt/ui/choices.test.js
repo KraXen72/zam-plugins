@@ -167,6 +167,35 @@ describe("a tap that is refused", () => {
         expect(shown).toBe(null);
     });
 
+    it("tells that a dropped card with two options has no use on a hex, and asks for the option", () => {
+        const either = cardWith(1, "strike", "step");
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.hands[1] = [either];
+        });
+        cardClick(either);
+        dropCard([-2, 1]);
+        expect(turnState()).toBe("option");
+        expect(shown).toEqual({ hex: [-2, 1], tag: "No use there", isWrong: true });
+
+        // both fit the dwarf beside the dragon: that is no mistake
+        dropCard([1, 0]);
+        expect([turnState(), shown]).toEqual(["option", null]);
+    });
+
+    it("does not tell a player to tap something for a card that is back in the hand", () => {
+        const strike = cardWith(1, "strike");
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.dwarves[1].pos = [0, 1];
+            st.hands[1] = [strike];
+        });
+        cardClick(strike);
+        dropCard([-1, 0]);
+        expect(shown.tag).toBe("No dwarf there");
+        expect(say).toHaveBeenLastCalledWith(expect.not.stringMatching(/tap/i));
+    });
+
     it("tells why a greyed card is no use, and keeps the picked one", () => {
         const [march, shield] = [cardWith(1, "march"), cardWith(1, "shield")];
         openDwarves((st) => (st.hands[1] = [march, shield]));

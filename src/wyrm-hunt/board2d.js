@@ -13,7 +13,7 @@ import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/g
 import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
-import { TapAnswer } from "./board/tap-answer.js";
+import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
@@ -139,7 +139,7 @@ class FlatBoard {
         if (!w || !h) return;
 
         const { areas } = areasNow(w, h);
-        this.area = areas.board;
+        this.areas = areas;
         const { unit, y } = fitBoard(areas, (x, z, unit) => {
             const at = project(x, 0, z);
             return { x: at.x * unit, y: at.y * unit };
@@ -262,7 +262,7 @@ class FlatBoard {
         const { dragon } = view;
         if (dragon) fillLabel(this.dragon.label, { text: String(dragon.left), title: dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
         setHidden(this.dragon.label, !dragon);
-        noteNeighbours([{ label: this.dragon.label, hex: dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: this.dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+        this.hasLookedAround = false;
         view.dwarves.forEach((v, i) => {
             const { label } = this.dwarves[i];
             setHidden(label, !v.pos || !v.alive);
@@ -289,7 +289,7 @@ class FlatBoard {
     answer(hex, tag, isWrong) {
         this.changed = true;
         if (!hex) return this.tapAnswer.clear();
-        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong, tagHeightOn(this.view, hex, DRAGON_TAG_HEIGHT, DWARF_TAG_HEIGHT));
+        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong, tagHeightOn(this.view, hex, this.dragonTagHeight(), DWARF_TAG_HEIGHT));
         this.placeAnswer();
     }
 
@@ -351,19 +351,35 @@ class FlatBoard {
         }
     }
 
+    /** Notes who stands beside whom, for the tags, once the figures have got there. */
+    lookAround() {
+        const { view, dragon, dwarves } = this;
+        if (this.hasLookedAround || !view || !this.scenes.hasPlayedOut) return;
+        this.hasLookedAround = true;
+        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+    }
+
     placeLabels() {
+        this.lookAround();
         for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
-        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.netted ? NET_HEIGHT : 0), this.dragonTagShift());
+        this.placeLabel(this.dragon.label, this.dragon.at, this.dragonTagHeight(), this.dragonTagShift());
         for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT, 0, true);
         this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5, 0, true);
         if (this.tapAnswer.el) this.placeAnswer();
     }
 
-    /** Holds the answer to a tap over its hex, inside the board's area. */
+    /** Holds the answer to a tap at its hex. */
     placeAnswer() {
-        const { x, z } = this.tapAnswer.at;
-        const base = this.toScreen(x, 0, z);
-        this.tapAnswer.place(base.x, this.toScreen(x, this.tapAnswer.height, z).y, base.y, this.area);
+        const { at, tagHeight } = this.tapAnswer;
+        const base = this.toScreen(at.x, 0, at.z);
+        const rise = base.y - this.toScreen(at.x, OVER_HEX, at.z).y;
+        // the figures' tags stand where they would on the middle hex (see placeLabel)
+        this.tapAnswer.place({ x: base.x, foot: base.y, rise, tagRise: tagHeight && -project(0, tagHeight, 0).y * base.unit }, this.areas);
+    }
+
+    /** How high the dragon wears its tag: over the net that lies on it, if one does. */
+    dragonTagHeight() {
+        return DRAGON_TAG_HEIGHT + (this.netted ? NET_HEIGHT : 0);
     }
 
     /** Puts a label over whoever stands at the point `at`, up at `height` and `shift` to the right. */
@@ -372,7 +388,7 @@ class FlatBoard {
         // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
         const foot = this.toScreen(at.x, at.y || 0, at.z);
         const above = project(shift, height, 0);
-        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.area.top, middle: this.width / 2, staysOver });
+        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.areas.board.top, middle: this.width / 2, staysOver });
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;

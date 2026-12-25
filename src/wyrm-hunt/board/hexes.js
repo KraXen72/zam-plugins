@@ -141,12 +141,16 @@ void main() {
 	gl_FragColor = vec4( light, cover );
 }`;
 
-/** The golden ring on the ground around a figure that the player can pick or aims at, from `inner` to `outer`. */
-export function targetRing(inner, outer) {
+/** The colour of the ring around a dwarf whom the player can pick, and of the one around the dragon when a play is aimed at him: that of a target hex. */
+const TO_PICK = "#ffd36e";
+export const AIMED_AT = "#74cfee";
+
+/** The ring on the ground around a figure, from `inner` to `outer`. */
+export function targetRing(inner, outer, colour = TO_PICK) {
     const ring = new THREE.Mesh(
         new THREE.RingGeometry(inner, outer, 48),
         // a flat ring needs no pass for each of its sides
-        new THREE.MeshBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
+        new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.03;
@@ -253,10 +257,10 @@ export const hexMethods = {
     },
 };
 
-/** The ring of a figure swells with the `pulse` by the share `swell`; with `ringFaint` it is still, and as strong as `faint`. */
-function animateRing({ ring, ringFaint }, faint, swell, pulse) {
+/** The ring of a figure swells with the `pulse` by the share `swell`; with `ringFaint` it is still, and as strong as `faint`. With `ringFull` it never fades. */
+function animateRing({ ring, ringFaint, ringFull }, faint, swell, pulse) {
     if (!ring.visible) return;
-    ring.material.opacity = ringFaint ? faint : 0.55 + 0.45 * pulse;
+    ring.material.opacity = ringFaint ? faint : ringFull ? 1 : 0.55 + 0.45 * pulse;
     ring.scale.setScalar(ringFaint ? 1 : 1 + swell * pulse);
 }
 

@@ -4,11 +4,12 @@
 // it is complete.
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
-import { dropRefusal, picksOfDrop } from "./drag.js";
+import { picksOfDrop, takesDrop } from "./drag.js";
 import { endAnswer, say } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
+import { dropRefusal } from "./reasons.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
 import { PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
@@ -34,7 +35,7 @@ function explain({ tag, text, ask }, hex) {
     say(text);
 }
 /** Takes away what an earlier tap was told, in the rail and on the board. */
-function takeAnswerBack() {
+export function takeAnswerBack() {
     endAnswer();
     ui.board3d?.answer(null);
 }
@@ -75,20 +76,18 @@ export function takeCard(id) {
 }
 /**
  * Lets the card that was dragged go on board hex `hex` ([q, r]), or beside the board (null), where it is
- * put back. So is one that has no use for the hex, and the player is told why. The game asks for what the
- * drop leaves open, as it does after taps.
+ * put back. So is one that has no use for the hex. The game asks for what the drop leaves open, as it does
+ * after taps, and says why a hex is no use.
  */
 export function dropCard(hex) {
     const events = picksOfDrop(turnState(), picks(), hex);
+    const no = !hex || takesDrop(turnState(), picks(), hex) ? null : dropRefusal(turnState(), picks(), hex[0], hex[1]);
     opened().hover = -1;
-    if (!events) {
-        const no = hex && dropRefusal(turnState(), picks(), hex);
-        cancelPick();
-        if (no) explain(no, hex);
-        return;
-    }
+    if (!events) cancelPick();
     // each pick redraws; a card that only waits for its option has to be redrawn too
-    if (!events.map(pick).includes(true)) refresh();
+    else if (!events.map(pick).includes(true)) refresh();
+    if (no) explain(no, hex);
+    else takeAnswerBack();
 }
 export function setOpt(oi) {
     // when the option completes the play, its card has just left with a sound of its own

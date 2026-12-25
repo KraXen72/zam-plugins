@@ -3,17 +3,17 @@
 
 import { lessMotion } from "../motion.js";
 
-/** How high over the middle of an empty hex the tag is held, in units: it leaves the hex free. Over a figure it stands on the figure's own tag. */
-const OVER_HEX = 1.6;
+/** How high over the middle of an empty hex the tag is held, in units: it leaves the hex free. */
+export const OVER_HEX = 1.6;
 /** How tall the tag is, and how tall a figure's own, each with a little air, in px. */
 const HEIGHT = 30;
 const OWN_TAG = 26;
-/** At most so far over the tapped hex its lower edge is, in px: the player looks there. On the largest screens it stands under the tag of the dragon instead of on it. */
+/** At most so far over the tapped hex its lower edge is, in px: the player looks there. */
 const FARTHEST = 110;
-/** Seconds the tag stays. Its styles (.board-answer) fade it out by then. */
+/** Seconds the answer stays. Its styles (.board-answer) fade the tag out by then. */
 const LASTS = 2.6;
 /** Seconds until the red is at its height, until the flash has sunk to its glow, and until that fades and is gone. */
-const FLASH = { up: 0.06, down: 0.32, fades: 1, gone: 1.5 };
+const FLASH = { up: 0.06, down: 0.32, fades: 2.2, gone: LASTS };
 /** How strong that glow is, and for less motion all of it. */
 const GLOW = 0.6;
 /** For less motion the hex turns red as slowly as this, in seconds. */
@@ -29,6 +29,42 @@ export function redness(t, isCalm) {
     return t < down ? 1 - ((1 - GLOW) * (t - up)) / (down - up) : GLOW;
 }
 
+/* ---- where the tag stands ------------------------------------------------------------------------ */
+
+/** The places for the tag, the best first: over the hex or under it, and how far aside, as a share of its width. */
+const SPOTS = [false, true].flatMap((isUnder) => [0, 0.25, -0.25, 0.5, -0.5].map((aside) => ({ isUnder, aside })));
+
+/**
+ * The box of a tag of `width` px in a spot, in px of the screen. `anchor` is the hex: its middle is at (`x`, `foot`), the
+ * tag over it `rise` further up, and the tag of the figure on it `tagRise` (0 for an empty hex).
+ */
+function boxIn({ isUnder, aside }, width, { x, foot, rise, tagRise }, { board }) {
+    const left = Math.max(board.left, Math.min(board.right - width, x - width / 2 + aside * width));
+    // on a figure's own tag, or on the largest screens under that of the dragon
+    const onTag = tagRise + OWN_TAG <= FARTHEST ? tagRise + OWN_TAG : tagRise - HEIGHT;
+    const bottom = isUnder ? foot + rise + HEIGHT : Math.max(board.top + HEIGHT, foot - (tagRise ? onTag : rise));
+    return { left, top: bottom - HEIGHT, right: left + width, bottom };
+}
+/** How many px two boxes share. */
+const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+/** The spot in which a tag covers least of the hex it is about and of the boxes `labels`, the figures' own tags, and slides under no part of the interface. */
+export function spotFor(width, anchor, areas, labels) {
+    const { x, foot, rise } = anchor;
+    const hex = { left: x - rise, top: foot - rise, right: x + rise, bottom: foot + rise };
+    const isInTheWay = (box) => box.bottom > areas.board.bottom || [areas.actions, areas.handCount, areas.deck].some((corner) => overlap(box, corner));
+    let best = SPOTS[0];
+    let least = Infinity;
+    for (const spot of SPOTS) {
+        const box = boxIn(spot, width, anchor, areas);
+        const covered = isInTheWay(box) ? Infinity : [hex, ...labels].reduce((sum, other) => sum + overlap(box, other), 0);
+        if (covered < least) [best, least] = [spot, covered];
+    }
+    return best;
+}
+
+/* ---- the answer ------------------------------------------------------------------------------------ */
+
 export class TapAnswer {
     /** `parent` is the layer with the figures' tags. */
     constructor(parent) {
@@ -41,6 +77,8 @@ export class TapAnswer {
         this.tagHeight = 0;
         this.t = 0;
         this.width = 0;
+        /** Where the tag stands (see spotFor), which it keeps while the camera turns. */
+        this.spot = null;
     }
 
     /**
@@ -56,10 +94,16 @@ export class TapAnswer {
         // the sentence in the rail is read out
         el.setAttribute("aria-hidden", "true");
         const tag = document.createElement("span");
-        tag.textContent = text;
+        // numbers in figures that nobody takes for letters (.num in style/base.css)
+        for (const part of text.split(/(\d+)/)) {
+            const el = document.createElement("span");
+            if (/\d/.test(part)) el.className = "num";
+            el.textContent = part;
+            tag.append(el);
+        }
         el.append(tag);
         this.parent.append(el);
-        Object.assign(this, { el, hex, at, isWrong, tagHeight, t: 0, width: el.offsetWidth });
+        Object.assign(this, { el, hex, at, isWrong, tagHeight, t: 0, width: el.offsetWidth, spot: null });
     }
 
     clear() {
@@ -78,17 +122,11 @@ export class TapAnswer {
         return this.el && this.isWrong ? redness(this.t, lessMotion()) : 0;
     }
 
-    /** How high over the middle of the hex the tag is held, in units (see place). */
-    get height() {
-        return this.tagHeight || OVER_HEX;
-    }
-
-    /** Holds the tag over the point (x, y) of the screen, which is `height` over the hex, whose middle is `foot` down it, and inside the box `area`. */
-    place(x, y, foot, { left, top, right }) {
-        const half = this.width / 2;
-        const middle = Math.max(left + half, Math.min(right - half, x));
-        const bottom = Math.max(top + HEIGHT, foot - FARTHEST, this.tagHeight ? y - OWN_TAG : y);
-        const transform = `translate(${(middle - half).toFixed(1)}px, ${bottom.toFixed(1)}px) translateY(-100%)`;
+    /** Holds the tag at its hex, `anchor` (see boxIn), clear of what stands around: the areas of the screen (areas.js) and the figures' own tags. */
+    place(anchor, areas) {
+        this.spot ??= spotFor(this.width, anchor, areas, [...this.parent.querySelectorAll(".board3d-label:not([hidden])")].map((label) => label.getBoundingClientRect()));
+        const { left, bottom } = boxIn(this.spot, this.width, anchor, areas);
+        const transform = `translate(${left.toFixed(1)}px, ${bottom.toFixed(1)}px) translateY(-100%)`;
         if (this.el.placedAt === transform) return;
         this.el.placedAt = transform;
         this.el.style.transform = transform;

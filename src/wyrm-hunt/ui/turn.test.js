@@ -116,8 +116,7 @@ describe("turn machine", () => {
         const TWO_NEAR = [[1, 0], [0, 1], [-2, 0]];
 
         it("the dragon, for every card that goes at him and no other", () => {
-            for (const [kinds, isAtDragon] of [["strike", true], ["rally", true], ["crossbow", true], ["net", true], ["step", false], ["march", false]]) {
-                if (!CARDS.some((c) => c.side === 1 && c.opts.map((o) => o.k).join() === kinds)) continue;
+            for (const [kinds, isAtDragon] of [["strike", true], ["rally", true], ["crossbow", true], ["net", true], ["step,shield", false], ["march", false]]) {
                 holding(1, kinds, TWO_NEAR);
                 expect(targetsNow().dragon, kinds).toBe(isAtDragon);
             }

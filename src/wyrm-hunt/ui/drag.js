@@ -34,12 +34,6 @@ export function takesDrop(state, ctx, hex) {
     return !!hex && (waysTo(state, ctx, hex).length > 0 || goesAnywhere(state, ctx));
 }
 
-/** Why the picked card, with its option picked too, is put back when it is let go on `hex`, as whyNot() says it. */
-export function dropRefusal(state, ctx, [q, r]) {
-    // with its wounds still to be placed, its target is as clear as that of a card that waits for Play
-    return tapRefusal(state === "wounds" ? "confirm" : state, ctx, q, r);
-}
-
 /**
  * The picks that letting the picked card go on `hex` ([q, r], or null beside the board) makes, as
  * events for the turn machine. An empty list leaves the card picked, so the game asks for its

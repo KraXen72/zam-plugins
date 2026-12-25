@@ -4,7 +4,7 @@
 import { createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
-import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
+import { cancelPick, cardOptions, press, takeAnswerBack, tapHit } from "../ui/choices.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
@@ -12,7 +12,7 @@ import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { endAnswer, endSentence, sentence, watch } from "./store.js";
+import { endSentence, sentence, watch } from "./store.js";
 
 /** What the rail offers now, from the game and the turn machine. */
 function railModel() {
@@ -215,7 +215,7 @@ function Prompt() {
         { equals: (a, b) => a.title === b.title && a.text === b.text },
     );
     // the player has gone on to something else: what an earlier tap was told no longer matters
-    createEffect(on(prompt, endAnswer, { defer: true }));
+    createEffect(on(prompt, takeAnswerBack, { defer: true }));
     return (
         <Show when={prompt().title || prompt().text}>
             <div class="prompt" aria-live="polite">
