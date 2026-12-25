@@ -374,8 +374,7 @@ class Game {
 
     /** The name of the clip that dwarf i plays. The dragon's is `board.dragon.clip`. */
     clip(i) {
-        const { actions, current } = this.board.dwarves[i];
-        return Object.keys(actions).find((name) => actions[name] === current);
+        return this.board.dwarves[i].clip;
     }
 
     /** Where dwarf i's feet are in the world: with his base, or leaping or thrown away from it. */

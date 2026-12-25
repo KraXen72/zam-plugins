@@ -107,7 +107,7 @@ function situations({ sides, waits }) {
         const sparks = () => sparkAt.fire;
         const spot = (what) => () => ({ gap: what().boundsTree.closestPointToPoint(sparkAt.fire ?? board.fireStrikePoint(i, false), {}).distance, deep: 0, back: 0 });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}'s guard`, i, game: near, moves: fire([{ t: "block", target: i }]), lands: sparks, measure: spot(() => weapons(i, guard)) });
-        list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].knock, measure: spot(() => body(i)) });
+        list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].states.current === "thrown", measure: spot(() => body(i)) });
     }
     for (const [side, netted, far] of [0, 60, -60, 120, -120, 180].flatMap((side) => [false, true].flatMap((netted) => [1, 2, 3].map((far) => [side, netted, far])))) {
         const game = { dragon: { pos: [0, 0], netted }, dwarves: [{ pos: ROUND[side].map((x) => x * far) }, { pos: side ? ROUND[0] : [2, -1] }, { pos: [-1, -1] }] };
@@ -158,7 +158,7 @@ function situations({ sides, waits }) {
             i: 0,
             game: SCENES.crossbow.game,
             moves: SCENES.crossbow.moves,
-            lands: () => archer.current === archer.actions.Reload && archer.current.time >= RELOAD_HOLDS[hold],
+            lands: () => archer.clip === "Reload" && archer.actions.Reload.time >= RELOAD_HOLDS[hold],
             measure: () => (archer.figure.updateMatrixWorld(true), { gap: distance(), deep: 0, back: 0 }),
         });
     // where they stand when the dragon falls: next to each other, in a row away from it, and (two) with it between them
@@ -278,14 +278,15 @@ window.dive = (i, wantsPictures) => {
     const d = board.dwarves[i];
     for (let step = 0; step < 8 * 60; step++) {
         advance(false);
-        if (!d.duck) {
+        const { current, doing } = d.states;
+        if (current !== "duck") {
             if (heights.length) break;
             continue;
         }
         if (step % 3) continue;
         const geometry = body(i);
         geometry.computeBoundingBox();
-        heights.push({ t: d.duck.t, height: geometry.boundingBox.min.y - 0.09 });
+        heights.push({ t: doing.t, height: geometry.boundingBox.min.y - 0.09 });
         if (wantsPictures && heights.length % 5 === 0) shots.push(pictures(d.figure.position.clone().setY(0.4), new THREE.Vector3(1, 0, 0)).toDataURL("image/jpeg", 0.9));
     }
     const by = heights.toSorted((a, b) => a.height - b.height);

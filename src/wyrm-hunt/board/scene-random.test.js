@@ -54,7 +54,7 @@ const BOARDS = {
 
                 const now = board.dwarves.map((d) => ({ base: d.figure.position.clone(), body: at(d) }));
                 board.dwarves.forEach((d, i) => {
-                    if (!before || hasJumped || isOver || d.lie) return;
+                    if (!before || hasJumped || isOver || d.states.current === "fall") return;
                     const slid = now[i].base.distanceTo(before[i].base);
                     if (slid > 0.002 && lean(d.bones) > 0.6) say(`dwarf ${i} slides over the board, leaning ${lean(d.bones).toFixed(2)}`);
                     const far = now[i].body.distanceTo(before[i].body);
@@ -68,7 +68,7 @@ const BOARDS = {
         standing({ dragon: D, dwarves }) {
             return {
                 dragon: { at: D.figure.position.toArray(), wounds: D.wounds.value.toArray(), netted: D.net.visible, act: D.states.act && D.clip !== "fall" ? D.states.current : null, isDead: D.clip === "fall" },
-                dwarves: dwarves.map((d) => ({ at: d.figure.position.toArray(), hurt: d.hurt.value, lies: lean(d.bones) > 0.7, isDead: d.dead })),
+                dwarves: dwarves.map((d) => ({ at: d.figure.position.toArray(), hurt: d.hurt.value, lies: lean(d.bones) > 0.7, isDead: d.states.current === "fall" })),
             };
         },
         /** How it should stand in state `st`. */

@@ -346,7 +346,7 @@ export const dragonMethods = {
             // otherwise watch the nearest dwarf
             let best = null;
             for (const d of this.dwarves) {
-                if (!d.figure.visible || d.dead) continue;
+                if (!d.figure.visible || d.states.current === "fall") continue;
                 const dist = d.figure.position.distanceTo(D.figure.position);
                 if (!best || dist < best.dist) best = { dist, d };
             }
@@ -595,7 +595,7 @@ export const dragonMethods = {
             D.actions.biteBlocked = D.blockedBites[DWARF_SHIELD[target] ? "shield" : "weapon"];
             // the guard goes up as the dragon draws back to strike, straight away after a rear,
             // and is up by the time the jaws arrive (see blockDwarf)
-            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, BITE_CONTACT - BITE_FROM_REAR, { bite: true }) });
+            events.push({ at: BITE_FROM_REAR, run: () => this.blockDwarf(target, BITE_CONTACT - BITE_FROM_REAR) });
             events.push({
                 at: BITE_CONTACT,
                 run: () => {
@@ -605,7 +605,6 @@ export const dragonMethods = {
                     this.shakeCamera(0.03);
                     // the dwarf is shoved back hard behind his guard but holds
                     this.shoveDwarf(target);
-                    if (DWARF_SHIELD[target]) this.playDwarf(target, "Block_Hit", { fade: 0.08 });
                     // sparks fly where the snout hits it, posed for this frame
                     D.bones.Head001.updateWorldMatrix(true, false);
                     this.guardSparks(target, snoutTip(D.bones));
@@ -619,7 +618,7 @@ export const dragonMethods = {
                     this.cue("strike");
                     this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
-                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s), dmg);
+                    this.shakeDwarf(target, (s) => biteThrash(BITE_CONTACT + s), dmg);
                     this.whenPosed(() => this.impact("teeth", mouthTip(D.bones), this.awayFromDragon(this.dwarves[target])));
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },
@@ -754,7 +753,7 @@ export const dragonMethods = {
                 const strikes = Math.min(at, start + first);
                 const ready = Math.max(0, strikes - (close ? 0.45 : 0.3));
                 const hold = start + passed - ready;
-                this.later(ready, () => this.blockDwarf(f.target, strikes - ready, { hold }));
+                this.later(ready, () => this.blockDwarf(f.target, strikes - ready, hold));
                 need(f.target, ready + hold + PARRY_TIME);
                 this.later(strikes, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();

@@ -137,13 +137,13 @@ export const playMethods = {
     /** The Netter throws his net over the dragon. */
     netDragon(need) {
         this.faceDragon(NETTER, true);
-        this.playDwarf(NETTER, "Throw");
+        this.dwarfActs(NETTER, "cast", "Throw");
         // it flies when it leaves his hand (see animateNet)
         this.later(NET_RELEASE, () => {
             this.throwNet();
             this.cue("net");
         });
-        need(NETTER, this.dwarves[NETTER].actions.Throw.getClip().duration);
+        need(NETTER, this.dwarfClipLength(NETTER, "Throw"));
         need(DRAGON, NET_RELEASE + NET_LANDS);
     },
 
@@ -168,8 +168,8 @@ export const playMethods = {
     /** The dwarves of `attack` turn to the dragon and get ready while it decides whether to guard: they draw back their weapons, and the Archer takes aim. */
     dwarvesReady(attack) {
         for (const i of attack.by) {
-            if (attack.k === "crossbow") this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-            else this.swingDwarf(i, Infinity);
+            if (attack.k === "crossbow") this.aimDwarf(i);
+            else this.readyDwarf(i);
         }
     },
 
@@ -182,16 +182,12 @@ export const playMethods = {
         for (const i of attack.by) {
             if (attack.k !== "crossbow") {
                 // he leaps in at the dragon as he swings, so the blow reaches it
-                this.swingDwarf(i, STRIKE_LANDS);
-                need(i, this.lungeDwarf(i, this.reachToDragon(i, attack, guarded, STRIKE_LANDS), STRIKE_LANDS, guarded));
+                need(i, this.swingDwarf(i, this.reachToDragon(i, attack, guarded, STRIKE_LANDS), STRIKE_LANDS, guarded));
             } else {
                 // the Archer raises the crossbow to aim before the shot, and reloads after it
                 const loose = aimed ? CROSSBOW_LOOSE_AIMED : CROSSBOW_LOOSE;
-                if (!aimed) this.playDwarf(i, "2H_Ranged_Aiming", { hold: true });
-                this.later(loose, () => {
-                    this.playDwarf(i, "2H_Ranged_Shoot", { at: 0.25, fade: 0.06, then: ["Reload"] });
-                    this.dwarfReels(i, DWARF_BLOWS.loosed);
-                });
+                if (!aimed) this.aimDwarf(i);
+                this.later(loose, () => this.looseDwarf(i));
                 this.shootBolt(i, loose, guarded);
                 need(i, loose + CROSSBOW_LOWERED);
             }
