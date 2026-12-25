@@ -30,6 +30,22 @@ function unseen(...figures) {
 
 const nothing = () => {};
 
+/** Takes every `discard` out of the shaders of `materials`. A phone's graphics card may give up its early depth test for one, even where it never happens. */
+function neverDiscard(materials) {
+    if (!materials.length) throw new Error("this build has no such materials");
+    for (const material of materials) {
+        const compile = material.onBeforeCompile;
+        const key = material.customProgramCacheKey();
+        undo.push(() => (material.needsUpdate = true));
+        swap(material, "onBeforeCompile", (shader, renderer) => {
+            compile.call(material, shader, renderer);
+            shader.fragmentShader = shader.fragmentShader.replaceAll("discard;", ";");
+        });
+        swap(material, "customProgramCacheKey", () => "whole " + key);
+        material.needsUpdate = true;
+    }
+}
+
 /** Each part switches itself off on `board`, and leaves in `undo` how to switch it on again. */
 const PARTS = {
     /** All effects after the scene, and the half-float buffer it is drawn into: the scene goes straight to the screen. */
@@ -45,6 +61,12 @@ const PARTS = {
         undo.push(() => (bloom.blendMode.blendFunction = blendFunction));
         bloom.blendMode.blendFunction = SKIP;
         swap(bloom, "update", nothing);
+    },
+    /** The smoothing of edges, which the board does only below a resolution of 1.75. On a phone measure it at FIXED=1.7. */
+    fxaa: ({ fxaa }) => {
+        const SKIP = 9;
+        if (fxaa.blendMode.blendFunction === SKIP) throw new Error("no smoothing at this resolution");
+        swap(fxaa.blendMode, "blendFunction", SKIP);
     },
     /** What paints the ground: it keeps its light and shadow, in one colour. */
     ground: ({ land }) => swap(land.ground, "material", new land.ground.material.constructor({ color: "#332d26" })),
@@ -67,18 +89,29 @@ const PARTS = {
     },
     firelight: ({ fireLight }) => swap(fireLight, "visible", false),
     shadow: ({ sun }) => swap(sun, "castShadow", false),
-    /** The holes in the dragon's hide, which may cost a phone its early depth test even while there are none. */
-    discard: ({ dragon }) => {
-        for (const material of dragon.materials) {
-            const compile = material.onBeforeCompile;
-            undo.push(() => (material.needsUpdate = true));
-            swap(material, "onBeforeCompile", (shader, renderer) => {
-                compile.call(material, shader, renderer);
-                shader.fragmentShader = shader.fragmentShader.replaceAll("discard;", ";");
-            });
-            swap(material, "customProgramCacheKey", () => "whole " + compile);
-            material.needsUpdate = true;
-        }
+    /** The holes in the dragon's hide, and those in the dwarves' coats, even while there are none. */
+    discard: ({ dragon }) => neverDiscard(dragon.materials),
+    dwarfdiscard: ({ dwarves }) => {
+        const materials = new Set();
+        for (const { figure } of dwarves) figure.traverse(({ material }) => material?.hurt && materials.add(material));
+        neverDiscard([...materials]);
+    },
+    /**
+     * What the wounds paint. Nobody has any as a game starts, so with `camera-game` or `erratic-game` use
+     * SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))".
+     * It does not last in `action`, which puts everyone back unhurt before each play.
+     */
+    wounds: ({ dragon, dwarves }) => {
+        const none = dragon.wounds.value.clone().set(0, 0, 0, 0);
+        // the board writes new wounds into it
+        none.setComponent = none.fromArray = () => none;
+        swap(dragon.wounds, "value", none);
+        for (const { hurt } of dwarves) swap(hurt, "value", 0);
+    },
+    /** The flames of the dragon's fire. Their light stays, but goes out at once when the jet ends. It burns only in the case `action`. */
+    fire: ({ fire }) => {
+        unseen(fire.mesh);
+        swap(fire, "fill", nothing);
     },
     /** The figures, drawn and moved. For cases without a fight, which they have to play. */
     dragon: (board) => {
@@ -103,29 +136,34 @@ const PARTS = {
         undo.push(() => (style.display = ""));
         style.display = "none";
     },
-    sharp1: () => pinBoard(1),
-    sharp2: () => pinBoard(2),
 };
 
-export const PART_NAMES = Object.keys(PARTS);
+/** The resolution that a part such as "sharp1.5" plays at, or undefined for any other part. */
+const sharpness = (part) => part.match(/^sharp(\d+(?:\.\d+)?)$/)?.[1];
+
+export const PART_NAMES = [...Object.keys(PARTS), "sharp1", "sharp2"];
+export const isPart = (name) => Object.hasOwn(PARTS, name) || Number(sharpness(name)) > 0;
 
 /**
  * The script that switches `part` off in the page; window.speedOn() switches it on again. A part that fails halfway
  * comes back on, and the script throws. `pinBoard` is the source of the function of that name (see
  * speed-recorder.js), `ratio` the resolution of the untouched board.
  */
-export const switchOff = (part, pinBoard, ratio) => `(() => {
+export const switchOff = (part, pinBoard, ratio) => {
+    const sharp = sharpness(part);
+    return `(() => {
     const undo = [];
     const pinBoard = ${pinBoard};
     const swap = ${swap};
     const unseen = ${unseen};
     const nothing = ${nothing};
+    const neverDiscard = ${neverDiscard};
     window.speedOn = () => undo.splice(0).forEach((on) => on());
-    if (${part.startsWith("sharp")}) undo.push(() => pinBoard(${ratio}));
     try {
-        (${PARTS[part]})(window.wyrmBoard);
+        ${sharp ? `undo.push(() => pinBoard(${ratio}));\n        pinBoard(${sharp});` : `(${PARTS[part]})(window.wyrmBoard);`}
     } catch (e) {
         window.speedOn();
         throw e;
     }
 })()`;
+};
