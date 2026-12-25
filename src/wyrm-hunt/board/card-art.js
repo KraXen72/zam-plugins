@@ -89,9 +89,10 @@ export const cardArtMethods = {
      */
     async sharpenLobby() {
         if (this.artDone) return;
+        await this.compiled;
+        await idle();
         await this.whileDrawing(async () => {
-            await this.compiled;
-            await idle();
+            if (this.artDone) return;
             if (!(await canRead(CARD_PICTURES.side0))) {
                 // the cards have their icons until then
                 this.showArt({});
