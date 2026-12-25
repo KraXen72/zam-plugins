@@ -36,13 +36,6 @@ export function WoundChoice() {
 }
 
 function Sheet(props) {
-    let isPressed = false;
-    const press = (e, a) => {
-        // the second click of a double click on the card, whose place the sheet has just taken
-        if (e.detail > 1 && !isPressed) return;
-        isPressed = true;
-        pickArea(a);
-    };
     return (
         <div
             class="paper wound-choice"
@@ -62,7 +55,7 @@ function Sheet(props) {
                         // a tap on a part that can't take a wound says why
                         aria-disabled={part().isLocked ? "true" : undefined}
                         aria-pressed={part().isLocked ? undefined : part().isPicked}
-                        onClick={(e) => press(e, a)}
+                        onClick={() => pickArea(a)}
                     >
                         <Show when={!a}>
                             <Wax icon="dragon" />

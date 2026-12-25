@@ -277,8 +277,7 @@ export function Deck() {
                     title="Draw two cards (one action)"
                     onPointerEnter={() => showCost(m().ready)}
                     onPointerLeave={() => showCost(false)}
-                    // the second click of a double click is meant for the card that lay over it
-                    onClick={(e) => e.detail > 1 || clickDeck()}
+                    onClick={clickDeck}
                 >
                     <span class="back" />
                     <span class="back" />
