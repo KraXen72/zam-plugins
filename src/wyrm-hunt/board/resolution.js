@@ -19,7 +19,7 @@ const BATCH = 40;
 /** A frame longer than this many refresh intervals missed a refresh. */
 const MISSED = 1.5;
 /** A frame longer than this many refresh intervals waited for something besides the board, such as the page's scripts, unless most of them do. */
-const STALLED = 2.5;
+const STALLED = 3.5;
 /** A batch with this many frames that missed a refresh is slow. */
 const SLOW_FRAMES = 4;
 /** Slow batches in a row that lower the resolution: a short burst of work, such as the start of a camera turn, does not. */
@@ -90,7 +90,8 @@ export class Resolution {
     sample(ms, isMoved, isCapped = false) {
         if (this.min === this.max) return null;
         this.moving = isMoved ? this.moving + 1 : 0;
-        if (this.waiting && !this.gaps) {
+        if (this.waiting) {
+            if (this.gaps) return null;
             const batch = this.waiting;
             this.waiting = null;
             return this.judge(batch, this.interval);
@@ -123,9 +124,9 @@ export class Resolution {
     /** Whether the refresh `ms` after the last one passes without a picture, to see how quickly the next one comes. The camera still moves with the player. */
     peek(ms, isMoved) {
         if (!this.gaps) return false;
-        if (!isMoved || ms > PAUSE_MS) {
-            // it has let go too soon: another batch will tell
-            this.gaps = this.waiting = null;
+        if (!isMoved || this.moving <= GETS_GOING || ms > PAUSE_MS) {
+            // it waits for the next move, when the browser has got going
+            this.gaps = [];
             return false;
         }
         this.gaps.push(ms);
