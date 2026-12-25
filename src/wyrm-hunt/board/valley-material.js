@@ -209,6 +209,50 @@ vec3 glowIn( float burnt, float fine ) {
 	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
 	return cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
+/**
+ * How far at lies from the nearest crack in baked earth, 0 in it, two numbers from 0 to 1 of the plate between the cracks,
+ * and which side of the plate it is on, from -1 to 1.
+ */
+vec4 crust( vec2 at ) {
+	vec2 p = at * 3.7;
+	vec2 i = floor( p );
+	float first = 9.0;
+	float second = 9.0;
+	vec2 own = vec2( 0.0 );
+	float side = 0.0;
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec2 lot = fract( sin( vec2( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+		vec2 to = p - cell - 0.1 - 0.8 * lot;
+		float d = length( to );
+		if ( d < first ) { second = first; first = d; own = lot; side = to.x / max( d, 0.001 ); } else second = min( second, d );
+	}
+	return vec4( second - first, own, side );
+}
+/**
+ * Ground that the dragon burnt long ago, by how far (burnt): singed earth at the edge, then charcoal, and grey ash in the
+ * middle. The earth under it has baked and cracked. Under dark clouds the ash is dull, or it would be the brightest thing
+ * around the board. Returns how much of a cinder still lies in the cracks there.
+ */
+float scorch( inout vec3 paint, inout float high, inout float sunlit, float burnt, vec4 fine ) {
+	// the same texture out of focus: broad, soft unevenness
+	vec4 drift = textureLod( detailMap, vAt.zx * 0.31 + 0.61, 4.0 ) - 0.45;
+	vec4 plate = crust( vAt.xz + 0.55 * drift.rb + 0.03 * fine.rb );
+	float lumps = textureLod( detailMap, vAt.xz * 0.83, 2.5 ).r;
+	float black = smoothstep( 0.08, 0.5, burnt + 0.9 * drift.r + 0.45 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.2, burnt );
+	paint *= mix( vec3( 1.0 ), vec3( 0.55, 0.44, 0.36 ), smoothstep( 0.0, 0.3, burnt ) );
+	float ashen = smoothstep( 0.45, 0.95, burnt + 1.8 * drift.r + 1.5 * ( lumps - 0.45 ) + 0.4 * ( fine.r - 0.5 ) + 0.25 * ( plate.y - 0.5 ) );
+	// ash has drifted into the cracks, and lies over them in soft heaps
+	float crack = 1.0 - smoothstep( 0.02, ( 0.05 + 0.13 * plate.z ) * ( 1.0 - 0.45 * ashen ), plate.x );
+	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.36, 0.33, 0.295 ) * ( 0.1 + 0.55 * fine.r + 1.1 * lumps ) * ( 1.0 - 0.55 * gloom ), ashen );
+	paint = mix( paint, left * ( 1.0 - mix( 0.9, 0.6, ashen ) * crack ), black );
+	sunlit *= 1.0 - 0.66 * ashen * black;
+	high += ( 0.02 * smoothstep( 0.0, 0.2, plate.x ) * ( 1.0 - ashen ) + 0.05 * lumps * ashen ) * black;
+	// on one side of a plate only, or it would be a ring, which looks like a mark
+	return crack * smoothstep( - 0.3, 0.3, plate.w ) * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.5, 0.65, plate.y + drift.b ) * smoothstep( 0.46, 0.58, lumps ) * smoothstep( - 0.03, 0.05, drift.r );
+}
+/** The light of such a cinder. The fires of a burning valley wake it a little. */
+vec3 cinderLight( float ember ) { return min( cinders, 0.8 ) * ember * ( 0.7 + 0.5 * gustAt( vAt.xz ) ) * vec3( 3.8, 0.74, 0.08 ); }
 `;
 
 /** Mud with grass and stones, and the pool. */
@@ -231,11 +275,18 @@ paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.
 high += 0.05 * stone * fine.g;
 
 // fire has left charcoal, with pale ash round it in flakes
-float charred = max( vBurnt, blaze.y );
-float burnt = charred + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, charcoal( paint, burnt, fine.r ), smoothstep( 0.0, 0.1, charred ) );
-float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.1, charred );
-paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+float charred = 0.0;
+float burnt = 0.0;
+if ( blaze.y > 0.0 ) {
+	charred = smoothstep( 0.0, 0.1, blaze.y );
+	burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
+	paint = mix( paint, charcoal( paint, burnt, fine.r ), charred );
+	float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * charred;
+	paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+}
+// where it burnt long ago
+float ember = 0.0;
+if ( vBurnt > 0.0 ) ember = scorch( paint, high, sunlit, vBurnt, fine );
 
 // mud darkens towards the water, and the water shows the sky
 float damp = smoothstep( 0.05, 0.5, vColor.a );
@@ -247,7 +298,8 @@ diffuseColor.rgb = paint * open;
 `;
 
 const SHINE_GROUND = /* glsl */ `
-if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * smoothstep( 0.0, 0.1, charred ) * glowIn( burnt, fine.r );
+if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * charred * glowIn( burnt, fine.r );
+if ( ember > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * cinderLight( ember );
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );
 	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
@@ -315,6 +367,10 @@ if ( blaze.y > 0.0 ) {
 	burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( texture2D( detailMap, vec2( vAt.z, - vAt.x ) * ${(0.23 / TILE).toFixed(5)} + 0.37 ).r - 0.5 );
 	paint = mix( paint, charcoal( paint, burnt, fine.r ), loose * smoothstep( 0.0, 0.1, blaze.y ) );
 }
+// the heaps burnt long ago with the ground at their foot
+float ember = 0.0;
+float old = loose > 0.0 ? loose * mapAt( land, vAt.xz ).a : 0.0;
+if ( old > 0.0 ) ember = scorch( paint, high, sunlit, old, fine );
 diffuseColor.rgb = paint * min( open, 1.0 );
 // pale rock in full sun would be the brightest thing on the screen
 sunlit *= mix( 0.4, 1.0, loose );
@@ -322,6 +378,7 @@ sunlit *= mix( 0.4, 1.0, loose );
 
 const SHINE_ROCK = /* glsl */ `
 if ( blaze.y > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += loose * smoothstep( 0.0, 0.1, blaze.y ) * glowIn( burnt, fine.r );
+if ( ember > 0.0 ) totalEmissiveRadiance += cinderLight( ember );
 `;
 
 /** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */

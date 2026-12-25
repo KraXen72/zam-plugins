@@ -17,6 +17,7 @@ const EMBERS = LONE_EMBERS + MORE_EMBERS;
 /**
  * Long, soft strips that lie on the land and drift with the wind, ragged like smoke, and darker and drawn out
  * in the storm. They part around the `figures`, whose ground must stay darker than they are (see look.mjs measure).
+ * Where the board is small on the screen (phones, small laptops, zoomed out) they lie thicker on the hexes and have less fine a grain, or nobody would see them.
  */
 export function makeDust(uniforms, mistColour, figures) {
     const material = new THREE.ShaderMaterial({
@@ -24,10 +25,12 @@ export function makeDust(uniforms, mistColour, figures) {
         vertexShader: `${PARS}
 uniform vec3 figures[ ${figures.length} ];
 uniform float gloom;
+uniform float screenHeight;
 varying vec2 vOn;
 varying vec2 vRagged;
 varying float vThick;
 varying float vHead;
+varying float vSmall;
 void main() {
 	float life = mix( 6.0, 10.0, lot.z );
 	float turn = windTime / life + lot.y;
@@ -39,14 +42,17 @@ void main() {
 	float along = position.x * size.x;
 	vec2 at = middle + downwind * along + crosswind * ( position.y * size.y + 0.22 * sin( along * 1.7 - windTime * 0.7 + lot.x * 40.0 ) );
 	vec3 ground = landAt( at );
+	// how many CSS pixels a unit of the board takes up there
+	float unit = 0.5 * screenHeight * projectionMatrix[ 1 ][ 1 ] / distance( cameraPosition, vec3( at.x, 0.0, at.y ) );
+	vSmall = smoothstep( 72.0, 46.0, unit );
 	float arch = pow( 1.0 - position.y * position.y, 2.0 );
 	vOn = position.xy;
 	vHead = lot.x;
 	// the raggedness drifts back through it: the wisp rolls over the ground
-	vRagged = vec2( along * 1.3 - windTime * 0.5, position.y * size.y * 4.5 + 0.6 * along ) + lot.xw * 60.0;
+	vRagged = vec2( along * 1.3 - windTime * 0.5, position.y * size.y * mix( 4.5, 3.2, vSmall ) + 0.6 * along ) + lot.xw * 60.0;
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
-		* ( 0.35 + 0.65 * gustAt( middle ) )
-		* mix( 0.24, 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
+		* mix( 0.35 + 0.65 * gustAt( middle ), 1.0, 0.4 * vSmall )
+		* mix( mix( 0.24, 0.9, vSmall ), 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
 	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
 	// over the pool it stays as high as the bank, which would cut it off
 	vec3 place = vec3( at.x, max( ground.r, 0.0 ) + 0.06 + 0.1 * arch, at.y );
@@ -63,6 +69,7 @@ varying vec2 vRagged;
 varying float vThick;
 /** Which end of the wisp is the longer one, from 0 to 1. */
 varying float vHead;
+varying float vSmall;
 ${NOISE}
 void main() {
 	float ends = smoothstep( - 1.0, mix( - 0.7, 0.5, vHead ), vOn.x ) * smoothstep( 1.0, mix( - 0.5, 0.7, vHead ), vOn.x );
@@ -72,7 +79,9 @@ void main() {
 	float dust = smoothstep( 0.0, 0.5, ragged - 0.64 + 0.4 * edge ) * smoothstep( 0.0, 0.7, edge ) * vThick;
 	// and it has gaps along its length
 	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ), 0.7 * dust );
+	// where it is thickest it must not come near the lines of the hexes in brightness
+	dust /= 1.0 + 2.4 * vSmall * dust;
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - mix( 0.35, 0.1, vSmall ) * gloom ) * ( 1.0 + 0.25 * vSmall ), mix( 0.7, 0.9, vSmall ) * dust );
 }`,
         transparent: true,
         depthWrite: false,
