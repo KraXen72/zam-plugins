@@ -1,6 +1,6 @@
 // Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music, sound
 // and screen shake switches, avatars, and the torn edges of paper.
-import { children, createEffect, createMemo, createSignal, Show } from "solid-js";
+import { children, createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
@@ -39,6 +39,11 @@ function Letters(props) {
     const text = children(() => props.children);
     createEffect(() => writeCentred(el, text.toArray().join("")));
     return <b ref={el} />;
+}
+
+/** A text with its numbers set in the figures' font: the text's own draws a 1 like an i. */
+export function Numbers(props) {
+    return <For each={props.text.split(/(\d+)/)}>{(part, i) => (i() % 2 ? <span class="num">{part}</span> : part)}</For>;
 }
 
 /** An ember orb: one action. `state` is "", "spent", "free", "plus", "next" or "pulse". */

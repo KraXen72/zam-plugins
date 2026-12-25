@@ -10,7 +10,7 @@ import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
-import { Icon, Orb, Wax, torn } from "./parts.jsx";
+import { Icon, Numbers, Orb, Wax, torn } from "./parts.jsx";
 import { asksForPlace } from "./WoundChoice.jsx";
 import { endAnswer, endSentence, sentence, watch } from "./store.js";
 
@@ -212,7 +212,9 @@ function Prompt() {
         <Show when={prompt().title || prompt().text}>
             <div class="prompt" aria-live="polite">
                 <Show when={prompt().title}>
-                    <div class="title">{prompt().title}</div>
+                    <div class="title">
+                        <Numbers text={prompt().title} />
+                    </div>
                 </Show>
                 <Show when={prompt().text}>
                     <div class="text">{prompt().text}</div>

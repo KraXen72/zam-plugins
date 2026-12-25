@@ -414,9 +414,11 @@
 .game .rail.aiming ~ .hand {
     translate: 0 var(--sink);
 }
-/* the wound choice lies in the hand's place (style/decisions.css), and only the tops of the cards look out beside it */
+/* the wound choice takes the hand's place (style/decisions.css): the cards glide off the screen until it is made */
 .game .rail.wounding ~ .hand {
-    translate: 0 calc(var(--cw) * 0.95);
+    translate: 0 calc(var(--cw) * 1.7);
+    visibility: hidden;
+    transition: visibility 0s 0.4s;
 }
 @media (prefers-reduced-motion: reduce) {
     .card .choices,

@@ -8,19 +8,14 @@ import { curGame } from "../ui/screens.js";
 import { picks, turnState } from "../ui/turn.js";
 import { AREA_ICON, Drops } from "./Hud.jsx";
 import { woundParts } from "./model.js";
-import { Icon, torn } from "./parts.jsx";
+import { Icon, Numbers, Wax, torn } from "./parts.jsx";
 import { watch } from "./store.js";
 
 /** What wounds do to a part, in a few words: "full: can't fly", or how many more it takes until then. */
-function Effect(props) {
-    return (
-        <span class="effect">
-            <Show when={props.part.left} fallback={props.part.coming ? "then full" : "full"}>
-                <span class="num">{props.part.left}</span> more
-            </Show>
-            {props.part.loss && ": " + props.part.loss}
-        </span>
-    );
+function effectOf({ left, coming, loss }) {
+    // the armour takes its wounds without being asked, and costs the dragon nothing
+    if (!loss) return coming ? `takes ${coming}, then full` : "full: takes no more";
+    return (left ? left + " more" : coming ? "then full" : "full") + ": " + loss;
 }
 
 /** Whether the player is asked for the wounds' place now. A dragged card asks once it is let go. */
@@ -44,14 +39,20 @@ export function WoundChoice() {
                             <button
                                 type="button"
                                 class="wound-row"
+                                classList={{ losing: part().isPicked && !part().left }}
                                 // a tap on a part that can't take a wound says why
                                 aria-disabled={part().isLocked ? "true" : undefined}
                                 aria-pressed={part().isLocked ? undefined : part().isPicked}
                                 onClick={() => pickArea(a)}
                             >
+                                <Show when={!a}>
+                                    <Wax icon="dragon" />
+                                </Show>
                                 <Icon name={AREA_ICON[a]} />
                                 <span class="name">{part().name}</span>
-                                <Effect part={part()} />
+                                <span class="effect">
+                                    <Numbers text={effectOf(part())} />
+                                </span>
                                 <Drops wounds={part().wounds} total={part().cap} coming={part().coming} />
                             </button>
                         )}

@@ -229,7 +229,7 @@ export function DragonLedger() {
                         w,
                         coming,
                         lost: a > 0 && w >= A.cap,
-                        losing: coming > 0 && w < A.cap && w + coming >= A.cap,
+                        losing: a > 0 && coming > 0 && w < A.cap && w + coming >= A.cap,
                         title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, the dragon " + AREA_LOSS[a] + ".",
                     };
                 }),

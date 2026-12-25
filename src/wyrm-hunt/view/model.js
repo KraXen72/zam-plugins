@@ -1,6 +1,6 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, SIDE_DRAGON, woundPlan } from "../rules.js";
+import { AREAS, CARDS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, optName, SIDE_DRAGON, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
 import { sendingTrouble } from "../ui/outbox.js";
 import { resultText, seatOf } from "../ui/room.js";
@@ -49,13 +49,14 @@ export function sendingNote(g) {
 
 /**
  * The prompt above the player's buttons: an optional title for something that needs an
- * answer (an attack, a hand over six), and one line on what to do now. A plain "whose move"
- * status is left out.
+ * answer (an attack, a hand over six, the wounds of the card that they lie over), and one line
+ * on what to do now. A plain "whose move" status is left out.
  */
 export function promptOf(g) {
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
-    const title = kind === "warn" ? status : "";
+    const { card, opt } = picks();
+    const title = kind === "warn" ? status : turnState() === "wounds" ? optName(CARDS[card].opts[opt]) : "";
     const text = hint || sendingNote(g) || (kind === "turn" || kind === "warn" ? "" : status);
     return { title, text };
 }
@@ -128,8 +129,10 @@ function readyHint(st, slot) {
 function woundHint(st, sel) {
     const wounds = sel.alloc.slice(woundPlan(st, sel.chosen).armorLeft);
     const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
-    if (wounds.length === 1) return "The wound goes to " + parts[0] + ". Tap another part to move it.";
-    return "The wounds go to " + parts.join(" and ") + ". Tap a part to move one there.";
+    const open = AREAS.filter((_, a) => !whyNot({ type: "area", a })).map((area) => area.name);
+    const isOne = wounds.length === 1;
+    const where = open.length === 1 ? open[0] : isOne ? "another part" : "a part";
+    return (isOne ? "The wound goes to " : "The wounds go to ") + parts.join(" and ") + ". Tap " + where + " to move " + (isOne ? "it." : "one there.");
 }
 
 /** How to confirm a play the card tap alone completed; a Net has no target on the board. */

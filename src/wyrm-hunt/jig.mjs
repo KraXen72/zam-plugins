@@ -101,6 +101,8 @@ const attacked = (hits) => ({ ...IN_GAME, "attack slip": hits, "Don't block butt
 const blocked = (hits) => ({ ...IN_GAME, "attack slip": hits, "Cancel button": 1, "Confirm block button": 1 });
 const helpless = (hits) => ({ ...IN_GAME, "attack slip nobody can block": hits, "Take the hits button": 1 });
 const DISCARDING = { ...IN_GAME, "Discard button": 1 };
+/** Asked for the place of a wound, with so many parts that take one: the hand is away until then. */
+const wounding = (parts) => ({ ...ALWAYS, deck: 1, "Fury button": 1, "Cancel button": 1, "Play button": 1, "wound row": parts });
 const ENDED = { ...ALWAYS, "Play again button": 1, "Swap sides button": 1, "Exit button": 1 };
 
 /** A finished game: the dragon has killed all three, or has all its wounds. */
@@ -159,9 +161,9 @@ export const MOMENTS = {
         "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: helpless(3) },
         discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"], needs: DISCARDING },
         // where the wound past the armour goes
-        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]], needs: { ...PICKED[DWARVES], "Play button": 1, "wound row": 3 } },
+        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]], needs: wounding(3) },
         // two wounds, with the armour and one part full
-        "wound-full": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [4, 2, 1, 1], cards: ["strike 2"], taps: [[0, 1]], needs: { ...PICKED[DWARVES], "Play button": 1, "wound row": 2 } },
+        "wound-full": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [4, 2, 1, 1], cards: ["strike 2"], taps: [[0, 1]], needs: wounding(2) },
         refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"], needs: TURN[DWARVES] },
         waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
