@@ -138,7 +138,7 @@ describe("what the readouts say", () => {
         st.dragon.w = [4, 1, 2, 0];
         expect([0, 1, 2].map((a) => areaText(st, a))).toEqual([
             "Armour: 4 of 4 wounds. The dragon's first 4 wounds go here.",
-            "Flight: 1 of 2 wounds. When it is full, the dragon can't fly.",
+            "Flight: 1 of 2 wounds. When full, the dragon can't fly.",
             "Fire is full of wounds: the dragon can't breathe fire.",
         ]);
         st.dwarves[0] = { ...st.dwarves[0], hp: 0, alive: false };
@@ -148,7 +148,7 @@ describe("what the readouts say", () => {
 
     it("counts the actions of whoever has the turn, and what a draw brings and costs", () => {
         const st = Object.assign(start(), { turn: 1, actionsUsed: 1, actionsMax: 2 });
-        expect([actionsText(st, 1), actionsText(st, 0)]).toEqual(["You have 1 action left. Playing a card or drawing costs one.", "The dwarves have 1 action left. Playing a card or drawing costs one."]);
+        expect([actionsText(st, 1), actionsText(st, 0)]).toEqual(["You have 1 action left. A card or a draw costs one.", "The dwarves have 1 action left. A card or a draw costs one."]);
         st.hands[1] = [...st.hands[1], ...st.decks[1].splice(0, 5 - st.hands[1].length)];
         expect(deckText(st, 1)).toBe(`Draw two for one action. ${st.decks[1].length} cards left. You hold 5 cards, so you then discard one.`);
         st.decks[1].length = 1;
