@@ -3,16 +3,14 @@
 //
 // An answer is a text that appears on the screen within a moment of the tap: the warning over the tray (.notice), or
 // any element with the attribute data-answer, which is also how a card or figure that lights up as an answer says so.
+// It counts only while the player can read it (see taps-page.js).
 // A tap on a hex, or on a figure while a card is picked, needs its answer where the player looks: at most NEAR px away.
 import { DRAGON, DWARVES, MOMENTS, PIECES, cardIds, deviceOf, stageMoment } from "../jig.mjs";
 import { faultsIn, reportFaults } from "./faults.mjs";
-import { SIDE_NAME, eachScreen, momentsOf } from "./screens.mjs";
+import { SIDE_NAME, eachScreen, momentsOf, pageScript } from "./screens.mjs";
 
-const ANSWER = ".notice, [data-answer]";
 /** How long after a tap its answer may take to appear, in ms. */
 const ANSWERS_WITHIN = 350;
-/** By so many px an answer may run off the screen: its padding, not its text. */
-const EDGE = 8;
 /** How far from the tap the answer to a tap on the board may stand, in px. */
 const NEAR = 120;
 
@@ -72,7 +70,7 @@ const TAPS = {
     [DWARVES]: [
         ["placing", "a hex next to the dragon", hex(1, 0)],
         ["placing", "the dragon's hex", hex(0, 0)],
-        ["placing", "a fourth hex", hex(0, -2), { taps: [[-2, 0], [2, 0], [0, 2]] }],
+        ["placing", "a fourth hex", hex(0, -2), { taps: [[-2, 0], [2, 0], [0, 2]], state: ["placed", "placing"] }],
         ["placing", "a card", card("march 1")],
         ["ready", "an own dwarf", hex(0, 1)],
         ["ready", "the dragon", hex(0, 0)],
@@ -93,7 +91,7 @@ const TAPS = {
         ["march-from", "Step to a hex too far away", hex(0, 2), { cards: ["step 1/shield"] }],
         ["march-from", "Step to a taken hex", hex(0, 0), { pieces: { dragon: [0, 0], dwarves: [[-1, 1], [0, 1], [2, -2]] }, cards: ["step 1/shield"], taps: [[-1, 1]] }],
         ["march-again", "March with the dwarf who has moved", hex(-1, 2)],
-        ["rally", "Rally with a dwarf too far away", hex(-2, 2), { taps: [] }],
+        ["rally", "Rally with a dwarf too far away", hex(-2, 2), { taps: [], state: "target" }],
         ["wound", "the Armour row", element(".ledger.dragon .lrow:nth-of-type(1)"), { wounds: [3, 0, 2, 0] }],
         ["wound", "a full row", element(".ledger.dragon .lrow:nth-of-type(3)"), { wounds: [3, 0, 2, 0] }],
         ["hit1", "a card without a Shield", card("rally 1")],
@@ -102,77 +100,36 @@ const TAPS = {
     ],
 };
 
-/** Notes from now on in window.answers every element that appears or changes as an answer, and in window.pulses the dwarves the board rings. Runs in the page. */
-function recordAnswers(selector) {
-    window.answers = new Set();
-    const note = (node) => {
-        const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-        if (!el) return;
-        const inside = el.closest(selector);
-        if (inside) window.answers.add(inside);
-        for (const answer of el.querySelectorAll(selector)) window.answers.add(answer);
-    };
-    new MutationObserver((changes) => {
-        for (const { type, target, addedNodes } of changes) type === "childList" ? addedNodes.forEach(note) : note(target);
-    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-answer"] });
-    const board = window.wyrmBoard;
-    const pulse = board.pulseDwarves;
-    board.pulseDwarves = function (list) {
-        window.pulses = list;
-        return pulse.call(this, list);
-    };
-}
-
-/** What the game has said since the last look: its text, and how far from the point `at` (null: anywhere) it stands. Runs in the page. */
-function takeAnswers([at, EDGE]) {
-    const said = [];
-    let distance = Infinity;
-    for (const el of window.answers) {
-        const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
-        // an answer that is gone already, or runs off the screen by more than its own edge, can't be read
-        const isOnScreen = left > -EDGE && top > -EDGE && right < innerWidth + EDGE && bottom < innerHeight + EDGE;
-        if (!el.isConnected || !width || !height || !isOnScreen) continue;
-        said.push(el.textContent.trim() || "(lights up)");
-        if (at) distance = Math.min(distance, Math.hypot(Math.max(left - at[0], 0, at[0] - right), Math.max(top - at[1], 0, at[1] - bottom)));
-    }
-    if (window.pulses?.length) said.push("(rings the dwarves)");
-    return { text: [...new Set(said)].join(" "), distance: at && said.length ? Math.round(distance) : null };
-}
-
-/** Taps for real, and returns what the player could see of the target before, and what the game says. */
+/**
+ * Taps for real, with the mouse or a finger, and returns what the player saw of the target before (`looks`), what the
+ * game says, and `cover`: the part of the interface that lies over the target and takes the tap instead.
+ */
 async function tapAt(page, { hand }, tap, isTouch) {
-    let looks;
-    let at = null;
+    let at;
+    let seen;
+    let selector;
     if (tap.hex) {
         at = await page.evaluate((hex) => window.wyrmBoard.screenOf(...hex), tap.hex);
         if (!isTouch) await page.mouse.move(...at);
-        looks = await page.evaluate(([[x, y], isTouch]) => {
-            const stage = document.getElementById("stage");
-            const over = document.elementFromPoint(x, y);
-            // a part of the interface that takes the tap instead of the board
-            if (!stage.contains(over)) return `covered by .${over.className}`;
-            return isTouch ? "" : `cursor ${stage.style.cursor || "default"}`;
-        }, [at, isTouch]);
+        seen = await page.evaluate((at) => window.lookAtBoard(at), at);
+        // a finger has no cursor
+        if (isTouch) seen.looks = "";
+    } else {
+        selector = tap.element || `.hand .card[data-id="${cardIds(hand)[hand.indexOf(tap.card)]}"] .card-press`;
+        seen = await page.evaluate((selector) => window.lookAt(selector), selector);
+        at = seen.point;
     }
-    await page.evaluate(() => {
-        window.answers.clear();
-        window.pulses = null;
-    });
-    if (!tap.hex) {
-        const selector = tap.element || `.hand .card[data-id="${cardIds(hand)[hand.indexOf(tap.card)]}"] .card-press`;
-        // a click event, since on a phone the card may be scrolled out of the wheel
-        looks = await page.evaluate((selector) => {
-            const el = document.querySelector(selector);
-            if (!el) return "not on the screen";
-            const card = el.closest(".card");
-            const looks = [el.disabled && "disabled", card?.classList.contains("dim") && "greyed", card?.querySelector(".opt.lost") && "struck option"];
-            el.click();
-            return looks.filter(Boolean).join(", ");
-        }, selector);
-    } else if (isTouch) await page.touchscreen.tap(...at);
-    else await page.mouse.click(...at);
+    await page.evaluate(() => window.forgetAnswers());
+    if (at) await (isTouch ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+    else if (seen.isAway) {
+        // the player would turn the wheel first
+        await page.evaluate((selector) => document.querySelector(selector).click(), selector);
+        seen.looks = [seen.looks, "scrolled away"].filter(Boolean).join(", ");
+    }
     await page.waitForTimeout(ANSWERS_WITHIN);
-    return { looks, ...(await page.evaluate(takeAnswers, [at, EDGE])) };
+    const answer = await page.evaluate((at) => window.takeAnswers(at), tap.hex ? at : null);
+    // what the part over the target says is no answer to this tap
+    return { looks: seen.looks, cover: seen.cover, ...(seen.cover ? { text: "", distance: null } : answer) };
 }
 
 /** Whether the answer to this tap has to stand beside it: on a hex, and on a figure once a card is picked. */
@@ -194,7 +151,7 @@ function printAnswers(found) {
         const all = [...new Set(screens.flatMap(([, answers]) => Object.keys(answers)))];
         for (const name of all) {
             const answers = screens.map(([, answers]) => answers[name]).filter(Boolean);
-            console.log(`${SIDE_NAME[side]} ${name} | ${shares(answers.map((a) => a.looks || "as usual"))} | ${shares(answers.map((a) => a.text || "NOTHING"))}`);
+            console.log(`${SIDE_NAME[side]} ${name} | ${shares(answers.map((a) => (a.cover ? `under the ${a.cover}` : a.looks || "as usual")))} | ${shares(answers.map((a) => a.text || "NOTHING"))}`);
         }
         console.log(`\n${SIDE_NAME[side]}, taps without an answer: ${screens.map(([at, answers]) => `${at.slice(0, at.lastIndexOf(" "))} ${Object.values(answers).filter((a) => !a.text).length} of ${Object.keys(answers).length}`).join(", ")}\n`);
     }
@@ -203,25 +160,27 @@ function printAnswers(found) {
 export async function taps(browser, out, base) {
     const known = faultsIn(base, "taps");
     const found = {};
-    const faults = await eachScreen(browser, async (page, { side, size, at, onFault }) => {
-        await page.evaluate(recordAnswers, ANSWER);
-        const wanted = momentsOf(side);
-        for (const [moment, what, tap, but] of TAPS[side].filter(([moment]) => wanted.includes(moment))) {
+    const isWanted = (side) => ([moment]) => momentsOf(side).includes(moment);
+    if (![DRAGON, DWARVES].some((side) => TAPS[side].some(isWanted(side)))) throw new Error("no taps are made in these moments");
+    const visit = async (page, { side, size, at, onFault }) => {
+        for (const [moment, what, tap, but] of TAPS[side].filter(isWanted(side))) {
             const scene = { ...MOMENTS[side][moment], ...but };
             const name = `${moment}: ${what}`;
+            const which = `${SIDE_NAME[side]} ${name}`;
             try {
                 await stageMoment(page, side, scene);
                 const answer = await tapAt(page, scene, tap, deviceOf(size).hasTouch);
                 (found[at] ??= {})[name] = answer;
-                const which = `${SIDE_NAME[side]} ${name}`;
+                if (answer.cover) onFault({ at, what: `${which}: the tap can't reach it`, detail: `under the ${answer.cover}`, kind: "a tap that can't reach its target" });
                 if (!answer.text) onFault({ at, what: `${which}: no answer`, detail: answer.looks, kind: "a tap without an answer" });
-                else if (needsTag(tap, scene) && answer.distance > NEAR) onFault({ at, what: `${which}: the answer is far from the tap`, detail: `${answer.distance} px` });
+                else if (needsTag(tap, scene) && answer.distance > NEAR) onFault({ at, what: `${which}: the answer is far from the tap`, detail: `${answer.distance} px`, amount: answer.distance / NEAR });
                 await page.mouse.move(1, 1);
             } catch (e) {
-                onFault({ at, what: `${SIDE_NAME[side]} ${name}: can't be staged`, detail: e.message.split("\n")[0] });
+                onFault({ at, what: `${which}: can't be staged`, detail: e.message.split("\n")[0], isBroken: true });
             }
         }
-    });
+    };
+    const faults = await eachScreen(browser, visit, await pageScript("taps-page.js"));
     printAnswers(found);
     reportFaults(out, "taps", { found, faults }, known);
 }

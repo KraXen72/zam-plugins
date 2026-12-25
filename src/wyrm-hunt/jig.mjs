@@ -63,49 +63,50 @@ const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES } };
 /**
  * The moments of a game in which the player looks at the screen or has to tap something, by side
  * and name. Each is a scene (see stageScene) with what the player has done since: `cards` tapped, then
- * the board's hexes `taps`, then the first hit blocked (`blocks`).
+ * the board's hexes `taps`, then the first hit blocked (`blocks`). `state` is where the turn machine stands then (see
+ * ui/turn.js); a second name is that of builds up to 1.24.
  */
 export const MOMENTS = {
     [DRAGON]: {
         // before the first turn: keep the starting hand or not
-        hands: { hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" } },
-        ready: { hand: DRAGON_HAND },
-        target: { hand: DRAGON_HAND, cards: ["flight"] },
-        fire: { hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"] },
-        option: { hand: DRAGON_HAND, cards: ["bite 2/move 2"] },
-        netted: { hand: DRAGON_HAND, netted: true },
+        hands: { state: "hands", hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" } },
+        ready: { state: "ready", hand: DRAGON_HAND },
+        target: { state: "target", hand: DRAGON_HAND, cards: ["flight"] },
+        fire: { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"] },
+        option: { state: "option", hand: DRAGON_HAND, cards: ["bite 2/move 2"] },
+        netted: { state: "ready", hand: DRAGON_HAND, netted: true },
         // attacked, and who can block
-        hit1: { hand: DRAGON_HAND, pending: dragonHit([1]) },
-        hits2: { hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
-        "hits2-blocked": { hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true },
-        "hits2-helpless": { hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
-        discard: { hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"] },
+        hit1: { state: "blocking", hand: DRAGON_HAND, pending: dragonHit([1]) },
+        hits2: { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
+        "hits2-blocked": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true },
+        "hits2-helpless": { state: "blocking", hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
+        discard: { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"] },
         // a card that can't be played now, tapped
-        refused: { hand: DRAGON_HAND, cards: ["guard"] },
-        waiting: { hand: DRAGON_HAND, rules: { turn: DWARVES } },
-        "dragon-wins": { hand: DRAGON_HAND, ...DRAGON_WINS },
-        "dwarves-win": { hand: DRAGON_HAND, ...DWARVES_WIN },
+        refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"] },
+        waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES } },
+        "dragon-wins": { state: "watching", hand: DRAGON_HAND, ...DRAGON_WINS },
+        "dwarves-win": { state: "watching", hand: DRAGON_HAND, ...DWARVES_WIN },
     },
     [DWARVES]: {
-        placing: { hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" } },
-        ready: { hand: DWARF_CARDS, pieces: TWO_NEAR },
-        target: { hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"] },
-        option: { hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"] },
-        "march-from": { hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]] },
-        "march-again": { hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2], [-1, 2]] },
-        rally: { hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["rally 1"], taps: [[0, 1]] },
-        hit1: { hand: DWARF_CARDS, pending: dwarvesHit([1]) },
-        hits2: { hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]) },
-        "hits2-blocked": { hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true },
-        hits3: { hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
-        "hits3-helpless": { hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
-        discard: { hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"] },
+        placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" } },
+        ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR },
+        target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"] },
+        option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"] },
+        "march-from": { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]] },
+        "march-again": { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2], [-1, 2]] },
+        rally: { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["rally 1"], taps: [[0, 1]] },
+        hit1: { state: "blocking", hand: DWARF_CARDS, pending: dwarvesHit([1]) },
+        hits2: { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]) },
+        "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true },
+        hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
+        "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
+        discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"] },
         // where the wound past the armour goes
-        wound: { hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]] },
-        refused: { hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"] },
-        waiting: { hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON } },
-        "dragon-wins": { hand: DWARF_CARDS, ...DRAGON_WINS },
-        "dwarves-win": { hand: DWARF_CARDS, ...DWARVES_WIN },
+        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]] },
+        refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"] },
+        waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON } },
+        "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
+        "dwarves-win": { state: "watching", hand: DWARF_CARDS, ...DWARVES_WIN },
     },
 };
 
@@ -204,17 +205,18 @@ export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending
 
 /**
  * Stages a moment of MOMENTS (or one like it) for `side` in the page's open practice game, and waits
- * until everything stands still.
+ * until everything stands still. Fails when the game does not come to that moment.
  */
-export async function stageMoment(page, side, { cards = [], taps = [], blocks, ...scene }) {
+export async function stageMoment(page, side, { state, cards = [], taps = [], blocks, ...scene }) {
     await stageScene(page, { side, wounds: [1, 1, 0, 0], ...scene, afresh: true });
     await atRest(page);
-    if (!cards.length && !taps.length && !blocks) return;
     const ids = cardIds(scene.hand);
     for (const card of cards) await page.evaluate((id) => window.wyrm.cardClick(id), ids[scene.hand.indexOf(card)]);
     for (const hex of taps) await page.evaluate((hex) => window.wyrm.tapHex(...hex), hex);
     if (blocks) await page.evaluate(() => document.querySelector(".hit").click());
-    await atRest(page);
+    if (cards.length || taps.length || blocks) await atRest(page);
+    const reached = await page.evaluate(() => window.wyrm.turnState());
+    if (![state].flat().includes(reached)) throw new Error(`the game waits in "${reached}" instead of "${state}"`);
 }
 
 /** For how many ms nothing may move, and how long the wait for that lasts at most. */

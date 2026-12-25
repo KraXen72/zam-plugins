@@ -4,84 +4,12 @@
 import { Vector3 } from "three";
 import { SQRT3, hexCentre } from "../board/geometry.js";
 import { ALL_HEXES } from "../rules.js";
+import { faintTest, gridIn, isBoard, isOnScreen, nameOf, seenAt, seenShare, tapTaker, withEverythingSolid } from "./seen-page.js";
 
 const NAMES = ["Archer", "Warden", "Netter"];
 
-/** What the parts of the interface are called, the inner ones first. An element that is in none of them goes by its class. */
-const PARTS = [
-    [".ending .band", "result band"],
-    [".ending", "result"],
-    [".choice", "option square"],
-    [".notice", "notice"],
-    [".prompt", "prompt"],
-    [".hit", "attack slip"],
-    [".btn.fury", "Fury button"],
-    [".tray .btn", "tray button"],
-    [".card", "hand card"],
-    [".ledger.dragon", "dragon ledger"],
-    [".ledger.dwarves", "dwarf ledger"],
-    [".ledgers", "wound backdrop"],
-    [".fuse", "hunt timer"],
-    [".player-tag", "name tag"],
-    [".token-btn", "round button"],
-    [".deck", "deck"],
-    [".hand-count", "hand count"],
-    [".actions", "action orbs"],
-    [".log", "move log"],
-    [".tray", "tray box"],
-    [".turn-band", "turn band"],
-];
-/** Boxes that only hold others and show nothing themselves. */
-const EMPTY_BOXES = "#app, .game, .tray, .ledgers, .hand, .pile, .leaving, .hits, .buttons, .choices, .ending, .topbar, .tools, .tool-list, .players";
 /** What the player has to see at any time: the timer's number and its hourglass, the actions left, and the cards in the hand and the deck. */
 const READOUTS = { "the timer's number": ".fuse .count", "the timer's hourglass": ".fuse .end", "the action orbs": ".actions .orb", "the hand count": ".hand-count", "the deck's count": ".deck .count-tag" };
-
-/** Below this opacity a part does not hide what is under it. */
-const FAINT = 0.15;
-
-const nameOf = (el) => PARTS.find(([selector]) => el.closest(selector))?.[1] ?? "." + (el.getAttribute("class") || el.tagName.toLowerCase());
-const isOnScreen = ([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight;
-/** Whether `el` belongs to the board, or is the page behind it. */
-const isBoard = (el) => !el || document.getElementById("stage").contains(el) || el === document.body || el === document.documentElement;
-
-/** What takes a tap at a point instead of the board, or "". */
-function tapTaker(point) {
-    if (!isOnScreen(point)) return "off screen";
-    const el = document.elementFromPoint(...point);
-    return isBoard(el) ? "" : nameOf(el);
-}
-
-/** Runs `measure` while every part of the interface is found at a point, also the ones that let taps through. */
-function withEverythingSolid(measure) {
-    const style = document.createElement("style");
-    style.textContent = "#app * { pointer-events: auto !important; }";
-    document.head.append(style);
-    try {
-        return measure();
-    } finally {
-        style.remove();
-    }
-}
-
-/** A test whether an element is nearly transparent, with all it is in. */
-function faintTest() {
-    const opacities = new Map([[null, 1]]);
-    const opacityOf = (el) => {
-        if (!opacities.has(el)) opacities.set(el, opacityOf(el.parentElement) * Number(getComputedStyle(el).opacity));
-        return opacities.get(el);
-    };
-    return (el) => opacityOf(el) < FAINT;
-}
-
-/** The topmost element the player sees at a point, the board's canvas included. Needs withEverythingSolid. */
-function seenAt(point, isFaint) {
-    return document.elementsFromPoint(...point).find((el) => {
-        if (isBoard(el)) return true;
-        // the dark sheet behind the wound area is drawn by the ledgers' box
-        if (el.matches(".ledgers") && el.querySelector(".choosing")) return true;
-        return !el.matches(EMPTY_BOXES) && !isFaint(el);
-    });
-}
 
 /* ---- areas on the screen ------------------------------------------------------------------------- */
 
@@ -111,12 +39,6 @@ function hullOf(points) {
     return [...half(sorted), ...half(sorted.toReversed())];
 }
 
-/** The points of a grid of `step` pixels in a box. */
-function gridIn({ left, top, right, bottom }, step) {
-    const points = [];
-    for (let y = top + step / 2; y < bottom; y += step) for (let x = left + step / 2; x < right; x += step) points.push([x, y]);
-    return points;
-}
 function gridInside(polygon) {
     const box = boxOf(polygon);
     const step = Math.max(3, Math.min(6, (box.bottom - box.top) / 9));
@@ -172,7 +94,9 @@ function figuresOf(board, project) {
     const points = (figure) => (board.toScreen ? pointsOnFlat(board, figure, project) : pointsOnSolid(figure, project));
     const { dragon, dwarves } = board.view;
     const all = [["dragon", board.dragon, dragon], ...board.dwarves.map((figure, i) => [NAMES[i], figure, dwarves[i]])];
-    return all.map(([name, figure, shown]) => ({ name, hex: shown?.pos, points: points(figure) })).filter((f) => f.points.length);
+    const shown = all.filter(([, , state]) => state?.pos).map(([name, figure, state]) => ({ name, hex: state.pos, points: points(figure) }));
+    for (const { name, points } of shown) if (!points.length) throw new Error(`the ${name} stands on the board, but no tap finds him`);
+    return shown;
 }
 
 /** Which share of `points` something covers, and which share each part of the interface: `coverAt` names it, or "". */
@@ -195,12 +119,41 @@ const kindOf = (el) => {
     return nameOf(el);
 };
 
+/**
+ * A test whether a point lies in the shape of `el`: its box as it is turned and scaled on the screen, less its round
+ * corners. What a box around it cuts off is part of the shape.
+ */
+function shapeOf(el) {
+    const turned = new DOMMatrix();
+    for (let at = el; at; at = at.parentElement) {
+        const { transform, rotate, scale } = getComputedStyle(at);
+        const own = new DOMMatrix();
+        if (rotate !== "none") own.rotateSelf(parseFloat(rotate));
+        if (scale !== "none") own.scaleSelf(...scale.split(" ").map(Number));
+        if (transform !== "none") own.multiplySelf(new DOMMatrix(transform));
+        turned.preMultiplySelf(own);
+    }
+    const { a, b, c, d } = turned.inverse();
+    const { left, top, width, height } = el.getBoundingClientRect();
+    const [halfWidth, halfHeight] = [el.offsetWidth / 2, el.offsetHeight / 2];
+    const { borderTopLeftRadius } = getComputedStyle(el);
+    const share = borderTopLeftRadius.endsWith("%") ? (parseFloat(borderTopLeftRadius) / 100) * 2 * Math.min(halfWidth, halfHeight) : parseFloat(borderTopLeftRadius);
+    const radius = Math.min(share || 0, halfWidth, halfHeight);
+    return ([x, y]) => {
+        const [dx, dy] = [x - left - width / 2, y - top - height / 2];
+        const [across, down] = [Math.abs(a * dx + c * dy), Math.abs(b * dx + d * dy)];
+        if (across > halfWidth || down > halfHeight) return false;
+        return Math.hypot(Math.max(0, across - halfWidth + radius), Math.max(0, down - halfHeight + radius)) <= radius || radius === 0;
+    };
+}
+
 /** A button's size, and how much of its shape a tap finds: the free share, and of a card its widest free strip. */
 function measureButton(el) {
     const box = el.getBoundingClientRect();
     const card = el.closest(".hand .card");
     // a card is found by all of its picture, but not by the options that rise from it
     const isIt = (hit) => hit && (el.contains(hit) || (card && el.matches(".card-press") && card.contains(hit) && !hit.closest(".choice")));
+    const isInShape = shapeOf(el);
     const [columns, rows] = [24, 9];
     let free = 0;
     let all = 0;
@@ -210,10 +163,9 @@ function measureButton(el) {
         for (let i = 0; i < columns; i++) {
             const point = [box.left + ((i + 0.5) / columns) * box.width, box.top + ((j + 0.5) / rows) * box.height];
             const isFree = isOnScreen(point) && isIt(document.elementFromPoint(...point));
-            // the corners outside a round button are not covered: they are no part of it
-            all += !isOnScreen(point) || document.elementsFromPoint(...point).some(isIt);
-            run = isFree ? run + 1 : 0;
+            all += isFree || isInShape(point);
             free += isFree;
+            run = isFree ? run + 1 : 0;
             widest = Math.max(widest, run);
         }
     }
@@ -221,12 +173,22 @@ function measureButton(el) {
     return { kind: kindOf(el), name, width: Math.round(box.width), height: Math.round(box.height), free: all ? free / all : 0, strip: Math.round((widest / columns) * box.width) };
 }
 
+/** A test whether hex `hex` takes a tap now. */
+function pickableTest({ view }) {
+    const { whyNot, opened } = window.wyrm;
+    if (whyNot) return (hex) => whyNot({ type: "tap", q: hex[0], r: hex[1] }) === null;
+    if (opened) throw new Error("window.wyrm.whyNot is gone: reach can't tell what takes a tap");
+    // builds up to 1.24: what is lit
+    const lit = new Set([...view.targetHexes, ...view.targetDwarves.map((i) => view.dwarves[i].pos)].map(String));
+    return (hex) => lit.has(String(hex));
+}
+
 /** What `window.reach()` finds in the page as it stands. */
 window.reach = () => {
     const board = window.wyrmBoard;
     const project = projection(board);
-    // builds up to 1.24 don't say what takes a tap
-    const isPickable = (hex) => !!hex && window.wyrm.whyNot?.({ type: "tap", q: hex[0], r: hex[1] }) === null;
+    const takesTap = pickableTest(board);
+    const isPickable = (hex) => !!hex && takesTap(hex);
     const isFaint = faintTest();
 
     const hexes = ALL_HEXES.map(([q, r]) => {
@@ -251,19 +213,13 @@ window.reach = () => {
             const el = seenAt(point, isFaint);
             return isBoard(el) ? "" : nameOf(el);
         };
-        const freeShare = (el) => {
-            const points = gridIn(el.getBoundingClientRect(), 4);
-            const isFree = (point) => {
-                const top = isOnScreen(point) && seenAt(point, isFaint);
-                return top && (el.contains(top) || top.contains(el));
-            };
-            return points.filter(isFree).length / points.length;
-        };
+        const freeShares = (selector) => [...document.querySelectorAll(selector)].filter(isUsable).map((el) => seenShare(el, isFaint));
         return {
             eyes: places.map(({ points }) => coverOf(points, coverAt)),
-            readouts: Object.entries(READOUTS).flatMap(([name, selector]) => {
-                const shown = [...document.querySelectorAll(selector)].filter(isUsable);
-                return shown.length ? [{ name, free: Math.min(...shown.map(freeShare)) }] : [];
+            // null: it is not there at all
+            readouts: Object.entries(READOUTS).map(([name, selector]) => {
+                const shares = freeShares(selector);
+                return { name, free: shares.length ? Math.min(...shares) : null };
             }),
         };
     });

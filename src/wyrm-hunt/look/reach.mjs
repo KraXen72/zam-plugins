@@ -4,14 +4,9 @@
 // A hex counts as covered from 2% of its area on. It is told apart who takes a tap there, and what the player sees
 // there: a part of the interface can hide a hex and still let taps through. reach.json has it for every single hex,
 // figure and button.
-import { build } from "esbuild";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { DRAGON, DWARVES } from "../jig.mjs";
 import { faultsIn, reportFaults } from "./faults.mjs";
-import { SIDE_NAME, boards, eachMoment, momentsOf, sizes } from "./screens.mjs";
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { SIDE_NAME, boards, eachMoment, momentsOf, pageScript, sizes } from "./screens.mjs";
 
 /** From this share on a hex counts as covered. */
 const COVERED = 0.02;
@@ -34,25 +29,35 @@ const covers = ({ by }) =>
         .map(([name, share]) => `${name} ${percent(share)}`)
         .join(", ");
 
+/** The readouts that need not be there in a moment: before the first turn, and once the game is over. */
+const EVERY_READOUT = ["the timer's number", "the timer's hourglass", "the action orbs", "the hand count", "the deck's count"];
+const ABSENT = { hands: ["the action orbs", "the hand count"], placing: ["the action orbs", "the hand count"], "dragon-wins": EVERY_READOUT, "dwarves-win": EVERY_READOUT };
+
 /** What is wrong in one moment, as faults (see faults.mjs). */
-function faultsOf(at, { hexes, figures, buttons, readouts, smallestHex }) {
+function faultsOf(at, moment, { hexes, figures, buttons, readouts, smallestHex }) {
     const faults = [];
-    const fault = (what, detail, kind) => faults.push({ at, what, detail, kind });
+    const fault = (what, detail, amount, kind) => faults.push({ at, what, detail, amount, kind });
+    /** Which share of a finger's width is missing. */
+    const missing = (...sizes) => (FINGER - Math.min(...sizes)) / FINGER;
     for (const { hex, takesTap, tap, eye, own } of hexes) {
-        if (isCovered(tap)) fault(`hex ${hex} can't be tapped everywhere`, covers(tap), "a hex can't be tapped everywhere");
-        else if (isCovered(eye)) fault(`hex ${hex} is hidden`, covers(eye), "a hex is hidden");
-        if (takesTap && !isCovered(tap) && own < OWN) fault(`a tap on target ${hex} mostly picks something else`, percent(own), "a tap on a target picks something else");
+        if (isCovered(tap)) fault(`hex ${hex} can't be tapped everywhere`, covers(tap), tap.share, "a hex can't be tapped everywhere");
+        else if (isCovered(eye)) fault(`hex ${hex} is hidden`, covers(eye), eye.share, "a hex is hidden");
+        if (takesTap && !isCovered(tap) && own < OWN) fault(`a tap on target ${hex} mostly picks something else`, percent(own), 1 - own, "a tap on a target picks something else");
     }
-    if (Math.min(...smallestHex) < FINGER) fault(`a hex is smaller than ${FINGER} px`, smallestHex.map(Math.round).join("x"));
-    for (const { name, takesTap, tap } of figures) if (takesTap && tap.share > COVERED_FIGURE) fault(`the ${name} can't be tapped everywhere`, covers(tap));
+    if (missing(...smallestHex) > 0) fault(`a hex is smaller than ${FINGER} px`, smallestHex.map(Math.round).join("x"), missing(...smallestHex));
+    for (const { name, takesTap, tap } of figures) if (takesTap && tap.share > COVERED_FIGURE) fault(`the ${name} can't be tapped everywhere`, covers(tap), tap.share);
     // the cards of a hand lie over each other on purpose
     for (const { kind, name, width, height, free } of buttons.filter((b) => b.kind !== "card")) {
         // the texts of the others change with the game: how many cards are left, the last move
         const which = NAMED.has(kind) ? `${kind} "${name}"` : kind;
-        if (Math.min(width, height) < FINGER) fault(`${which} is smaller than ${FINGER} px`, `${width}x${height}`, `${kind} smaller than ${FINGER} px`);
-        if (free < FREE) fault(`${which} is not free`, percent(free), `${kind} not free`);
+        if (missing(width, height) > 0) fault(`${which} is smaller than ${FINGER} px`, `${width}x${height}`, missing(width, height), `${kind} smaller than ${FINGER} px`);
+        if (free < FREE) fault(`${which} is not free`, percent(free), 1 - free, `${kind} not free`);
     }
-    for (const { name, free } of readouts) if (free < FREE) fault(`${name} can't be seen`, percent(free));
+    for (const { name, free } of readouts) {
+        if (free === null) {
+            if (!ABSENT[moment]?.includes(name)) fault(`${name} is missing`, "");
+        } else if (free < FREE) fault(`${name} can't be seen`, percent(free), 1 - free);
+    }
     return faults;
 }
 
@@ -90,13 +95,13 @@ function printSizes(board, found) {
 
 export async function reach(browser, out, base) {
     const known = faultsIn(base, "reach");
-    const script = await build({ entryPoints: [join(here, "reach-page.js")], bundle: true, write: false, format: "iife", minify: true });
+    const script = await pageScript("reach-page.js");
     const found = {};
-    const faults = await eachMoment(browser, async (page, { at, onFault }) => {
-        if (!(await page.evaluate(() => !!window.reach))) await page.addScriptTag({ content: script.outputFiles[0].text });
+    const visit = async (page, { at, moment, onFault }) => {
         found[at] = await page.evaluate(() => window.reach());
-        faultsOf(at, found[at]).forEach(onFault);
-    });
+        faultsOf(at, moment, found[at]).forEach(onFault);
+    };
+    const faults = await eachMoment(browser, visit, script);
     for (const board of boards()) {
         printCoverage(board, found);
         printSizes(board, found);
