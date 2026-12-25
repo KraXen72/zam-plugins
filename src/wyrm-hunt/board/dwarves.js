@@ -768,7 +768,7 @@ export const dwarfMethods = {
         // what is due happens first: he may be doing something else then
         d.states.tick(dt);
         const { current, doing } = d.states;
-        if (current === "run") this.runDwarf(d, doing);
+        if (current === "run") this.runDwarf(d, i, doing);
         // celebrating: walk in towards the other survivors
         else if (current === "meet") d.figure.position.lerpVectors(doing.from, doing.to, smooth(doing.t / doing.walk));
         this.turnDwarf(d, i, dt);
@@ -840,17 +840,12 @@ export const dwarfMethods = {
             this.dwarfReels(i, DWARF_BLOWS.stops, from);
             this.impact("stops", this.besideBase(d, ahead), ahead);
         };
-        const events = [
-            // he comes to a stand as he arrives, unless he goes on to step round to the dragon
-            { at: length - RUN_STOPS, run: () => this.stepsRound(d, to) || this.idleDwarf(i) },
-            { at: length, run: arrives },
-        ];
-        if (this.dwarfActs(i, "run", "Running_A", { length, events, from, to, distance, back: ahead.clone().negate(), step: -1 }, { loop: true, fade: 0.15 })) d.yaw = yawTowards(from, to);
+        if (this.dwarfActs(i, "run", "Running_A", { length, events: [{ at: length, run: arrives }], from, to, distance, back: ahead.clone().negate(), step: -1 }, { loop: true, fade: 0.15 })) d.yaw = yawTowards(from, to);
         return length;
     },
 
     /** One frame of a run: he gathers speed, runs and slows down, his feet keeping pace with the ground. */
-    runDwarf(d, run) {
+    runDwarf(d, i, run) {
         const { from, to, distance, back, t, length } = run;
         const { travelled, speed } = strideAt(t / length, RUN_EASE);
         d.figure.position.lerpVectors(from, to, travelled);
@@ -859,6 +854,8 @@ export const dwarfMethods = {
         if (step !== run.step) this.impact("runs", this.besideBase(d, back), back);
         run.step = step;
         d.actions.Running_A.timeScale = Math.max(0.6, (speed * distance) / length / RUN_PACE);
+        // he comes to a stand as he arrives, unless he goes on to step round to the dragon, which may be on its way too
+        if (length - t < RUN_STOPS && !this.stepsRound(d, to)) this.idleDwarf(i);
     },
 
     /** Turns dwarf i towards where he runs, or to the dragon; far round, he steps. */

@@ -5,7 +5,8 @@
 //   idle     standing and breathing (turn)
 //   turn     stepping round to face the dragon (finished: idle)
 //
-// The others are acts. These begin as long as he stands on his feet, whatever he does there:
+// The others are acts. These begin as long as he stands on his feet, whatever he does there (idle, turn, shoot,
+// cast, guard or shoved):
 //
 //   run      running to another hex (finished: idle)
 //   ready    his weapon drawn back, waiting for the dragon's answer (strike)
