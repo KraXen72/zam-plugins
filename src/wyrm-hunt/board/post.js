@@ -93,9 +93,31 @@ class SmallBloom extends BloomEffect {
         this.uniforms.get("map").value = this.mipmapBlurPass.texture;
     }
 
+    get buffers() {
+        const { downsamplingMipmaps, upsamplingMipmaps } = this.mipmapBlurPass;
+        return [...downsamplingMipmaps, ...upsamplingMipmaps];
+    }
+
     setSize(width, height) {
         // its largest buffer is half as large as this
         this.mipmapBlurPass.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+    }
+}
+
+/** Draws the scene. A phone's graphics card works on the picture piece by piece, and need not store how deep each of them was: nothing asks for it after this. */
+class ScenePass extends RenderPass {
+    render(renderer, ...buffers) {
+        super.render(renderer, ...buffers);
+        const gl = renderer.getContext();
+        if (renderer.getRenderTarget()) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+    }
+}
+
+/** Has `buffers` keep their light in four bytes for each pixel instead of eight, without alpha: half as much to write and read, which counts on a phone. */
+function packLight(buffers) {
+    for (const { texture } of buffers) {
+        texture.format = THREE.RGBFormat;
+        texture.type = THREE.UnsignedInt101111Type;
     }
 }
 
@@ -103,20 +125,22 @@ export const postMethods = {
     /** Bloom makes fire and eyes glow, and a vignette pulls the eye to the board. */
     addPostprocessing() {
         const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
-        composer.addPass(new RenderPass(this.scene, this.camera));
+        composer.addPass(new ScenePass(this.scene, this.camera));
         // FXAA smooths edges at about a third of SMAA's cost on integrated graphics. It comes
         // first in the one pass that does all effects: a pass of its own would write and read
         // the whole screen once more, which cost a 120 Hz laptop screen a sixth of its frame.
         this.fxaa = new SwitchedFxaa();
+        const bloom = new SmallBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, levels: 4 });
         composer.addPass(
             new EffectPass(
                 this.camera,
                 this.fxaa,
-                new SmallBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, levels: 4 }),
+                bloom,
                 new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
                 new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
             ),
         );
+        if (this.renderer.extensions.has("EXT_color_buffer_float")) packLight([composer.inputBuffer, composer.outputBuffer, ...bloom.buffers]);
         this.composer = composer;
         this.useFxaa();
     },
