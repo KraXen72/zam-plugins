@@ -6,6 +6,8 @@ const ANSWER = ".notice, [data-answer]";
 /** An answer smaller than this, in px, or of which less than this share shows, can't be read: it is meant for screen readers, or lies under something. */
 const LEAST_SIZE = 8;
 const LEAST_SEEN = 0.5;
+/** So many frames an answer gets to appear. */
+const FRAMES = 30;
 /** By so many px an answer may run off the screen: its padding, not its text. */
 const EDGE = 8;
 
@@ -44,8 +46,11 @@ function canBeRead(el, isFaint) {
     return seenShare(el, isFaint) >= LEAST_SEEN;
 }
 
-/** What the game has said since forgetAnswers(): its text, and how far from the point `at` (null: anywhere) it stands. */
-window.takeAnswers = (at) => {
+/** What the game has said since forgetAnswers(), once it has had `within` ms and enough frames for it: its text, and how far from the point `at` (null: anywhere) it stands. */
+window.takeAnswers = async (at, within) => {
+    // a busy computer draws few frames, and a warning fades in over some of them
+    const start = performance.now();
+    for (let frames = 0; frames < FRAMES || performance.now() - start < within; frames++) await new Promise(requestAnimationFrame);
     const isFaint = faintTest();
     const readable = withEverythingSolid(() => [...answers].filter((el) => canBeRead(el, isFaint)));
     const distances = readable.map((el) => {

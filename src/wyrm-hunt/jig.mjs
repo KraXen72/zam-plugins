@@ -155,14 +155,11 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
     if (afresh) {
         // nothing of the scene before is left: neither its cards, nor its result, nor what moves on the board
         window.dealt ??= g.state.decks.map((deck, i) => deck.concat(g.state.hands[i]));
-        g.state.decks = window.dealt;
-        if (w.opened) {
-            const game = w.opened();
-            clearTimeout(game.resultTimer);
-            game.result = null;
-        }
-        // builds up to 1.24
-        else w.view.endFor = null;
+        // back before the first turn, where nothing has been picked: the turn machine keeps a placement as long as it is under way
+        g.state = Object.assign(structuredClone(g.state), { decks: window.dealt, phase: "hands", winner: -1, pending: null, needDiscard: 0 });
+        w.refresh();
+        // builds up to 1.24 show the result of a game only once
+        if (w.view) w.view.endFor = null;
         window.wyrmBoard.resetEnding();
         // the last warning goes at once instead of after its few seconds
         for (const el of document.querySelectorAll(".notice")) for (const animation of el.getAnimations()) animation.finish();
