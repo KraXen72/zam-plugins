@@ -137,7 +137,7 @@ function detailTexture() {
     details.magFilter = THREE.LinearFilter;
     details.minFilter = THREE.LinearMipmapLinearFilter;
     details.generateMipmaps = true;
-    details.anisotropy = 4;
+    details.anisotropy = 2;
     details.needsUpdate = true;
     return details;
 }
