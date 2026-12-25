@@ -42,6 +42,8 @@ function follow(canDrag = true) {
 const finger = (clientX, clientY, more) => ({ pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, buttons: 1, clientX, clientY, ...more });
 const mouse = (clientX, clientY, more) => finger(clientX, clientY, { pointerType: "mouse", ...more });
 const second = (clientX, clientY, more) => finger(clientX, clientY, { pointerId: 2, isPrimary: false, ...more });
+const MOUSE_MENU = { pointerType: "mouse" };
+const FINGER_MENU = { pointerType: "touch" };
 const isTap = () => press.isTap({ detail: 1 });
 
 beforeEach(() => {
@@ -108,7 +110,7 @@ describe("a finger on the wheel", () => {
 describe("a finger that stays", () => {
     it("opens the card's details, and means nothing more until it lifts", () => {
         press.down(finger(100, 500), WHEEL);
-        press.move(finger(105, 496));
+        press.move(finger(106, 494));
         vi.advanceTimersByTime(449);
         expect(heard).toEqual([]);
         vi.advanceTimersByTime(1);
@@ -121,7 +123,7 @@ describe("a finger that stays", () => {
 
     it("does not after it has moved, lifted, or lost its card", () => {
         press.down(finger(100, 500), { ...WHEEL, canDrag: false });
-        press.move(finger(100, 491));
+        press.move(finger(100, 489));
         press.move(finger(100, 500));
         vi.advanceTimersByTime(2000);
         press.up(finger(100, 500));
@@ -244,32 +246,52 @@ describe("dragging a card", () => {
 
 describe("asking for a menu", () => {
     it("opens the details of a card under the mouse, pressed or not", () => {
-        expect(press.menu()).toBe("details");
+        expect(press.menu(MOUSE_MENU)).toBe("details");
         press.down(mouse(100, 500, { button: 2, buttons: 2 }), FAN);
-        expect(press.menu()).toBe("details");
+        expect(press.menu(MOUSE_MENU)).toBe("details");
         press.up(mouse(100, 500));
 
         press.down(mouse(100, 500), FAN);
-        expect(press.menu()).toBe("details");
+        expect(press.menu(MOUSE_MENU)).toBe("details");
         press.move(mouse(100, 300));
         expect(heard).toEqual([]);
     });
 
-    it("only ends a drag", () => {
+    it("only ends a drag or a turn of the wheel", () => {
         press.down(mouse(100, 500), FAN);
         press.move(mouse(100, 300));
-        expect(press.menu()).toBe("end");
+        expect(press.menu(MOUSE_MENU)).toBe("none");
         expect(heard.at(-1)).toEqual(["dragCancel", 7]);
+        press.up(mouse(100, 300));
+
+        press.down(mouse(100, 500), WHEEL);
+        press.move(mouse(130, 500));
+        expect(press.menu(MOUSE_MENU)).toBe("none");
+        expect(heard.at(-1)).toEqual(["turnEnd", false]);
+        expect(pressState()).toBe("spent");
     });
 
     it("is left to the hold when a held finger raises it", () => {
         press.down(finger(100, 500), WHEEL);
-        expect(press.menu()).toBe("");
+        expect(press.menu(FINGER_MENU)).toBe("");
         vi.advanceTimersByTime(450);
-        expect(press.menu()).toBe("");
+        expect(press.menu(FINGER_MENU)).toBe("");
         press.up(finger(100, 500));
-        expect(press.menu()).toBe("");
+        // some browsers don't say what raised it
+        expect(press.menu({})).toBe("");
         expect(heard).toEqual([["hold", 7]]);
+        // the menu key, after a finger
+        expect(press.menu(MOUSE_MENU)).toBe("details");
+    });
+
+    it("does not end what a finger does that slipped a little and rests", () => {
+        for (const [x, y, state] of [[109, 500, "turning"], [100, 487, "dragging"]]) {
+            press.down(finger(100, 500), WHEEL);
+            press.move(finger(x, y));
+            expect(press.menu(FINGER_MENU)).toBe("none");
+            expect(pressState()).toBe(state);
+            press.up(finger(x, y));
+        }
     });
 });
 
@@ -335,7 +357,7 @@ describe("random fingers", () => {
                     press.move({ ...e, buttons: old ? 1 : 0 });
                     if (old) down.set(id, e);
                 } else if (act === "wait") vi.advanceTimersByTime(oneOf([50, 300, 500]));
-                else if (act === "menu" || act === "interrupt") press[act]();
+                else if (act === "menu" || act === "interrupt") press[act](e);
                 else {
                     isUp = act === "up";
                     if (act === "unseen") press.move({ ...e, buttons: 0 });

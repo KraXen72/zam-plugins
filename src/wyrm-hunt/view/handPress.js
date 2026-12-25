@@ -129,9 +129,9 @@ export function setupHandPress(hand) {
         pointerup: press.up,
         pointercancel: press.gone,
         contextmenu(e) {
-            const wish = press.menu();
+            const wish = press.menu(e);
             const card = cardAt(e);
-            if (wish === "end") swallow(e);
+            if (wish === "none") swallow(e);
             if (!card) return;
             e.preventDefault();
             if (wish === "details") showCardDetail(Number(card.dataset.id));

@@ -26,7 +26,7 @@ import { picks } from "./turn.js";
 
 const TURN_AFTER = 8; // px a finger goes sideways before the wheel turns with it
 const DRAG_AFTER = 12; // px before a press takes the card along: a click may slip a little
-const HELD_WITHIN = TURN_AFTER; // px a finger may drift and still hold the card
+const HELD_WITHIN = 10; // px a finger may drift and still hold the card
 const HOLD_MS = 450;
 
 /**
@@ -58,9 +58,12 @@ const land = (ctx, { id, pointer }) => ({ ...ctx, fingers: [...ctx.fingers, { id
 const lift = reduce((ctx, { id }) => ({ ...ctx, fingers: ctx.fingers.filter((finger) => finger.id !== id) }));
 const begin = reduce((ctx, ev) => ({ ...land(ctx, ev), press: ev.press, from: [ev.x, ev.y], at: [ev.x, ev.y], drift: 0, isTap: true }));
 const follow = reduce((ctx, { x, y }) => ({ ...ctx, at: [x, y], drift: Math.max(ctx.drift, Math.hypot(x - ctx.from[0], y - ctx.from[1])) }));
+// a finger that stays raises a menu by itself, sooner or later than the hold: the hold is what counts
+const notByFinger = guard(({ type }) => type !== "touch");
 const noTap = reduce((ctx) => ({ ...ctx, isTap: false }));
 
 const ends = (...types) => types.map((type) => transition(type, "spent", noTap));
+const menu = transition("menu", "spent", notByFinger, noTap);
 const second = transition("down", "spent", reduce(land), noTap);
 const gone = transition("gone", "idle", guard(isLast), lift, noTap);
 const up = transition("up", "idle", guard(isLast), lift);
@@ -77,12 +80,11 @@ const machine = createMachine(
             transition("move", "dragging", guard(isDown), guard(means("drag")), follow, noTap),
             transition("move", "pressed", guard(isDown), follow),
             transition("hold", "held", guard(({ drift }) => drift < HELD_WITHIN), noTap),
-            // a held finger raises a menu too, sooner or later than the hold: the hold is what counts
-            transition("menu", "spent", guard(({ type }) => type !== "touch"), noTap),
+            menu,
             ...ends("interrupt"),
         ),
-        turning: state(up, gone, second, transition("move", "turning", guard(isDown), follow), ...ends("menu", "interrupt")),
-        dragging: state(up, gone, second, transition("move", "dragging", guard(isDown), follow), ...ends("menu", "interrupt", "refuse")),
+        turning: state(up, gone, second, transition("move", "turning", guard(isDown), follow), menu, ...ends("interrupt")),
+        dragging: state(up, gone, second, transition("move", "dragging", guard(isDown), follow), menu, ...ends("interrupt", "refuse")),
         held: state(up, gone, second),
         spent: state(
             transition("down", "spent", reduce(land)),
@@ -167,12 +169,16 @@ export function followPresses(on) {
         up: (e) => send(at("up", e)),
         gone: (e) => send(at("gone", e)),
         interrupt: () => send({ type: "interrupt" }),
-        /** The player asks for a menu. Returns "end" when it only ends what the press was doing, "details" when it asks for the card's details, else "". */
-        menu() {
+        /**
+         * The player asks for a menu. Returns "none" while a card or the wheel moves, where no menu may open, "details"
+         * when it asks for the details of the card it is on, else "".
+         */
+        menu(e) {
             const before = pressState();
-            const isFinger = service.context.type === "touch";
             send({ type: "menu" });
-            if (before === "turning" || before === "dragging") return "end";
+            if (before === "turning" || before === "dragging") return "none";
+            // some browsers don't say where a menu comes from: then it is from the last pointer
+            const isFinger = (e.pointerType || service.context.type) === "touch";
             return isFinger || before === "held" ? "" : "details";
         },
         /** Whether a click on a card is a tap, and not the end of a press that meant something else. A key press is one always. */
