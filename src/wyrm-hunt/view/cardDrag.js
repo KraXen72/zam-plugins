@@ -4,7 +4,7 @@
 import { hoverHex, worldHex } from "../ui/board-view.js";
 import { dropCard, takeCard } from "../ui/choices.js";
 import { picksOfDrop, trackDrag } from "../ui/drag.js";
-import { ui } from "../ui/state.js";
+import { opened } from "../ui/open-game.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { arrowOutline } from "./aimArrow.js";
 import { cardTop, cardWidth, isWheel, releaseWheel } from "./handLayout.js";
@@ -80,7 +80,7 @@ export function setupCardDrag(hand) {
         },
         cancel() {
             end();
-            if (ui.dragged !== -1) dropCard(null);
+            if (opened().dragged !== -1) dropCard(null);
             else hoverHex(null);
         },
     });
@@ -116,11 +116,10 @@ export function setupCardDrag(hand) {
     window.addEventListener("blur", drag.interrupt);
     return {
         check() {
-            if (dragged && ui.dragged === -1) drag.interrupt();
+            if (dragged && opened().dragged === -1) drag.interrupt();
         },
         stop() {
             end();
-            ui.dragged = -1;
             hand.removeEventListener("pointerdown", press);
             hand.removeEventListener("dragstart", keepPicture);
             hand.removeEventListener("click", click, capture);

@@ -7,7 +7,8 @@ import { refreshView, showLobbyNote } from "../view/store.js";
 import { nameOf } from "./members.js";
 import { sendGameEvent } from "./moves.js";
 import { mergeRematches, seatOf } from "./room.js";
-import { closeGame } from "./screens.js";
+import { awaited, isOpen, opened } from "./open-game.js";
+import { closeDeleted } from "./screens.js";
 import {
     CAP_REDACT,
     deleted,
@@ -16,7 +17,6 @@ import {
     me,
     newEventGame,
     seenEvents,
-    view,
 } from "./state.js";
 
 // the game's id: a v2 genesis event id ("$...") or a v1 random id
@@ -81,12 +81,11 @@ export function ingestRedaction(ev) {
             ? seatOf(g, me) !== -1
             : (gameEvents.get(gid) || []).some((e) => e.sender === me));
     const group = deleteGroup(gid);
-    const shown = view.gid;
+    const wasWanted = group.some((id) => isOpen(id) || awaited()?.gid === id);
     group.forEach(dropGame);
-    if (shown && group.indexOf(shown) !== -1) {
-        closeGame();
-        showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
-    } else if (!view.gid) refreshView();
+    group.forEach(closeDeleted);
+    if (wasWanted) showLobbyNote(nameOf(ev.sender) + " deleted that game.", false);
+    if (!opened()) refreshView();
     if (wasMine && ZamWidget.hasCapability(CAP_REDACT))
         group.forEach((id) => redactMine(id, false).catch(() => {}));
 }

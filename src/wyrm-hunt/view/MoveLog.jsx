@@ -4,8 +4,9 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { movesSince } from "../ui/log.js";
 import { nameOf } from "../ui/members.js";
 import { isDone, seatOf } from "../ui/room.js";
+import { opened } from "../ui/open-game.js";
 import { curGame } from "../ui/screens.js";
-import { me, view } from "../ui/state.js";
+import { me } from "../ui/state.js";
 import { useDialog } from "./dialog.js";
 import { Token, Wax, torn } from "./parts.jsx";
 import { refreshView, watch } from "./store.js";
@@ -106,16 +107,17 @@ export function SinceYouLeft() {
         () => {
             watch();
             const g = curGame();
-            if (!g || view.since === null || isDone(g)) return null;
+            const { since } = opened();
+            if (since === null || isDone(g)) return null;
             const slot = seatOf(g, me);
-            const moves = movesSince(g.log, view.since, slot);
+            const moves = movesSince(g.log, since, slot);
             return moves.length ? { moves, slot } : null;
         },
         undefined,
         { equals: false },
     );
     const dismiss = () => {
-        view.since = curGame().n;
+        opened().since = curGame().n;
         refreshView();
     };
     return (

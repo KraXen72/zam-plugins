@@ -14,10 +14,11 @@ import { tideOf } from "../board/tide.js";
 import { $ } from "./dom.js";
 import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
+import { opened } from "./open-game.js";
 import { curGame, refresh } from "./screens.js";
 import { dropTargets } from "./drag.js";
 import { shakeEnabled } from "./shake.js";
-import { DWARF_COLOUR, DWARF_LETTER, ui, view } from "./state.js";
+import { DWARF_COLOUR, DWARF_LETTER, ui } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
 
 /**
@@ -67,10 +68,10 @@ export function startBoard() {
             resize();
             // ?perf exposes the board for profiling from the console
             if (new URLSearchParams(location.search).has("perf")) window.wyrmBoard = ui.board3d;
-            if (view.gid) refresh();
+            if (opened()) refresh();
             // a frame of the valley stays behind the lobby, then the loop rests until a game opens
             // (unless a game has opened in the meantime)
-            else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(!!view.gid)));
+            else requestAnimationFrame(() => requestAnimationFrame(() => ui.board3d.setActive(!!opened())));
             // the board's first frame is behind the loading screen by then
             nextPaint().then(finishLoading);
         })
@@ -80,7 +81,7 @@ export function startBoard() {
             finishLoading();
         });
 }
-/* ---- the keyboard's cursor on the board: view.hover, moved between the hexes that take a pick ---- */
+/* ---- the keyboard's cursor on the board: `hover` of the open game, moved between the hexes that take a pick ---- */
 
 /** Lets the board take the keyboard focus while it has something to pick. */
 export function syncBoardKeys() {
@@ -111,14 +112,14 @@ const pickableCells = () => {
 
 /** The hex the cursor is on, when it takes a pick. */
 export function cursorHex() {
-    return pickableCells().find(([q, r]) => hk(q, r) === view.hover) || null;
+    return pickableCells().find(([q, r]) => hk(q, r) === opened().hover) || null;
 }
 
 /** Puts the cursor on a hex that takes a pick: where it is, else the one nearest to it on screen. */
 export function placeCursor() {
     const cells = pickableCells();
     if (!cells.length) return;
-    const last = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || [0, 0];
+    const last = ALL_HEXES.find(([q, r]) => hk(q, r) === opened().hover) || [0, 0];
     const [x, y] = ui.board3d.screenOf(last[0], last[1]);
     const distance = ([q, r]) => {
         const at = ui.board3d.screenOf(q, r);
@@ -148,7 +149,7 @@ export function stepCursor(dx, dy) {
 let announcer = null;
 /** Highlights hex (q, r) and reads it out. */
 function setCursor([q, r]) {
-    view.hover = hk(q, r);
+    opened().hover = hk(q, r);
     draw();
     if (!announcer) {
         announcer = document.createElement("div");
@@ -174,9 +175,10 @@ function occupantOf(q, r) {
 
 /** Lights hex `h` ([q, r], or null for none) as the one under the pointer. */
 export function hoverHex(h) {
+    const open = opened();
     const key = h ? hk(h[0], h[1]) : -1;
-    if (key === view.hover) return;
-    view.hover = key;
+    if (!open || key === open.hover) return;
+    open.hover = key;
     draw();
 }
 /** The on-board hex under a pointer, or null. */
@@ -208,9 +210,10 @@ export function draw() {
         return;
     }
     const sel = picks();
-    const T = ui.dragged === -1 ? targetsNow() : dropTargets(sel, view.hover);
+    const { hover, handHover, dragged } = opened();
+    const T = dragged === -1 ? targetsNow() : dropTargets(sel, hover);
     // a hovered card, before any is picked, faintly lights what it could reach
-    const reach = ui.handHover !== -1 ? cardReach(ui.handHover) : null;
+    const reach = handHover !== -1 ? cardReach(handHover) : null;
     // while placing, the dwarves stand where the player has put them so far
     const setup = turnState() === "placing";
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
@@ -242,7 +245,7 @@ export function draw() {
         reachDwarves: reach ? Array.from(reach.dwarves) : [],
         pickedDwarves: sel.picks,
         threats: threatsOf(st, sel),
-        hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
+        hover: ALL_HEXES.find(([q, r]) => hk(q, r) === hover) || null,
         ...tideOf(st),
     });
 }
@@ -263,6 +266,6 @@ function movePreview(i, T, sel) {
 }
 /** The hovered hex, when it is one of the current targets. */
 function hoveredTarget(T) {
-    const h = ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover);
+    const h = ALL_HEXES.find(([q, r]) => hk(q, r) === opened().hover);
     return h && T.hexes.has(hk(h[0], h[1])) ? h : null;
 }

@@ -2,14 +2,14 @@ import "./room-stubs.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalActions, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { flash } from "../view/store.js";
+import { reportFailure } from "../view/store.js";
 import { lastRecorded } from "./early.js";
 import { queueMove, sendingTrouble, sendWaiting } from "./outbox.js";
 import { ingest, playOwnMove, takeDirectMove } from "./room.js";
 import { EVENT_TYPE, games, me, seenEvents } from "./state.js";
 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
-vi.mock("../view/store.js", () => ({ flash: vi.fn(), refreshView() {} }));
+vi.mock("../view/store.js", () => ({ reportFailure: vi.fn(), refreshView() {} }));
 vi.mock("./screens.js", () => ({ refresh() {} }));
 
 const OPPONENT = "@ben:x";
@@ -42,7 +42,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     games.clear();
     seenEvents.clear();
-    flash.mockClear();
+    reportFailure.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -86,7 +86,7 @@ describe("the outbox", () => {
         await seconds(120);
         expect(g.state).toBe(state);
         expect([g.n, g.outbox.length]).toEqual([1, 0]);
-        expect(flash).toHaveBeenCalledOnce();
+        expect(reportFailure).toHaveBeenCalledOnce();
     });
 
     it("holds the answer to a move that came from device to device until the room has that move", async () => {

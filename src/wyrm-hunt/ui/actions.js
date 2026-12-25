@@ -1,25 +1,34 @@
 // What the interface's buttons do outside of picking a play: starting, joining, resigning,
 // deleting and replaying games. Taps that pick a play live in choices.js.
 import { ZamGames } from "../zam-games.js";
-import { flash, hideEnding, refreshView, showLobbyNote } from "../view/store.js";
+import { flash, refreshView, reportFailure, showLobbyNote } from "../view/store.js";
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
 import { joinGame, newGame, sendGameEvent } from "./moves.js";
+import { opened, stopWaiting, waitFor } from "./open-game.js";
 import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { ingest, mergeRematches, seatOf } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
-import { EVENT_TYPE, games, me, view } from "./state.js";
+import { EVENT_TYPE, games, me } from "./state.js";
 
 /** Starts a game against the computer on this device. */
 export function startPractice(side, level) {
     openGame(newPractice(side, level));
 }
 
+/** Opens the room game that `making` posts (see newGame), if the player still waits for it by then. */
+async function openWhenMade(making) {
+    const wish = waitFor();
+    const gid = await making;
+    if (gid) openGame(gid, wish);
+    // the room did not take it
+    else stopWaiting(wish);
+}
+
 /** Challenges the room: posts a new game for anyone to join, and opens it. */
-export async function startRoomGame(side) {
-    const gid = await newGame(null, null, side);
-    if (gid) openGame(gid);
+export function startRoomGame(side) {
+    return openWhenMade(newGame(null, null, side));
 }
 
 export async function joinOpenGame() {
@@ -28,32 +37,32 @@ export async function joinOpenGame() {
     try {
         await joinGame(g);
     } catch (e) {
-        flash("You couldn't join the game. Check your connection and try again.");
+        reportFailure(g.gid, "You couldn't join the game. Check your connection and try again.");
     }
 }
 
 /**
- * A button that needs a second tap within three seconds (resign, delete): the first tap
- * arms it, the second does the thing.
+ * A button that needs a second tap within three seconds ("resign", "delete"): the first tap
+ * arms it, the second does the thing. Returns whether this was the second.
  */
-function armed(key) {
-    if (view[key]) {
-        view[key] = false;
-        refreshView();
-        return true;
+function armed(button) {
+    const open = opened();
+    clearTimeout(open.armTimer);
+    const isSecond = open.armed === button;
+    open.armed = isSecond ? null : button;
+    if (!isSecond) {
+        open.armTimer = setTimeout(() => {
+            open.armed = null;
+            refreshView();
+        }, 3000);
     }
-    view[key] = true;
     refreshView();
-    setTimeout(() => {
-        view[key] = false;
-        refreshView();
-    }, 3000);
-    return false;
+    return isSecond;
 }
 
 export async function resign() {
     const g = curGame();
-    if (!g || !armed("resignArmed")) return;
+    if (!g || !armed("resign")) return;
     if (g.local) {
         clearTimeout(g.botTimer);
         g.resignedBy = seatOf(g, me);
@@ -74,7 +83,7 @@ export async function resign() {
         ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
         refresh();
     } catch (e) {
-        flash("Your resignation wasn't sent. Check your connection and try again.");
+        reportFailure(g.gid, "Your resignation wasn't sent. Check your connection and try again.");
     }
 }
 
@@ -98,13 +107,12 @@ export async function rematch(swap) {
         openGame(twin.gid);
         return;
     }
-    const gid = await newGame(other, g.gid, side);
-    if (gid && view.gid === g.gid) openGame(gid);
+    await openWhenMade(newGame(other, g.gid, side));
 }
 
 export async function deleteGame() {
     const g = curGame();
-    if (!g || seatOf(g, me) === -1 || !armed("deleteArmed")) return;
+    if (!g || seatOf(g, me) === -1 || !armed("delete")) return;
     if (g.local) {
         clearTimeout(g.botTimer);
         games.delete(g.gid);
@@ -129,7 +137,6 @@ export async function deleteGame() {
 
 /** Hides the result of a finished game, so the player can look at the board in colour. */
 export function viewBoard() {
-    view.boardViewed = view.gid;
-    hideEnding();
+    opened().result = "away";
     refresh();
 }
