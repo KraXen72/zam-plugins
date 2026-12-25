@@ -130,9 +130,10 @@ function woundHint(st, sel) {
     const wounds = sel.alloc.slice(woundPlan(st, sel.chosen).armorLeft);
     const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
     const open = AREAS.filter((_, a) => !whyNot({ type: "area", a })).map((area) => area.name);
-    const isOne = wounds.length === 1;
-    const where = open.length === 1 ? open[0] : isOne ? "another part" : "a part";
-    return (isOne ? "The wound goes to " : "The wounds go to ") + parts.join(" and ") + ". Tap " + where + " to move " + (isOne ? "it." : "one there.");
+    const [only] = open.length === 1 ? open : [];
+    if (wounds.length === 1) return `The wound goes to ${parts[0]}. Tap ${only || "another part"} to move it.`;
+    // one of the parts is called Move, so nothing is "moved" there
+    return `The wounds go to ${parts.join(" and ")}. Tap ${only || "a part"} to put one ${parts.includes(only) ? "more " : ""}there.`;
 }
 
 /** How to confirm a play the card tap alone completed; a Net has no target on the board. */
