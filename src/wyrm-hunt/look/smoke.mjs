@@ -123,11 +123,8 @@ async function playOpening(page, side) {
 
 async function playMove(page, side, { hand, option, taps, press, act, foeHand, wins, pieces = NEAR, ...situation }) {
     await stageScene(page, { side, hand, foeHand: foeHand || FOE_HAND[side], pieces, ...situation });
-    if (situation.pending) {
-        // the attacker rears up or draws back while it waits for the answer
-        const { k, by, hits } = situation.pending;
-        await page.evaluate((fx) => window.wyrm.playFx(fx), [{ t: "attack", k, by, targets: hits.map((h) => h.target) }]);
-    } else await playedOut(page);
+    // an attack that waits for its answer never plays out
+    if (!situation.pending) await playedOut(page);
     await recordMoves(page);
 
     if (press) for (const selector of press) await click(page, selector);

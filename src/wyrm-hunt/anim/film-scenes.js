@@ -1,6 +1,6 @@
 // The scenes film.mjs records. Each stands the figures on the board (`game`) and then plays
-// `moves`: at `at` seconds, `change` edits the game as the move does and `fx` are the effects
-// the rules report for it (see rules.js), as the game passes them to Board.play. `title` is its
+// `moves`: at `at` seconds, `fx` are the effects the rules report for the move (see rules.js), as the game
+// passes them to Board.play, and `change` edits the game where they don't say it: where the dwarves went. `title` is its
 // caption in the reel (film.mjs reel), which shows it from its first view, or from the view `reel`
 // names; `reel: false` leaves it out.
 
@@ -25,7 +25,7 @@ const GAME = { eye: [0, 8.6, 6.4], at: [0, 0, 0.3] };
 /** Dwarf `i` strikes the dragon and wounds it. */
 const struckBy = (i) => [
     { at: 0.4, fx: [strike([i])] },
-    { at: 1.4, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
+    { at: 1.4, fx: [{ t: "wound", area: 0 }] },
 ];
 /** The dragon breathes along a line of hexes. The `lined` dwarves, nearest to it first, answer with `fx`. */
 const breath = (lined, fx) => [
@@ -56,7 +56,7 @@ export const SCENES = {
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [bite(1)] },
-            { at: 2.0, fx: [{ t: "hit", target: 1, dmg: 2 }], change: (g) => (g.dwarves[1].hp = 1) },
+            { at: 2.0, fx: [{ t: "hit", target: 1, dmg: 2 }] },
         ],
         length: 5,
         views: { side: SIDE, front: FRONT, dwarf: DWARF, game: GAME },
@@ -134,7 +134,7 @@ export const SCENES = {
         title: "Flight",
         reel: "front",
         game: { dragon: { pos: [-2, 1] }, dwarves: [{ pos: [2, -2] }, { pos: [0, 1] }, { pos: [1, 1] }] },
-        moves: [{ at: 0.4, fx: [{ t: "dragon", to: [1, 0], fly: true }], change: (g) => (g.dragon.pos = [1, 0]) }],
+        moves: [{ at: 0.4, fx: [{ t: "dragon", to: [1, 0], fly: true }] }],
         length: 5,
         views: { side: { eye: [0.5, 2.8, 9.4], at: [-0.7, 1.1, 0.4] }, front: { eye: [6.2, 2.4, 4.4], at: [-0.4, 1.1, 0.4] }, game: GAME },
     },
@@ -143,8 +143,8 @@ export const SCENES = {
         reel: "front",
         game: { dragon: { pos: [-1, 0] }, dwarves: [{ pos: [2, -2] }, { pos: [0, 1] }, { pos: [2, -1] }] },
         moves: [
-            { at: 0.4, fx: [{ t: "dragon", to: [0, 0], fly: false }], change: (g) => (g.dragon.pos = [0, 0]) },
-            { at: 2.6, fx: [{ t: "dragon", to: [-2, 1], fly: false }], change: (g) => (g.dragon.pos = [-2, 1]) },
+            { at: 0.4, fx: [{ t: "dragon", to: [0, 0], fly: false }] },
+            { at: 2.6, fx: [{ t: "dragon", to: [-2, 1], fly: false }] },
         ],
         length: 6,
         views: { side: { eye: [-0.4, 2.2, 7.4], at: [-0.8, 0.7, 0] }, front: { eye: [4.6, 2.0, 4.2], at: [-0.7, 0.7, 0] }, game: GAME },
@@ -165,7 +165,7 @@ export const SCENES = {
         game: FACE_OFF,
         moves: [
             { at: 0.4, fx: [strike([1, 2])] },
-            { at: 1.8, fx: [{ t: "wound", area: 0 }, { t: "wound", area: 1 }], change: (g) => (g.dragon.left = 9) },
+            { at: 1.8, fx: [{ t: "wound", area: 0 }, { t: "wound", area: 1 }] },
         ],
         length: 4.5,
         views: { side: SIDE, front: FRONT, dwarf: DWARF, game: GAME },
@@ -197,7 +197,7 @@ export const SCENES = {
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [0, 2] }, { pos: [2, -2] }, { pos: [-2, 0] }] },
         moves: [
             { at: 0.4, fx: [{ t: "attack", k: "crossbow", by: [0], targets: [-1] }] },
-            { at: 1.4, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
+            { at: 1.4, fx: [{ t: "wound", area: 0 }] },
         ],
         length: 3.6,
         views: STRUCK_VIEWS,
@@ -218,7 +218,7 @@ export const SCENES = {
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [0, 2] }, { pos: [-2, 1] }, { pos: [1, 0] }] },
         moves: [
             { at: 0.4, fx: [{ t: "attack", k: "crossbow", by: [0], targets: [-1] }] },
-            { at: 2.0, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
+            { at: 2.0, fx: [{ t: "wound", area: 0 }] },
         ],
         length: 6.6,
         views: { side: { eye: [6.2, 2.0, 1.8], at: [0, 0.7, 1.5] }, dwarf: { eye: [2.3, 1.3, 5.2], at: [0, 0.6, 3.3] }, archer: { eye: [2.1, 1.25, 1.75], at: [-0.1, 0.5, 3.2] } },
@@ -228,8 +228,8 @@ export const SCENES = {
         reel: "front",
         game: FACE_OFF,
         moves: [
-            { at: 0.4, fx: [{ t: "net" }], change: (g) => (g.dragon.netted = true) },
-            { at: 2.8, fx: [{ t: "free" }], change: (g) => (g.dragon.netted = false) },
+            { at: 0.4, fx: [{ t: "net" }] },
+            { at: 2.8, fx: [{ t: "free" }] },
         ],
         length: 6.4,
         views: { side: SIDE, front: { eye: [-1.8, 2.0, 5.6], at: [0.4, 0.75, 0.5] } },
@@ -248,7 +248,7 @@ export const SCENES = {
         game: { dragon: { pos: [0, 0] }, dwarves: [{ pos: [-2, 1] }, { pos: [0, 1], hp: 2 }, { pos: [2, -1] }] },
         moves: [
             { at: 0.4, fx: [bite(1)] },
-            { at: 1.6, fx: [{ t: "hit", target: 1, dmg: 2 }, { t: "dead", target: 1 }], change: (g) => Object.assign(g.dwarves[1], { hp: 0, alive: false }) },
+            { at: 1.6, fx: [{ t: "hit", target: 1, dmg: 2 }, { t: "dead", target: 1 }] },
         ],
         length: 5.4,
         views: { side: SIDE, front: FRONT, dwarf: { eye: [3.4, 1.9, 3.6], at: [0, 0.35, 1.7] } },
@@ -261,7 +261,6 @@ export const SCENES = {
             {
                 at: 1.8,
                 fx: [{ t: "hit", target: 2, dmg: 3 }, { t: "dead", target: 2 }, { t: "hit", target: 0, dmg: 3 }, { t: "dead", target: 0 }],
-                change: (g) => [0, 2].forEach((i) => Object.assign(g.dwarves[i], { hp: 0, alive: false })),
             },
         ],
         length: 5.6,
@@ -272,7 +271,7 @@ export const SCENES = {
         game: { dragon: { pos: [0, 0], left: 1, wounds: [4, 2, 2, 2] }, dwarves: [{ pos: [-2, 1], hp: 1 }, { pos: [0, 1], hp: 2 }, { pos: [-1, 0] }] },
         moves: [
             { at: 0.4, fx: [strike([1, 2])] },
-            { at: 1.6, fx: [{ t: "wound", area: 3 }], winner: DWARVES, reason: "wounds", change: (g) => (g.dragon.left = 0) },
+            { at: 1.6, fx: [{ t: "wound", area: 3 }], winner: DWARVES, reason: "wounds" },
         ],
         length: 10.5,
         views: { front: { eye: [1.8, 3.0, 6.4], at: [0, 0.6, 0.6] }, side: { eye: [6.4, 2.4, 2.2], at: [0, 0.6, 0.7] } },
@@ -312,7 +311,7 @@ export const SCENES = {
         moves: [
             { at: 0.4, fx: [bite(1)] },
             { at: 2.0, fx: [{ t: "hit", target: 1, dmg: 2 }] },
-            { at: 4.6, fx: [{ t: "dragon", to: [-1, 1], fly: true }], change: (g) => (g.dragon.pos = [-1, -1]) },
+            { at: 4.6, fx: [{ t: "dragon", to: [-1, -1], fly: true }] },
             { at: 8.4, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[1].pos = [0, -1]) },
             { at: 9.8, fx: [strike([1])] },
             { at: 11.0, fx: [{ t: "wound", area: 0 }] },

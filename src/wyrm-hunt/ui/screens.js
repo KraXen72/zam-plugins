@@ -5,7 +5,7 @@ import { refreshView } from "../view/store.js";
 import { draw, resize } from "./board-view.js";
 import { picks, syncTurn } from "./turn.js";
 import { storeGet, storeSet } from "./dom.js";
-import { scheduleResult } from "./ending.js";
+import { awaitResult } from "./ending.js";
 import { ZamGames } from "../zam-games.js";
 import { joinGame } from "./moves.js";
 import { gameRecord, opened, openSend } from "./open-game.js";
@@ -37,7 +37,6 @@ function recordOf(g) {
 /** Ends what is still under way for a game that has closed. */
 function leave(record) {
     clearTimeout(record.armTimer);
-    clearTimeout(record.resultTimer);
     Sfx.cancel();
 }
 /** Opens game `gid`; with `wish` (see open-game.js), only if the player still waits for it. */
@@ -96,7 +95,7 @@ export function refresh() {
     if (g) {
         // a drag ends with its pick
         if (picks().card !== opened().dragged) opened().dragged = -1;
-        scheduleResult(g);
+        awaitResult(g);
     }
     refreshView();
     draw();

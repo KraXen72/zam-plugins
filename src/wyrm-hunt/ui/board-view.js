@@ -1,11 +1,9 @@
 // The 3D board in the game screen: starting it, drawing the current game on it, and hex hover previews.
 import {
-    WOUNDS,
     DWARVES,
     onBoard,
     hk,
     ALL_HEXES,
-    totalWounds,
 } from "../rules.js";
 import { Sfx } from "../sfx.js";
 import { create as createFlatBoard } from "../board2d.js";
@@ -14,9 +12,12 @@ import { tideOf } from "../board/tide.js";
 import { $ } from "./dom.js";
 import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
+import { showResult } from "./ending.js";
 import { opened } from "./open-game.js";
+import { isDone } from "./room.js";
 import { curGame, refresh } from "./screens.js";
 import { dropTargets } from "./drag.js";
+import { figuresOf } from "./scenes.js";
 import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui } from "./state.js";
 import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
@@ -57,7 +58,7 @@ export function startBoard() {
         return nextPaint();
     };
     const onCue = (name, v) => Sfx.play(name, { v });
-    createBoard($("stage"), { dwarves, onArt, onCue, onModel, onPan: setViewPanned, beforeBuild, canShake: shakeEnabled })
+    createBoard($("stage"), { dwarves, onArt, onCue, onModel, onPan: setViewPanned, onResult: showResult, beforeBuild, canShake: shakeEnabled })
         .then((b) => {
             ui.board3d = b;
             ui.board3d.setTheme(
@@ -223,23 +224,20 @@ export function draw() {
     const hovered = setup ? hoveredTarget(T) : null;
     const onPlaced = hovered && sel.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
     ui.board3d.showHint(onPlaced ? hovered : null, "Pick up");
+    const figures = figuresOf(st);
     ui.board3d.update({
         snap,
-        dragon: {
-            pos: st.dragon.pos,
-            netted: st.dragon.netted,
-            left: WOUNDS - totalWounds(st),
-            wounds: st.dragon.w,
-        },
-        dwarves: st.dwarves.map((d, i) => {
+        over: !!isDone(g) && !g.cancelled,
+        placing: setup,
+        ...figures,
+        dwarves: figures.dwarves.map((d, i) => {
             // while placing, the next dwarf shows see-through on the hovered hex
             const ghost = !onPlaced && setup && i === sel.place.indexOf(null) && hovered;
             return {
+                ...d,
                 pos: setup ? sel.place[i] || ghost || null : d.pos,
                 ghost: !!ghost && !sel.place[i],
                 preview: setup ? null : movePreview(i, T, sel),
-                hp: d.hp,
-                alive: d.alive,
             };
         }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),

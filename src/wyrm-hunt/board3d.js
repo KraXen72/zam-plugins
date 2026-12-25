@@ -2,8 +2,9 @@
 // dwarf miniatures. build.mjs bundles this file with three.js and the models
 // into the widget as the global WyrmBoard3D.
 //
-// The widget owns the game. It calls update() with what to show, play() with
-// the effects of each move, and hexAt() to turn a click into a hex.
+// The widget owns the game. It calls play() with the effects of each move, update() with what
+// to show after it, and hexAt() to turn a click into a hex. When the figures play what is up to
+// the scene director (ui/scenes.js), which the flat board shares.
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (the
@@ -31,7 +32,7 @@ import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
-import { FALL_TIME } from "./anim/dragon-clips.js";
+import { DRAGON, createScenes } from "./ui/scenes.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the cliffs, the trees and the remains do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -95,6 +96,7 @@ function usablePowerPreference(allowEmulated) {
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
  * @param {() => void} [options.onArt] called once every card picture is baked
  * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
+ * @param {() => void} [options.onResult] called when the last scene of a game is over, or the board shows a game that is over already
  * @param {(panned: boolean) => void} [options.onPan] called when the player slides the view off the board's centre, and when it is back
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
@@ -129,9 +131,7 @@ class Board {
         this.lastFrame = this.lastTick = performance.now();
         this.time = 0;
         this.view = null;
-        // effects still to come, in the order of the board time they are due (see later)
-        this.timers = [];
-        this.pendingAttack = null;
+        this.scenes = createScenes(this, options.onResult);
         this.pacer = new Pacer();
         this.lastIdle = 0;
         // where the last fit put the camera; a camera found elsewhere is the player's
@@ -336,7 +336,12 @@ class Board {
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
      *          reachHexes?: number[][], reachDwarves?: number[],
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
-     *          hover: number[] | null, tide?: number, progress?: number}} view
+     *          hover: number[] | null, tide?: number, progress?: number,
+     *          attack?: {k: string, by: number[], targets: number[], dir?: number} | null, over?: boolean, placing?: boolean, snap?: boolean}} view
+     *   attack: the one that waits for its answer (as the rules' "attack" effect; `dir` for fire)
+     *   over: whether the game is over
+     *   placing: whether the dwarves are still being placed: they stand wherever the player tries them
+     *   snap: whether this is another game than before
      *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
      *   pickedDwarves: dwarves already picked for the play (Rally, or who is about to move); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
@@ -347,67 +352,57 @@ class Board {
      *   world around the board shows
      */
     update(view) {
-        // the first update after another game (see resetEnding) stands everything where it is
-        const first = !this.view || view.snap;
+        this.scenes.show(view);
+    }
+
+    /**
+     * Plays a move: its effects `fx`, and the side it wins the game for (`winner`), if any, and why. The
+     * update() with the view after it comes next. `onStart(true)` runs when its scene starts; the true says
+     * that the board plays the sounds of the blows itself, as they land (see cue).
+     */
+    play(fx, winner, reason, onStart) {
+        this.scenes.play({ fx: fx || [], winner, reason, onStart });
+    }
+
+    /** Whether the moves so far have played out. A dragon that waits for the answer to its attack counts as done. */
+    hasPlayedOut() {
+        return this.scenes.hasPlayedOut;
+    }
+
+    /** Whether figure `who` is on its way, striking, reeling or down in the mud. */
+    isMoving(who) {
+        if (who === DRAGON) return !!this.dragon.move;
+        const { move, knock, shake, lunge, duck } = this.dwarves[who];
+        return !!(move || knock || shake || lunge || duck);
+    }
+
+    /** Shows figure `who` as it is in `cast` (see ui/scenes.js), at once. */
+    stand(who, cast) {
+        if (who === DRAGON) this.standDragon(cast.dragon);
+        else this.standDwarf(who, cast.dwarves[who]);
+    }
+
+    /** What shows at once, whatever still plays: the hexes, the rings and tags, and how the game stands. */
+    mark(view) {
         // a game can open before its moves are there: then the world has nothing to turn from
-        this.followGame(view.tide, view.progress, first || !this.view.dragon || !view.dragon);
+        this.followGame(view.tide, view.progress, view.snap || !this.view?.dragon || !view.dragon);
         const picked = view.pickedDwarves || [];
         const reachDwarves = view.reachDwarves || [];
         const threats = view.threats || [];
         this.view = view;
         const D = this.dragon;
-        D.figure.visible = !!view.dragon;
-        if (view.dragon) {
-            const to = hexCentre(view.dragon.pos[0], view.dragon.pos[1]);
-            if (!D.pos || first) {
-                this.dragonGrounded();
-                D.figure.position.copy(to);
-                D.states.send("reset");
-            } else if (!D.pos.equals(to)) this.moveDragon(to, D.nextFly);
-            D.nextFly = false;
-            D.pos = to;
-            D.hex = view.dragon.pos.slice();
-            if (first) D.woundsDue = 0;
-            this.showDragonWounds();
-            // it falls when the killing blow lands (see dragonFallsWith), or lies there already
-            if (view.dragon.left > 0) {
-                D.fall = 0;
-                D.fallAt = null;
-            } else if (first) D.fall = FALL_TIME;
-            else if (!D.fall && D.fallAt === null) D.fallAt = Math.max(this.time, D.blowAt);
-            fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === -1) });
-        }
+        if (view.dragon) fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
         setHidden(D.label, !view.dragon);
 
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
-            d.figure.visible = !!v.pos;
-            if (first) d.blowsDue = 0;
-            this.showHurt(i);
             // a dead dwarf lies without his name and health over him
             setHidden(d.label, !v.pos || !v.alive);
             this.showPreview(i, v.pos && v.preview);
-            if (!v.pos) {
-                d.pos = null;
-                return;
-            }
-            const to = hexCentre(v.pos[0], v.pos[1]);
+            if (!v.pos) return;
             this.setGhost(d, !!v.ghost);
-            if (!d.pos || first || v.ghost) d.figure.position.copy(to);
-            else if (!d.pos.equals(to)) this.moveDwarf(i, to);
-            d.pos = to;
             const info = this.options.dwarves[i];
             fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
-            if (!v.alive && !d.dead) {
-                // he falls when the blow lands (see playEffects), or lies there already
-                d.dead = true;
-                if (first) this.fellDwarf(i, true);
-            }
-            if (v.alive && d.dead) {
-                d.dead = false;
-                this.standUp(d);
-                this.idleDwarf(i);
-            }
             const target = view.targetDwarves.includes(i) && !picked.includes(i);
             d.ring.visible = target || reachDwarves.includes(i);
             d.ringFaint = !target;
@@ -425,14 +420,14 @@ class Board {
         }
     }
 
-    /**
-     * Drops whatever the last game left on the board (effects still to come, poses, bursts),
-     * so the next update() shows its game as it stands.
-     */
+    /** Forgets the game, so the next update() shows its game as it stands. */
     resetEnding() {
         this.view = null;
-        this.timers.length = 0;
-        this.pendingAttack = null;
+        this.scenes.reset();
+    }
+
+    /** Drops everything that moves, flies or shows for a moment: poses, bursts, what the board was about to do. */
+    reset() {
         this.clearEffects();
         this.shake = null;
         this.fire.stop();
@@ -442,19 +437,9 @@ class Board {
         this.resetDwarves();
     }
 
-    /**
-     * Runs `fn` after `seconds` of the board's clock, which the animations run on and which
-     * stops while the board does. resetEnding() drops whatever is still due.
-     */
+    /** Runs `fn` after `seconds` of the board's clock, which stops while the board does. A jump to another position drops whatever is still due. */
     later(seconds, fn) {
-        const at = this.time + seconds;
-        let i = this.timers.length;
-        while (i && this.timers[i - 1].at > at) i--;
-        this.timers.splice(i, 0, { at, fn });
-    }
-
-    runTimers() {
-        while (this.timers.length && this.timers[0].at <= this.time) this.timers.shift().fn();
+        this.scenes.later(seconds, fn);
     }
 
     /**
@@ -462,7 +447,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.timers.length > 0 || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.scenes.isBusy || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -490,26 +475,32 @@ class Board {
         }
         const dt = THREE.MathUtils.clamp((now - this.lastFrame) / 1000, 0, 0.1);
         this.lastFrame = now;
-        this.time += dt;
-        this.runTimers();
         // idle figures keep to the idle rate even in frames drawn for the camera or another figure
         const idleDue = !this.pacer.waits(now - this.lastIdle);
         if (idleDue) this.lastIdle = now;
-        const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
-        if (dragonStep) this.animateDragon(dragonStep);
-        this.animateDwarves(dt, idleDue);
+        // the figures hurry while a move waits for them; the hexes and the weather do not
+        this.scenes.advance(dt, (seconds) => this.playOn(seconds, idleDue));
         this.animateHexes(dt);
-        this.fire.tick(dt);
         // the light follows how the weather shows the game
         this.animateWeather(dt);
         this.animateLight();
-        this.animateBolts(dt);
         this.animateParticles(dt);
         const shake = this.stepShake(dt);
         if (shake) this.camera.position.add(shake);
         this.composer.render(dt);
         this.placeLabels();
         if (shake) this.camera.position.sub(shake);
+    }
+
+    /** Moves the board's clock on by `dt` seconds, and with it all that the figures do. */
+    playOn(dt, idleDue) {
+        this.time += dt;
+        this.scenes.run();
+        const dragonStep = figureStep(this.dragon, this.isDragonAnimating(), idleDue, dt);
+        if (dragonStep) this.animateDragon(dragonStep);
+        this.animateDwarves(dt, idleDue);
+        this.fire.tick(dt);
+        this.animateBolts(dt);
     }
 
     placeLabels() {

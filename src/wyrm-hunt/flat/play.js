@@ -2,7 +2,10 @@
 // The methods are copied onto the board (see board2d.js).
 import { AREAS, DIRS } from "../rules.js";
 import { DRAGON_SIDE, DWARVES_SIDE, hexCentre } from "../board/geometry.js";
-import { FLIGHT_TIME, HURT_TIME } from "./figures.js";
+import { ANSWER_AFTER, DRAGON } from "../ui/scenes.js";
+import { HURT_TIME, lengthOf } from "./figures.js";
+
+const NETTER = 2;
 
 // all in seconds
 export const FIRE_TIME = 1.0;
@@ -25,86 +28,79 @@ const GUARD = [["guard", 0.9]];
 const HURT = [["hurt", HURT_TIME]];
 
 export const playMethods = {
-    /** Animates the effects of a move; `onStart` runs once the dragon stands on its hex (see the 3D board's play). */
-    play(fx, winner, reason, onStart) {
-        const list = fx || [];
-        const move = list.find((f) => f.t === "dragon");
-        if (move) {
-            this.nextFly = !!move.fly;
-            // update() starts the flight a moment later; the rest of the move waits for its landing
-            if (move.fly) this.landsAt = this.time + FLIGHT_TIME;
-        }
-        const start = () => {
-            onStart();
-            this.playEffects(list, winner, reason);
-        };
-        if (this.dragonWaiting()) this.later(this.landsAt - this.time, start);
-        else start();
-    },
+    /**
+     * Starts the scene of a move (see ../ui/scenes.js, and the 3D board's perform): its effects `fx`, with the
+     * figures as they are in the cast `before` it and `after`; `attack` is the one it makes or answers.
+     * Returns how many seconds it needs each figure, by its number.
+     */
+    perform({ fx, winner, reason, attack, before, after }) {
+        const needed = new Map();
+        const need = (who, seconds) => needed.set(who, Math.max(needed.get(who) || 0, seconds));
 
-    /** Whether the dragon is still on its way to its hex. */
-    dragonWaiting() {
-        return this.time < this.landsAt;
-    },
-
-    /** Whether the moves so far have played out (see the 3D board's hasPlayedOut). */
-    hasPlayedOut() {
-        return !this.dragonWaiting() && !this.timers.length && !this.figures().some((figure) => figure.move || figure.lunge);
-    },
-
-    playEffects(list, winner, reason) {
-        const delay = this.playAttack(list);
-
-        // several wounds from one hit rise one after another
-        let wounds = 0;
-        for (const effect of list) {
-            const figure = effect.target >= 0 ? this.dwarves[effect.target] : this.dragon;
+        for (const effect of fx) {
             switch (effect.t) {
-                case "hit":
-                    this.later(delay, () => this.hurt(figure, "-" + effect.dmg));
+                case "dragon":
+                    need(DRAGON, this.moveTo(this.dragon, after.dragon.pos, { fly: effect.fly, taken: takenHexes(after, DRAGON) }));
                     break;
-                case "wound":
-                    this.later(delay + wounds++ * 0.18, () => this.hurt(this.dragon, "-1 " + AREAS[effect.area].name));
-                    break;
-                case "block":
-                    // the guard is up just before the blow lands
-                    this.later(Math.max(0, delay - 0.15), () => this.act(figure, GUARD));
-                    this.later(delay, () => this.popText(figure, figure === this.dragon ? "Guarded" : "Blocked", "blocked"));
+                case "dwarves":
+                    after.dwarves.forEach(({ pos }, i) => {
+                        if (String(pos) !== String(before.dwarves[i].pos)) need(i, this.moveTo(this.dwarves[i], pos, { taken: takenHexes(after, i) }));
+                    });
                     break;
                 case "net":
                     this.throwNet();
+                    need(NETTER, lengthOf(STRIKE));
+                    need(DRAGON, NET_TIME);
                     break;
                 case "free":
                 case "fury":
+                    this.netted = after.dragon.netted;
                     this.act(this.dragon, ROAR);
+                    need(DRAGON, lengthOf(ROAR));
             }
         }
-        this.playEnding(winner, reason, delay);
-    },
 
-    /**
-     * Plays the attack of a move. The blow falls once its outcome is known: when the defender may
-     * still block, that comes with their answer. Returns the seconds until the blow lands.
-     */
-    playAttack(list) {
-        const attack = list.find((effect) => effect.t === "attack");
-        const fire = list.find((effect) => effect.t === "fire");
-        if (attack) this.pendingAttack = { ...attack, dir: fire && fire.dir };
-        const pending = this.pendingAttack;
-        if (!pending) return 0;
-
-        const hasOutcome = list.some((effect) => effect.t === "hit" || effect.t === "block" || effect.t === "wound");
-        if (hasOutcome || !pending.targets.length) {
-            this.pendingAttack = null;
-            return this.strike(pending, list);
+        // the blow falls once its outcome is known: when the defender may still block, that comes with their answer
+        const outcomes = fx.filter(({ t }) => t === "hit" || t === "block" || t === "wound");
+        const isNew = fx.some(({ t }) => t === "attack");
+        let delay = 0;
+        if (outcomes.length || (isNew && !attack.targets.length)) delay = this.strike(attack, outcomes, need);
+        else if (isNew) {
+            this.hold(attack);
+            for (const who of [DRAGON, ...attack.by, ...attack.targets]) need(who, ANSWER_AFTER);
         }
-        if (attack) this.getReady(pending);
-        return 0;
+        this.playOutcomes(outcomes, after, delay, need);
+        this.playEnding(winner, reason, delay);
+        return needed;
     },
 
+    /** Shows what an attack did to those it was meant for, as its blow lands in `delay` seconds. */
+    playOutcomes(outcomes, after, delay, need) {
+        // several wounds from one hit rise one after another
+        let wounds = 0;
+        for (const effect of outcomes) {
+            const who = effect.t === "wound" ? DRAGON : effect.target;
+            const figure = this.figure(who);
+            if (effect.t === "block") {
+                // the guard is up just before the blow lands
+                const raised = Math.max(0, delay - 0.15);
+                this.later(raised, () => this.act(figure, GUARD));
+                this.later(delay, () => this.popText(figure, who === DRAGON ? "Guarded" : "Blocked", "blocked"));
+                need(who, raised + lengthOf(GUARD));
+                continue;
+            }
+            const lands = delay + (effect.t === "wound" ? wounds++ * 0.18 : 0);
+            this.later(lands, () => this.hurt(figure, effect.t === "wound" ? "-1 " + AREAS[effect.area].name : "-" + effect.dmg));
+            need(who, lands + HURT_TIME);
+            if (effect.t === "hit" && !after.dwarves[who].alive) this.fell(figure, delay);
+        }
+        if (wounds && after.dragon.left <= 0) this.fell(this.dragon, delay);
+    },
+
+    /** The Netter throws his net over the dragon. */
     throwNet() {
-        const netter = this.dwarves[2];
-        this.nettedAt = this.time + NET_TIME;
+        const netter = this.dwarves[NETTER];
+        this.later(NET_TIME, () => (this.netted = true));
         this.act(netter, STRIKE, this.dragon.at);
         this.addEffect("net", NET_TIME, { from: { ...netter.at } });
     },
@@ -121,21 +117,22 @@ export const playMethods = {
     },
 
     /** The attackers get ready and hold it, while the defender decides whether to block. */
-    getReady(attack) {
+    hold(attack) {
         if (attack.k === "bite") this.act(this.dragon, [["rear", FOREVER]], this.dwarves[attack.targets[0]].at);
         else if (attack.k === "fire") this.act(this.dragon, [["inhale", FOREVER]], this.alongFire(attack.dir, 1));
         else for (const i of attack.by) this.act(this.dwarves[i], [["raise", FOREVER]], this.dragon.at);
     },
 
-    /** Plays the blow of an attack that has the outcomes in `list`; returns the seconds until it lands. */
-    strike(attack, list) {
+    /** Plays the blow of an attack that has these `outcomes`; returns the seconds until it lands. */
+    strike(attack, outcomes, need) {
         if (attack.k === "fire") {
             // the last in the line turns the fire aside if he blocks: how many hexes away he stands, or none does
             const step = hexCentre(...DIRS[attack.dir]).length();
             const away = (i) => Math.hypot(this.dwarves[i].at.x - this.dragon.at.x, this.dwarves[i].at.z - this.dragon.at.z) / step;
             const last = attack.targets.reduce((a, b) => (away(b) > away(a) ? b : a), attack.targets[0]);
-            const guard = list.some((effect) => effect.t === "block" && effect.target === last) ? away(last) : Infinity;
+            const guard = outcomes.some((effect) => effect.t === "block" && effect.target === last) ? away(last) : Infinity;
             this.act(this.dragon, BREATHE, this.alongFire(attack.dir, 1));
+            need(DRAGON, lengthOf(BREATHE));
             this.later(FIRE_STARTS, () => this.addEffect("fire", FIRE_TIME, { dir: attack.dir, guard }));
             return FIRE_LANDS;
         }
@@ -143,11 +140,13 @@ export const playMethods = {
             const { at } = this.dwarves[attack.targets[0]];
             this.act(this.dragon, BITE, at);
             this.lunge(this.dragon, at, BITE_LANDS);
+            need(DRAGON, lengthOf(BITE));
             return BITE_LANDS;
         }
         for (const i of attack.by) {
             const dwarf = this.dwarves[i];
             this.act(dwarf, STRIKE, this.dragon.at);
+            need(i, lengthOf(STRIKE));
             if (attack.k === "crossbow") this.later(STRIKE[0][1], () => this.addEffect("bolt", BOLT_TIME, { from: { ...dwarf.at } }));
             else this.lunge(dwarf, this.dragon.at, STRIKE_LANDS);
         }
@@ -183,3 +182,9 @@ export const playMethods = {
         });
     },
 };
+
+/** The hexes that figures other than number `moving` stand on in a cast. Nobody walks around the fallen. */
+function takenHexes(cast, moving) {
+    const dwarves = cast.dwarves.filter((dwarf, i) => i !== moving && dwarf.alive && dwarf.pos).map((dwarf) => dwarf.pos);
+    return moving === DRAGON ? dwarves : [...dwarves, cast.dragon.pos];
+}

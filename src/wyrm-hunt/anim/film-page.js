@@ -3,6 +3,7 @@
 // crossfades and effects included.
 import * as THREE from "three";
 import { create } from "wyrm-board";
+import { castAfter } from "../ui/scenes.js";
 import { SCENES } from "./film-scenes.js";
 
 /** As in the game (ui/state.js). */
@@ -61,12 +62,18 @@ if (new URLSearchParams(location.search).has("plain")) showPlain();
 
 let now = 0;
 
+/** A scene's game, with what it leaves out. */
+function gameOf({ game }) {
+    const { dragon, dwarves, ...world } = structuredClone(game);
+    return { ...world, dragon: { netted: false, left: 11, wounds: [0, 0, 0, 0], ...dragon }, dwarves: dwarves.map((d) => ({ hp: 3, alive: true, ...d })) };
+}
+
 /** What the board shows of a scene's game: its `game` with the fields the game always sends. */
 function viewOf(game, snap) {
     return {
         snap,
-        dragon: { netted: false, left: 11, wounds: [0, 0, 0, 0], ...game.dragon },
-        dwarves: game.dwarves.map((d) => ({ hp: 3, alive: true, ...d })),
+        dragon: game.dragon,
+        dwarves: game.dwarves,
         targetHexes: [],
         targetDwarves: [],
         hover: null,
@@ -94,7 +101,7 @@ window.openScene = (name, width, height, view) => {
     seedRandom();
     board.resetEnding();
     board.resize();
-    const game = structuredClone(scene.game);
+    const game = gameOf(scene);
     running = { scene, game, t: 0, next: 0 };
     board.update(viewOf(game, true));
     placeCamera(scene.views[view] || Object.values(scene.views)[0]);
@@ -120,10 +127,17 @@ export function advance(draw) {
     const { scene, game } = running;
     while (running.next < scene.moves.length && scene.moves[running.next].at <= running.t + 1e-6) {
         const move = scene.moves[running.next++];
+        const { dragon, dwarves } = castAfter(game, move.fx);
+        Object.assign(game, { dragon, dwarves });
         move.change?.(game);
-        for (const f of move.fx) if (f.t === "wound") (game.dragon.wounds ??= [0, 0, 0, 0])[f.area]++;
         board.play(move.fx, move.winner, move.reason, () => {});
+        const { reset } = board;
+        // the board would jump there, and the film show nothing of the move
+        board.reset = () => {
+            throw new Error(`the game after the move at ${move.at} s does not follow from its effects`);
+        };
         board.update(viewOf(game, false));
+        board.reset = reset;
     }
     step(1 / 60, draw);
     running.t += 1 / 60;
