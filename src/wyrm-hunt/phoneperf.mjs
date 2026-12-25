@@ -21,8 +21,9 @@
 // widget (WIDGET_FILE=<path>: another build's) and starts a browser of its own.
 //
 // Cases (default: idle camera action): idle, camera, camera-dwarves, erratic (fast flicks, reversals and
-// pinches without a pause, 15 s), erratic-dwarves, action (bites, fire, a flight, a blow on the dragon),
-// wheel, wheel-dwarves, start (only loads the page). Every case loads the page again, and says how long the
+// pinches for 15 s; a phone takes about as long between two of them as for one), erratic-dwarves, action (bites, fire, a flight, a blow on the dragon),
+// wheel, wheel-dwarves, start (only loads the page). All but `action` play in a game that has just begun, where
+// the dragon stands alone on the board; camera-game and erratic-game have the dwarves on it too. Every case loads the page again, and says how long the
 // board took to start.
 //
 // Settings, as environment variables:
@@ -43,7 +44,8 @@
 //   PARTS=a,b,c    switches one part of the board off after another (look/speed-parts.js has them; PARTS=all is
 //                  every one) and plays the case without it and, before and after, with the board untouched.
 //                  Prints what each part costs. A cost below the spread of the untouched runs says nothing.
-//                  Implies FIXED=1.0.
+//                  The part sharp1.5 plays at that resolution, for any number. Implies FIXED=1.0. There a phone
+//                  that keeps up with its screen shows no graphics cost at all: use FIXED=2.0 for that.
 //   GPUTIME=1      times the graphics card's work on each frame, in a browser that has timer queries (the
 //                  desktop's; not Chrome on a phone with a Mali chip). A card with little to do slows down its
 //                  clock, so two such times do not compare unless both runs keep it equally busy.
@@ -65,7 +67,7 @@
 // The page is loaded with the jig's seeded random numbers, so every run deals the same hand.
 //
 // A line that starts with VOID says why the numbers before it are worth nothing; the exit code is then 1.
-import { PART_NAMES, switchOff } from "./look/speed-parts.js";
+import { PART_NAMES, isPart, switchOff } from "./look/speed-parts.js";
 import { Page, openDesktop } from "./look/speed-page.mjs";
 import { installRecorder, pinBoard } from "./look/speed-recorder.js";
 import { costs, gapsOf, pace, percentiles, refreshInterval, resolutions, startLines } from "./look/speed-stats.js";
@@ -82,11 +84,14 @@ const CASES = {
     wheel: { side: "dragon", play: playWheel },
     "wheel-dwarves": { side: "dwarves", play: playWheel },
     camera: { side: "dragon", play: playCamera, turns: true },
+    "camera-game": { side: "dragon", setUp: stageGame, play: playCamera, turns: true },
     "camera-dwarves": { side: "dwarves", play: playCamera, turns: true },
     erratic: { side: "dragon", play: playErratic, turns: true },
+    "erratic-game": { side: "dragon", setUp: stageGame, play: playErratic, turns: true },
     "erratic-dwarves": { side: "dwarves", play: playErratic, turns: true },
     idle: { side: "dragon", play: () => sleep(6000) },
-    action: { side: "dragon", stage: stageAction, play: playAction },
+    // a fight moves the pieces, so each play needs them back in their places
+    action: { side: "dragon", stage: stageGame, play: playAction },
 };
 
 /** Waits here, not in the page: asking the page to wait would show up as its own work. */
@@ -177,8 +182,8 @@ async function playErratic(page) {
     }
 }
 
-/** Puts the practice game's pieces next to each other. */
-async function stageAction(page) {
+/** Puts the practice game's pieces next to each other, in the middle of a game. Before that no dwarf stands on the board. */
+async function stageGame(page) {
     await page.eval(`(() => {
         const w = window.wyrm;
         const g = w.curGame();
@@ -282,6 +287,7 @@ async function startGame(page, scene) {
     // BOARD=0 stops the 3D board, to tell its cost from the interface's
     if (env.BOARD === "0") await page.eval("window.wyrmBoard.setActive(false)");
     if (FIXED) await page.eval(`(${pinBoard})(${FIXED})`);
+    await scene.setUp?.(page);
     if (env.SETUP) await page.eval(env.SETUP);
     // whatever that changed may need new shaders
     if (FIXED || env.SETUP) await sleep(1500);
@@ -373,7 +379,7 @@ async function comparePlays(page, name, intervals, scene) {
     const line = (part, { ms, within }, cost) => {
         // the graphics card slows its clock down when it has less to do, so its times do not add up
         const numbers = Object.entries(ms).map(([key, value]) => `${key} ${value.toFixed(2)}${cost && key !== "graphics" ? ` (costs ${cost[key].toFixed(2)})` : ""}`);
-        console.log(`  ${part.padEnd(10)} ${numbers.join(", ")}, ${(within * 100).toFixed(1)}% within one refresh`);
+        console.log(`  ${part.padEnd(12)} ${numbers.join(", ")}, ${(within * 100).toFixed(1)}% within one refresh`);
     };
     console.log(`${name}, one part off at a time, at resolution ${FIXED.toFixed(2)}: ms per drawn frame`);
     // the first time the page's scripts are not compiled yet
@@ -385,7 +391,7 @@ async function comparePlays(page, name, intervals, scene) {
         try {
             await page.eval(switchOff(part, pinBoard, FIXED));
         } catch (e) {
-            console.log(`  ${part.padEnd(10)} not in this build: ${e.message.split("\n")[0]}`);
+            console.log(`  ${part.padEnd(12)} not in this build: ${e.message.split("\n")[0]}`);
             continue;
         }
         const without = await play();
@@ -426,7 +432,7 @@ function topFunctions(profile) {
 
 const wanted = process.argv.length > 2 ? process.argv.slice(2) : ["idle", "camera", "action"];
 for (const name of wanted) if (!CASES[name]) throw new Error("no case " + name + "; cases: " + Object.keys(CASES).join(", "));
-for (const name of PARTS || []) if (!PART_NAMES.includes(name)) throw new Error("no part " + name + "; parts: " + PART_NAMES.join(", "));
+for (const name of PARTS || []) if (!isPart(name)) throw new Error("no part " + name + "; parts: " + PART_NAMES.join(", "));
 if (env.EMULATE && (env.WIDGET || env.CDP || env.PORT)) throw new Error("EMULATE serves the widget and starts a browser by itself: choose the build with WIDGET_FILE, without WIDGET, CDP and PORT");
 
 const desktop = SCREEN ? await openDesktop({ framed: FRAMED, vsync: env.VSYNC !== "0", ratio: SCREEN.ratio }) : null;
