@@ -5,7 +5,7 @@ import { nameOf } from "../ui/members.js";
 import { otherOptionReason } from "../ui/reasons.js";
 import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
-import { asksForWounds } from "../ui/turn-plays.js";
+import { aimsOf, asksForWounds } from "../ui/turn-plays.js";
 import { picks, pickableHexes, turnState, whyNot } from "../ui/turn.js";
 
 /**
@@ -111,7 +111,7 @@ export function hintOf(g) {
         case "ready":
             return readyHint(st, slot);
         case "option":
-            return pickableHexes().size ? "Pick a use above the card, or tap a glowing target." : "Pick a use above the card.";
+            return `Pick a use above the card${hasClearTargets(sel) ? ", or tap a glowing target" : ""}.`;
         case "target":
             return targetHint(st, sel);
         case "more":
@@ -125,6 +125,14 @@ export function hintOf(g) {
             if (!g.local || actorOf(st) === slot) return "";
             return st.pending ? "The computer decides whether to block." : "The computer is thinking.";
     }
+}
+
+/** Whether each target that glows for the picked card says which of its options is meant. */
+function hasClearTargets(sel) {
+    const clear = pickableHexes();
+    const { hexes, dwarves, dragon } = aimsOf("option", sel);
+    const all = [...hexes, ...[...dwarves].map((i) => hk(...sel.st.dwarves[i].pos)), ...(dragon ? [hk(...sel.st.dragon.pos)] : [])];
+    return clear.size > 0 && all.every((key) => clear.has(key));
 }
 
 /** Where dwarf i goes at the start, and what he is good at, which helps to choose. */

@@ -185,7 +185,8 @@ export const MOMENTS = {
         // two wounds, with the armour and one part full
         "wound-full": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [4, 2, 1, 1], cards: ["strike 2"], taps: [[0, 1]], needs: wounding(2) },
         refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"], needs: TURN[DWARVES] },
-        "tip-placing": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, lesson: "placing", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
+        "tip-placing": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, lesson: "goal", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
+        "tip-new-hand": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2]], lesson: "new-hand", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
         "tip-placed": { state: "placed", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2], [0, 2], [2, 0]], lesson: "card-details", needs: withTip({ ...IN_GAME, "New hand button": 1, "Confirm button": 1 }) },
         "tip-turn": { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { actionsUsed: 1 }, lesson: "timer", needs: withTip(TURN[DWARVES]) },
         "tip-attack": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), lesson: "blocking", needs: { ...attacked(3), tip: 1 } },

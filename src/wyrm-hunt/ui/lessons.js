@@ -11,7 +11,7 @@
 // Where the rail has no room for both, a lesson takes the prompt's place. So it brings a `cue`: what to do now, which
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
-import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
+import { AREAS, DIRS, DWARVES, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
 import { attackName } from "../view/model.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
@@ -49,13 +49,11 @@ export const LESSONS = [
         text: () => `${hasMouse() ? "Right-click" : "Hold a finger on"} a card to read it.`,
     },
     {
-        id: "placing",
+        id: "new-hand",
         page: "Your turn",
-        when: ({ state, place }) => state === "placing" && !place.some(Boolean),
-        // a new hand is a move too, but teaches nothing of this
-        until: ({ st }) => st.phase,
-        cue: () => "Tap a glowing hex for the Archer.",
-        text: () => "To strike the dragon, a dwarf has to get next to it.",
+        when: ({ state, place, st, slot }) => state === "placing" && place.some(Boolean) && !st.redrawn[slot],
+        cue: ({ place }) => `Tap a glowing hex for the ${DWARVES[place.indexOf(null)].name}.`,
+        text: () => "New hand swaps all four cards, once, for free.",
     },
     {
         id: "blocking",
@@ -81,33 +79,37 @@ export const LESSONS = [
     {
         id: "goal",
         page: "Goal",
-        when: isReady,
-        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your deck and hand run out. The bar at the top shows how many cards are left."),
+        // the first thing that each side does on the board
+        when: (now) => (isDragon(now) ? isReady(now) : (now.state === "placing" && !now.place.some(Boolean)) || isMidTurn(now)),
+        // a new hand is a move too, but teaches nothing of this
+        until: ({ st }) => (st.phase === "play" ? st.n : st.phase),
+        cue: ({ state }) => (state === "placing" ? "Tap a glowing hex for the Archer." : ""),
+        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your deck and hand run out."),
     },
     {
         id: "line-of-fire",
         page: "Dragon cards",
-        when: (now) => isReady(now) && !isDragon(now) && couldBurn(now),
+        when: (now) => isMidTurn(now) && !isDragon(now) && couldBurn(now),
         text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
     },
     {
         id: "armour",
         page: "Wounds",
-        when: (now) => isReady(now) && (now.st.dragon.w[0] > 0 || (isDragon(now) && isMidTurn(now))),
+        when: (now) => isMidTurn(now) && (isDragon(now) || now.st.dragon.w[0] > 0),
         text: (now) => (isDragon(now) ? "Wounds fill your armour first. Then the dwarves choose Flight, Fire or Move. You can't use a full part." : "Wounds fill the armour first. Then you choose Flight, Fire or Move. The dragon can't use a full part."),
     },
     {
         id: "net",
         page: "Dwarf cards",
-        when: ({ state, st }) => state === "ready" && st.dragon.netted,
+        when: (now) => (isDragon(now) ? now.state === "ready" : isMidTurn(now)) && now.st.dragon.netted,
         cue: (now) => (isDragon(now) ? "Netted!" : ""),
-        text: (now) => (isDragon(now) ? "Only Bite and Fire work until you break free with both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
+        text: (now) => (isDragon(now) ? "Only Bite and Fire work until you break free with both actions." : "A netted dragon can still bite and breathe fire. It needs a whole turn to break free."),
     },
     {
         id: "full-row",
         page: "Wounds",
         // the dwarves were told as they filled it
-        when: (now) => isReady(now) && isDragon(now) && lostPart(now) !== -1,
+        when: (now) => isMidTurn(now) && isDragon(now) && lostPart(now) !== -1,
         text(now) {
             // a dragon that can't use Move may still fly
             const { name } = AREAS[lostPart(now)];
@@ -121,6 +123,13 @@ export const LESSONS = [
         when: ({ state }) => state === "discarding",
         cue: () => "Tap the cards to discard.",
         text: () => "You can hold no more than six.",
+    },
+    {
+        id: "swipe",
+        page: "Controls",
+        // an upright phone shows a part of a full hand
+        when: (now) => isMidTurn(now) && now.st.hands[now.slot].length > 4 && document.documentElement.dataset.shape === "tall",
+        text: () => "Swipe your cards sideways to see them all.",
     },
     {
         id: "actions",
@@ -146,13 +155,6 @@ export const LESSONS = [
         page: "Wounds",
         when: (now) => isMidTurn(now) && !isDragon(now) && canFury(now.st),
         text: () => "Fury, once in a game: the Warden takes a wound, and you get a third action in this turn.",
-    },
-    {
-        id: "swipe",
-        page: "Controls",
-        // an upright phone shows a part of a full hand
-        when: (now) => isMidTurn(now) && now.st.hands[now.slot].length > 4 && document.documentElement.dataset.shape === "tall",
-        text: () => "Swipe your cards sideways to see them all.",
     },
 ];
 
@@ -187,7 +189,8 @@ export function syncLessons() {
     }
 
     const isDue = (lesson) => !learned.has(lesson.id) && lesson.when(now);
-    const moment = `${now.st?.n} ${now.state}`;
+    // each dwarf the player puts on the board makes a new one
+    const moment = `${now.st?.n} ${now.state} ${now.place.filter(Boolean).length}`;
     let lesson = [...begun.keys()].find(isDue);
     if (!lesson && !told.has(moment)) lesson = LESSONS.find(isDue);
     if (!lesson) {

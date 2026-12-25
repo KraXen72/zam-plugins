@@ -250,7 +250,7 @@ export function targetsIn(state, ctx) {
     if (state === "option") return clearTargets(ctx);
     const { st, cands, picks, seq, cur, chosen, place } = ctx;
     const t = { hexes: new Set(), dwarves: new Set(), dragon: (PICKS_TARGETS.has(state) || state === "wounds") && AT_DRAGON.has(cands[0].k) };
-    if (state === "placing") for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r)) t.hexes.add(hk(q, r));
+    if (state === "placing") for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r) && !place.some((p) => isAt(p, q, r))) t.hexes.add(hk(q, r));
     if (state === "placed") place.forEach((p) => t.hexes.add(keyAt(p)));
     if (state === "confirm") return aimOf(st, chosen);
     if (!PICKS_TARGETS.has(state)) return t;
@@ -271,7 +271,7 @@ export function targetsIn(state, ctx) {
 }
 
 /**
- * Every hex that takes a tap, as hk keys. During an attack: the hexes of whoever is hit, while the player has a
+ * Every hex that takes a tap, as hk keys. While the dwarves are placed: the free ones and those of the placed. During an attack: the hexes of whoever is hit, while the player has a
  * card to block with. While a card waits for its option: those that only one option has a use for. Else: the targets,
  * the hexes the target dwarves stand on, the dragon's while it is clear who strikes it in a Rally, and, while a dwarf
  * is up, his own hex, which puts him down, and those of the others who could move instead.
@@ -280,7 +280,9 @@ export function pickableIn(state, ctx) {
     if (state === "blocking") return hitHexes(ctx);
     if (state === "option") return clearHexes(ctx);
     const { hexes, dwarves } = targetsIn(state, ctx);
-    const { st, cands, cur, seq } = ctx;
+    const { st, cands, cur, seq, place } = ctx;
+    // a dwarf who stands already can be picked up again
+    if (state === "placing") for (const p of place) if (p) hexes.add(keyAt(p));
     for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
     if (PICKS_TARGETS.has(state) && cands[0].k === "rally" && allStrikers(ctx)) hexes.add(keyAt(st.dragon.pos));
     if (cur === -1) return hexes;

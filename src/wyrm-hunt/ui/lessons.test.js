@@ -65,7 +65,10 @@ beforeEach(() => {
 describe("a lesson", () => {
     /** The moment of each lesson: the seat, the state of the rules, and what the player has picked since. */
     const MOMENTS = {
-        placing: () => open(applyAct(initialState(sha256("lessons")), { t: "keep" }), DWARVES),
+        "new-hand"() {
+            open(applyAct(initialState(sha256("lessons")), { t: "keep" }), DWARVES);
+            tapHex(2, 0);
+        },
         blocking: () => inPlay(DRAGON, (st) => Object.assign(st, { turn: DWARVES, pending: { attacker: DWARVES, defender: DRAGON, k: "strike", by: [1], hits: [{ target: -1, dmg: 1 }], alloc: [1] } }) && (st.hands[DRAGON] = [cardWith(DRAGON, "guard")])),
         wounds() {
             const strike = CARDS.findIndex(({ side, opts }) => side === DWARVES && opts.length === 1 && opts[0].k === "strike" && opts[0].n === 2);
@@ -76,20 +79,20 @@ describe("a lesson", () => {
             });
             cardClick(strike);
         },
-        armour: () => inPlay(DRAGON, (st) => (st.dragon.w = [1, 0, 0, 0])),
+        armour: () => inPlay(DRAGON, halfway),
         fire() {
             const fire = cardWith(DRAGON, "fire");
             inPlay(DRAGON, (st) => (st.hands[DRAGON] = [fire]));
             cardClick(fire);
         },
-        goal: () => inPlay(DWARVES),
+        goal: () => inPlay(DRAGON),
         net: () => inPlay(DRAGON, (st) => (st.dragon.netted = true)),
-        "full-row": () => inPlay(DRAGON, (st) => (st.dragon.w = [4, 2, 0, 0])),
+        "full-row": () => inPlay(DRAGON, (st) => halfway(st) && (st.dragon.w = [4, 2, 0, 0])),
         "hand-limit": () => inPlay(DRAGON, (st) => st.hands[DRAGON].push(...st.decks[DRAGON].splice(0, 7 - st.hands[DRAGON].length)) && (st.needDiscard = 1)),
         actions: () => inPlay(DRAGON, halfway),
         "no-block": () => inPlay(DWARVES, (st) => halfway(st) && (st.hands[DWARVES] = [cardWith(DWARVES, "march")])),
         timer: () => inPlay(DWARVES, (st) => halfway(st) && st.hands[DWARVES].pop()),
-        "line-of-fire": () => inPlay(DWARVES),
+        "line-of-fire": () => inPlay(DWARVES, halfway),
         fury: () => inPlay(DWARVES, halfway),
         "card-details": () => open(initialState(sha256("lessons")), DRAGON),
         swipe() {
@@ -157,7 +160,7 @@ describe("a lesson", () => {
         expect(shown()).toBe(null);
     });
 
-    it("that can wait comes with the second action of a turn, and one about the dwarves' safety at once", () => {
+    it("waits for the second action of a turn, but for what the player has to know at once", () => {
         const g = inPlay(DWARVES);
         repeatLessons();
         const inTurns = [];
@@ -170,26 +173,27 @@ describe("a lesson", () => {
             goOn(g, (st) => (st.turn = DRAGON));
             expect(shown()).toBe(null);
         }
-        expect(inTurns).toEqual(["goal", "card-details", "line-of-fire", "actions", null, "fury"]);
+        expect(inTurns).toEqual([null, "card-details", null, "goal", null, "line-of-fire"]);
     });
 
     it("leaves the player alone for the rest of a moment in which they closed one", () => {
-        const g = inPlay(DWARVES);
+        const g = inPlay(DWARVES, halfway);
         repeatLessons();
-        expect(shown()).toBe("goal");
+        expect(shown()).toBe("card-details");
         closeLesson();
         expect(shown()).toBe(null);
         refresh();
         expect(shown()).toBe(null);
         goOn(g);
-        expect(shown()).toBe("line-of-fire");
+        expect(shown()).toBe("goal");
     });
 
-    it("about placing the dwarves outlasts a new hand", () => {
+    it("about the dwarves' goal outlasts a new hand", () => {
         open(applyAct(initialState(sha256("lessons")), { t: "keep" }), DWARVES);
-        skipLessons("placing");
+        skipLessons("goal");
+        pass(10);
         press("redraw");
-        expect(shown()).toBe("placing");
+        expect(shown()).toBe("goal");
         tapHex(2, 0);
         expect(shown()).toBe(null);
     });
@@ -197,7 +201,7 @@ describe("a lesson", () => {
     it("speaks to the side that plays", () => {
         const texts = [DRAGON, DWARVES].map((slot) => {
             games.clear();
-            inPlay(slot);
+            inPlay(slot, halfway);
             skipLessons("goal");
             return shownLesson().text;
         });
@@ -206,7 +210,7 @@ describe("a lesson", () => {
     });
 
     it("does not say that a dragon without Move is stuck, nor speak of two actions beside three", () => {
-        inPlay(DRAGON, (st) => (st.dragon.w = [4, 0, 0, 3]));
+        inPlay(DRAGON, (st) => halfway(st) && (st.dragon.w = [4, 0, 0, 3]));
         skipLessons("full-row");
         expect(shownLesson().text).toBe("Move is full of wounds: you can't use Move for the rest of the game.");
         games.clear();
@@ -300,7 +304,7 @@ describe("a first game", () => {
     }
 
     const FOR_BOTH = ["blocking", "armour", "goal", "net", "hand-limit", "actions", "timer", "no-block", "card-details"];
-    const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["placing", "line-of-fire", "wounds", "fury", ...FOR_BOTH] };
+    const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["new-hand", "line-of-fire", "wounds", "fury", ...FOR_BOTH] };
 
     // in these games everything comes up
     it.each([["dragon", DRAGON, "first4"], ["dwarves", DWARVES, "first5"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
@@ -310,7 +314,7 @@ describe("a first game", () => {
         const { lessons } = playThrough(seed, slot);
         const ids = lessons.map(({ id }) => id);
         expect(ids.toSorted()).toEqual(TAUGHT[slot].toSorted());
-        expect(ids[0]).toBe(slot === DRAGON ? "card-details" : "placing");
+        expect(ids[0]).toBe(slot === DRAGON ? "card-details" : "goal");
 
         // the next game, and the same one again, teach nothing any more
         for (const other of ["second", seed]) {

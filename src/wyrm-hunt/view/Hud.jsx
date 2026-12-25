@@ -6,7 +6,7 @@ import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } f
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { pressFury, tell } from "../ui/choices.js";
+import { isFuryAsked, pressFury, tell } from "../ui/choices.js";
 import { repeatLessons } from "../ui/lessons.js";
 import { nameOf } from "../ui/members.js";
 import { opened } from "../ui/open-game.js";
@@ -373,10 +373,14 @@ export function ActionOrbs() {
 
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
 function FuryButton() {
+    const isAsked = () => {
+        watch();
+        return isFuryAsked();
+    };
     return (
-        <ActButton type="fury" class="fury" onPress={pressFury} onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()} title="Once a game: the Warden takes a wound, and the dwarves get a third action">
+        <ActButton type="fury" class={"fury" + (isAsked() ? " primary" : "")} onPress={pressFury} onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()} title="Once a game: the Warden takes a wound, and the dwarves get a third action">
             <Orb state="plus" />
-            Fury
+            {isAsked() ? "Use Fury" : "Fury"}
         </ActButton>
     );
 }

@@ -232,9 +232,9 @@ export function draw() {
     showCursor(pickable.has(hover));
     // a hovered card, before any is picked, faintly lights what it could reach, and so does one that waits for its option
     const reach = isDragged ? null : cardReach(handHover);
-    const aimed = hoveredTarget(T);
-    const dragonKey = hk(st.dragon.pos[0], st.dragon.pos[1]);
     const setup = PLACING.has(turnState());
+    const aimed = hoveredTarget(setup ? { hexes: pickable } : T);
+    const dragonKey = hk(st.dragon.pos[0], st.dragon.pos[1]);
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
     const hovered = setup ? aimed : null;
     const onPlaced = hovered && sel.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
