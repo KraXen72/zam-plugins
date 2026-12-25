@@ -228,9 +228,9 @@ describe("a tap that is refused", () => {
             st.hands[1] = [either];
         });
         cardClick(either);
-        dropCard([-2, 1]);
+        dropCard([0, -2]);
         expect(turnState()).toBe("option");
-        expect(shown).toEqual({ hex: [-2, 1], tag: "No use there", isWrong: true });
+        expect(shown).toEqual({ hex: [0, -2], tag: "No use there", isWrong: true });
 
         // both fit the dwarf beside the dragon: that is no mistake
         dropCard([1, 0]);

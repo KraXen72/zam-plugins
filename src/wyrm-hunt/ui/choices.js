@@ -45,7 +45,7 @@ function sayWhatFollows(event, { state, blocks }) {
  * board the tag over its `hex`. That turns red, unless the game only asks what is meant.
  */
 function explain({ tag, text, isQuestion = false, dwarves, cards }, hex) {
-    if (dwarves) ui.board3d?.pulseDwarves(dwarves);
+    if (dwarves?.length) ui.board3d?.pulseDwarves(dwarves);
     ui.board3d?.answer(hex, tag, !isQuestion);
     say(text, { isCalm: isQuestion, cards });
 }

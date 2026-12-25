@@ -195,7 +195,9 @@ describe("turn machine", () => {
         it("asks when both could be meant, and says so when none is", () => {
             choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
             expect(whyNot({ type: "tap", q: 1, r: 0 })).toMatchObject({ tag: "Pick a use", isQuestion: true });
-            expect(whyNot({ type: "tap", q: 2, r: 0 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            expect(whyNot({ type: "tap", q: 2, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            // the Archer could step there, but nobody has said yet that he goes
+            expect(whyNot({ type: "tap", q: 2, r: 0 })).toMatchObject({ tag: "Pick a dwarf", text: "First tap the dwarf who should move." });
             expect(tap(1, 0)).toBe(false);
             expect(turnState()).toBe("option");
         });

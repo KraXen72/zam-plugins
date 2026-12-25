@@ -4,7 +4,7 @@ import { ALL_HEXES, CARDS, actorOf, applyAct, initialState, legalActions, rng, s
 import { me } from "../ui/state.js";
 import { game } from "../ui/turn-fixture.js";
 import { picks, pickableHexes, syncTurn, turnSend, turnState, whyNot } from "../ui/turn.js";
-import { actionsText, areaText, deckText, dwarfText, hintOf, playLabel, promptOf, woundParts } from "./model.js";
+import { UNDEALT, actionsText, areaText, deckText, dragonText, dwarfText, dwarvesText, hintOf, playLabel, promptOf, woundParts } from "./model.js";
 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("./store.js", () => ({ say() {}, refreshView() {} }));
@@ -146,9 +146,20 @@ describe("what the readouts say", () => {
         expect([dwarfText(st, 0), dwarfText(st, 1)]).toEqual(["The Archer is dead, so nobody can shoot the Crossbow.", "Warden: 6 of 6 health. The dwarves have used their Fury."]);
     });
 
+    it("tells of the figures before the cards are dealt, too", () => {
+        expect([dragonText(UNDEALT), dwarvesText(UNDEALT), areaText(UNDEALT, 1), dwarfText(UNDEALT, 2)]).toEqual([
+            "The dragon has 11 of 11 health left. At zero, the dwarves win.",
+            "The dwarves have 15 health left. At zero, the dragon wins.",
+            "Flight: 0 of 2 wounds. When full, the dragon can't fly.",
+            "Netter: 4 of 4 health. Only he can throw the Net.",
+        ]);
+    });
+
     it("counts the actions of whoever has the turn, and what a draw brings and costs", () => {
         const st = Object.assign(start(), { turn: 1, actionsUsed: 1, actionsMax: 2 });
         expect([actionsText(st, 1), actionsText(st, 0)]).toEqual(["You have 1 action left. A card or a draw costs one.", "The dwarves have 1 action left. A card or a draw costs one."]);
+        // the orbs are dark while an attack waits for its answer
+        expect(actionsText({ ...st, pending: {} }, 1)).toBe("You have 1 action left after this.");
         st.hands[1] = [...st.hands[1], ...st.decks[1].splice(0, 5 - st.hands[1].length)];
         expect(deckText(st, 1)).toBe(`Draw two for one action. ${st.decks[1].length} cards left. You hold 5 cards, so you then discard one.`);
         st.decks[1].length = 1;

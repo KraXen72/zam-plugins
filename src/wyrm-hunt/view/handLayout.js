@@ -14,7 +14,7 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 export const wheel = { offset: 0, from: null, centred: -1, home: null, asked: "" };
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const MARKED_LIFT = 0.03; // card widths a card rises that is marked: to be thrown away, to block, or as one with a use for the figure just tapped. More would cover a hex or the deck
-const UNASKED_SINK = 0.08; // so the others sink below the ones with a use for that figure
+const UNASKED_SINK = 0.13; // so the others sink below the ones with a use for that figure
 const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
@@ -124,7 +124,7 @@ function sendOff(card, leaving, how, nth) {
     card.dataset.gone = card.dataset.id;
     delete card.dataset.id;
     card.querySelector(":scope > .choices")?.remove();
-    card.classList.remove("raised", "dim");
+    card.classList.remove("raised", "dim", "unasked");
     card.classList.toggle("sel", how === "play");
     leaving.append(card);
     const w = size.card;
@@ -186,17 +186,14 @@ export function layoutHand(hand, hoverId) {
         cards.forEach((other, j) => {
             if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
-        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : raised ? 0.22 : markedLift(c, cards));
+        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : raised ? 0.22 : markedLift(c));
         c.classList.toggle("raised", raised);
         moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(c, lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
 }
 
-/** How far one of the `cards` rises for what it is marked with, or sinks when others are, in card widths. */
-function markedLift(card, cards) {
-    if (isMarked(card, "asked", "discard", "spend")) return MARKED_LIFT;
-    return cards.some((c) => isMarked(c, "asked")) ? -UNASKED_SINK : 0;
-}
+/** How far a card rises for what it is marked with, or sinks, in card widths. */
+const markedLift = (card) => (isMarked(card, "asked", "discard", "spend") ? MARKED_LIFT : isMarked(card, "unasked") ? -UNASKED_SINK : 0);
 
 /** How high above the table a card with this lift is, from 0 to 1: one that sinks below its options is picked up all the same. */
 const heightOf = (card, lift, w) => (lift < 0 && !isMarked(card, "sel") ? 0 : Math.min(1, Math.abs(lift) / (w * 0.2)));
@@ -238,7 +235,7 @@ function layoutWheel(cards, w, handWidth) {
     cards.forEach((c, i) => {
         const x = (i - centre) * step;
         const angle = x / radius;
-        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.2, 1) : markedLift(c, cards));
+        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.2, 1) : markedLift(c));
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
         const across = radius * Math.sin(angle);

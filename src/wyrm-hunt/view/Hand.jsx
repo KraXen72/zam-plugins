@@ -49,6 +49,7 @@ function handModel() {
             dim: !!useless,
             tag: useless?.tag,
             asked: asked.includes(id),
+            unasked: asked.length > 0 && !asked.includes(id),
             spend: spend.includes(id),
             title: useless ? useless.text + "\n\n" + text : text,
             lost: CARDS[id].opts.map((o) => lostReason(st, o.k)),
@@ -152,7 +153,7 @@ export function Card(props) {
         <div
             data-id={props.id}
             class={"card " + (card.side ? "dwarves" : "dragon")}
-            classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend, asked: !!look().asked }}
+            classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend, asked: !!look().asked, unasked: !!look().unasked }}
             onPointerEnter={props.onHover}
             onPointerLeave={props.onLeave}
             onClick={(e) => {

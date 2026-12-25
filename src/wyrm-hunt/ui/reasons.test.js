@@ -96,9 +96,12 @@ describe("a figure tapped with nothing picked", () => {
 
     it("says why no card has a use for it", () => {
         const far = answerAt([-1, 2], 0, [bite, fire], SPREAD);
-        expect(far).toEqual({ tag: "Out of reach", text: "For a Bite, the Netter has to be next to your dragon. For Fire, the Netter has to be in a straight line from your dragon." });
+        expect(far).toEqual({ tag: "Out of reach", text: "Bite needs the Netter next to your dragon. Fire needs the Netter in a straight line from your dragon." });
         expect(answerAt([1, 0], 0, [flight], SPREAD).text).toBe("You hold no card to attack the Archer with.");
         expect(answerAt([0, 2], 1, [strike, shield], SPREAD).text).toBe("The Warden is not next to the dragon, so he can't strike it.");
         expect(answerAt([0, 2], 1, [crossbow], SPREAD).text).toBe("You hold no card that the Warden can use now.");
+        expect(answerAt([0, 0], 1, [strike, cardWith("rally"), crossbow], [[1, 1], [0, 2], [-1, 2]]).text).toBe("Strike and Rally: none of your dwarves is next to the dragon. Crossbow: your Archer isn't in a straight line with the dragon.");
+        // each of the dragon's cards has a tag of its own
+        expect(answerAt([0, 0], 0, [bite, fire], [[1, 1], [-1, 2], [-2, 1]]).text).toBe("None of your cards can be played now. Each one says why.");
     });
 });

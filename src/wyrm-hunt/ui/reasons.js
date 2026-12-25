@@ -19,6 +19,12 @@ const hexesInWords = (n) => (n === 1 ? "one hex" : `${["no", "one", "two", "thre
 const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
 /** The sentence `text` about whatever has this `name`: "Bite 2: no dwarf is next to your dragon." */
 const about = (name, text) => `${name}: ${text[0].toLowerCase()}${text.slice(1)}`;
+/** The same for several, given as [name, text]: those with the same reason share a sentence. Without a name the text stands for itself. */
+function aboutAll(reasons) {
+    const names = new Map();
+    for (const [name, text] of reasons) names.set(text, [...(names.get(text) || []), name]);
+    return Array.from(names, ([text, of]) => (of[0] ? about(listed(of), text) : text)).join(" ");
+}
 /** What a card is called in a sentence: "Bite 2 or Move 2". */
 const nameOf = (id) => CARDS[id].opts.map(optName).join(" or ");
 
@@ -92,12 +98,8 @@ const optionReason = (st, k) => lostReason(st, k) ?? positionReason(st, k);
 
 /** Why card `id` has no legal play now: a sentence for each of its options, by its name, under the tag of the first. */
 export function unplayableReason(st, id) {
-    const names = new Map();
-    for (const o of CARDS[id].opts) {
-        const { text } = optionReason(st, o.k);
-        names.set(text, [...(names.get(text) || []), optName(o)]);
-    }
-    return because(optionReason(st, CARDS[id].opts[0].k).tag, Array.from(names, ([text, of]) => about(listed(of), text)).join(" "));
+    const { opts } = CARDS[id];
+    return because(optionReason(st, opts[0].k).tag, aboutAll(opts.map((o) => [optName(o), optionReason(st, o.k).text])));
 }
 
 /**
@@ -132,6 +134,7 @@ function cardRefusal(state, ctx, id) {
 
 /* ---- the board ---------------------------------------------------------------------------------- */
 
+const PICK_DWARF = advise("Pick a dwarf", "First tap the dwarf who should move.");
 const taken = (who) => because("Taken", `The ${who} stands there.`);
 
 /* A figure tapped with nothing picked: which cards of the hand have a use for it. It is called `i`: a dwarf's number, or -1 for the dragon. */
@@ -148,20 +151,20 @@ function isIn(o, slot, i) {
     if (i === -1) return AT_DRAGON.has(o.k);
     return o.k === "net" ? i === 2 : o.moves ? o.moves.some(([dwarf]) => dwarf === i) : o.dwarves.includes(i);
 }
-/** Why nothing of kind `k` can be played with figure `i`, though the player holds such a card. */
-function figureReason(st, slot, i, k) {
-    if (i === -1 || k === "net" || k === "crossbow") return optionReason(st, k).text;
+/** Why nothing of kind `k` can be played with figure `i`, though the player holds such a card, for aboutAll. */
+function figureReason(st, i, k) {
+    if (i === -1 || k === "net" || k === "crossbow" || lostReason(st, k)) return [KIND_NAME[k], optionReason(st, k).text];
     const { name } = DWARVES[i];
     switch (k) {
         case "bite":
-            return `For a Bite, the ${name} has to be next to your dragon.`;
+            return ["", `Bite needs the ${name} next to your dragon.`];
         case "fire":
-            return lostReason(st, k)?.text ?? `For Fire, the ${name} has to be in a straight line from your dragon.`;
+            return ["", `Fire needs the ${name} in a straight line from your dragon.`];
         case "strike":
         case "rally":
-            return `The ${name} is not next to the dragon, so he can't strike it.`;
+            return ["", `The ${name} is not next to the dragon, so he can't strike it.`];
         default:
-            return `The ${name} has no free hex to go to.`;
+            return ["", `The ${name} has no free hex to go to.`];
     }
 }
 /** The answer to a tap on figure `i` with nothing picked: the `cards` that have a use for it, or why none has. */
@@ -174,17 +177,20 @@ function figureAnswer({ st, slot }, i) {
         const ids = [...new Set(plays.map((o) => o.card))];
         const names = listed(kinds.filter((k) => plays.some((o) => o.k === k)).map((k) => KIND_NAME[k]));
         const can = isOwn ? `${who[0].toUpperCase()}${who.slice(1)} can use ${names}.` : `${names} can reach ${who}.`;
-        return ask("Pick a card", `${can} ${ids.length > 1 ? "Pick one of the raised cards." : "Pick the raised card."}`, { cards: ids });
+        return ask("Pick a card", `${can} ${ids.length > 1 ? "Pick one of the raised cards." : "Pick the raised card."}`, { cards: ids, dwarves: i === -1 ? [] : [i] });
     }
+    // every card of the dragon's player is for the dragon, and has a tag that says why it is no use
+    if (isOwn && i === -1) return because("No card for it", "None of your cards can be played now. Each one says why.");
     const held = kinds.filter((k) => st.hands[slot].some((id) => CARDS[id].opts.some((o) => o.k === k)));
-    if (!held.length) return isOwn ? because("No card for it", `You hold no card that ${who} can use now.`) : because("No attack card", `You hold no card to attack ${who} with.`);
-    const tag = i === -1 && held.length === 1 ? optionReason(st, held[0]).tag : isOwn ? "No card for it" : "Out of reach";
-    return because(tag, [...new Set(held.map((k) => figureReason(st, slot, i, k)))].join(" "));
+    if (!held.length) return isOwn ? because("No card for him", `You hold no card that ${who} can use now.`) : because("No attack card", `You hold no card to attack ${who} with.`);
+    const tag = i === -1 && held.length === 1 ? optionReason(st, held[0]).tag : isOwn ? "No card for him" : "Out of reach";
+    return because(tag, aboutAll(held.map((k) => figureReason(st, i, k))));
 }
 
 /**
  * Why a tap on hex (q, r) picks nothing, or null when it does. With `isQuestion` the player is asked to pick:
  * from the `dwarves` the tap could mean, the `cards` that have a use for the figure there, or a card's options.
+ * The board rings the `dwarves`; with `cards` it is the one who was tapped.
  */
 export function tapRefusal(state, ctx, q, r) {
     if (pickableIn(state, ctx).has(hk(q, r))) return null;
@@ -198,7 +204,10 @@ export function tapRefusal(state, ctx, q, r) {
             return i !== -1 || dragonAt(ctx.st, q, r) ? figureAnswer(ctx, i) : first(state);
         }
         case "option":
-            return waysTo(state, ctx, q, r).length ? ask("Pick a use", "Both uses of this card work there. Pick one of them first.") : because("No use there", "Neither use of this card works there.");
+            if (waysTo(state, ctx, q, r).length) return ask("Pick a use", "Both uses of this card work there. Pick one of them first.");
+            // a Step or March gets there, but not before it is clear who goes
+            if (ctx.all.some((o) => o.moves?.some((move) => move[1] === q && move[2] === r))) return PICK_DWARF;
+            return because("No use there", "Neither use of this card works there.");
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);
@@ -256,7 +265,7 @@ function moveRefusal({ st, cands, seq, cur }, q, r, i) {
     const arriving = seq.find((m) => m[1] === q && m[2] === r);
     if (arriving) return because("Taken", `The ${DWARVES[arriving[0]].name} is going there.`);
     if (cur === -1) {
-        if (i === -1) return advise("Pick a dwarf", "First tap the dwarf who should move.");
+        if (i === -1) return PICK_DWARF;
         if (hasMoved(i)) return because("Has moved", `The ${DWARVES[i].name} is moving already. Tap another dwarf.`);
         return because("No way out", `The ${DWARVES[i].name} has no free hex to go to.`);
     }
@@ -394,7 +403,8 @@ export function movedBlockText({ st, slot, blocks }) {
 export function refusalOf(state, ctx, event) {
     const no = eventRefusal(state, ctx, event);
     // a tap on the deck at the wrong time also says what it is for
-    return no && event.type === "draw" && ctx.st?.decks[ctx.slot]?.length ? { ...no, text: `${no.text} Two cards cost one action.` } : no;
+    if (!no || event.type !== "draw" || !ctx.st?.decks[ctx.slot]?.length) return no;
+    return { ...no, text: `${no.text} ${state === "watching" ? "On your turn, one" : "One"} action draws two cards.` };
 }
 function eventRefusal(state, ctx, event) {
     // a move that could not be sent can always be taken back

@@ -13,7 +13,7 @@ import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
-import { NET_TEXT, actionsText, areaText, dragonText, dwarfText, dwarvesText, incomingWounds, sendingNote, timerText } from "./model.js";
+import { NET_TEXT, UNDEALT, actionsText, areaText, dragonText, dwarfText, dwarvesText, incomingWounds, sendingNote, timerText } from "./model.js";
 import { Icon, MusicToggle, Orb, Readout, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { ActButton } from "./Rail.jsx";
 import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
@@ -163,7 +163,7 @@ export function HuntTimer() {
     });
     return (
         <Show when={left() !== null}>
-            <Readout class={"fuse" + (left() <= 8 ? " low" : "")} text={timerText(left())} style={{ "--left": String(left() / DWARF_DECK_SIZE) }}>
+            <Readout class={"fuse" + (left() <= 8 ? " low" : "")} text={timerText(left(), game().state.winner !== -1)} style={{ "--left": String(left() / DWARF_DECK_SIZE) }}>
                 <Wax class="end" kind="woad" icon="wait" />
                 <span class="groove">
                     <span class="track">
@@ -210,15 +210,14 @@ export function Drops(props) {
 export function DragonLedger() {
     const model = createMemo(
         () => {
-            const g = game();
-            const st = g.state;
-            const incoming = st ? incomingWounds(st) : null;
+            const st = game().state ?? UNDEALT;
+            const incoming = incomingWounds(st);
             return {
-                left: st ? WOUNDS - totalWounds(st) : WOUNDS,
-                text: st ? dragonText(st) : "",
-                netted: !!st && st.dragon.netted,
+                left: WOUNDS - totalWounds(st),
+                text: dragonText(st),
+                netted: st.dragon.netted,
                 rows: AREAS.map((A, a) => {
-                    const w = st ? st.dragon.w[a] : 0;
+                    const w = st.dragon.w[a];
                     const coming = incoming ? incoming.areas[a] : 0;
                     return {
                         a,
@@ -228,7 +227,7 @@ export function DragonLedger() {
                         coming,
                         lost: a > 0 && w >= A.cap,
                         losing: a > 0 && coming > 0 && w < A.cap && w + coming >= A.cap,
-                        text: st ? areaText(st, a) : "",
+                        text: areaText(st, a),
                     };
                 }),
             };
@@ -273,14 +272,14 @@ export function DragonLedger() {
 export function DwarfLedger() {
     const model = createMemo(
         () => {
-            const st = game().state;
-            const incoming = st ? incomingWounds(st) : null;
+            const st = game().state ?? UNDEALT;
+            const incoming = incomingWounds(st);
             const dwarves = DWARVES.map((info, i) => {
-                const d = st ? st.dwarves[i] : { hp: info.hp, alive: true };
+                const d = st.dwarves[i];
                 const coming = incoming ? incoming.dwarves[i] : 0;
-                return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp, text: st ? dwarfText(st, i) : "" };
+                return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp, text: dwarfText(st, i) };
             });
-            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: st ? dwarvesText(st) : "", hasFury: !st || (!st.furyUsed && st.dwarves[1].alive) };
+            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: dwarvesText(st), hasFury: !st.furyUsed && st.dwarves[1].alive };
         },
         undefined,
         { equals: false },
@@ -344,9 +343,9 @@ export function ActionOrbs() {
         <Show when={model()}>
             {(m) => (
                 <div class={"paper flat actions" + (m().three ? " three" : "") + (m().mine ? "" : " theirs")} title={m().text} data-readout="" onClick={(e) => e.target.closest("button") || tell(m().text)}>
+                    <Index each={m().orbs}>{(state) => <Orb state={state()} />}</Index>
                     {/* no Readout, which would hide the button in it from a screen reader */}
                     <span class="sr-only">{m().text}</span>
-                    <Index each={m().orbs}>{(state) => <Orb state={state()} />}</Index>
                     <Show when={m().hasFury}>
                         <FuryButton />
                     </Show>

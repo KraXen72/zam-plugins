@@ -144,13 +144,17 @@ function readyHint(st, slot) {
         // beside the button that frees the dragon there is no room for more
         ways.push(`draw ${IN_WORDS[drawn]}` + (over && !isNetted ? ` and discard ${IN_WORDS[over]}` : ""));
     }
-    const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + " or " + ways.at(-1) : ways[0];
+    const last = ways.at(-1);
+    const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
     const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : ". None of your cards is of use now";
     return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
 }
 
 /* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ----
    Under an attack a phone has one line for it, so they are short. */
+
+/** The figures as they are before the cards are dealt, when the ledgers show already. */
+export const UNDEALT = { dragon: { w: AREAS.map(() => 0), netted: false }, dwarves: DWARVES.map(({ hp }) => ({ hp, alive: true })), furyUsed: false };
 
 /** The deck of the player in seat `slot`, on their turn. */
 export function deckText(st, slot) {
@@ -160,12 +164,14 @@ export function deckText(st, slot) {
 }
 export const handText = (held) => `You hold ${cards(held)}. With more than ${HAND_MAX} you have to discard.`;
 
-export const timerText = (left) => `The dwarves have ${cards(left)} left. At zero, the dragon wins.`;
+export const timerText = (left, isOver) => (isOver ? `The dwarves had ${cards(left)} left.` : `The dwarves have ${cards(left)} left. At zero, the dragon wins.`);
 
-export function actionsText({ turn, actionsMax, actionsUsed }, slot) {
+export function actionsText({ turn, actionsMax, actionsUsed, pending, needDiscard }, slot) {
     const who = turn === slot ? "You have" : turn === SIDE_DRAGON ? "The dragon has" : "The dwarves have";
     const left = actionsMax - actionsUsed;
-    return `${who} ${left ? actions(left) : "no actions"} left. A card or a draw costs one.`;
+    // the orbs are dark until the attack is answered, or the cards are discarded
+    const isBusy = pending || needDiscard;
+    return `${who} ${left ? actions(left) : "no actions"} left` + (isBusy ? " after this." : ". A card or a draw costs one.");
 }
 
 /** The dragon as a whole, and row `a` of its wounds. */
@@ -184,7 +190,7 @@ export function dwarfText(st, i) {
     const { name, hp } = DWARVES[i];
     const { alive, hp: left } = st.dwarves[i];
     if (!alive) return `The ${name} is dead, so ` + ["nobody can shoot the Crossbow.", "the dwarves have no Fury.", "nobody can throw the Net."][i];
-    const fury = st.furyUsed ? "The dwarves have used their Fury." : "One pays for Fury, a third action.";
+    const fury = st.furyUsed ? "The dwarves have used their Fury." : "Fury costs him 1 and gives an action.";
     return `${name}: ${left} of ${hp} health. ` + ["Only he can shoot the Crossbow.", fury, "Only he can throw the Net."][i];
 }
 
