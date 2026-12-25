@@ -127,9 +127,9 @@ async function tapAt(page, { hand }, tap, isTouch) {
         seen.looks = [seen.looks, "scrolled away"].filter(Boolean).join(", ");
     }
     const answer = await page.evaluate(([at, within]) => window.takeAnswers(at, within), [tap.hex ? at : null, ANSWERS_WITHIN]);
-    // what the part over the target says is no answer to this tap
     // a ring around the dwarves has no place of its own
     if (tap.hex && answer.text && answer.distance === null) answer.distance = Math.max(...Object.values(page.viewportSize()));
+    // what the part over the target says is no answer to this tap
     return { looks: seen.looks, cover: seen.cover, ...(seen.cover ? { text: "", distance: null } : answer) };
 }
 
