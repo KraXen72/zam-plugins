@@ -49,7 +49,8 @@ function withChosen(ctx, o) {
     return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], woundOrder: [] };
 }
 
-const startsWith = (moves, seq) => seq.every((m, i) => moves[i] && moves[i].join() === m.join());
+const isSameMove = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+const startsWith = (moves, seq) => seq.every((m, i) => moves[i] && isSameMove(moves[i], m));
 /** The next move of play `c` after the moves picked so far, or null when it has none or began otherwise. */
 const nextMove = (c, seq) => (c.moves.length > seq.length && startsWith(c.moves, seq) ? c.moves[seq.length] : null);
 const hasPicks = (c, picks) => picks.every((i) => c.dwarves.includes(i));

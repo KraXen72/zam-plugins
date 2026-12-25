@@ -3,7 +3,7 @@
 // makes the same picks as taps do. view/cardDrag.js connects it to the pointers and the board.
 import { hk } from "../rules.js";
 import { tapRefusal } from "./reasons.js";
-import { aimsOf, waysOf } from "./turn-plays.js";
+import { aimsOf, pickableIn, waysOf } from "./turn-plays.js";
 
 const TURN_AFTER = 8; // px a finger goes sideways before the wheel turns with it
 const DRAG_AFTER = 12; // px before a press takes the card along: a click may slip a little
@@ -82,20 +82,26 @@ export function trackDrag({ start, move, drop, cancel }) {
     };
 }
 
-/** The ways the picked card can go (see waysOf) in which hex (q, r) is a target, or stands for one and the game asks which. */
-function waysTo(state, ctx, [q, r]) {
-    return waysOf(state, ctx).filter((way) => {
-        // its target is clear, and the parts of the dragon are picked after the drop
-        if (way.state === "wounds") return isOn(aimsOf(way.state, way.ctx), way.ctx.st, q, r);
-        if (isUp(way.ctx, q, r)) return true;
-        const refusal = tapRefusal(way.state, way.ctx, q, r);
-        return !refusal || !!refusal.ask;
-    });
-}
-const isOn = ({ hexes, dwarves }, st, q, r) => hexes.has(hk(q, r)) || [...dwarves].some((i) => hk(...st.dwarves[i].pos) === hk(q, r));
+const keyAt = (p) => hk(p[0], p[1]);
 
-/** Whether the dwarf who is up stands on hex (q, r): the card is his already, and the game asks for his hex. */
-const isUp = ({ st, cur }, q, r) => cur !== -1 && hk(...st.dwarves[cur].pos) === hk(q, r);
+/** The hexes, as hk keys, on which the card can be let go for one of its ways (see waysOf). */
+function dropHexes({ state, ctx }) {
+    const { st, cur } = ctx;
+    if (state === "wounds") {
+        // its target is clear, and the parts of the dragon are picked after the drop
+        const { hexes, dwarves } = aimsOf(state, ctx);
+        for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
+        return hexes;
+    }
+    const hexes = pickableIn(state, ctx);
+    // the card is his already, and the game asks for his hex
+    if (cur !== -1) hexes.add(keyAt(st.dwarves[cur].pos));
+    // the dragon stands for its attackers, and the game asks which
+    if (tapRefusal(state, ctx, ...st.dragon.pos)?.ask) hexes.add(keyAt(st.dragon.pos));
+    return hexes;
+}
+/** The ways of the picked card that take it on `hex`. */
+const waysTo = (state, ctx, hex) => waysOf(state, ctx).filter((way) => dropHexes(way).has(keyAt(hex)));
 
 /** Whether the picked card needs no target, as a Net: it goes anywhere on the board. */
 function needsNoTarget(state, ctx) {
@@ -121,7 +127,9 @@ export function picksOfDrop(state, ctx, hex) {
     if (ways.length === 1) {
         const [way] = ways;
         const events = isOpen ? [{ type: "option", oi: way.ctx.opt }] : [];
-        if (way.state !== "wounds" && !isUp(way.ctx, ...hex)) events.push({ type: "tap", q: hex[0], r: hex[1] });
+        const { st, cur } = way.ctx;
+        const isHisAlready = cur !== -1 && keyAt(st.dwarves[cur].pos) === keyAt(hex);
+        if (way.state !== "wounds" && !isHisAlready) events.push({ type: "tap", q: hex[0], r: hex[1] });
         return events;
     }
     if (isOpen) return [];
@@ -136,13 +144,14 @@ export function picksOfDrop(state, ctx, hex) {
  */
 export function dropTargets(state, ctx, over) {
     const targets = aimsOf(state, ctx);
+    const takes = new Set(waysOf(state, ctx).flatMap((way) => [...dropHexes(way)]));
     const { dragon, dwarves } = ctx.st;
     // figures that stand for a target: the dragon under attack, a dwarf who could move instead
-    if (waysTo(state, ctx, dragon.pos).length) targets.hexes.add(hk(...dragon.pos));
+    if (takes.has(keyAt(dragon.pos))) targets.hexes.add(keyAt(dragon.pos));
     dwarves.forEach((d, i) => {
-        if (!d.alive || !waysTo(state, ctx, d.pos).length) return;
+        if (!d.alive || !takes.has(keyAt(d.pos))) return;
         targets.dwarves.add(i);
-        if (hk(...d.pos) === over) targets.hexes.add(over);
+        if (keyAt(d.pos) === over) targets.hexes.add(over);
     });
     return targets;
 }
