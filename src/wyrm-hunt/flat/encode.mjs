@@ -12,7 +12,8 @@ import sharp from "sharp";
  * (dragon, flight), 55 (dwarves) and 57 (cards), with the outlines in the same quality.
  *
  * `outline` is the quality of a figure's outline, which can be coarser: at 20 the dwarves' thin axe
- * hafts would fade. The other pictures have none.
+ * hafts would fade. The other pictures have none. `sharpen` gives edges back what shrinking and coding take:
+ * a phone shows an opened card's picture at 1.6 times its size.
  */
 const CODING = {
     valley: { quality: 45, tune: "iq" },
@@ -22,7 +23,7 @@ const CODING = {
     dwarf: { quality: 53, tune: "ssim", outline: 30 },
     // the two large ones of the lobby, then the twelve of the cards
     "card-side": { quality: 57, tune: "iq" },
-    card: { quality: 55, tune: "iq" },
+    card: { quality: 54, tune: "iq", sharpen: { sigma: 0.5, m1: 0, m2: 0.5 } },
 };
 // full colour detail: halving it blurs the figures' small gold parts and the dragon's scales, which differ mostly in their red
 const ALWAYS = { effort: 9, chromaSubsampling: "4:4:4" };
@@ -35,8 +36,12 @@ const FAINT = 24;
 
 /** Writes the picture `name` to `file`, from the bytes of a PNG, and returns its size in bytes. */
 export async function writeAvif(name, png, file) {
-    const { outline, ...coding } = CODING[Object.keys(CODING).find((start) => name.startsWith(start))];
-    if (!outline) return (await sharp(png).removeAlpha().avif({ ...coding, ...ALWAYS }).toFile(file)).size;
+    const { outline, sharpen, ...coding } = CODING[Object.keys(CODING).find((start) => name.startsWith(start))];
+    if (!outline) {
+        const picture = sharp(png).removeAlpha();
+        if (sharpen) picture.sharpen(sharpen);
+        return (await picture.avif({ ...coding, ...ALWAYS }).toFile(file)).size;
+    }
 
     // colours and outline apart, since sharp has one quality for both; ffmpeg joins them as they are
     const folder = mkdtempSync(join(tmpdir(), "wyrm-avif-"));
