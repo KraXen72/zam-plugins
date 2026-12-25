@@ -5,7 +5,7 @@ import { CARD_HEIGHT } from "../board/areas.js";
 import { areasNow } from "../board/areas-page.js";
 import { opened } from "../ui/open-game.js";
 import { draggedCard } from "../ui/press.js";
-import { RAISED_SIZE, WHEEL_STEP, arcPlaces, needsWheel, stepOf } from "./handArc.js";
+import { RAISED_SIZE, WHEEL_STEP, arcPlaces, needsWheel, spacingOf } from "./handArc.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
@@ -24,11 +24,14 @@ const isTaken = (card) => isMarked(card, "sel", "discard", "spend");
 const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
 // The sizes the layout works from, read again only when the cards change or the window resizes (see
-// measureHand). `deck` is the place of a card that lies on the deck, and `middle` and `bottom` say where on
-// the screen the hand stands when it is not lowered.
-const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, deck: null };
+// measureHand). `deck` is the place of a card that lies on the deck, `middle` and `bottom` say where on
+// the screen the hand stands when it is not lowered, and `reach` how far from its middle a card may lie (see reachOf).
+const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, reach: 0, isTall: false, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
 let sunkFor = null; // the classes of the game and its rail that lowered it so
+
+/** How far from the hand's middle its cards may reach: to the edges of a square screen. On the others there is room beside it. */
+export const reachOf = (shape, screenWidth) => (shape === "square" ? screenWidth / 2 : Infinity);
 
 /** Reads the sizes again. */
 function measureHand() {
@@ -38,6 +41,7 @@ function measureHand() {
     size.hand = areas.hand.right - areas.hand.left;
     size.middle = (areas.hand.left + areas.hand.right) / 2;
     size.bottom = areas.hand.bottom;
+    size.reach = reachOf(shape, window.innerWidth);
     size.isTall = shape === "tall";
     size.deck = deckPlace();
 }
@@ -178,16 +182,16 @@ export function layoutHand(hand, hoverId) {
     const n = cards.length;
     if (!n) return;
     const w = size.card;
-    const step = stepOf(n, w, size.hand, window.innerWidth);
+    const spacing = spacingOf(n, w, size.hand, size.reach);
     // on small cards the texts then do without their seals (style/cards.css)
-    hand.classList.toggle("crowded", !wheelMode(n) && step < w * 0.8);
+    hand.classList.toggle("crowded", !wheelMode(n) && spacing.step < w * 0.8);
     if (wheelMode(n)) return layoutWheel(cards, w, size.hand);
     wheel.offset = 0;
     const looks = cards.map((c) => {
         const isUp = Number(c.dataset.id) === hoverId || isMarked(c, "sel");
         return { isUp, isSpent: isMarked(c, "spend"), lift: w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : isUp ? 0.22 : markedLift(c)) };
     });
-    const places = arcPlaces(looks, w, step);
+    const places = arcPlaces(looks, w, spacing);
     cards.forEach((c, i) => {
         const { isUp, lift } = looks[i];
         c.classList.toggle("raised", isUp);

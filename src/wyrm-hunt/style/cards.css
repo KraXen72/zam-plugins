@@ -250,8 +250,9 @@
 .hand.crowded .tag {
     max-width: 5.4em;
 }
-/* a long name alone on a card, as small as one of two: else the next card covers its value ("Crossbow 1") */
-:where([data-cards="large"]) .hand.crowded .text.single .opt.long {
+/* on a square screen, where only seven and eight cards are crowded, a long name alone on a card is as small as one of two:
+   else the next card covers its value ("Crossbow 1") */
+:where([data-shape="square"][data-cards="large"]) .hand.crowded .text.single .opt.long {
     .wax {
         --size: 1.8em;
     }
