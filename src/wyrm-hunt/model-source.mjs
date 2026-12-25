@@ -43,12 +43,19 @@ export function modelCacheName(folder) {
 /** Unpacks a gzipped file. */
 const UNZIP = `const unzip = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")));`;
 
-/** The module for the packed widget, whose loader has unpacked the files. */
+/**
+ * The module for the packed widget, whose loader has unpacked the files. Reading a model takes a phone up to a tenth of a
+ * second, so each is a task of its own: the page paints in between, and the graphics card has that behind it when the board asks for it.
+ */
 export function packedModelSource() {
     return `import { fileBytes } from "./packed-files.js";
 import { unpackRecording } from "./anim/pack-recording.js";
 import { readModel } from "./models/packed-model.js";
-export const loadModel = async (name) => readModel(JSON.parse(new TextDecoder().decode(fileBytes("models/" + name + ".json"))), fileBytes("models/" + name));
+const nextTask = () => new Promise((done) => setTimeout(done));
+export const loadModel = async (name) => {
+    await nextTask();
+    return readModel(JSON.parse(new TextDecoder().decode(fileBytes("models/" + name + ".json"))), fileBytes("models/" + name));
+};
 export const dwarfClips = async () => unpackRecording(fileBytes("models/dwarfRecording"));`;
 }
 
