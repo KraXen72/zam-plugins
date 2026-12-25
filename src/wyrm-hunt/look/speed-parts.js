@@ -91,11 +91,7 @@ const PARTS = {
     shadow: ({ sun }) => swap(sun, "castShadow", false),
     /** The holes in the dragon's hide, and those in the dwarves' coats, even while there are none. */
     discard: ({ dragon }) => neverDiscard(dragon.materials),
-    dwarfdiscard: ({ dwarves }) => {
-        const materials = new Set();
-        for (const { figure } of dwarves) figure.traverse(({ material }) => material?.hurt && materials.add(material));
-        neverDiscard([...materials]);
-    },
+    dwarfdiscard: ({ crew }) => neverDiscard([crew.material]),
     /**
      * What the wounds paint. Nobody has any as a game starts, so with `camera-game` or `erratic-game` use
      * SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))".
@@ -116,10 +112,13 @@ const PARTS = {
     /** The figures, drawn and moved. For cases without a fight, which they have to play. */
     dragon: (board) => {
         unseen(board.dragon.figure);
+        swap(board.dragon.base, "visible", false);
         swap(board, "animateDragon", nothing);
     },
     dwarves: (board) => {
-        unseen(...board.dwarves.map(({ figure }) => figure));
+        // an older build draws them one by one
+        unseen(...[board.crew, ...board.dwarves.map(({ figure }) => figure)].filter(Boolean));
+        for (const { base } of board.dwarves) swap(base, "visible", false);
         swap(board, "animateDwarves", nothing);
     },
     sway: ({ dwarves }) => dwarves.forEach(({ sway }) => swap(sway, "swing", nothing)),

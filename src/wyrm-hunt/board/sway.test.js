@@ -163,6 +163,7 @@ describe("Sway, for less motion", () => {
             const t = f / 60;
             motion.isLess = isLess(t);
             bones.hips.position.x = 2 * Math.min(0.6, Math.max(0, t - 0.2));
+            bones.hips.updateMatrixWorld(true);
             sway.swing(1 / 60);
             if (t >= from) for (const { forward, aside } of sway.all) most = Math.max(most, Math.abs(forward), Math.abs(aside));
         }
@@ -181,6 +182,7 @@ describe("Sway, for less motion", () => {
         const sway = new Sway(bones, net);
         motion.isLess = true;
         bones.hips.position.y = 0.2;
+        bones.hips.updateMatrixWorld(true);
 
         sway.swing(1 / 60);
 

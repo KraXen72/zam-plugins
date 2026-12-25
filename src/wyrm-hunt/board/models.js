@@ -1,5 +1,5 @@
 // Model loading and preparation: glTF parsing, the dwarves' figures,
-// dragon posing and the small mesh helpers (shadows, miniature bases, textures).
+// dragon posing and the small mesh helpers (nets, textures).
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -12,7 +12,6 @@ import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf, dressToBeHurt } from "./dwarf-model.js";
 import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
-import { SUN_AT } from "./palette.js";
 import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
 import { dragonWoundShader, noWounds } from "./wounds.js";
 
@@ -82,15 +81,15 @@ export function buildDwarf(m, i) {
     return { root, bones };
 }
 
-/** Dwarf `i` as the board shows him, standing on his miniature base. `hurt.value` says how battered he looks (see hurtOf in wounds.js). */
-export function buildDwarfFigure(m, i, colour) {
+/** Dwarf `i` as the board shows him, standing on his miniature base, which `bases` draws. `hurt.value` says how battered he looks (see hurtOf in wounds.js). */
+export function buildDwarfFigure(m, i, colour, bases) {
     const { root, bones } = buildDwarf(m, i);
     const hurt = dressToBeHurt(root, i);
     // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
     root.rotation.order = "YXZ";
     root.position.y = 0.09;
     const figure = new THREE.Group();
-    const base = miniBase(0.4, colour);
+    const base = bases.stand(0.4, colour);
     figure.add(base);
     figure.add(root);
     return { figure, root, bones, base, hurt };
@@ -581,72 +580,6 @@ export function boundsOf(group) {
         else if ((o.isMesh && !o.isSkinnedMesh) || o.isPoints || o.isLineSegments) box.expandByObject(o);
     });
     return box;
-}
-
-/** How much longer than wide a figure's shadow is, in the low sun. */
-const SHADOW_STRETCH = 1.35;
-
-/** A soft dark patch that grounds a figure, drawn out away from the sun; it stands in for a cast shadow. */
-function contactShadow(radius) {
-    if (!blobTexture) {
-        const c = document.createElement("canvas");
-        c.width = c.height = 64;
-        const g = c.getContext("2d");
-        const grad = g.createRadialGradient(32, 32, 8, 32, 32, 32);
-        grad.addColorStop(0, "rgba(0,0,0,0.6)");
-        grad.addColorStop(1, "rgba(0,0,0,0)");
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 64, 64);
-        blobTexture = new THREE.CanvasTexture(c);
-    }
-    // across the ground, away from the sun; the plane's own up points away from the camera, along -Z
-    const away = new THREE.Vector2(-SUN_AT[0], SUN_AT[2]).normalize().multiplyScalar(radius * (SHADOW_STRETCH - 1));
-    const blob = new THREE.Mesh(
-        new THREE.PlaneGeometry(radius * 2 * SHADOW_STRETCH, radius * 2).rotateZ(away.angle()).translate(away.x, away.y, 0),
-        new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
-    );
-    blob.name = "contact-shadow";
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = 0.006;
-    blob.renderOrder = 1;
-    return blob;
-}
-
-let blobTexture = null;
-
-/** A round miniature base with a coloured rim. */
-export function miniBase(radius, rim) {
-    const group = new THREE.Group();
-    const stone = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius, radius * 1.06, 0.09, 40),
-        new THREE.MeshStandardMaterial({
-            color: "#26221f",
-            roughness: 0.85,
-            metalness: 0.2,
-        }),
-    );
-    stone.position.y = 0.045;
-    stone.receiveShadow = true;
-    group.add(contactShadow(radius * 1.7));
-    const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(
-            radius * 1.065,
-            radius * 1.075,
-            0.035,
-            40,
-            1,
-            true,
-        ),
-        new THREE.MeshStandardMaterial({
-            color: rim,
-            roughness: 0.4,
-            emissive: rim,
-            emissiveIntensity: 0.25,
-        }),
-    );
-    band.position.y = 0.06;
-    group.add(stone, band);
-    return group;
 }
 
 /**

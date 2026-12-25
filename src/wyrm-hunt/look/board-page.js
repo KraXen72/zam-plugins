@@ -119,7 +119,7 @@ function readPixels(canvas) {
 
 /** Which figure shows at each pixel of the canvas (see GROUND and BASE). Leaves the board's picture replaced. */
 function figureMask(board) {
-    const { scene, renderer, camera, canvas, dragon, dwarves } = board;
+    const { scene, renderer, camera, canvas, dragon, dwarves, bases } = board;
     const Material = dragon.figure.getObjectByName("pick").material.constructor;
     const undo = [];
     const set = (object, key, value) => {
@@ -137,18 +137,26 @@ function figureMask(board) {
     const figures = [...dwarves, dragon];
     const colours = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]].map(paint);
     const baseColour = paint([1, 1, 1]);
-    const shown = new Set(figures.map(({ figure }) => figure));
+    const shown = new Set([bases, ...figures.map(({ figure }) => figure)]);
     for (const object of scene.children) if (!shown.has(object)) set(object, "visible", false);
     figures.forEach(({ figure, root, model }, i) => {
         const body = new Set();
         (root || model).traverse((o) => body.add(o));
         figure.traverse((o) => {
+            // each dwarf's own meshes, which the board leaves to one that draws them all (see crew.js)
+            if (body.has(o) && o !== board.dwarves[2].wornNet) set(o, "visible", true);
             if (!o.isMesh) return;
-            // its shadow and the marks round its base lie on the ground
-            if (o.name === "pick" || o.name === "contact-shadow" || (o.material.transparent && o.parent === figure)) set(o, "visible", false);
-            else set(o, "material", body.has(o) ? colours[i] : baseColour);
+            // the marks round its base lie on the ground
+            if (body.has(o)) set(o, "material", colours[i]);
+            else if (o.name === "pick" || o.material.transparent) set(o, "visible", false);
+            else set(o, "material", baseColour);
         });
     });
+    // an older build has them in the figures
+    if (bases) {
+        set(bases.shadows, "visible", false);
+        set(bases.stones, "material", baseColour);
+    }
     set(scene, "background", null);
     renderer.setRenderTarget(null);
     renderer.setClearColor(0x000000, 1);

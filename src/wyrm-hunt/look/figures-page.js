@@ -4,8 +4,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
+import { Bases } from "../board/bases.js";
 import { strongestBone } from "../board/geometry.js";
-import { DWARF_HEIGHT, DWARF_IDLE, WORN_NET, buildDragon, buildDwarfFigure, loadModels, miniBase } from "../board/models.js";
+import { DWARF_HEIGHT, DWARF_IDLE, WORN_NET, buildDragon, buildDwarfFigure, loadModels } from "../board/models.js";
 import { hurtOf } from "../board/wounds.js";
 
 const NAMES = ["Archer", "Warden", "Netter"];
@@ -28,13 +29,15 @@ studio.add(sun);
 const generator = new THREE.PMREMGenerator(renderer);
 studio.environment = generator.fromScene(new RoomEnvironment()).texture;
 studio.environmentIntensity = 0.3;
+const bases = new Bases();
+studio.add(bases);
 
 const models = await loadModels();
 const dwarfClip = (name) => models.clips.find((clip) => clip.name === name);
 
 /** Dwarf i as the board shows him, in his idle stance or, with `bind`, as he was modelled. */
 function dwarf(i, bind = false) {
-    const { figure, root, hurt } = buildDwarfFigure(models, i, BASE_COLOURS[i]);
+    const { figure, root, hurt } = buildDwarfFigure(models, i, BASE_COLOURS[i], bases);
     if (!bind) pose(root, dwarfClip(DWARF_IDLE[i]), IDLE_AT);
     return { ...ready(figure, root), hurt };
 }
@@ -44,7 +47,7 @@ function dragon(name, seconds) {
     const { model, root, wounds } = buildDragon(models);
     pose(root, readClip(name, recorded.dragon[name]), seconds);
     const figure = new THREE.Group();
-    figure.add(miniBase(0.8, "#7a1d14"), model);
+    figure.add(bases.stand(0.8, "#7a1d14"), model);
     return { ...ready(figure, root), wounds };
 }
 

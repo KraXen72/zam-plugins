@@ -213,12 +213,11 @@ export class Sway {
     }
 
     /**
-     * Swings everything on by `dt` seconds, after his bones have been posed, as far as it is `loose` (0..1).
-     * For less motion it hangs as it does at rest and goes where he goes; only the net still stays off his base.
+     * Swings everything on by `dt` seconds, after his bones have been posed and their world matrices are those of
+     * this frame, as far as it is `loose` (0..1). For less motion it hangs as it does at rest and goes where he
+     * goes; only the net still stays off his base.
      */
     swing(dt, loose = 1) {
-        // where his chest is in the world now, and on the way there his hips
-        this.bones.chest.updateWorldMatrix(true, false);
         const isWorn = !!this.net?.visible;
         if (lessMotion()) {
             for (const part of this.all) part.clear();
@@ -239,7 +238,6 @@ export class Sway {
         let room = HANGING.beard.forward[1];
         inChest.copy(chest.matrixWorld).invert();
         for (const { part, front, a, b } of this.arms) {
-            part.updateWorldMatrix(true, false);
             way.copy(a).applyMatrix4(part.matrixWorld).applyMatrix4(inChest).sub(beard.position);
             free.copy(b).applyMatrix4(part.matrixWorld).applyMatrix4(inChest).sub(beard.position);
             for (let k = 0; k <= 6; k++) {

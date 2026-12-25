@@ -46,15 +46,14 @@ export class Pacer {
 }
 
 /**
- * Lets `figure` stand still in frames that draw everything else: while its `resting` is true,
- * its bones and their positions are left as they are.
+ * Lets `figure` stand still in frames that draw everything else: while its `resting` is true, or nobody
+ * sees it, its bones and their positions are left as they are.
  */
 export function makeRestable(figure) {
     figure.resting = false;
     const updateMatrixWorld = figure.updateMatrixWorld;
     figure.updateMatrixWorld = function (force) {
-        // three.js passes force to everything in the scene, every frame
-        if (!this.resting) updateMatrixWorld.call(this, force);
+        if (!this.resting && this.visible) updateMatrixWorld.call(this, force);
     };
     figure.traverse((o) => {
         if (!o.isSkinnedMesh) return;
@@ -63,6 +62,19 @@ export function makeRestable(figure) {
             if (!figure.resting) update.call(this);
         };
     });
+}
+
+/**
+ * Lets whoever poses `root` work out where all of it is by itself, and say so with `root.isPlaced = true`: the
+ * next picture takes that as it is and does not work it out again.
+ */
+export function makePlaceable(root) {
+    root.isPlaced = false;
+    const updateMatrixWorld = root.updateMatrixWorld;
+    root.updateMatrixWorld = function (force) {
+        if (!this.isPlaced) updateMatrixWorld.call(this, force);
+        this.isPlaced = false;
+    };
 }
 
 /**

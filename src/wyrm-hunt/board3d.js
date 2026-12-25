@@ -7,8 +7,9 @@
 // the scene director (ui/scenes.js), which the flat board shares.
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
-// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (the
-// jet of fire), palette.js (the shared colours), and the Board methods by topic in camera.js,
+// to the screen), models.js (model loading, materials, dwarf and dragon assembly), crew.js and
+// bases.js (which draw the figures in few draws), fire.js (the jet of fire), palette.js (the
+// shared colours), and the Board methods by topic in camera.js,
 // light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
 // wounds.js, how the hurt ones look) and effects.js.
 
@@ -17,6 +18,7 @@ import { acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { Bases } from "./board/bases.js";
 import { hexCentre } from "./board/geometry.js";
 import { loadModels, DWARF_HEIGHT } from "./board/models.js";
 import { FireJet } from "./board/fire.js";
@@ -160,6 +162,8 @@ class Board {
         stage.appendChild(this.labels);
 
         this.scene = new THREE.Scene();
+        // or three.js would work out the place of everything in it anew for each picture, moved or not
+        this.scene.matrixAutoUpdate = false;
         this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
         this.raycaster = new THREE.Raycaster();
         this.obstacles = [];
@@ -172,8 +176,10 @@ class Board {
         this.addValley(m);
         this.addBoardHexes();
         markStart("valley and hexes");
+        this.bases = new Bases();
         this.addDragon(m);
         this.addDwarves(m);
+        this.scene.add(this.bases);
         markStart("figures");
         this.addWeather();
         this.fire = new FireJet();

@@ -6,7 +6,8 @@ import { lessMotion } from "../motion.js";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { FIRE_FRONT, FLAT_REACH, MOUTH_AHEAD, fireReactions, jetSpeed, passing } from "./fire.js";
-import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, snoutTip, DWARF_HEIGHT } from "./models.js";
+import { hideBones } from "./crew.js";
+import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, mouthTip, snoutTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
 import { Blender, LateBones } from "../anim/blend.js";
@@ -118,6 +119,7 @@ function baseSink(s, end = Infinity) {
 export const dragonMethods = {
     addDragon(m) {
         const { model, root, bones, wounds } = buildDragon(m);
+        hideBones(root);
         const mixer = new THREE.AnimationMixer(root);
         const actions = {};
         for (const [name, recording] of Object.entries(recorded.dragon)) {
@@ -137,13 +139,7 @@ export const dragonMethods = {
 
         const figure = new THREE.Group();
         // the base can sink into the ground and fade while the dragon flies
-        const base = miniBase(BASE_RADIUS, "#7a1d14");
-        const baseMaterials = [];
-        base.traverse((o) => {
-            if (!o.isMesh) return;
-            o.material.transparent = true;
-            baseMaterials.push(o.material);
-        });
+        const base = this.bases.stand(BASE_RADIUS, "#7a1d14");
         figure.add(base);
         figure.add(model);
         const net = this.makeNet();
@@ -154,7 +150,6 @@ export const dragonMethods = {
 
         this.dragon = {
             base,
-            baseMaterials,
             mixer,
             actions,
             blender: new Blender(actions.idle),
@@ -366,7 +361,7 @@ export const dragonMethods = {
         D.yaw = steer(D, D.yaw, D.targetYaw, D.alert || current === "guard" ? GUARD_TURN_TIME : isBiting ? BITE_TURN_TIME : TURN_TIME, dt);
         D.model.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
-        for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
+        D.base.fade = 1 - sink;
 
         // what happens in an act (a bite's contact) runs on the same clock as its clip
         D.states.tick(dt);

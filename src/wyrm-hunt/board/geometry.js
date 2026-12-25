@@ -123,6 +123,18 @@ export function rotateWorld(bone, axis, angle) {
 }
 
 /**
+ * Turns a bone about a world axis as rotateWorld does, but goes by its parent's world matrix as it is and
+ * leaves all other world matrices alone: for many turns in one frame.
+ */
+export function turnAbout(bone, axis, angle) {
+    // a bone only turns, moves and scales evenly, so its transposed matrix leads back into its frame
+    const m = bone.parent.matrixWorld.elements;
+    const { x, y, z } = axis;
+    JOINT.set(m[0] * x + m[1] * y + m[2] * z, m[4] * x + m[5] * y + m[6] * z, m[8] * x + m[9] * y + m[10] * z).normalize();
+    bone.quaternion.premultiply(TURN.setFromAxisAngle(JOINT, angle));
+}
+
+/**
  * Turns `bone` so the direction from it to `child` points along `dirWorld` (a unit vector
  * in world space). `weight` blends between the current pose (0) and the aimed one (1).
  */
