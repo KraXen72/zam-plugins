@@ -907,13 +907,14 @@ export const dwarfMethods = {
         }
     },
 
-    /** Held in the dragon's jaws, his legs hang and trail behind each swing. */
+    /** Held in the dragon's jaws, his legs hang and trail behind each swing. His right arm is flung out, or its weapon would be in the snout. */
     dangleLegs(d) {
         const { t, swing } = d.shake;
         const late = swing(t - 0.07);
         const forward = new THREE.Vector3(Math.sin(d.root.rotation.y), 0, Math.cos(d.root.rotation.y));
         const across = new THREE.Vector3(forward.z, 0, -forward.x);
-        this.layer(d, "upperlegl", "upperlegr", "lowerlegl", "lowerlegr");
+        this.layer(d, "upperlegl", "upperlegr", "lowerlegl", "lowerlegr", "upperarmr");
+        rotateWorld(d.bones.upperarmr, AXIS_Y, -0.35 * smooth(t / 0.15) * (1 - smooth((t - d.shake.len + 0.15) / 0.15)));
         for (const [side, s] of [
             ["l", 1],
             ["r", -1],
