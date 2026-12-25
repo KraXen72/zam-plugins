@@ -21,9 +21,10 @@ const MOST_BITS = 24;
 export class NumberCoder {
     /** @param {number} kinds how many kinds of numbers are told apart; kind k has the places from k * PLACES */
     constructor(kinds) {
-        // each chance is the mean of one that learns fast and one that learns slowly, of 65536
+        // each chance is the mean of one that learns fast and one that learns slowly, of 65536. At a new place both
+        // learn faster still: below the slow one, in the last 16 bits, is how many answers the place has had, up to 63
         this.fast = new Uint16Array(kinds * PLACES).fill(32768);
-        this.slow = new Uint16Array(kinds * PLACES).fill(32768);
+        this.slow = new Int32Array(kinds * PLACES).fill(32768 << 16);
     }
 
     /** A whole number from 0 on, of fewer than MOST_BITS bits. */
@@ -85,17 +86,21 @@ export class NumberReader extends NumberCoder {
         let place = start;
         for (;;) {
             const quick = fast[place];
-            const steady = slow[place];
+            const steady = slow[place] >>> 16;
+            const seen = slow[place] & 63;
+            const next = seen < 63 ? seen + 1 : 63;
+            // 1, 2, 2, 3, 3, 3, 3, 4 and so on
+            const rate = 32 - Math.clz32(seen + 1);
             const bound = Math.imul(range >>> 12, ((quick + steady) >>> 5) | 1);
             let bit = 0;
             if (code >>> 0 < bound >>> 0) {
-                fast[place] = quick + ((65535 - quick) >> 4);
-                slow[place] = steady + ((65535 - steady) >> 7);
+                fast[place] = quick + ((65535 - quick) >> (rate < 4 ? rate : 4));
+                slow[place] = ((steady + ((65535 - steady) >> rate)) << 16) | next;
                 range = bound;
                 bit = 1;
             } else {
-                fast[place] = quick - (quick >> 4);
-                slow[place] = steady - (steady >> 7);
+                fast[place] = quick - (quick >> (rate < 4 ? rate : 4));
+                slow[place] = ((steady - (steady >> rate)) << 16) | next;
                 code = (code - bound) | 0;
                 range = (range - bound) | 0;
             }
@@ -135,18 +140,21 @@ export class NumberReader extends NumberCoder {
     bit(place) {
         const { fast, slow, state } = this;
         const quick = fast[place];
-        const steady = slow[place];
+        const steady = slow[place] >>> 16;
+        const seen = slow[place] & 63;
+        const next = seen < 63 ? seen + 1 : 63;
+        const rate = 32 - Math.clz32(seen + 1);
         const range = state[1];
         // the chance of a 1, of 4096
         const bound = Math.imul(range >>> 12, ((quick + steady) >>> 5) | 1);
         if (state[2] >>> 0 < bound >>> 0) {
-            fast[place] = quick + ((65535 - quick) >> 4);
-            slow[place] = steady + ((65535 - steady) >> 7);
+            fast[place] = quick + ((65535 - quick) >> (rate < 4 ? rate : 4));
+            slow[place] = ((steady + ((65535 - steady) >> rate)) << 16) | next;
             this.narrow(bound);
             return 1;
         }
-        fast[place] = quick - (quick >> 4);
-        slow[place] = steady - (steady >> 7);
+        fast[place] = quick - (quick >> (rate < 4 ? rate : 4));
+        slow[place] = ((steady - (steady >> rate)) << 16) | next;
         state[2] -= bound;
         this.narrow(range - bound);
         return 0;

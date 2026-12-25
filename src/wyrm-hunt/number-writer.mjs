@@ -16,10 +16,14 @@ export class NumberWriter extends NumberCoder {
     bit(place, bit) {
         const { fast, slow } = this;
         const quick = fast[place];
-        const steady = slow[place];
+        const steady = slow[place] >>> 16;
+        const seen = slow[place] & 63;
+        const next = seen < 63 ? seen + 1 : 63;
+        const rate = 32 - Math.clz32(seen + 1);
         const bound = Math.imul(this.range >>> 12, ((quick + steady) >>> 5) | 1) >>> 0;
-        fast[place] = bit ? quick + ((65535 - quick) >> 4) : quick - (quick >> 4);
-        slow[place] = bit ? steady + ((65535 - steady) >> 7) : steady - (steady >> 7);
+        const quickRate = Math.min(4, rate);
+        fast[place] = bit ? quick + ((65535 - quick) >> quickRate) : quick - (quick >> quickRate);
+        slow[place] = ((bit ? steady + ((65535 - steady) >> rate) : steady - (steady >> rate)) << 16) | next;
         this.narrow(bit ? 0 : bound, bit ? bound : this.range - bound);
         return bit;
     }
