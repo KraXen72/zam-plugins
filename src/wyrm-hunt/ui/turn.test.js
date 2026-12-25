@@ -71,7 +71,7 @@ describe("turn machine", () => {
         expect(picks().blocks).toEqual([1, 2]);
         turnSend({ type: "block", i: 1 });
         turnSend({ type: "block", i: 0 });
-        expect(picks().blocks).toEqual([0, 2]);
+        expect(picks().blocks).toEqual([2, 0]);
     });
 
     it("lets a second dwarf join Rally before placing wounds, or finishes with one", () => {
@@ -85,9 +85,9 @@ describe("turn machine", () => {
         syncTurn(game(st), 1);
         turnSend({ type: "card", id: card });
         turnSend({ type: "tap", q: 1, r: 0 });
-        expect(picks().rallyOpen).toBe(true);
-        turnSend("finishRally");
-        expect(picks().rallyOpen).toBe(false);
+        expect(turnState()).toBe("more");
+        turnSend("play");
+        expect(turnState()).toBe("wounds");
         turnSend({ type: "area", a: 3 });
         expect(picks().alloc).toEqual([3]);
 
@@ -95,7 +95,7 @@ describe("turn machine", () => {
         turnSend({ type: "card", id: card });
         turnSend({ type: "tap", q: 1, r: 0 });
         turnSend({ type: "tap", q: 0, r: 1 });
-        expect(picks().rallyOpen).toBe(false);
+        expect(turnState()).toBe("wounds");
         expect(picks().chosen.dwarves).toEqual([0, 1]);
         expect(picks().alloc).toEqual([2, 2]);
         turnSend({ type: "area", a: 3 });
@@ -168,7 +168,7 @@ describe("turn machine", () => {
 
         turnSend({ type: "card", id });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
         expect(picks().chosen.target).toBe(0);
     });
 
@@ -178,7 +178,7 @@ describe("turn machine", () => {
 
         turnSend({ type: "tap", q: 1, r: 0 });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
     });
 
     it("leaves the waiting card in hand when cancelled", () => {
@@ -195,13 +195,13 @@ describe("turn machine", () => {
         const flight = dragonHolding("flight");
         turnSend({ type: "card", id: flight });
         turnSend({ type: "tap", q: -1, r: 0 });
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
 
         const bite = dragonHolding("bite,move");
         turnSend({ type: "card", id: bite });
         turnSend({ type: "option", oi: 0 });
 
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
     });
 
     it("puts the card back on a second tap when its wounds still need a row", () => {
@@ -213,7 +213,7 @@ describe("turn machine", () => {
         st.dwarves[0].pos = [1, 0];
         syncTurn(game(st, "wound"), 1);
         turnSend({ type: "card", id });
-        expect(turnState()).toBe("confirm");
+        expect(turnState()).toBe("wounds");
 
         turnSend({ type: "card", id });
 
@@ -237,12 +237,12 @@ describe("turn machine", () => {
                 if (turnState() === "option") turnSend({ type: "option", oi: o.opt });
                 // a pick with one possible answer is made for the player: tap only what is still open
                 for (const tap of tapsFor(st, o)) {
-                    if (turnState() === "submit" || turnState() === "confirm" && keyOf(picks().chosen) === keyOf(o)) break;
+                    if (picks().chosen && keyOf(picks().chosen) === keyOf(o)) break;
                     const mover = picks().cur !== -1 && st.dwarves[picks().cur].pos;
                     if (mover && mover[0] === tap.q && mover[1] === tap.r) continue;
                     turnSend(tap);
                 }
-                expect(["submit", "confirm"]).toContain(turnState());
+                expect(["sent", "confirm", "more", "wounds"]).toContain(turnState());
                 expect(keyOf(picks().chosen)).toBe(keyOf(o));
                 checked++;
             }

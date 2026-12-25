@@ -1,8 +1,16 @@
-// Why a card or one of its options cannot be used, in the player's words: shown when a dim card
-// is tapped, as the card's tooltip, and as marks on options the game has taken away.
-import { AREAS, CARDS } from "../rules.js";
+// Why the player can't do something now, in the player's words. Each reason is { tag, text }: a
+// short tag for the spot that was tapped, and a full sentence. refusalOf() answers for every tap
+// and button in every state of the turn machine (turn.js), which takes only what it allows.
+import { AREAS, CARDS, DIRS, DWARVES, HAND_MAX, KIND_NAME, SIDE_DRAGON, blockCards, canFury, defenceKind, hasDefence, hexDist, hk } from "../rules.js";
+import { dragonAt, dwarfAt, fireLine, pickableIn, playsOf } from "./turn-plays.js";
 
-const [, FLIGHT, FIRE, MOVE] = AREAS.keys();
+const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
+
+const because = (tag, text) => ({ tag, text });
+const cards = (n) => (n === 1 ? "1 card" : n + " cards");
+const hexes = (n) => (n === 1 ? "1 hex" : n + " hexes");
+
+/* ---- cards ------------------------------------------------------------------------------------ */
 
 /**
  * Why option kind `k` is out of use for now: a dead dwarf, a full wound row on the dragon, or
@@ -13,23 +21,23 @@ export function lostReason(st, k) {
     const { dragon, dwarves } = st;
     const [archer, , netter] = dwarves;
     const isFull = (area) => dragon.w[area] >= AREAS[area].cap;
-    const wounded = (text) => ({ text, mark: "drop" });
-    const netted = (text) => ({ text, mark: "net" });
-    const dead = (text) => ({ text, mark: "" });
+    const wounded = (tag, text) => ({ tag, text, mark: "drop" });
+    const netted = (text) => ({ tag: "Netted", text, mark: "net" });
+    const dead = (tag, text) => ({ tag, text, mark: "" });
 
     switch (k) {
         case "crossbow":
-            return archer.alive ? null : dead("Your Archer is dead, so nobody can shoot the crossbow.");
+            return archer.alive ? null : dead("Archer dead", "Your Archer is dead, so nobody can shoot the crossbow.");
         case "net":
-            return netter.alive ? null : dead("Your Netter is dead, so nobody can throw the net.");
+            return netter.alive ? null : dead("Netter dead", "Your Netter is dead, so nobody can throw the net.");
         case "move":
             if (dragon.netted) return netted("Your dragon is caught in a net, so it can't move.");
-            return isFull(MOVE) ? wounded("Your dragon's legs are fully wounded, so it can't move.") : null;
+            return isFull(MOVE) ? wounded("Legs wounded", "Your dragon's legs are fully wounded, so it can't move.") : null;
         case "flight":
             if (dragon.netted) return netted("Your dragon is caught in a net, so it can't fly.");
-            return isFull(FLIGHT) ? wounded("Your dragon's wings are fully wounded, so it can't fly.") : null;
+            return isFull(FLIGHT) ? wounded("Wings wounded", "Your dragon's wings are fully wounded, so it can't fly.") : null;
         case "fire":
-            return isFull(FIRE) ? wounded("Your dragon's throat is fully wounded, so it can't breathe fire.") : null;
+            return isFull(FIRE) ? wounded("Throat wounded", "Your dragon's throat is fully wounded, so it can't breathe fire.") : null;
         default:
             return null;
     }
@@ -39,24 +47,20 @@ export function lostReason(st, k) {
 function positionReason(st, k) {
     switch (k) {
         case "bite":
-            return "No dwarf is next to your dragon, so it can't bite anyone.";
+            return because("Nobody near", "No dwarf is next to your dragon, so it can't bite anyone.");
         case "fire":
-            return "No dwarf is in a straight line from your dragon, so its fire can't reach anyone.";
-        case "guard":
-            return "You can only use a Guard to block an attack.";
+            return because("Not in line", "No dwarf is in a straight line from your dragon, so its fire can't reach anyone.");
         case "strike":
         case "rally":
-            return "None of your dwarves is next to the dragon, so they can't strike it.";
+            return because("Too far away", "None of your dwarves is next to the dragon, so they can't strike it.");
         case "crossbow":
             return isArcherInLine(st)
-                ? "Another dwarf stands between your Archer and the dragon, so your Archer can't shoot."
-                : "Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.";
+                ? because("Line blocked", "Another dwarf stands between your Archer and the dragon, so your Archer can't shoot.")
+                : because("Not in line", "Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.");
         case "net":
-            return "The dragon is already caught in a net.";
-        case "shield":
-            return "You can only use a Shield to block an attack.";
+            return because("Already netted", "The dragon is already caught in a net.");
         default:
-            return "You can't play this card now.";
+            return because("Only blocks", `You can only use a ${KIND_NAME[k]} to block an attack.`);
     }
 }
 
@@ -68,8 +72,237 @@ function isArcherInLine({ dwarves, dragon }) {
     return dq === 0 || dr === 0 || dq === -dr;
 }
 
-/** Why card `id` has no legal play now: a sentence for each of its options. */
+/** Why an option of kind `k` can't be played now. */
+const optionReason = (st, k) => lostReason(st, k) ?? positionReason(st, k);
+
+/** Why card `id` has no legal play now: a sentence for each of its options, under the tag of the first. */
 export function unplayableReason(st, id) {
-    const reasons = CARDS[id].opts.map(({ k }) => lostReason(st, k)?.text ?? positionReason(st, k));
-    return [...new Set(reasons)].join(" ");
+    const reasons = CARDS[id].opts.map(({ k }) => optionReason(st, k));
+    return because(reasons[0].tag, [...new Set(reasons.map(({ text }) => text))].join(" "));
+}
+
+function cardRefusal(state, ctx, id) {
+    const { st, slot, card, discard, blocks } = ctx;
+    switch (state) {
+        case "blocking": {
+            if (!hasDefence(id, slot)) return because("Can't block", `This card can't block. Only a ${KIND_NAME[defenceKind(slot)]} can.`);
+            const isSpent = blockCards(st.hands[slot], slot, blocks.length).includes(id);
+            return isSpent || blocks.length < st.pending.hits.length ? null : because("All blocked", "Every hit is blocked already. Confirm the block, or cancel it.");
+        }
+        case "discarding":
+            if (discard.includes(id) || discard.length < st.needDiscard) return null;
+            return because("Enough picked", `You only have to discard ${cards(st.needDiscard)}. Tap a picked one to keep it instead.`);
+        case "hands":
+        case "placing":
+        case "placed":
+            return first(state);
+        default:
+            return card === id || playsOf(st, slot, id).length ? null : unplayableReason(st, id);
+    }
+}
+
+/* ---- the board ---------------------------------------------------------------------------------- */
+
+const taken = (who) => because("Taken", `The ${who} stands there.`);
+
+/**
+ * Why a tap on hex (q, r) picks nothing, or null when it does. `ask` lists dwarves when the tap is
+ * clear but for which of them it means: the player is asked to pick from them.
+ */
+export function tapRefusal(state, ctx, q, r) {
+    if (pickableIn(state, ctx).has(hk(q, r))) return null;
+    switch (state) {
+        case "placing":
+            return because("Too close", "Your dwarves start at least two hexes away from the dragon.");
+        case "placed":
+            return because("All placed", "All your dwarves are placed. Tap one to pick it up again, or confirm the placement.");
+        case "target":
+        case "more":
+            return targetRefusal(ctx, q, r);
+        case "confirm":
+            return targetsNothing(ctx)
+                ? because("No target", "This card needs no target. Tap it again or press Play.")
+                : because("Not the target", "That is not what this card is aimed at. Tap the glowing target or the card.");
+        default:
+            return first(state);
+    }
+}
+
+/** Whether the picked play has no target on the board, as a Net has none. */
+const targetsNothing = (ctx) => !pickableIn("confirm", ctx).size;
+
+/** Why hex (q, r) is no target of the picked option. */
+function targetRefusal(ctx, q, r) {
+    const { st, cands } = ctx;
+    const { k, n } = cands[0];
+    const i = dwarfAt(st, q, r);
+    const name = i === -1 ? "" : DWARVES[i].name;
+    const isDragon = dragonAt(st, q, r);
+    switch (k) {
+        case "move":
+            if (name) return taken(name);
+            return hexDist(st.dragon.pos, [q, r]) > n ? because(`Too far: ${hexes(n)} at most`, `Your dragon moves up to ${hexes(n)} with this card.`) : wayBlocked(n);
+        case "flight":
+            return name ? taken(name) : because("Already there", "Your dragon is there already. It flies to another hex.");
+        case "bite":
+            if (name) return because("Not next to the dragon", `The ${name} is not next to your dragon, so it can't bite there.`);
+            return because(isDragon ? "Your dragon" : "No dwarf there", "Your dragon bites a dwarf next to it. Tap a glowing one.");
+        case "fire":
+            if (isDragon) return because("Your dragon", "Tap a glowing hex to breathe fire that way.");
+            return DIRS.some((_, dir) => fireLine(st, dir).some((hex) => hex[0] === q && hex[1] === r))
+                ? because("Nobody in line", "No dwarf stands in that direction, so the fire would hit nobody.")
+                : because("Not in line", "Fire goes in a straight line from your dragon, and that hex is not on one.");
+        case "strike":
+        case "rally":
+            if (isDragon) return { ...because("Who strikes?", k === "rally" ? "Tap the dwarves that should strike." : "Tap the dwarf that should strike."), ask: [...new Set(cands.flatMap((c) => c.dwarves))] };
+            return name ? because("Not next to the dragon", `The ${name} is not next to the dragon, so he can't strike it.`) : because("No dwarf there", "Tap a glowing dwarf to strike with him.");
+        default:
+            return moveRefusal(ctx, q, r, i);
+    }
+}
+const wayBlocked = (n) => because("Way blocked", `No free way leads there in ${hexes(n)}.`);
+
+/** Why hex (q, r), with dwarf i on it before the play, takes no pick in a Step or March. */
+function moveRefusal({ st, cands, seq, cur }, q, r, i) {
+    const { k, n } = cands[0];
+    const hasMoved = (dwarf) => seq.some((m) => m[0] === dwarf);
+    const arriving = seq.find((m) => m[1] === q && m[2] === r);
+    if (arriving) return because("Taken", `The ${DWARVES[arriving[0]].name} is going there.`);
+    if (cur === -1) {
+        if (i === -1) return because("Pick a dwarf", "First tap the dwarf that should move.");
+        if (hasMoved(i)) return because("Has moved", `The ${DWARVES[i].name} is moving already. Tap another dwarf.`);
+        return because("No way out", `The ${DWARVES[i].name} has no free hex to go to.`);
+    }
+    const mover = DWARVES[cur].name;
+    if (i === cur) return because("Pick a hex", `Only the ${mover} can move. Tap a glowing hex for him.`);
+    if (dragonAt(st, q, r)) return taken("dragon");
+    if (i !== -1 && !hasMoved(i)) return taken(DWARVES[i].name);
+    return hexDist(st.dwarves[cur].pos, [q, r]) > n ? because(`Too far: ${KIND_NAME[k]} moves ${n}`, `The ${mover} moves up to ${hexes(n)} with this card.`) : wayBlocked(n);
+}
+
+/* ---- options, hits and wounds ------------------------------------------------------------------- */
+
+function optionRefusal(state, { st, card, all }, oi) {
+    if (state !== "option") return first(state);
+    return all.some((o) => o.opt === oi) ? null : optionReason(st, CARDS[card].opts[oi].k);
+}
+
+function blockRefusal(state, { st, slot }) {
+    if (state !== "blocking") return because("No attack", "There is no attack to block.");
+    if (st.hands[slot].some((id) => hasDefence(id, slot))) return null;
+    const defence = KIND_NAME[defenceKind(slot)];
+    return because("No " + defence, `You have no ${defence} to block with.`);
+}
+
+function areaRefusal(state, { st, alloc }, a) {
+    if (state !== "wounds") return first(state);
+    const { name, cap } = AREAS[a];
+    if (a === ARMOUR) return because("Armour is full", "The armour can't take this wound. Pick another part of the dragon.");
+    if (st.dragon.w[a] >= cap) return because("Full", `${name} is full of wounds. Pick another part of the dragon.`);
+    // the wounds past the armour
+    const placed = alloc.slice(AREAS[ARMOUR].cap - st.dragon.w[ARMOUR]);
+    if (placed.every((x) => x === a)) return because("There already", `The wound${placed.length > 1 ? "s go" : " goes"} to ${name} already.`);
+    return st.dragon.w[a] + placed.filter((x) => x === a).length < cap ? null : because("No room left", `${name} has no room for another wound.`);
+}
+
+/* ---- buttons -------------------------------------------------------------------------------------- */
+
+const TOO_LATE = because("Too late", "You can only do that before the first move.");
+
+/** Why button `type` does nothing now, in a state in which the player can act. The game's own moves have the names the rules give them. */
+function buttonRefusal(state, ctx, type) {
+    const { st, slot, card, blocks, discard, place } = ctx;
+    const isPlacing = state === "placing" || state === "placed";
+    switch (type) {
+        case "keep":
+            return state === "hands" ? null : TOO_LATE;
+        case "redraw":
+            if (state !== "hands" && !isPlacing) return TOO_LATE;
+            return st.redrawn[slot] ? because("Only once", "You have swapped your hand already.") : null;
+        case "place":
+            if (state === "placing") return because("Not all placed", `First place the ${DWARVES[place.indexOf(null)].name}.`);
+            return state === "placed" ? null : TOO_LATE;
+        case "respond":
+            return state === "blocking" ? null : because("No attack", "There is no attack to answer.");
+        case "discard": {
+            if (state !== "discarding") return because("Nothing to discard", `You only discard when you hold more than ${HAND_MAX} cards.`);
+            const missing = st.needDiscard - discard.length;
+            return missing ? because("Pick " + missing + " more", `First pick ${cards(missing)} more to discard.`) : null;
+        }
+        case "cancel":
+            return card !== -1 || blocks.length ? null : because("Nothing picked", "There is nothing to put back.");
+        case "play":
+            return state === "confirm" || state === "more" || state === "wounds" ? null : first(state);
+    }
+    // the rest are moves of the player's turn, with a card picked or without
+    if (isPlacing || state === "hands" || state === "blocking" || state === "discarding") return first(state);
+    switch (type) {
+        case "draw":
+            return st.decks[slot].length ? null : because("Deck empty", "Your deck is empty.");
+        case "breakfree":
+            if (slot !== SIDE_DRAGON) return because("Dragon only", "Only the dragon can be caught in a net.");
+            if (!st.dragon.netted) return because("Not netted", "Your dragon is not caught in a net.");
+            return st.actionsUsed ? because("Next turn", "Breaking free takes a whole turn, and you have used an action of this one.") : null;
+        case "fury":
+            return furyRefusal(st, slot);
+    }
+}
+
+function furyRefusal(st, slot) {
+    if (slot === SIDE_DRAGON) return because("Dwarves only", "Only the dwarves have Fury.");
+    if (canFury(st)) return null;
+    if (st.furyUsed) return because("Used", "The dwarves can use Fury only once in a game.");
+    if (!st.dwarves[1].alive) return because("Warden dead", "Your Warden is dead, so the dwarves have no Fury.");
+    return because("Too wounded", "Fury costs the Warden a wound, and he has only one health left.");
+}
+
+/* ---- all of them ----------------------------------------------------------------------------------- */
+
+/** What the player has to do before anything that belongs to a later step. */
+const FIRST = {
+    hands: because("Keep or swap?", "First decide whether to keep your hand."),
+    placing: because("Place first", "First place your dwarves on the board."),
+    placed: because("Confirm first", "First confirm where your dwarves stand."),
+    blocking: because("Under attack", "First answer the attack."),
+    discarding: because("Discard first", `First discard down to ${HAND_MAX} cards.`),
+    ready: because("Pick a card", "First pick a card."),
+    option: because("Pick a use", "First pick what to use the card for."),
+    target: because("Pick a target", "First pick a target for the card."),
+    more: because("Join or play", "Tap another dwarf to join, or go on without one."),
+    confirm: because("Ready to play", "The card is ready. Tap it again or press Play."),
+    wounds: because("Place the wound", "First pick the part of the dragon that takes the wound, then press Play."),
+};
+const first = (state) => FIRST[state];
+
+/** Why the player can do nothing at all: it is not their move, or it is on its way. */
+function waitReason(state, { st, slot, done }) {
+    if (state === "sent") return because("One moment", "Your move is on its way.");
+    if (!st) return because("Not started", "The game has not started yet.");
+    if (done || st.winner !== -1) return because("Game over", "This game is over.");
+    if (slot === -1) return because("Only watching", "You are only watching this game.");
+    if (st.phase === "hands") return because("Not yet", "The dragon is still choosing its starting hand.");
+    if (st.phase === "setup") return because("Not yet", "The dwarves are still being placed.");
+    if (st.pending) return because("Not yet", "The other side has to answer your attack first.");
+    return because("Not your turn", "It's not your turn.");
+}
+
+/** Why the player can't do `event` in this state with these picks, or null when they can. See whyNot() in turn.js. */
+export function refusalOf(state, ctx, event) {
+    // a move that could not be sent can always be taken back
+    if (state === "sent" && event.type === "cancel") return null;
+    if (state === "watching" || state === "sent") return waitReason(state, ctx);
+    switch (event.type) {
+        case "card":
+            return cardRefusal(state, ctx, event.id);
+        case "tap":
+            return tapRefusal(state, ctx, event.q, event.r);
+        case "option":
+            return optionRefusal(state, ctx, event.oi);
+        case "block":
+            return blockRefusal(state, ctx);
+        case "area":
+            return areaRefusal(state, ctx, event.a);
+        default:
+            return buttonRefusal(state, ctx, event.type);
+    }
 }

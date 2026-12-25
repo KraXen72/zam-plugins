@@ -94,7 +94,7 @@ export function syncBoardKeys() {
     if (document.activeElement === stage) {
         // the pick is over: on to Play, or back to the hand
         const next =
-            (turnState() === "confirm" && document.querySelector(".tray .btn.primary")) ||
+            (picks().chosen && document.querySelector(".tray .btn.primary")) ||
             document.querySelector(".hand .card-press[aria-pressed=true]") ||
             document.querySelector(".hand .card-press");
         if (next) next.focus();
@@ -159,16 +159,20 @@ function setCursor([q, r]) {
     announcer.textContent = "Hex " + q + ", " + r + ": " + occupantOf(q, r);
 }
 
+/** The states in which the dwarves stand where the player has put them so far. */
+const PLACING = new Set(["placing", "placed"]);
+
 /** What stands on hex (q, r), in words. */
 function occupantOf(q, r) {
     const st = curGame().state;
     const at = (p) => p && p[0] === q && p[1] === r;
-    if (turnState() === "placing") {
+    const isPlacing = PLACING.has(turnState());
+    if (isPlacing) {
         const placed = picks().place.findIndex(at);
         if (placed !== -1) return DWARVES[placed].name;
     }
     if (at(st.dragon.pos)) return "the dragon";
-    const i = turnState() === "placing" ? -1 : st.dwarves.findIndex((d) => d.alive && at(d.pos));
+    const i = isPlacing ? -1 : st.dwarves.findIndex((d) => d.alive && at(d.pos));
     return i === -1 ? "empty" : DWARVES[i].name;
 }
 
@@ -208,11 +212,10 @@ export function draw() {
         return;
     }
     const sel = picks();
-    const T = ui.dragged === -1 ? targetsNow() : dropTargets(sel, view.hover);
+    const T = ui.dragged === -1 ? targetsNow() : dropTargets(turnState(), sel, view.hover);
     // a hovered card, before any is picked, faintly lights what it could reach
     const reach = ui.handHover !== -1 ? cardReach(ui.handHover) : null;
-    // while placing, the dwarves stand where the player has put them so far
-    const setup = turnState() === "placing";
+    const setup = PLACING.has(turnState());
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
     const hovered = setup ? hoveredTarget(T) : null;
     const onPlaced = hovered && sel.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);

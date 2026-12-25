@@ -3,7 +3,7 @@
 // stays in the hand, picked; the arrow says where it goes.
 import { hoverHex, worldHex } from "../ui/board-view.js";
 import { dropCard, takeCard } from "../ui/choices.js";
-import { picksOfDrop, trackDrag } from "../ui/drag.js";
+import { takesDrop, trackDrag } from "../ui/drag.js";
 import { ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { arrowOutline } from "./aimArrow.js";
@@ -37,7 +37,7 @@ export function setupCardDrag(hand) {
         frame = 0;
         const hex = hexInSight(dragged.x, dragged.y);
         hoverHex(hex);
-        arrow.classList.toggle("lit", !!picksOfDrop(picks(), hex)?.length);
+        arrow.classList.toggle("lit", takesDrop(turnState(), picks(), hex));
         drawArrow();
     };
     /** Puts away the arrow; the card goes where the game sends it. */

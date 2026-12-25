@@ -1,11 +1,12 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, playOptions, woundPlan } from "../rules.js";
+import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
 import { sendingTrouble } from "../ui/outbox.js";
 import { resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
-import { picks, targetsNow, turnState } from "../ui/turn.js";
+import { asksForWounds } from "../ui/turn-plays.js";
+import { picks, pickableHexes, targetsNow, turnState, whyNot } from "../ui/turn.js";
 
 /**
  * The status line: [text, kind]. kind is "warn" when the player must answer something,
@@ -59,7 +60,12 @@ export function promptOf(g) {
     return { title, text };
 }
 
-/** One line telling the player what they can do now. */
+/** The name of the button that plays the picked card, or goes on to its wounds. */
+export function playLabel() {
+    return turnState() === "more" && asksForWounds(picks()) ? "Place wound" : "Play";
+}
+
+/** One line telling the player what they can do now, naming only what they can do. */
 export function hintOf(g) {
     const st = g.state;
     const slot = seatOf(g, me);
@@ -68,34 +74,48 @@ export function hintOf(g) {
     switch (turnState()) {
         case "hands":
             return "Keep these cards, or swap them all for four new ones. You can swap once.";
-        case "placing": {
-            const next = sel.place.indexOf(null);
-            return next === -1 ? "Confirm the placement, or tap a dwarf to pick it up again." : "Tap a glowing hex for the " + DWARVES[next].name + ".";
-        }
+        case "placing":
+            return "Tap a glowing hex for the " + DWARVES[sel.place.indexOf(null)].name + ".";
+        case "placed":
+            return "Confirm the placement, or tap a dwarf to pick it up again.";
         case "blocking": {
+            // an attack only waits for an answer when there is a card to block with
             const defence = KIND_NAME[defenceKind(slot)];
             const held = st.hands[slot].filter((id) => hasDefence(id, slot)).length;
-            if (!held) return "You have no " + defence + " to block with.";
             if (sel.blocks.length) return "Confirm the block, or tap the blocked hit again.";
             return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it!";
         }
-        case "discarding":
-            return "Tap " + st.needDiscard + (st.needDiscard === 1 ? " card" : " cards") + " to discard.";
+        case "discarding": {
+            const missing = st.needDiscard - sel.discard.length;
+            if (!missing) return "Discard, or tap a picked card to keep it.";
+            return "Tap " + missing + (sel.discard.length ? " more" : missing === 1 ? " card" : " cards") + " to discard.";
+        }
         case "ready":
-            if (slot === 0 && st.dragon.netted) return "Your dragon is caught in a net. Break free, or play a card.";
-            if (!st.hands[slot].some((id) => playOptions(st, slot, id).length)) return "You can't play any of these cards now. Tap your deck to draw two.";
-            return "";
+            return readyHint(st, slot);
         case "option":
             return "Pick what to use the card for.";
-        case "confirm":
-            if (sel.byCardTap) return confirmHint();
-            if (sel.rallyOpen) return "Tap another dwarf to join the attack, or place one wound.";
-            return choosingArea(st) ? woundHint(st, sel) : "Press Play to confirm.";
         case "target":
-            return targetHint(sel);
+            return targetHint(st, sel);
+        case "more":
+            if (sel.chosen.moves) return "Tap another dwarf to move too, or press Play.";
+            return "Tap another dwarf to join the attack, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
+        case "confirm":
+            return confirmHint();
+        case "wounds":
+            return woundHint(st, sel);
         default:
             return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
     }
+}
+
+/** What to do with nothing picked, when it is not plain from the cards: in a net, and when only the deck is left. */
+function readyHint(st, slot) {
+    const canPlay = st.hands[slot].some((id) => !whyNot({ type: "card", id }));
+    const canDraw = !whyNot({ type: "draw" });
+    const others = canPlay ? "play a card" : canDraw ? "draw two" : "";
+    if (!whyNot({ type: "breakfree" })) return "Your dragon is caught in a net. Break free" + (others && ", or " + others) + ".";
+    if (canPlay) return "";
+    return "None of your cards is of use now. Tap your deck to draw two.";
 }
 
 /** Where the wounds past the armour land now: they start on a part of the dragon, and a tap moves them. */
@@ -112,17 +132,23 @@ function confirmHint() {
     return hexes.size || dwarves.size ? "Tap the card again or the glowing target to play it." : "Tap the card again or press Play.";
 }
 
-function targetHint(sel) {
-    const k = sel.cands[0].k;
-    const T = targetsNow();
-    if (T.dwarves.size && !T.hexes.size) {
-        if (k === "bite") return "Tap the dwarf to bite.";
-        if (k === "strike" || k === "crossbow" || k === "rally") return "Tap the dragon, or a dwarf to choose who strikes.";
-        return "Tap a glowing dwarf.";
+function targetHint(st, sel) {
+    switch (sel.cands[0].k) {
+        case "bite":
+            return "Tap the dwarf to bite.";
+        case "fire":
+            return "Tap a glowing hex to breathe fire that way.";
+        case "strike":
+            return "Tap the dwarf that should strike.";
+        case "rally":
+            // the dragon is a target only when it is clear who strikes
+            return pickableHexes().has(hk(...st.dragon.pos)) ? "Tap the dragon to strike with both, or a dwarf to choose who strikes." : "Tap the dwarves that should strike.";
+        case "step":
+        case "march":
+            return sel.cur === -1 ? "Tap a dwarf to move." : "Tap a glowing hex for the " + DWARVES[sel.cur].name + ".";
+        default:
+            return "Tap a glowing hex.";
     }
-    if (k === "fire") return "Tap a glowing hex to breathe fire that way.";
-    if ((k === "step" || k === "march") && sel.cur === -1) return "Tap a dwarf to move.";
-    return "Tap a glowing hex.";
 }
 
 /**
@@ -133,15 +159,8 @@ export function incomingWounds(st) {
     const state = turnState();
     const sel = picks();
     if (st.pending) return hitPreview(st, st.pending.hits, state === "blocking" ? sel.blocks : [], st.pending.alloc);
-    if (state === "confirm" && sel.chosen.hits) return hitPreview(st, sel.chosen.hits, [], sel.alloc);
+    if (sel.chosen?.hits) return hitPreview(st, sel.chosen.hits, [], sel.alloc);
     return null;
-}
-
-/** Whether the player is choosing where the wounds of their attack go past the dragon's armour. */
-export function choosingArea(st) {
-    if (turnState() !== "confirm" || picks().rallyOpen) return false;
-    const plan = woundPlan(st, picks().chosen);
-    return !!(plan && plan.choose);
 }
 
 /** Whether `g` is a game the player sits in. */

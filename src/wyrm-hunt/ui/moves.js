@@ -3,7 +3,7 @@ import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { sha256, randomHex, actorOf } from "../rules.js";
 import { sound } from "../audio.js";
-import { turnSend, turnState } from "./turn.js";
+import { turnState } from "./turn.js";
 import { storeSet } from "./dom.js";
 import { addMention, seal, unseal } from "./host.js";
 import { postInvite } from "./invite.js";
@@ -48,11 +48,12 @@ export function sendAct(act) {
     }
     if (!g.local && !ZamWidget.hasCapability(CAP_SEND)) {
         flash("Zam hasn't given this game permission to send moves.");
+        // back to the state the rules call for: the turn machine waits for this move to go
+        refresh();
         return;
     }
 
     if (!movesCards(act)) sound("lock", { v: 0.9 });
-    turnSend("send");
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) flash("The rules don't allow that move.");
     refresh();

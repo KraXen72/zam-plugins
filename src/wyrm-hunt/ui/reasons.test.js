@@ -19,23 +19,23 @@ describe("unplayableReason for the dragon's cards", () => {
         const state = position(...FAR_AWAY);
         state.dragon.w = [4, 2, 2, 3];
 
-        expect(unplayableReason(state, cardWith("fire"))).toBe("Your dragon's throat is fully wounded, so it can't breathe fire.");
-        expect(unplayableReason(state, cardWith("flight"))).toBe("Your dragon's wings are fully wounded, so it can't fly.");
-        expect(unplayableReason(state, cardWith("move"))).toBe("Your dragon's legs are fully wounded, so it can't move.");
+        expect(unplayableReason(state, cardWith("fire")).text).toBe("Your dragon's throat is fully wounded, so it can't breathe fire.");
+        expect(unplayableReason(state, cardWith("flight")).text).toBe("Your dragon's wings are fully wounded, so it can't fly.");
+        expect(unplayableReason(state, cardWith("move")).text).toBe("Your dragon's legs are fully wounded, so it can't move.");
     });
 
     it("says that the net holds the dragon", () => {
         const state = position(...FAR_AWAY);
         state.dragon.netted = true;
 
-        expect(unplayableReason(state, cardWith("flight"))).toBe("Your dragon is caught in a net, so it can't fly.");
+        expect(unplayableReason(state, cardWith("flight")).text).toBe("Your dragon is caught in a net, so it can't fly.");
     });
 
     it("gives a reason for each option of a card", () => {
         const state = position(...FAR_AWAY);
         state.dragon.netted = true;
 
-        expect(unplayableReason(state, cardWith("bite", "move"))).toBe("No dwarf is next to your dragon, so it can't bite anyone. Your dragon is caught in a net, so it can't move.");
+        expect(unplayableReason(state, cardWith("bite", "move")).text).toBe("No dwarf is next to your dragon, so it can't bite anyone. Your dragon is caught in a net, so it can't move.");
     });
 });
 
@@ -45,23 +45,23 @@ describe("unplayableReason for the dwarves' cards", () => {
         state.dwarves[0].alive = false;
         state.dwarves[2].alive = false;
 
-        expect(unplayableReason(state, cardWith("crossbow"))).toBe("Your Archer is dead, so nobody can shoot the crossbow.");
-        expect(unplayableReason(state, cardWith("net"))).toBe("Your Netter is dead, so nobody can throw the net.");
+        expect(unplayableReason(state, cardWith("crossbow")).text).toBe("Your Archer is dead, so nobody can shoot the crossbow.");
+        expect(unplayableReason(state, cardWith("net")).text).toBe("Your Netter is dead, so nobody can throw the net.");
     });
 
     it("says when a dwarf stands between the Archer and the dragon", () => {
         const state = position([0, 2], [0, 1], [-2, 0]);
 
-        expect(unplayableReason(state, cardWith("crossbow"))).toBe("Another dwarf stands between your Archer and the dragon, so your Archer can't shoot.");
+        expect(unplayableReason(state, cardWith("crossbow")).text).toBe("Another dwarf stands between your Archer and the dragon, so your Archer can't shoot.");
     });
 
     it("says when the Archer is not in line with the dragon", () => {
         const state = position([1, 1], [0, 1], [-2, 0]);
 
-        expect(unplayableReason(state, cardWith("crossbow"))).toBe("Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.");
+        expect(unplayableReason(state, cardWith("crossbow")).text).toBe("Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.");
     });
 
     it("says that a Shield only answers an attack", () => {
-        expect(unplayableReason(position(...FAR_AWAY), cardWith("shield"))).toBe("You can only use a Shield to block an attack.");
+        expect(unplayableReason(position(...FAR_AWAY), cardWith("shield")).text).toBe("You can only use a Shield to block an attack.");
     });
 });

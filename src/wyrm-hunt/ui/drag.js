@@ -2,7 +2,8 @@
 // drag, and which picks of the turn machine (turn.js) a card makes where it is let go. A drag
 // makes the same picks as taps do. view/cardDrag.js connects it to the pointers and the board.
 import { hk } from "../rules.js";
-import { takesTap, targetsOf, waysOf } from "./turn.js";
+import { tapRefusal } from "./reasons.js";
+import { aimsOf, waysOf } from "./turn-plays.js";
 
 const TURN_AFTER = 8; // px a finger goes sideways before the wheel turns with it
 const DRAG_AFTER = 12; // px before a press takes the card along: a click may slip a little
@@ -81,29 +82,47 @@ export function trackDrag({ start, move, drop, cancel }) {
     };
 }
 
+/** The ways the picked card can go (see waysOf) in which hex (q, r) is a target, or stands for one and the game asks which. */
+function waysTo(state, ctx, [q, r]) {
+    return waysOf(state, ctx).filter((way) => {
+        // its target is clear, and the parts of the dragon are picked after the drop
+        if (way.state === "wounds") return isOn(aimsOf(way.state, way.ctx), way.ctx.st, q, r);
+        const refusal = tapRefusal(way.state, way.ctx, q, r);
+        return !refusal || !!refusal.ask;
+    });
+}
+const isOn = ({ hexes, dwarves }, st, q, r) => hexes.has(hk(q, r)) || [...dwarves].some((i) => hk(...st.dwarves[i].pos) === hk(q, r));
+
+/** Whether the picked card needs no target, as a Net: it goes anywhere on the board. */
+function needsNoTarget(state, ctx) {
+    if (state !== "confirm") return false;
+    const { hexes, dwarves } = aimsOf(state, ctx);
+    return !hexes.size && !dwarves.size;
+}
+
+/** Whether letting the picked card go on `hex` ([q, r], or null beside the board) uses it there. */
+export function takesDrop(state, ctx, hex) {
+    return !!hex && (waysTo(state, ctx, hex).length > 0 || needsNoTarget(state, ctx));
+}
+
 /**
  * The picks that letting the picked card go on `hex` ([q, r], or null beside the board) makes, as
  * events for the turn machine. An empty list leaves the card picked, so the game asks for its
- * option. Null puts it back.
+ * option or its wounds. Null puts it back.
  */
-export function picksOfDrop(ctx, hex) {
+export function picksOfDrop(state, ctx, hex) {
     if (!hex) return null;
-    const [q, r] = hex;
-    const isOpen = ctx.opt < 0; // two options, none picked yet
-    const fitting = waysOf(ctx).filter((way) => takesTap(way, q, r));
-    if (fitting.length === 1) {
-        const tap = { type: "tap", q, r };
-        return isOpen ? [{ type: "option", oi: fitting[0].opt }, tap] : [tap];
+    const isOpen = ctx.opt === -1; // two options, none picked yet
+    const ways = waysTo(state, ctx, hex);
+    if (ways.length === 1) {
+        const [way] = ways;
+        const events = isOpen ? [{ type: "option", oi: way.ctx.opt }] : [];
+        if (way.state !== "wounds") events.push({ type: "tap", q: hex[0], r: hex[1] });
+        return events;
     }
     if (isOpen) return [];
     // a card that needs no target: like the second tap on it
-    return needsNoTarget(ctx) ? [{ type: "card", id: ctx.card }] : null;
-}
-
-function needsNoTarget(ctx) {
-    if (!ctx.byCardTap) return false;
-    const { hexes, dwarves } = targetsOf(ctx);
-    return !hexes.size && !dwarves.size;
+    return needsNoTarget(state, ctx) ? [{ type: "card", id: ctx.card }] : null;
 }
 
 /**
@@ -111,20 +130,15 @@ function needsNoTarget(ctx) {
  * board. A dwarf under the pointer, whose hex has the key `over`, lights his hex too: a finger
  * hides him, and a pale hex would look like a wrong one.
  */
-export function dropTargets(ctx, over) {
-    const t = { hexes: new Set(), dwarves: new Set() };
+export function dropTargets(state, ctx, over) {
+    const targets = aimsOf(state, ctx);
     const { dragon, dwarves } = ctx.st;
-    for (const way of waysOf(ctx)) {
-        const targets = targetsOf(way);
-        targets.hexes.forEach((key) => t.hexes.add(key));
-        targets.dwarves.forEach((i) => t.dwarves.add(i));
-        // figures that stand for a target: the dragon under attack, a dwarf in the line of fire
-        if (takesTap(way, ...dragon.pos)) t.hexes.add(hk(...dragon.pos));
-        dwarves.forEach((d, i) => {
-            if (!d.alive || !takesTap(way, ...d.pos)) return;
-            t.dwarves.add(i);
-            if (hk(...d.pos) === over) t.hexes.add(over);
-        });
-    }
-    return t;
+    // figures that stand for a target: the dragon under attack, a dwarf who could move instead
+    if (waysTo(state, ctx, dragon.pos).length) targets.hexes.add(hk(...dragon.pos));
+    dwarves.forEach((d, i) => {
+        if (!d.alive || !waysTo(state, ctx, d.pos).length) return;
+        targets.dwarves.add(i);
+        if (hk(...d.pos) === over) targets.hexes.add(over);
+    });
+    return targets;
 }

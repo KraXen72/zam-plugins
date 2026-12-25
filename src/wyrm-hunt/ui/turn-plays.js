@@ -1,0 +1,270 @@
+// What the picks towards a play mean, as plain functions of the picks so far: which plays are
+// left, which hexes and dwarves take the next pick, what a pick changes, and which state of the
+// turn machine (turn.js) it leads to. Dragging asks the same functions what a card could become
+// before anything is picked (drag.js).
+import { ALL_HEXES, AREAS, DIRS, fitAlloc, hk, onBoard, playOptions, setupHexOk, woundPlan } from "../rules.js";
+
+/** What the player has picked towards a play, before the first pick. */
+export const NO_PLAY = {
+    card: -1,
+    all: [], // every play of the picked card
+    opt: -1, // option picked on that card
+    cands: [], // plays with that option
+    picks: [], // rally: dwarves picked so far
+    seq: [], // step and march: moves picked so far, [dwarf, q, r]
+    cur: -1, // step and march: dwarf picked, waiting for his hex
+    chosen: null, // a complete play, in "more", "confirm", "wounds" and "sent"
+    alloc: [], // area for each dragon wound point of the chosen play
+    woundOrder: [], // the wound points past the armour, the one placed longest ago first
+};
+
+const isAt = (p, q, r) => !!p && p[0] === q && p[1] === r;
+const keyAt = (p) => hk(p[0], p[1]);
+/** The living dwarf on hex (q, r), or -1. */
+export const dwarfAt = (st, q, r) => st.dwarves.findIndex((d) => d.alive && isAt(d.pos, q, r));
+export const dragonAt = (st, q, r) => isAt(st.dragon.pos, q, r);
+
+/** The hexes a fire in direction `dir` passes over, nearest first, up to the edge of the board. */
+export function fireLine(st, dir) {
+    const [dq, dr] = DIRS[dir];
+    const line = [];
+    for (let [q, r] = [st.dragon.pos[0] + dq, st.dragon.pos[1] + dr]; onBoard(q, r); q += dq, r += dr) line.push([q, r]);
+    return line;
+}
+
+/**
+ * The plays of card `id` the player can pick. The rules also let a dwarf "move" to the hex he
+ * stands on; that is no pick, as a tap on a dwarf who is up puts him down.
+ */
+export function playsOf(st, slot, id) {
+    return playOptions(st, slot, id).filter((o) => !o.moves || o.moves.every(([i, q, r]) => !isAt(st.dwarves[i].pos, q, r)));
+}
+
+/* ---- picking ------------------------------------------------------------------------------- */
+
+const INCOMPLETE = { chosen: null, alloc: [], woundOrder: [] };
+
+function withChosen(ctx, o) {
+    const plan = woundPlan(ctx.st, o);
+    return { ...ctx, chosen: o, alloc: plan ? fitAlloc(ctx.st, plan) : [], woundOrder: [] };
+}
+
+const startsWith = (moves, seq) => seq.every((m, i) => moves[i] && moves[i].join() === m.join());
+/** The next move of play `c` after the moves picked so far, or null when it has none or began otherwise. */
+const nextMove = (c, seq) => (c.moves.length > seq.length && startsWith(c.moves, seq) ? c.moves[seq.length] : null);
+const hasPicks = (c, picks) => picks.every((i) => c.dwarves.includes(i));
+
+/** The dwarves who can move next in a Step or March. */
+function moversOf({ cands, seq }) {
+    const movers = new Set();
+    for (const c of cands) {
+        const move = nextMove(c, seq);
+        if (move) movers.add(move[0]);
+    }
+    return movers;
+}
+
+/** The dwarves who strike when the dragon is tapped during a Rally, or null when that is not clear. */
+function allStrikers({ cands, picks }) {
+    const open = cands.filter((c) => hasPicks(c, picks));
+    const most = Math.max(...open.map((c) => c.dwarves.length));
+    const widest = open.filter((c) => c.dwarves.length === most);
+    return widest.length === 1 ? widest[0].dwarves : null;
+}
+
+/**
+ * Picks option `oi` of the card, and with it all that has only one answer, so the player is never
+ * asked a question with one answer: the one play it has, or the one dwarf who can move.
+ */
+export function pickOption(ctx, { oi }) {
+    const cands = ctx.all.filter((o) => o.opt === oi);
+    const next = { ...ctx, ...NO_PLAY, card: ctx.card, all: ctx.all, opt: oi, cands };
+    if (cands.length === 1) {
+        const [o] = cands;
+        return withChosen({ ...next, picks: o.k === "rally" ? o.dwarves : [], seq: o.moves || [] }, o);
+    }
+    if (!cands[0].moves) return next;
+    const movers = moversOf(next);
+    return movers.size === 1 ? { ...next, cur: movers.values().next().value } : next;
+}
+
+/** Picks card `id` with its one usable option, or puts it back when it is the picked one. */
+export function pickCard(ctx, { id }) {
+    if (ctx.card === id) return { ...ctx, ...NO_PLAY };
+    const all = playsOf(ctx.st, ctx.slot, id);
+    const next = { ...ctx, ...NO_PLAY, card: id, all };
+    return new Set(all.map((o) => o.opt)).size === 1 ? pickOption(next, { oi: all[0].opt }) : next;
+}
+
+/** A tap on hex (q, r), one of those that take a pick (see pickableIn), while the play still needs a target. */
+export function pickTarget(ctx, { q, r }) {
+    const { st, cands } = ctx;
+    const i = dwarfAt(st, q, r);
+    switch (cands[0].k) {
+        case "move":
+        case "flight":
+            return withChosen(ctx, cands.find((c) => isAt(c.to, q, r)));
+        case "fire":
+            return withChosen(ctx, cands.find((c) => fireLine(st, c.dir).some((hex) => isAt(hex, q, r))));
+        case "bite":
+            return withChosen(ctx, cands.find((c) => c.target === i));
+        case "strike":
+            return withChosen(ctx, cands.find((c) => c.dwarves[0] === i));
+        case "rally":
+            return pickStriker(ctx, i);
+        default:
+            return pickMove(ctx, q, r, i);
+    }
+}
+
+/** Rally: picks dwarf i to strike, or takes him out again; the dragon (-1) picks everyone who can. */
+function pickStriker(ctx, i) {
+    const { cands, picks } = ctx;
+    const next = i === -1 ? allStrikers(ctx) : picks.includes(i) ? picks.filter((x) => x !== i) : picks.concat(i).sort();
+    const o = cands.find((c) => c.dwarves.join() === next.join());
+    return o ? withChosen({ ...ctx, picks: next }, o) : { ...ctx, ...INCOMPLETE, picks: next };
+}
+
+/** Step and March: moves the dwarf who is up to a glowing hex, puts him down, or picks up dwarf i. */
+function pickMove(ctx, q, r, i) {
+    const { cands, seq, cur } = ctx;
+    if (cur !== -1) {
+        const moves = seq.concat([[cur, q, r]]);
+        const o = cands.find((c) => c.moves.length === moves.length && startsWith(c.moves, moves));
+        if (o) return withChosen({ ...ctx, seq: moves, cur: -1 }, o);
+    }
+    if (i !== cur) return { ...ctx, ...INCOMPLETE, cur: i };
+    // with him down again, the move before his is a play by itself
+    const before = cands.find((c) => c.moves.length === seq.length && startsWith(c.moves, seq));
+    return before ? withChosen({ ...ctx, cur: -1 }, before) : { ...ctx, cur: -1 };
+}
+
+/**
+ * Puts a wound of the chosen play into dragon area `a` (Flight, Fire or Move). With several
+ * wounds past the armour, the one placed longest ago moves.
+ */
+export function pickArea(ctx, { a }) {
+    const { armorLeft } = woundPlan(ctx.st, ctx.chosen);
+    const order = ctx.woundOrder.length ? ctx.woundOrder : ctx.alloc.map((_, k) => k).slice(armorLeft);
+    const k = order.find((x) => ctx.alloc[x] !== a);
+    const alloc = ctx.alloc.slice();
+    alloc[k] = a;
+    return { ...ctx, alloc, woundOrder: order.filter((x) => x !== k).concat([k]) };
+}
+
+/* ---- the state a pick leads to --------------------------------------------------------------- */
+
+/** Whether another dwarf could still join the chosen Rally or March. */
+function canJoin({ cands, chosen, picks, seq }) {
+    if (chosen.k === "march") return cands.some((c) => nextMove(c, seq));
+    return chosen.k === "rally" && cands.some((c) => c.dwarves.length > picks.length && hasPicks(c, picks));
+}
+
+/** Whether the player has to say where wounds of the chosen play go: past the armour, with more than one way to spread them. */
+export function asksForWounds({ st, chosen }) {
+    const plan = chosen && woundPlan(st, chosen);
+    if (!plan?.choose) return false;
+    const rooms = AREAS.map(({ cap }, a) => cap - st.dragon.w[a]).slice(1).filter((room) => room > 0);
+    return rooms.length > 1 && rooms.reduce((sum, room) => sum + room) > plan.total - plan.armorLeft;
+}
+
+/** After a tap on a card. The player may only have meant to look, so a play this completes waits for a second tap. */
+export function stateAfterCard(ctx) {
+    if (ctx.card === -1) return "ready";
+    if (ctx.opt === -1) return "option";
+    if (!ctx.chosen) return "target";
+    return asksForWounds(ctx) ? "wounds" : "confirm";
+}
+/** After a pick of an option or a target: a play this completes is sent, unless there is more to choose. */
+export function stateAfterPick(ctx) {
+    if (!ctx.chosen) return "target";
+    return canJoin(ctx) ? "more" : stateAfterPlay(ctx);
+}
+/** After the player has said that nobody else joins. */
+export function stateAfterPlay(ctx) {
+    return asksForWounds(ctx) ? "wounds" : "sent";
+}
+
+/* ---- targets ----------------------------------------------------------------------------------- */
+
+/** What a complete play is aimed at. */
+function aimOf(st, o) {
+    const t = { hexes: new Set(), dwarves: new Set() };
+    if (o.to) t.hexes.add(keyAt(o.to));
+    if (o.moves) for (const [, q, r] of o.moves) t.hexes.add(hk(q, r));
+    if (o.target !== undefined) t.dwarves.add(o.target);
+    if (o.dir !== undefined) addFire(st, o, t);
+    if (o.dwarves) {
+        o.dwarves.forEach((i) => t.dwarves.add(i));
+        t.hexes.add(keyAt(st.dragon.pos));
+    }
+    return t;
+}
+function addFire(st, o, t) {
+    for (const hex of fireLine(st, o.dir)) t.hexes.add(keyAt(hex));
+    for (const { target } of o.hits) t.dwarves.add(target);
+}
+
+/** The hexes and dwarves to light on the board, as they take the next pick: { hexes, dwarves }, with hk keys and dwarf numbers. */
+export function targetsIn(state, ctx) {
+    const { st, cands, picks, seq, cur, chosen, place } = ctx;
+    const t = { hexes: new Set(), dwarves: new Set() };
+    if (state === "placing") for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r)) t.hexes.add(hk(q, r));
+    if (state === "placed") place.forEach((p) => t.hexes.add(keyAt(p)));
+    if (state === "confirm") return aimOf(st, chosen);
+    if (state !== "target" && state !== "more") return t;
+
+    for (const c of cands) {
+        if (c.to) t.hexes.add(keyAt(c.to));
+        else if (c.k === "fire") addFire(st, c, t);
+        else if (c.k === "bite") t.dwarves.add(c.target);
+        else if (c.dwarves) {
+            if (hasPicks(c, picks)) c.dwarves.forEach((i) => t.dwarves.add(i));
+        } else if (cur !== -1) {
+            const move = nextMove(c, seq);
+            if (move?.[0] === cur) t.hexes.add(hk(move[1], move[2]));
+        }
+    }
+    if (cands[0].moves && cur === -1) t.dwarves = moversOf(ctx);
+    if (cands[0].k === "rally" && allStrikers(ctx)) t.hexes.add(keyAt(st.dragon.pos));
+    return t;
+}
+
+/**
+ * Every hex that takes a tap, as hk keys: the targets, the hexes the target dwarves stand on, and,
+ * while a dwarf is up, his own hex, which puts him down, and those of the others who could move instead.
+ */
+export function pickableIn(state, ctx) {
+    const { hexes, dwarves } = targetsIn(state, ctx);
+    const { st, cur, seq } = ctx;
+    for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
+    if (cur === -1) return hexes;
+    const movers = moversOf(ctx);
+    for (const i of movers) if (i !== cur || movers.size > 1 || seq.length) hexes.add(keyAt(st.dwarves[i].pos));
+    return hexes;
+}
+
+/* ---- the ways a card can go ------------------------------------------------------------------ */
+
+/**
+ * What the picked card can still be used as, each as the state and the picks it would lead to:
+ * one way per usable option, or the picks as they are once there is no option to choose. A play
+ * that is complete with its option waits for its target, as after a tap on a card.
+ */
+export function waysOf(state, ctx) {
+    if (ctx.opt !== -1) return [{ state, ctx }];
+    return Array.from(new Set(ctx.all.map((o) => o.opt)), (oi) => {
+        const next = pickOption(ctx, { oi });
+        return { state: stateAfterCard(next), ctx: next };
+    });
+}
+/** What the picked card can be aimed at, over all its ways, as { hexes, dwarves }. A play whose wounds are being placed has its aim already. */
+export function aimsOf(state, ctx) {
+    const all = { hexes: new Set(), dwarves: new Set() };
+    for (const way of waysOf(state, ctx)) {
+        const { hexes, dwarves } = way.state === "wounds" ? aimOf(way.ctx.st, way.ctx.chosen) : targetsIn(way.state, way.ctx);
+        hexes.forEach((key) => all.hexes.add(key));
+        dwarves.forEach((i) => all.dwarves.add(i));
+    }
+    return all;
+}
