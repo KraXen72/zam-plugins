@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Resolution } from "./resolution.js";
+import { Resolution, firstRatio } from "./resolution.js";
 
 /** The CSS pixels of a phone's screen, in millions. */
 const MEGAPIXELS = (461 * 874) / 1e6;
@@ -12,9 +12,9 @@ const card = (fixed, each) => (ratio) => fixed + each * MEGAPIXELS * ratio * rat
  * the other. The board on it works as in board3d.js.
  */
 class Screen {
-    constructor({ hz, rested = hz, cost, pixelRatio = 2.34, hitch = () => 0 }) {
+    constructor({ hz, rested = hz, cost, pixelRatio = 2.34, first, hitch = () => 0 }) {
         Object.assign(this, { hz, rested, cost, hitch });
-        this.res = new Resolution(pixelRatio);
+        this.res = new Resolution(pixelRatio, first);
         this.time = 0;
         this.freeAt = 0;
         /** Every resolution so far, with when it came (ms). */
@@ -65,6 +65,39 @@ describe("the board's resolution", () => {
     it("starts as sharp as the screen, up to 2 device pixels per CSS pixel", () => {
         expect(new Resolution(2.625).ratio).toBe(2);
         expect(new Resolution(1.25).ratio).toBe(1.25);
+    });
+
+    it("starts where it held the last time, or a phone lower than its screen", () => {
+        const first = (held, isPhone) => new Resolution(2.34, firstRatio(held, isPhone)).ratio;
+
+        expect(first(1.15, true)).toBe(1.15);
+        expect(first(0, true)).toBe(1.3);
+        expect(first(1.7, false)).toBe(1.7);
+        expect(first(0, false)).toBe(2);
+        // what an old or another screen held
+        expect(new Resolution(1, firstRatio(1.7, false)).ratio).toBe(1);
+        expect(new Resolution(2.34, firstRatio(0.2, false)).ratio).toBe(1);
+    });
+
+    it("misses hardly a frame of a slow phone from its first turn on, whether or not it knows what held", () => {
+        for (const cost of [EVEN, LATE]) {
+            const known = new Screen({ hz: 120, rested: 60, cost }).play(20).res.held;
+            for (const first of [known, firstRatio(0, true)]) {
+                const phone = new Screen({ hz: 120, rested: 60, cost, first }).play(10);
+                expect(phone.share).toBeGreaterThan(0.93);
+                expect(phone.changes.length).toBeLessThanOrEqual(4);
+            }
+        }
+    });
+
+    it("is as sharp as the screen after some seconds of turning on a phone that holds that", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: () => 4, first: firstRatio(0, true) });
+
+        // while nobody touches it nothing shows how much more it holds
+        phone.play(60, false);
+        expect(phone.changes).toEqual([]);
+        phone.play(20);
+        expect([phone.ratio, phone.share, phone.res.held]).toEqual([2, 1, 2]);
     });
 
     it("finds what holds 120 Hz on a slow phone within three seconds and three changes", () => {

@@ -1,7 +1,10 @@
 // How sharp the board renders. Its cost grows with the number of pixels drawn, and a phone
-// screen has two to three device pixels per CSS pixel: the board starts as sharp as the
-// screen (up to 2 device pixels per CSS pixel) and goes down while frames miss the screen's
-// refreshes.
+// screen has two to three device pixels per CSS pixel: the board goes down from what the
+// screen has (up to 2 device pixels per CSS pixel) while frames miss the screen's refreshes.
+//
+// It starts where it held the last time. A phone that has no last time starts lower than its screen (see
+// firstRatio): most cannot hold it, and would show that in the first turns of the camera. From such a start
+// it soon rises, until a step was too much.
 //
 // A 120 Hz screen leaves a frame 8.3 ms, a 60 Hz one 16.7 ms. Which of them this is cannot be told from
 // slow frames: a phone that needs 14 ms for each shows it at every second refresh, just as a 60 Hz screen would.
@@ -29,9 +32,12 @@ const SLOW = 0.1;
 const SLOW_BATCHES = 2;
 /** A batch with at most this many counts towards raising it again. */
 const SMOOTH_FRAMES = 1;
-/** Smooth batches before the resolution rises, at first and at most. */
+/** Smooth batches before the resolution rises: while no level was too much yet, after one was, and at most. */
+const EAGER = 10;
 const PATIENCE = 30;
 const MOST_PATIENCE = 800;
+/** Where a phone starts. */
+const PHONE = 1.3;
 /** Batches at the lowest resolution before it looks at the screen's pace again: the board may have moved to a slower screen, which it would hold with ease. */
 const LOOKS_AGAIN = 30;
 /** Batches before it tries again, after a lower resolution has not helped. Twice as many the next time. */
@@ -60,11 +66,17 @@ const PAUSE_MS = 120;
 
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
+/** The resolution to start at: what `held` the last time on this device (0: nobody knows), or else what most phones hold, or the screen's own. */
+export const firstRatio = (held, isPhone) => held || (isPhone ? PHONE : Infinity);
+
 export class Resolution {
-    constructor(devicePixelRatio) {
+    /** It starts at `first` (see firstRatio), without it as sharp as the screen. */
+    constructor(devicePixelRatio, first = Infinity) {
         this.max = Math.min(devicePixelRatio || 1, 2);
         this.min = Math.min(1, this.max);
-        this.ratio = this.max;
+        this.ratio = Math.max(this.min, Math.min(this.max, first));
+        /** The last resolution that kept up with the screen while the player moved the camera, 0 until there is one. */
+        this.held = 0;
         /** Whether the board draws at half the screen's pace or less, so that a change is worth holding up a turn of the camera. */
         this.isUrgent = false;
         // the screen's refresh interval in ms while the player moves the camera, 0 until it is known
@@ -83,7 +95,7 @@ export class Resolution {
         this.rested = [];
         this.slow = 0;
         this.smooth = 0;
-        this.patience = PATIENCE;
+        this.patience = EAGER;
         // how many batches it leaves things as they are, once a lower resolution has not helped, and how many the next time
         this.givenUp = 0;
         this.givesUpFor = GIVES_UP_FOR;
@@ -163,7 +175,7 @@ export class Resolution {
         const { trial } = this;
         if (trial?.isRise) {
             if (isSlow) {
-                this.patience = Math.min(MOST_PATIENCE, this.patience * 3);
+                this.patience = Math.max(PATIENCE, Math.min(MOST_PATIENCE, this.patience * 3));
                 return this.change(trial.from);
             }
             if (++trial.batches === TRIAL_BATCHES) this.trial = null;
@@ -171,6 +183,9 @@ export class Resolution {
         }
         if (isSlow) return isHalfRate || this.slow >= SLOW_BATCHES ? this.goDown(delay) : null;
         this.trial = null;
+        // as long as the screen's pace is not known, nothing says that more would fit
+        if (!this.interval) return null;
+        this.held = this.ratio;
         this.smooth = missed <= SMOOTH_FRAMES ? this.smooth + 1 : Math.max(0, this.smooth - 2);
         if (this.smooth < this.patience || this.ratio >= this.max) return null;
         const from = this.ratio;
@@ -182,6 +197,7 @@ export class Resolution {
     /** Lowers the resolution of a board whose frames come `delay` refreshes too late on average. */
     goDown(delay) {
         const { trial, ratio } = this;
+        this.patience = Math.max(PATIENCE, this.patience);
         const hasHelped = !trial || delay < trial.delay * HELPED;
         if (hasHelped) {
             const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));

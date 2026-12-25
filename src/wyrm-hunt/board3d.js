@@ -15,7 +15,7 @@
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
-import { Resolution } from "./board/resolution.js";
+import { Resolution, firstRatio } from "./board/resolution.js";
 import { Pacer, figureStep, idle } from "./board/pacing.js";
 import { Bases } from "./board/bases.js";
 import { hexCentre } from "./board/geometry.js";
@@ -35,6 +35,7 @@ import { markStart } from "./board/start-marks.js";
 import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
+import { storeGet, storeSet } from "./ui/dom.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
 
 // raycasts use a mesh's bounding-volume tree when it has one (the ground, the cliffs, the trees and the remains do)
@@ -72,6 +73,9 @@ const DRAGON_TAG_HEIGHT = 2.3;
 const DWARF_TAG_HEIGHT = DWARF_HEIGHT + 0.25;
 /** The way over the ground that goes right on the screen. */
 const TO_THE_RIGHT = { x: 1, z: 0 };
+
+/** Where the resolution that held on this device is kept. In the Zam app a widget can keep nothing, and starts anew each time. */
+const HELD_KEY = "wyrmhunt.sharpness";
 
 /** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
@@ -149,7 +153,9 @@ class Board {
         });
         // asking each shader whether it has errors makes the page wait for the graphics card
         this.renderer.debug.checkShaderErrors = !!options.allowEmulated;
-        this.resolution = new Resolution(window.devicePixelRatio);
+        const isPhone = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
+        this.heldRatio = Number(storeGet(HELD_KEY)) || 0;
+        this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.heldRatio, isPhone));
         this.renderer.setPixelRatio(this.resolution.ratio);
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
@@ -334,6 +340,11 @@ class Board {
     adjustResolution(ms, isMoved, isCapped) {
         // frames are judged at the resolution they were drawn at
         if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, isMoved, isCapped);
+        const { held } = this.resolution;
+        if (held && held !== this.heldRatio) {
+            this.heldRatio = held;
+            storeSet(HELD_KEY, String(held));
+        }
         // a change remakes the post-processing buffers, which holds up a frame: unless the board is far too
         // slow it waits until the player stops turning or zooming the camera
         if (!this.nextRatio || (!this.resolution.isUrgent && (this.cameraMoving || this.zoomGoal !== null))) return;
