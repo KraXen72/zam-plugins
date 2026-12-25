@@ -20,6 +20,8 @@ const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
 const OLD_IRON = { kind: "steel", colour: battered(rgb("#928d83"), 0.8, RUST) };
 const OLD_IRON_EDGE = chipped(rgb("#c2beb5"), rgb("#625a52"));
 const MAIL = { kind: "mail", colour: battered(rgb("#c4baaa"), 0.8, rgb("#7a5a44")) };
+/** The mail round his neck, dimmer: light mail would look like fur from the game's camera. */
+const NECK_MAIL = { kind: "mail", colour: toned(MAIL.colour, 0.72) };
 const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#8c573c"), 0.6, MUD)) };
 /** His gloves, boots and belts. */
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };
@@ -298,7 +300,7 @@ function addHelmet(dwarf) {
     const girths = [[1.49, 0.199, 0.17, 0.214], [1.4, 0.19, 0.17, 0.204], [1.31, 0.176, 0.168, 0.186], [1.23, 0.196, 0.172, 0.206], [1.165, 0.24, 0.186, 0.264], [1.115, 0.262, 0.194, 0.288]];
     // folds, deepest at the hem
     const mail = girths.map(([y, ...girth], r) => hanging.map((a, c) => around(a, y - (r === 5 && c % 2 ? 0.024 : 0), ...girth.map((g) => g + (c % 2 ? 0.004 : -0.002) * r))));
-    dwarf.sheet(mail, MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
+    dwarf.sheet(mail, NECK_MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
 }
 
 /* ---- his crossbow ------------------------------------------------------------------------------- */
