@@ -67,8 +67,9 @@ export class Page {
         page.mainFrame = (await page.send("Page.getFrameTree")).frameTree.frame.id;
         await page.prepare();
         // Going to another address would keep the page that is open now, and its board, in the browser's memory.
-        // A tab that has just been opened is still empty, and has no address to change.
-        const renamed = async () => (await page.send("Runtime.evaluate", { expression: `location.origin === ${JSON.stringify(url.origin)} && !history.replaceState(null, "", ${JSON.stringify(url.href)})` })).result.value;
+        // A tab that has just been opened is still empty, and has no address to change,
+        // and its page may come while it is asked.
+        const renamed = async () => (await page.send("Runtime.evaluate", { expression: `location.origin === ${JSON.stringify(url.origin)} && !history.replaceState(null, "", ${JSON.stringify(url.href)})` }).catch(() => null))?.result.value;
         for (const start = Date.now(); !(await renamed()); await new Promise((r) => setTimeout(r, 100))) if (Date.now() - start > 20000) throw new Error("the tab does not open " + target.url);
         // a browser that isolates the iframe gives it a process, and a devtools session, of its own
         if (framed) await page.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
