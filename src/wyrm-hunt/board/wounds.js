@@ -47,7 +47,7 @@ const PATCHES_EACH = STRIPPED[0].length;
  */
 const HAUNCH = { from: [9, -0.5, 9.5], to: [10.5, -14, 0], across: [0, 0.58, -0.82] };
 /** Two for the player who sees the dragon from behind, with `coarse` lips on both sides, since little else shows there: over the top of the haunch, which goes with the HAUNCH of the other side, and along the back of the arm. */
-const RUMP = { from: [5, 1.6, 6.5], to: [11.1, -10.5, 1.9], across: [0.56, -0.03, 0.83], coarse: 2.8 };
+const RUMP = { from: [4.6, 1.8, 5.5], to: [10.8, -10, 1.5], across: [0.56, -0.03, 0.83], coarse: 1.8 };
 const ARM_BACK = { from: [11, 4, 23.5], to: [23.5, 5, 19.5], across: [0.18, 0.69, 0.7], coarse: 1.4 };
 const UPPER_ARM = { from: [11, 4.5, 29], to: [23, 8, 21.5], across: [0.53, 0, 0.85] };
 const FOREARM = { from: [29.7, 7.4, 23.8], to: [43.7, 5.2, 30.6], across: [-0.4, -0.7, 0.59] };
@@ -55,13 +55,14 @@ const GASHES = [
     { ...FOREARM, wound: 0, side: 1 },
     { ...HAUNCH, wound: 0, side: 1 },
     { ...RUMP, wound: 0, side: -1 },
+    { ...ARM_BACK, from: [17, 4.5, 21.6], to: [25.5, 5.2, 18.9], wound: 0, side: 1 },
     { ...FOREARM, wound: 1, side: -1 },
     { ...HAUNCH, wound: 1, side: -1 },
     { ...RUMP, wound: 1, side: 1 },
-    { ...ARM_BACK, wound: 1, side: 1 },
+    { ...ARM_BACK, wound: 1, side: -1 },
     { ...UPPER_ARM, wound: 2, side: 1 },
     { ...UPPER_ARM, wound: 2, side: -1 },
-    { ...ARM_BACK, from: [13.5, 4, 23.5], wound: 2, side: -1 },
+    { ...ARM_BACK, from: [8, 3.8, 24.5], to: [17.5, 4.5, 21.5], wound: 2, side: 1 },
     { from: [8.5, -14, 6], to: [9.5, -22, 0], across: [0, 0.6, -0.8], wound: 2, side: 1 },
 ];
 
