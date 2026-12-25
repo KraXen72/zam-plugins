@@ -133,7 +133,11 @@ if ( wounds.y > 0.0 && hScaly > 0.65 ) {
 	float wOut = abs( vWoundPos.x );
 	float wShred = - 9.0;
 	if ( hScaly < 0.75 ) {
-		wShred = 3.0 * ( wNoise( vec3( vWoundPos * 0.22 ) + 60.0 ) + 0.3 * wNoise( vWoundPos * 0.9 ) - ( wGone ? 0.62 : 0.85 ) );
+		// long streaks: the fingers spread from the wrist, and the last one from the elbow
+		vec2 wFrom = vec2( wOut, vWoundPos.z ) - ( wOut < 34.0 ? vec2( 27.0, 21.4 ) : vec2( 62.4, 33.8 ) );
+		float wLong = length( wFrom );
+		vec3 wStreak = vec3( wLong * 0.1 + 1.5 * atan( wFrom.x, - wFrom.y ) + ( vWoundPos.x > 0.0 ? 3.0 : 12.0 ), 1.4 * vHideNormal.y, 1.4 * vHideNormal.z );
+		wShred = 3.0 * ( 0.8 * wNoise( wStreak ) + 0.2 * wNoise( wStreak * 3.0 ) - ( wGone ? 0.42 : 0.62 ) );
 	} else if ( wOut > 10.0 && wOut < 56.0 && vWoundPos.z > 14.0 ) {
 		float wBehind = vWoundPos.z - 21.4 - 0.35 * abs( wOut - 27.0 );
 		float wAlong = wOut + 0.9 * wBehind + ( vWoundPos.x > 0.0 ? 9.0 : 50.0 );

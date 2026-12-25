@@ -18,7 +18,7 @@ const ENOUGH = {
     flight: { front: [2, 4] },
     fire: { back: [1.5] },
     move: { back: [1.5] },
-    warden: { front: [6], side: [6], back: [6] },
+    warden: { front: [6], side: [6], "other side": [6], back: [6] },
 };
 
 /**
