@@ -252,7 +252,8 @@ export function PlayAgain(props) {
 
 /** What a tap on hit `h` does, for a pointer that rests on it and for a screen reader. */
 function hitLabel(h) {
-    const hit = h.name + " takes " + h.dmg;
+    // two hits on the dragon differ only in who strikes
+    const hit = h.name + " takes " + h.dmg + (h.by === undefined ? "" : " from the " + DWARVES[h.by].name);
     if (!h.canBlock) return hit + ".";
     return h.blocked ? h.name + ": blocked. Tap again to confirm." : hit + ". Tap to block.";
 }

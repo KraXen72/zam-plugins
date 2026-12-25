@@ -239,7 +239,7 @@ function buttonRefusal(state, ctx, type) {
         case "discard": {
             if (state !== "discarding") return because("Nothing to discard", `You only discard when you hold more than ${HAND_MAX} cards.`);
             const missing = st.needDiscard - discard.length;
-            return missing ? because("Pick " + missing + " more", `First pick ${cards(missing)} more to discard.`) : null;
+            return missing ? because("Pick " + missing + " more", `First pick ${missing} more ${missing === 1 ? "card" : "cards"} to discard.`) : null;
         }
         case "cancel":
             return card !== -1 || blocks.length ? null : because("Nothing picked", "There is nothing to put back.");

@@ -502,8 +502,8 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 /* room for three slips beside both buttons */
-@media (max-width: 480px) {
-    :where([data-shape="tall"]) {
+@media (max-width: 480px), (max-height: 480px) {
+    :where([data-shape="tall"], [data-shape="short"]) {
         .hit {
             column-gap: 7px;
             padding: 3px 3px 3px 2px;
