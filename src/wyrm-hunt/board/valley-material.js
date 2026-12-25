@@ -352,11 +352,19 @@ vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
 float sideways = smoothstep( 0.4, 0.6, abs( facing.x ) / ( abs( facing.x ) + abs( facing.z ) + 0.001 ) );
 // the beds of the rock dip, all the same way
 highp vec3 onFace = ( vAt - vec3( 0.0, 0.2 * vAt.x + 0.14 * vAt.z, 0.0 ) ) / ${FACE_TILE.toFixed(1)};
-float face = mix( texture2D( detailMap, onFace.xy + 0.31 ).a, texture2D( detailMap, onFace.zy ).a, sideways );
-vec4 fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
-// the layers have their own tones
-highp float height = ${FACE_TILE.toFixed(1)} * onFace.y;
-float bed = 0.5 + 0.3 * sin( height * 3.7 + 2.0 * sin( height * 1.3 ) ) + 0.12 * sin( height * 9.1 );
+// Each triangle looks one way, so all of it goes through the same of these questions: a flat top shows no face (see \`level\`), and an
+// upright face nothing of what lies on the ground
+float face = 0.0;
+float bed = 0.0;
+if ( facing.y < 0.98 ) {
+	if ( sideways < 1.0 ) face = ( 1.0 - sideways ) * texture2D( detailMap, onFace.xy + 0.31 ).a;
+	if ( sideways > 0.0 ) face += sideways * texture2D( detailMap, onFace.zy ).a;
+	// the layers have their own tones
+	highp float height = ${FACE_TILE.toFixed(1)} * onFace.y;
+	bed = 0.5 + 0.3 * sin( height * 3.7 + 2.0 * sin( height * 1.3 ) ) + 0.12 * sin( height * 9.1 );
+}
+vec4 fine = vec4( 0.5 );
+if ( facing.y > 0.15 ) fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
 float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
 float open = vColor.r / 0.8;
 

@@ -103,14 +103,16 @@ float glow( float depth ) {
 
 void main() {
 	float pixel = fwidth( vIn );
-	float wear = noise( vAt * 4.7 );
-	float grit = noise( vAt * 31.0 );
 	bool outer = vSide == 0.0;
 
 	// the resting line looks trodden into the ground: it wanders, thins and fades from place to place. On the
 	// screen it is a quarter to a third as strong as its colour, which takes much less than that in light.
 	float wander = 0.018 * ( noise( vAt * 2.6 + 9.0 ) - 0.5 );
 	float off = abs( outer ? vIn - 0.016 + wander : vIn + wander * vSide );
+	// how worn the ground is shows only in the line and in a glow: anywhere else nobody asks
+	bool isWorn = vLit > 0.0 || off < 0.0222 + 0.6 * ( pixel + 0.008 );
+	float wear = isWorn ? noise( vAt * 4.7 ) : 0.0;
+	float grit = isWorn ? noise( vAt * 31.0 ) : 0.0;
 	float width = ( outer ? 0.017 : 0.013 ) * ( 0.7 + 0.6 * wear );
 	float rest = line( off, width, pixel + 0.008 ) * ( outer ? 0.21 : 0.145 ) * ( 0.4 + 0.75 * wear ) * ( 0.7 + 0.6 * grit );
 	float near = max( 0.0, 1.0 - vIn / ${LINE_REACH.toFixed(2)} );

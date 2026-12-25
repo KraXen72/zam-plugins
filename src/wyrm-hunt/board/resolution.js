@@ -52,7 +52,7 @@ const SETTLES = 4;
 /** Frames longer than this are pauses (a hidden tab, card pictures baking), not the board's own cost. */
 const PAUSE_MS = 120;
 
-const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
+const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 export class Resolution {
     constructor(devicePixelRatio) {
@@ -112,7 +112,7 @@ export class Resolution {
         }
         this.moved = [];
         // a batch quicker than the screen was thought to be: the board has moved to another one
-        const pace = frames.toSorted((a, b) => a - b)[BATCH / 10];
+        const pace = [...frames].sort((a, b) => a - b)[BATCH / 10];
         if (pace < this.interval * 0.8) this.interval = pace;
         const isKnown = this.interval && (this.givenUp || this.ratio === this.min || !delayOf(frames, this.interval).isSlow);
         if (isKnown) return this.judge(frames, this.interval);
