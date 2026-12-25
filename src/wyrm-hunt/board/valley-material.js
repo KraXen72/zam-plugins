@@ -222,8 +222,8 @@ function drawTexture(renderer, shader, size) {
 
 /** What the painting of all but the grass starts with. */
 const PARS = /* glsl */ `
-uniform sampler2D detailMap;
-uniform sampler2D crustMap;
+uniform mediump sampler2D detailMap;
+uniform mediump sampler2D crustMap;
 /** Tilts the normal \`n\` of the surface at \`at\` by the slope of \`height\`, which lies on it in world units (after Mikkelsen). */
 vec3 roughen( vec3 at, vec3 n, float height ) {
 	vec3 across = dFdx( at );
@@ -271,14 +271,14 @@ vec3 cinderLight( float ember ) { return min( cinders, 0.8 ) * ember * ( 0.7 + 0
 
 /** Mud with grass and stones, and the pool. */
 const PAINT_GROUND = /* glsl */ `
-vec2 uvGround = vAt.xz / ${TILE.toFixed(1)};
+highp vec2 uvGround = vAt.xz / ${TILE.toFixed(1)};
 vec4 fine = texture2D( detailMap, uvGround );
 // the same texture, large and turned: no two repeats look alike
 vec4 wide = texture2D( detailMap, vec2( uvGround.y, - uvGround.x ) * 0.23 + 0.37 );
 float open = vColor.r / 0.8;
 
 vec3 paint = mix( mudDark, mudLight, smoothstep( 0.15, 0.85, fine.r + 0.3 * ( wide.r - 0.5 ) ) );
-float high = 0.045 * fine.r;
+highp float high = 0.045 * fine.r;
 
 float grown = smoothstep( 0.0, 0.22, vColor.g + 0.75 * ( wide.r - 0.5 ) + 0.4 * ( fine.b - 0.5 ) - 0.42 );
 paint = mix( paint, mix( grassDark, grassLight, fine.b ) * ( 0.8 + 0.45 * wide.b ), grown );
@@ -351,17 +351,17 @@ vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
 // a face is painted from the side that it looks to, and from both where it looks between them
 float sideways = smoothstep( 0.4, 0.6, abs( facing.x ) / ( abs( facing.x ) + abs( facing.z ) + 0.001 ) );
 // the beds of the rock dip, all the same way
-vec3 onFace = ( vAt - vec3( 0.0, 0.2 * vAt.x + 0.14 * vAt.z, 0.0 ) ) / ${FACE_TILE.toFixed(1)};
+highp vec3 onFace = ( vAt - vec3( 0.0, 0.2 * vAt.x + 0.14 * vAt.z, 0.0 ) ) / ${FACE_TILE.toFixed(1)};
 float face = mix( texture2D( detailMap, onFace.xy + 0.31 ).a, texture2D( detailMap, onFace.zy ).a, sideways );
 vec4 fine = texture2D( detailMap, vAt.xz / ${TILE.toFixed(1)} );
 // the layers have their own tones
-float height = ${FACE_TILE.toFixed(1)} * onFace.y;
+highp float height = ${FACE_TILE.toFixed(1)} * onFace.y;
 float bed = 0.5 + 0.3 * sin( height * 3.7 + 2.0 * sin( height * 1.3 ) ) + 0.12 * sin( height * 9.1 );
 float level = smoothstep( 0.55, 0.85, facing.y + 0.25 * ( fine.r - 0.5 ) );
 float open = vColor.r / 0.8;
 
 vec3 paint = mix( rockDark, rockLight, smoothstep( 0.25, 0.8, face ) ) * ( 0.5 + 0.7 * bed );
-float high = 0.07 * face;
+highp float high = 0.07 * face;
 // ledges are paler than the faces between them: weather and dust
 vec3 top = mix( rockDark, rockLight, 0.2 + 0.8 * fine.r );
 paint = mix( paint, top, level );
@@ -403,7 +403,7 @@ if ( ember > 0.0 ) totalEmissiveRadiance += cinderLight( ember );
 const PAINT_REMAINS = /* glsl */ `
 float grain = texture2D( detailMap, vec2( ( vAt.x + vAt.z ) * 0.9, vAt.y * 0.2 + 0.1 * vAt.x ) ).a;
 diffuseColor.rgb = vColor.rgb * vColor.rgb * ( 0.6 + 0.9 * grain );
-float high = 0.03 * grain;
+highp float high = 0.03 * grain;
 // what burns is black, and glows where the bark breaks
 diffuseColor.rgb *= 1.0 - 0.88 * blaze.z;
 sunlit *= 0.75;
@@ -474,6 +474,12 @@ const GLOW = /* glsl */ `
 #endif
 `;
 
+/**
+ * Colours, shares and directions do with numbers of half the length, which a phone's graphics card works out two at a time. This goes
+ * before everything that paints. Whatever is a place, goes into a texture as one, or is measured for its slope, has to be highp.
+ */
+const SHORT_NUMBERS = "precision mediump float;\n";
+
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
 const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
@@ -501,6 +507,7 @@ function paintedMaterial(textures, weather, { paint, shine = "", fog = "#include
             .replace("#include <common>", "#include <common>\n" + varyings)
             .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;" + worldOver("position.xz") + (burnt ? `vBurnt = ${burnt};` : "") + (sways ? SWAY : ""));
         shader.fragmentShader = shader.fragmentShader
+            .replace("void main() {", SHORT_NUMBERS + "void main() {")
             .replace("#include <common>", "#include <common>\n" + (isCoarse ? "#define COARSE\n" : "") + varyings + PARS + Object.keys(colours).map((name) => `uniform vec3 ${name};`).join("\n"))
             .replace("#include <color_fragment>", LOOK_UP + paint + REVIVE)
             .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
@@ -539,6 +546,7 @@ function grassMaterial(weather) {
             "#undef DOUBLE_SIDED\n" +
             shader.fragmentShader
                 .replace("#include <common>", "#include <common>" + varyings + "\nuniform vec3 grassDark;\nuniform vec3 grassLight;")
+                .replace("void main() {", SHORT_NUMBERS + "void main() {")
                 // laid down, it turns its pale sides up
                 .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp ) * ( 1.0 - 0.85 * vWorld.y );" + REVIVE)
                 .replace("#include <emissivemap_fragment>", "vec2 lit = vWorld.xw;" + LIGHT_UP)
