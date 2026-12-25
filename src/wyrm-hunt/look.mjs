@@ -26,10 +26,12 @@
 //                                          fails when something is covered or too small
 //   node src/wyrm-hunt/look.mjs taps       the taps a player makes by mistake, and what the game says to each (taps.json, see look/taps.mjs); fails when it says nothing
 //   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards, and in a browser without WebGL; fails on any error (see look/smoke.mjs)
+//   node src/wyrm-hunt/look.mjs play <n>              plays n whole games by random taps on each board, and holds the screen against the game after every move
+//                                          (play.json, see look/play.mjs); fails on anything that is wrong
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// All but the last two can run several at once: look.mjs dwarves game measure.
+// All but the last three can run several at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
@@ -49,6 +51,7 @@ import { launchBrowser } from "./browser.mjs";
 import { DRAGON, DRAGON_HAND, openScene, root, saveArtSheet, serveWidget, stageScene } from "./jig.mjs";
 import { compare } from "./look/compare.mjs";
 import { COUNTS, counts } from "./look/counts.mjs";
+import { play } from "./look/play.mjs";
 import { reach } from "./look/reach.mjs";
 import { screens } from "./look/screens.mjs";
 import { smoke } from "./look/smoke.mjs";
@@ -367,8 +370,9 @@ async function contacts(browser, out) {
 
 const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, screens, reach, taps, smoke };
 const [first, ...rest] = process.argv.slice(2);
-const known = [...Object.keys(COMMANDS), "counts", "compare"];
-const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);
+const ALONE = ["play", "counts", "compare"];
+const known = [...Object.keys(COMMANDS), ...ALONE];
+const wanted = ALONE.includes(first) ? [first] : process.argv.slice(2);
 const unknown = wanted.filter((name) => !known.includes(name));
 if (!wanted.length || unknown.length) throw new Error(`${unknown.length ? "no command " + unknown.join(", ") : "name a command"}; there are ${known.join(", ")}`);
 
@@ -383,9 +387,12 @@ if (first === "compare") {
     if (missing.length) throw new Error(`no part ${missing.join(", ")}; there are ${COUNTS.join(", ")}`);
     await counts(out, rest.length ? rest : COUNTS);
 } else {
+    const games = Number(rest[0]);
+    if (first === "play" && !(games > 0)) throw new Error("play takes the number of games");
     const browser = await launchBrowser();
     try {
-        for (const name of wanted) await COMMANDS[name](browser, out, base);
+        if (first === "play") await play(browser, out, games);
+        else for (const name of wanted) await COMMANDS[name](browser, out, base);
     } finally {
         await browser.close();
     }

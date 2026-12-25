@@ -71,12 +71,12 @@ window.takeAnswers = async (at, within) => {
 window.lookAtBoard = (point) => ({ cover: tapTaker(point), looks: `cursor ${document.getElementById("stage").style.cursor || "default"}` });
 
 /**
- * Where a tap finds the element that `selector` stands for: { point }, the free point nearest to its middle, with
+ * Where a tap finds an element, or the one that a selector stands for: { point }, the free point nearest to its middle, with
  * what the player sees of it. `point` is null when there is no such element on the screen, when it is a card that has
  * scrolled off it (`isAway`), or when something else takes every tap (`cover`).
  */
-window.lookAt = (selector) => {
-    const el = document.querySelector(selector);
+window.lookAt = (target) => {
+    const el = typeof target === "string" ? document.querySelector(target) : target;
     if (!el) return { point: null, looks: "not on the screen" };
     const card = el.closest(".hand .card");
     const looks = [el.disabled && "disabled", card?.classList.contains("dim") && "greyed", card?.querySelector(".opt.lost") && "struck option"].filter(Boolean).join(", ");

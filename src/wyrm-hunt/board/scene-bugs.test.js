@@ -150,6 +150,15 @@ describe("a move that comes while the last one plays", () => {
         expect(dragon.figure.position.distanceTo(hexCentre(0, -1))).toBeLessThan(0.01);
     });
 
+    it("roars and leaves only once it stands on its last hex, when its own move ends the game", async () => {
+        const game = await openBoard({ dragon: [2, 0], dwarves: [[-2, 0], [-2, 1], [-2, 2]] });
+        const { dragon } = game.board;
+        game.make([{ t: "dragon", to: [0, 0], fly: false }], undefined, { winner: 0, reason: "time" });
+        whileMoving(game, dragon.figure, 7, () => expect(dragon.clip, "as it moves").not.toBe("roar"));
+        expect(game.cues.map(({ name }) => name)).toContain("roar");
+        expect(dragon.figure.position.y, "it flies away").toBeGreaterThan(1);
+    });
+
     it("bites the second dwarf too when it bites twice", async () => {
         const game = await openBoard();
         const { dragon, dwarves } = game.board;

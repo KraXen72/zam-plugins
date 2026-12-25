@@ -4,7 +4,7 @@
 import { hoverHex, worldHex } from "../ui/board-view.js";
 import { dropCard, takeCard } from "../ui/choices.js";
 import { takesDrop } from "../ui/drag.js";
-import { draggedCard, followPresses, pressState } from "../ui/press.js";
+import { draggedCard, followPresses, isPastTap, pressState } from "../ui/press.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
 import { arrowOutline } from "./aimArrow.js";
 import { cardTop, cardWidth, isWheel, letGoOfWheel, takeWheel, turnWheel } from "./handLayout.js";
@@ -154,6 +154,10 @@ export function setupHandPress(hand) {
         },
     };
     for (const [type, listener] of Object.entries(listeners)) window.addEventListener(type, listener, { capture: true });
+    // A finger that leaves in full motion is a fling to the browser, which then takes the player's next tap for the one that
+    // stops it, and makes no click of it. Told that the page itself follows the finger, it does not
+    const keepFromBrowser = (e) => isPastTap() && e.preventDefault();
+    hand.addEventListener("touchmove", keepFromBrowser, { passive: false });
     return {
         check() {
             const pressed = press.pressedCard();
@@ -164,6 +168,7 @@ export function setupHandPress(hand) {
             press.stop();
             endDrag();
             for (const [type, listener] of Object.entries(listeners)) window.removeEventListener(type, listener, { capture: true });
+            hand.removeEventListener("touchmove", keepFromBrowser);
         },
     };
 }

@@ -378,7 +378,7 @@ class Board {
      *
      * @param {{dragon: {pos: number[], netted: boolean, left: number, wounds: number[]} | null,
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
-     *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
+     *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[], pickableHexes?: number[][],
      *          reachHexes?: number[][], reachDwarves?: number[],
      *          aimedHexes?: number[][], dragonRing?: "target" | "still" | null,
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
@@ -391,6 +391,7 @@ class Board {
      *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
      *   pickedDwarves: dwarves already picked for the play (Rally, or who is about to move); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
+     *   pickableHexes: every hex that takes a tap, whether it glows or not
      *   reachHexes, reachDwarves: what a hovered card could reach, or a picked one with either of its options, lit faintly and steadily
      *   aimedHexes: the hexes that go with the one under the pointer: the line of a fire
      *   dragonRing: whether the play is aimed at the dragon: "target" if a tap on it does something, "still" if not.

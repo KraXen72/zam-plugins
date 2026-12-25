@@ -1,7 +1,7 @@
 // What the first game teaches: each lesson once, at its moment, and never in the way.
 import "./room-stubs.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CARDS, actorOf, applyAct, initialState, keyOf, legalActions, rng, sha256, wireAct } from "../rules.js";
+import { CARDS, actorOf, applyAct, initialState, keyOf, legalActions, playOptions, rng, sha256, wireAct } from "../rules.js";
 import { cancelPick, cardClick, press, setOpt, tapHex, tapHit } from "./choices.js";
 import { LESSONS, closeLesson, repeatLessons, shownLesson, skipLessons, syncLessons } from "./lessons.js";
 import { opened } from "./open-game.js";
@@ -249,6 +249,14 @@ describe("a lesson", () => {
         skipLessons("actions");
         goOn(g, (st) => Object.assign(st, { actionsMax: 3, furyUsed: true }));
         expect(shown()).toBe(null);
+    });
+
+    it("does not say that a netted dragon breathes fire, which it can't with its Fire full", () => {
+        const g = inPlay(DWARVES, (st) => halfway(st) && Object.assign(st.dragon, { netted: true, w: [4, 0, 2, 2] }));
+        skipLessons("net");
+        expect(shown()).toBe("net");
+        expect(g.state.hands[DRAGON].concat(g.state.decks[DRAGON]).some((id) => playOptions(g.state, DRAGON, id).some(({ k }) => k === "fire"))).toBe(false);
+        expect(shownLesson().text).toBe("A netted dragon can still attack. It needs a whole turn to break free.");
     });
 
     it("about anything but the net waits until the dragon is free", () => {

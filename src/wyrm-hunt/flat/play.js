@@ -13,6 +13,8 @@ export const FIRE_TIME = 1.0;
 const BOLT_TIME = 0.28;
 const NET_TIME = 0.5;
 const POP_TIME = 1.4;
+// how soon it is looked again whether the dragon has arrived
+const A_MOMENT = 0.05;
 
 // The actions, as poses of the figures' sheets and how long each shows. FOREVER holds a pose
 // until the next action.
@@ -113,11 +115,14 @@ export const playMethods = {
     playEnding(winner, reason, delay) {
         if (winner === DWARVES_SIDE) this.later(1.6, () => this.dwarves.forEach((dwarf) => (dwarf.cheerAt = this.time + dwarf.number * 0.12)));
         if (winner !== DRAGON_SIDE) return;
-        this.later(delay + 1, () => {
+        const roars = () => {
+            // its own way to another hex can be the move that ends the game
+            if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
             this.act(this.dragon, ROAR);
             // with every card spent the hunt is over: the dragon flies out of the valley
             if (reason === "time") this.later(1.1, () => this.leave());
-        });
+        };
+        this.later(delay + 1, roars);
     },
 
     /** The attackers get ready and hold it, while the defender decides whether to block. */

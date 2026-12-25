@@ -27,8 +27,28 @@ describe("a tap on the dragon in front of a dwarf", () => {
     });
 
     it("means the dragon when it is the target, or nothing is", () => {
-        expect(tappedHex(view({ targetDwarves: [2], dragonRing: "target" }), [DRAGON, NETTER], [0, -1])).toEqual([0, 0]);
+        const rallying = view({ targetDwarves: [2], dragonRing: "target" });
+        expect(tappedHex(rallying, [DRAGON], [0, -1])).toEqual([0, 0]);
+        // over his head the ground belongs to a hex further back
+        expect(tappedHex(rallying, [DRAGON, NETTER], [0, -2])).toEqual([0, 0]);
         expect(tappedHex(view(), [DRAGON, NETTER], [0, -1])).toEqual([0, 0]);
+    });
+
+    it("means the dwarf where he stands, when both are targets as in a Rally", () => {
+        expect(tappedHex(view({ targetDwarves: [2], dragonRing: "target" }), [DRAGON, NETTER], [0, -1])).toEqual([0, -1]);
+    });
+
+    it("means the dwarf in front of another one, wherever he is tapped", () => {
+        expect(tappedHex(view({ targetDwarves: [1, 2] }), [{ number: 1, hex: [0, 0] }, NETTER], [0, -1])).toEqual([0, 0]);
+    });
+
+    it("means the dwarf who could move instead of the one who is up, though only the hexes for that one glow", () => {
+        const moving = view({ targetHexes: [[2, -1]], pickedDwarves: [0], pickableHexes: [[2, -1], [1, -1], [0, 2], [0, -1]] });
+        expect(tappedHex(moving, [DRAGON, NETTER], [0, -1])).toEqual([0, -1]);
+        expect(tappedHex(moving, [DRAGON], [0, -1])).toEqual([0, -1]);
+        // what glows comes first, also behind the one who is up himself
+        expect(tappedHex(moving, [{ number: 0, hex: [1, -1] }], [2, -1])).toEqual([2, -1]);
+        expect(tappedHex(moving, [DRAGON], [0, 0])).toEqual([0, 0]);
     });
 
     it("means the glowing hex behind it", () => {
