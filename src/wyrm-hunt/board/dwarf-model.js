@@ -144,7 +144,25 @@ function detailTexture() {
 
 /* ---- the material -------------------------------------------------------------------------------- */
 
-const perDetail = (key) => `float[](${Object.values(DETAILS).map((d) => d[key].toFixed(3)).join(", ")})`;
+/** How many kinds of DETAILS there are. After them come the plain ones. */
+const KINDS = Object.keys(DETAILS).length;
+/**
+ * How rough each plain kind is: the bowstring, the bolt on it and the net on the Netter's back, once they are
+ * joined to a dwarf (see crew.js). They have no grain, and nothing marks them when he is hurt.
+ */
+const PLAIN = [0.8, 0.75, 1];
+
+/** The alpha of the vertices of something plain and this rough. */
+export function plainKind(roughness) {
+    const kind = PLAIN.indexOf(roughness);
+    if (kind < 0) throw new Error(`nothing plain on a dwarf is ${roughness} rough: add it to PLAIN`);
+    return (KINDS + kind) / 15;
+}
+
+const perDetail = (key) => `float[](${[...Object.values(DETAILS).map((d) => d[key]), ...PLAIN.map((rough) => (key === "rough" ? rough : 0))].map((x) => x.toFixed(3)).join(", ")})`;
+
+/** How many bones each dwarf has to himself in the mesh that draws them all (see crew.js): those of his body, and those of what he carries. */
+export const CREW_BONES = 32;
 
 /**
  * The dwarves' material. A class of its own because clone() leaves out onBeforeCompile, and the
@@ -171,10 +189,9 @@ class DwarfMaterial extends THREE.MeshStandardMaterial {
 
     onBeforeCompile(shader) {
         shader.uniforms.detailTex = { value: detailTexture() };
-        shader.uniforms.hurt = this.hurt;
-        shader.uniforms.who = this.who;
+        Object.assign(shader.uniforms, this.hurts ? { hurts: this.hurts, opacities: this.opacities } : { hurt: this.hurt, who: this.who });
         shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vWorn;")
+            .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vWorn;\n#ifdef CREW\nvarying float vWho;\n#endif")
             .replace(
                 "#include <begin_vertex>",
                 // the pose he was modelled in, in the size he has on the board, so the grain stays
@@ -182,7 +199,10 @@ class DwarfMaterial extends THREE.MeshStandardMaterial {
                 `#include <begin_vertex>
 vDetailPos = position * length(modelMatrix[0].xyz);
 vDetailNormal = normal;
-#ifdef USE_SKINNING
+#ifdef CREW
+vWho = floor(skinIndex.x / ${CREW_BONES.toFixed(1)});
+vWorn = skinIndex.x - vWho * ${CREW_BONES.toFixed(1)} < float(WORN_BONES) ? 1.0 : 0.0;
+#elif defined(USE_SKINNING)
 vWorn = 1.0;
 #else
 vWorn = 0.0;
@@ -196,23 +216,26 @@ precision mediump sampler2DArray;
 uniform sampler2DArray detailTex;
 varying vec3 vDetailPos;
 varying vec3 vDetailNormal;
-const float DETAIL_REPEAT[${Object.keys(DETAILS).length}] = ${perDetail("repeat")};
-const float DETAIL_BUMP[${Object.keys(DETAILS).length}] = ${perDetail("bump")};
-const float DETAIL_SHADE[${Object.keys(DETAILS).length}] = ${perDetail("shade")};
-const float DETAIL_ROUGH[${Object.keys(DETAILS).length}] = ${perDetail("rough")};
-const float DETAIL_METAL[${Object.keys(DETAILS).length}] = ${perDetail("metal")};
+${["repeat", "bump", "shade", "rough", "metal"].map((key) => `const float DETAIL_${key.toUpperCase()}[${KINDS + PLAIN.length}] = ${perDetail(key)};`).join("\n")}
 ${DWARF_PARS}`,
             )
             .replace(
                 "#include <color_fragment>",
-                // the colours are stored as square roots, and the alpha is the material's place in DETAILS
+                // the colours are stored as square roots (but for the plain kinds), and the alpha is the material's place in DETAILS
                 `int dKind = int(vColor.a * 15.0 + 0.5);
+bool dPlain = dKind >= ${KINDS};
 vec3 dAt = vDetailPos * DETAIL_REPEAT[dKind];
 vec3 dAxis = pow(abs(vDetailNormal), vec3(4.0));
 dAxis /= dAxis.x + dAxis.y + dAxis.z;
 float dLayer = float(dKind);
 float dHeight = dot(dAxis, vec3(texture(detailTex, vec3(dAt.zy, dLayer)).r, texture(detailTex, vec3(dAt.xz, dLayer)).r, texture(detailTex, vec3(dAt.xy, dLayer)).r));
-diffuseColor.rgb *= vColor.rgb * vColor.rgb * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);
+if (dPlain) dHeight = 0.5;
+diffuseColor.rgb *= vColor.rgb * (dPlain ? vec3(1.0) : vColor.rgb) * max(0.0, 1.0 + (dHeight - 0.5) * 2.0 * DETAIL_SHADE[dKind]);
+#ifdef CREW
+float who = floor(vWho + 0.5);
+float hurt = hurts[int(who)];
+diffuseColor.a = opacities[int(who)];
+#endif
 ${DWARF_HURT}`,
             )
             .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(clamp(DETAIL_ROUGH[dKind] + (0.5 - dHeight) * 0.2, 0.05, 1.0), 0.45, dBlood);")
@@ -239,6 +262,15 @@ let materials = null;
 export function dressDwarf(root) {
     materials ||= { skin: new DwarfMaterial(), weapons: new DwarfMaterial() };
     root.traverse((o) => o.isMesh && (o.material = o.isSkinnedMesh ? materials.skin : materials.weapons));
+}
+
+/** The material for a mesh that draws `count` dwarves, each with `worn` bones of his own: how battered they are and how much of them shows are in its `hurts.value` and `opacities.value`. */
+export function crewMaterial(count, worn) {
+    const material = new DwarfMaterial();
+    Object.assign(material.defines, { CREW: count, WORN_BONES: worn });
+    material.hurts = { value: Array(count).fill(0) };
+    material.opacities = { value: Array(count).fill(1) };
+    return material;
 }
 
 /** Gives dwarf `i`, dressed already, materials that no other dwarf shares, so that he can look hurt by himself. Returns their `hurt` (see DwarfMaterial). */
