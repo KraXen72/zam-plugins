@@ -137,7 +137,7 @@ export function revealDue() {
             const content = { v: 1, kind: "start", seed, join: g.join.id };
             g.errands.start = roomErrand({
                 prepare: () => ZamGames.link(g.gid, content),
-                onFailed: () => reportFailure(g.gid, `The cards of your game with ${nameOf(g.join.sender)} couldn't be dealt. Check your connection and try again.`),
+                onFailed: () => reportFailure(g.gid, "The cards couldn't be dealt. Check your connection and try again."),
             });
         }
         g.errands.start.go();

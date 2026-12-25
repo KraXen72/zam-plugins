@@ -31,9 +31,8 @@ export function statusOf(g) {
 function waitingForDeal(g, slot) {
     const { join, start } = g.errands;
     if (g.join && g.creator === me) {
-        const news = nameOf(g.join.sender) + " has joined. ";
-        if (start?.state === "failed") return news + "The cards couldn't be dealt. Check your connection and try again.";
-        return news + (start?.trouble === "retrying" ? "The cards haven't been dealt yet. Trying again." : "The cards are being dealt.");
+        if (start?.state === "failed") return "The cards couldn't be dealt. Check your connection and try again.";
+        return nameOf(g.join.sender) + " has joined. " + (start?.trouble === "retrying" ? "The cards haven't been dealt yet. Trying again." : "The cards are being dealt.");
     }
     if (hasJoined(g)) return "You have joined. Waiting for " + nameOf(g.creator) + "'s device to deal the cards.";
     if (join?.state === "failed") return "You haven't joined this game yet. Check your connection and try again.";

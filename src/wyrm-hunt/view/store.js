@@ -9,7 +9,9 @@
 import { createSignal } from "solid-js";
 import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
+import { nameOf } from "../ui/members.js";
 import { isOpen, opened } from "../ui/open-game.js";
+import { games, me } from "../ui/state.js";
 
 const [tick, setTick] = createSignal(0);
 
@@ -54,10 +56,11 @@ export function endAnswer() {
     if (said && !said.isNews) endSentence(said);
 }
 
-/** Says what went wrong in game `gid`: over the game while it is open, else in the lobby. */
+/** Says what went wrong in game `gid`: in its rail while it is open, else in the lobby, which says which game it is about. */
 export function reportFailure(gid, text) {
-    if (isOpen(gid)) say(text, true);
-    else showLobbyNote(text, true);
+    if (isOpen(gid)) return void say(text, true);
+    const other = games.get(gid)?.players.find((player) => player && player !== me);
+    showLobbyNote(other ? `Game with ${nameOf(other)}: ${text}` : text, true);
 }
 
 /* ---- the lobby ------------------------------------------------------------------------------ */

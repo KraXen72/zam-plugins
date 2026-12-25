@@ -161,7 +161,7 @@ describe("nothing of a game shows in the next one", () => {
         // after the last try
         await seconds(120);
         expect(sentence()).toBe(null);
-        expect(lobbyNote().text).toMatch(/resignation wasn't sent/);
+        expect(lobbyNote().text).toBe("Game with @ben:x: Your resignation wasn't sent. Check your connection.");
     });
 });
 
