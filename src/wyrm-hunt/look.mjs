@@ -15,7 +15,8 @@
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone, and the invite card
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
 //   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands, or as the Archer reloads
-//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,run
+//                                          (contacts.json, and a picture of each in contacts.html), and how long the weapons of a dying dwarf are in the dragon that kills
+//                                          him; fails when that is too long; env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,death,run
 //                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
 //                                          WAITS=0,1.5 how many seconds later into the dragon's idle
 //   node src/wyrm-hunt/look.mjs screens    every moment of a game in which the player has something to look for or to tap, at every size the game serves,
@@ -297,6 +298,8 @@ async function measure(browser, out) {
 
 /** At a contact the gap, or how far the one is in the other, is at most this. */
 const CLOSE = 0.04;
+/** What a dying dwarf holds, or drops, is never in the dragon for longer than this many seconds at a time. */
+const CROSSED = 0.05;
 /** As he reloads, the Archer has time to take hold properly. */
 const CLOSE_HOLD = 0.03;
 /**
@@ -325,6 +328,20 @@ async function contacts(browser, out) {
             dives[name] = await page.evaluate((i) => window.dive(i, true), i);
             console.log(`${name} dives: his lowest point is between ${dives[name].low} (${dives[name].lowAt} s) and ${dives[name].high} (${dives[name].highAt} s) above his base`);
         }
+    const deaths = {};
+    if (wants("death"))
+        for (const [i, name] of DWARVES.entries())
+            for (const how of ["bite", "fire"]) {
+                const death = await page.evaluate(([i, how]) => window.death(i, how, true), [i, how]);
+                deaths[`${name}, ${how}`] = death;
+                for (const { name: thing, crossings } of death.things) {
+                    // each frame it is in there counts whole
+                    const times = crossings.map(({ from, to, deep }) => ({ from, deep, seconds: to - from + 1 / 60 }));
+                    const isLong = times.some(({ seconds }) => seconds > CROSSED + 0.002);
+                    if (isLong) process.exitCode = 1;
+                    console.log(`${name} dies of the ${how}: his ${thing} is ${times.length ? "" : "never "}in the dragon${times.map(({ from, deep, seconds }) => `, for ${seconds.toFixed(2)} s from ${from} s after the blow, ${deep} deep`).join("")}${isLong ? "  OFF" : ""}`);
+                }
+            }
     const paces = {};
     if (wants("run"))
         for (const clip of ["Running_A", "Walking_A"]) {
@@ -334,9 +351,9 @@ async function contacts(browser, out) {
     await page.close();
 
     const cell = (text, pictures) => `<figure>${pictures.map((src) => `<img src="${src}">`).join("")}<figcaption>${text}</figcaption></figure>`;
-    const cells = [...found.map((c) => cell(line(c), c.picture ? [c.picture] : [])), ...Object.entries(dives).map(([name, d]) => cell(`${name} dives`, d.pictures))];
+    const cells = [...found.map((c) => cell(line(c), c.picture ? [c.picture] : [])), ...Object.entries(dives).map(([name, d]) => cell(`${name} dives`, d.pictures)), ...Object.entries(deaths).map(([name, d]) => cell(`${name}: dies`, d.pictures))];
     save(out, "contacts.html", `<!doctype html><meta charset="utf-8"><style>body{background:#222;color:#eee;font:15px sans-serif}figure{display:inline-block;margin:4px}</style>${cells.join("\n")}\n`);
-    saveJson(out, "contacts.json", { contacts: found.map(({ picture, ...rest }) => rest), dives: Object.fromEntries(Object.entries(dives).map(([name, { pictures, ...rest }]) => [name, rest])), paces });
+    saveJson(out, "contacts.json", { contacts: found.map(({ picture, ...rest }) => rest), dives: Object.fromEntries(Object.entries(dives).map(([name, { pictures, ...rest }]) => [name, rest])), deaths: Object.fromEntries(Object.entries(deaths).map(([name, { things }]) => [name, things])), paces });
 }
 
 /* ---- the command line --------------------------------------------------------------------------------- */

@@ -618,7 +618,7 @@ export const dragonMethods = {
                     this.cue("strike");
                     this.shakeCamera(0.03);
                     // held in the jaws, he swings with the thrash until they let go
-                    this.shakeDwarf(target, (s) => biteThrash(BITE_CONTACT + s), dmg);
+                    this.shakeDwarf(target, BITE_RELEASE - BITE_CONTACT, (s) => biteThrash(BITE_CONTACT + s), dmg);
                     this.whenPosed(() => this.impact("teeth", mouthTip(D.bones), this.awayFromDragon(this.dwarves[target])));
                     this.popText(this.dwarves[target].figure, DWARF_HEIGHT + 0.3, "-" + dmg, "hurt");
                 },

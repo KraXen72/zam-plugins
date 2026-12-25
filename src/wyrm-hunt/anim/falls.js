@@ -9,7 +9,9 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 /**
  * The killing blow, from the dragon in front of him (+Z): it lifts him off his feet and throws
  * him back, away from it. He goes limp in the air (his muscles' pull falls away over `slack`
- * seconds) and what he holds flies out of his hands. The numbers come from trying thousands of
+ * seconds) and what he holds flies out of his hands. The Archer's crossbow and the Warden's axe were
+ * beside the jaws that held him: they leave his hand at once and to his right, or they would fly
+ * through the snout (look.mjs contacts, KINDS=death). The numbers come from trying thousands of
  * throws and keeping, for each dwarf, one that ends beside the middle of his hex, where another
  * dwarf can step, with his limbs lying as they would. By dwarf, so that they end differently: the
  * Archer crumples on his side, the Warden is spun round onto his face, his shield beside his head,
@@ -18,12 +20,12 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  */
 const FALLS = [
     {
-        velocity: vec(0.33, 1.21, -0.21),
-        spin: vec(-3.94, 2.96, -0.6),
-        kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54) },
+        velocity: vec(0.67, 0.99, -0.04),
+        spin: vec(-4.12, 3.47, -1.11),
+        kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54), upperarmr: vec(-1.97, 1.41, -1.19), lowerarmr: vec(-1.75, -0.49, -0.01) },
         slack: 0.14,
         drops: {
-            handslotr: { at: 0.16, velocity: vec(-0.94, 0.9, 0.45), spin: vec(0.2, -2.91, 1.39) },
+            handslotr: { at: 0.02, velocity: vec(-1.24, -0.61, 0.21), spin: vec(3.02, 1.25, 0.06) },
         },
     },
     {
@@ -32,7 +34,7 @@ const FALLS = [
         kicks: { head: vec(0.82, -0.1, 0.85), lowerlegl: vec(0.29, 0.26, -0.67), lowerlegr: vec(0.36, 0.1, -0.81) },
         slack: 0.16,
         drops: {
-            handslotr: { at: 0.22, velocity: vec(0.77, 0.21, 0.44), spin: vec(-3.4, 1.81, -1.29) },
+            handslotr: { at: 0.02, velocity: vec(-1.72, -0.72, -0.48), spin: vec(1.48, -3.03, 3.26) },
             handslotl: { at: 0.15, velocity: vec(0.17, -0.49, 0.44), spin: vec(-3.55, 0.63, 0.61) },
         },
     },

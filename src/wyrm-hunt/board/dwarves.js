@@ -675,13 +675,13 @@ export const dwarfMethods = {
     },
 
     /**
-     * Dwarf i is held in the dragon's jaws until they let go of him (throwDwarf or fellDwarf), lifted off his feet, and
-     * swung from side to side with its thrash: `swing(s)` is how far the jaws have swung him `s` seconds
-     * into the hold, towards the dragon's left (+1) or right (-1) (see biteThrash). The bite deals him `wounds`.
+     * Dwarf i is held in the dragon's jaws for `length` seconds, until they let go of him (throwDwarf or fellDwarf),
+     * lifted off his feet, and swung from side to side with its thrash: `swing(s)` is how far the jaws have swung him `s`
+     * seconds into the hold, towards the dragon's left (+1) or right (-1) (see biteThrash). The bite deals him `wounds`.
      */
-    shakeDwarf(i, swing, wounds = 1) {
+    shakeDwarf(i, length, swing, wounds = 1) {
         this.dwarfReels(i, DWARF_BLOWS.bitten(wounds));
-        this.dwarfActs(i, "bitten", "Hit_B", { length: Infinity, swing }, { at: 0.05, speed: 0.3, fade: 0.1 });
+        this.dwarfActs(i, "bitten", "Hit_B", { length, swing }, { at: 0.05, speed: 0.3, fade: 0.1 });
     },
 
     /** Dwarf i draws back his weapon and holds it there until he strikes (see swingDwarf). */
@@ -913,12 +913,13 @@ export const dwarfMethods = {
         }
     },
 
-    /** Held in the dragon's jaws, his legs hang and trail behind each swing. */
-    dangleLegs(d, { t, swing }) {
+    /** Held in the dragon's jaws, his legs hang and trail behind each swing. His right arm is flung out, or its weapon would be in the snout. */
+    dangleLegs(d, { t, length, swing }) {
         const late = swing(t - 0.07);
         const forward = new THREE.Vector3(Math.sin(d.root.rotation.y), 0, Math.cos(d.root.rotation.y));
         const across = new THREE.Vector3(forward.z, 0, -forward.x);
-        this.layer(d, "upperlegl", "upperlegr", "lowerlegl", "lowerlegr");
+        this.layer(d, "upperlegl", "upperlegr", "lowerlegl", "lowerlegr", "upperarmr");
+        rotateWorld(d.bones.upperarmr, AXIS_Y, -0.35 * smooth(t / 0.15) * (1 - smooth((t - length + 0.15) / 0.15)));
         for (const [side, s] of [
             ["l", 1],
             ["r", -1],
