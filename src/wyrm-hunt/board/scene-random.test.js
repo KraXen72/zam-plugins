@@ -1,10 +1,11 @@
 // Random games by the rules on the two real boards, with moves at any pace, taken back and missed: whatever comes,
 // everyone ends where the game has them, and nobody slides over the board lying down or jumps on the way.
-import { Vector3 } from "three";
+import { LoopRepeat, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { openBoard } from "./headless-board.js";
 import { applyAct, initialState, legalActions, rng, sha256, wireAct } from "../rules.js";
 import { DRAGON, LONGEST_WAIT, figuresOf } from "../ui/scenes.js";
+import { clipOf } from "../anim/dragon-states.js";
 import { hexCentre } from "./geometry.js";
 import { hurtOf } from "./wounds.js";
 
@@ -40,6 +41,15 @@ const BOARDS = {
                 if (went > 0.002 && D.clip === clip && !["walk", "turn", "takeoff", "fly", "land"].includes(D.clip)) say(`the dragon slides over the board in its clip "${D.clip}"`);
                 dragonAt = D.figure.position.clone();
                 clip = D.clip;
+                // what it does and what it looks like are one: its clip is as far as its act
+                const { act, current } = D.states;
+                if (clip !== clipOf(current)) say(`the dragon plays "${clip}" in the state "${current}"`);
+                if (act) {
+                    const { time, loop } = D.actions[clip];
+                    const { duration } = D.actions[clip].getClip();
+                    const due = loop === LoopRepeat ? act.t % duration : Math.min(act.t, duration);
+                    if (Math.abs(time - due) > 1e-6) say(`the dragon's "${clip}" is at ${time} and its act at ${act.t}`);
+                }
 
                 const now = board.dwarves.map((d) => ({ base: d.figure.position.clone(), body: at(d) }));
                 board.dwarves.forEach((d, i) => {
@@ -56,7 +66,7 @@ const BOARDS = {
         /** How the board stands once nothing plays. */
         standing({ dragon: D, dwarves }) {
             return {
-                dragon: { at: D.figure.position.toArray(), wounds: D.wounds.value.toArray(), netted: D.net.visible, act: D.act?.kind ?? null, isDead: D.clip === "fall" },
+                dragon: { at: D.figure.position.toArray(), wounds: D.wounds.value.toArray(), netted: D.net.visible, act: D.states.act && D.clip !== "fall" ? D.states.current : null, isDead: D.clip === "fall" },
                 dwarves: dwarves.map((d) => ({ at: d.figure.position.toArray(), hurt: d.hurt.value, lies: lean(d.bones) > 0.7, isDead: d.dead })),
             };
         },
