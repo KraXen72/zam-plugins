@@ -131,8 +131,8 @@ function woundHint(st, sel) {
     const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
     const open = AREAS.filter((_, a) => !whyNot({ type: "area", a })).map((area) => area.name);
     const [only] = open.length === 1 ? open : [];
-    if (wounds.length === 1) return `The wound goes to ${parts[0]}. Tap ${only || "another part"} to move it.`;
     // one of the parts is called Move, so nothing is "moved" there
+    if (wounds.length === 1) return `The wound goes to ${parts[0]}. Tap ${only || "another part"} to put it there.`;
     return `The wounds go to ${parts.join(" and ")}. Tap ${only || "a part"} to put one ${parts.includes(only) ? "more " : ""}there.`;
 }
 
