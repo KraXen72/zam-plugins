@@ -304,6 +304,31 @@ export const SCENES = {
         length: 24,
         views: { valley: { eye: [0, 11.6, 7.4], at: [0, 0, 0.1] }, cliffs: { eye: [1.5, 3.4, 9.5], at: [0, 1.1, -1.5] } },
     },
+    // moves that come before the last one has played out: each waits for its figures, and the board hurries
+    "hurry-dragon": {
+        reel: false,
+        game: FACE_OFF,
+        moves: [
+            { at: 0.4, fx: [{ t: "fury" }] },
+            { at: 1.4, fx: [strike([1]), { t: "wound", area: 0 }] },
+            { at: 2.0, fx: [strike([1]), { t: "wound", area: 0 }] },
+            { at: 4.0, fx: [{ t: "dragon", to: [1, 0], fly: false }] },
+        ],
+        length: 7,
+        views: { side: SIDE, front: FRONT, game: GAME },
+    },
+    "hurry-dwarves": {
+        reel: false,
+        game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [0, 1] }, { pos: [0, 0] }, { pos: [2, 0] }] },
+        moves: [
+            { at: 0.4, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: [1, 0] }] },
+            { at: 1.6, fx: [{ t: "block", target: 1 }, { t: "hit", target: 0, dmg: 1 }] },
+            { at: 2.4, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[1].pos = [-1, 1]) },
+            { at: 2.6, fx: [{ t: "dwarves" }], change: (g) => (g.dwarves[0].pos = [0, 2]) },
+        ],
+        length: 6,
+        views: { side: FIRE_VIEWS.side, game: GAME },
+    },
     game: {
         title: "A turn from the game's camera",
         reel: false,
