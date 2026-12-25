@@ -241,8 +241,8 @@ vec3 glowIn( float burnt, float fine ) {
 	bed *= 0.55 + 0.3 * vGust;
 	return cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
-/** The crust of baked earth at a place (see CRUST_SHADER), its side from -1 to 1. A little sharper than the card would take it, or its cracks fill up from afar. */
-vec4 crust( vec2 at ) { return texture2D( crustMap, at * ${(PLATES_PER_UNIT / PLATES).toFixed(5)}, - 1.0 ) * vec4( 1.0, 1.0, 1.0, 2.0 ) - vec4( 0.0, 0.0, 0.0, 1.0 ); }
+/** The crust of baked earth at a place (see CRUST_SHADER), its side from -1 to 1. A little sharper than the card would take it, or its cracks fill up from afar. It lies so that cinders glow in all of the SCORCHED places. */
+vec4 crust( vec2 at ) { return texture2D( crustMap, at * ${(PLATES_PER_UNIT / PLATES).toFixed(5)} + 0.5, - 1.0 ) * vec4( 1.0, 1.0, 1.0, 2.0 ) - vec4( 0.0, 0.0, 0.0, 1.0 ); }
 /**
  * Ground that the dragon burnt long ago, by how far (burnt): singed earth at the edge, then charcoal, and grey ash in the
  * middle. The earth under it has baked and cracked. The ash is dull, and more so under dark clouds, or it would be
