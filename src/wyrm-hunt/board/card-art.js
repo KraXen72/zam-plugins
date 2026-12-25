@@ -33,6 +33,10 @@ const CARD_WIDTH = 480;
 
 const SIDES = ["side0", "side1"];
 
+/** Drawing holds the page up for a moment: a card's picture waits until nothing has moved for so many looks, so many ms apart. */
+const STILL_LOOKS = 3;
+const LOOKS_EVERY = 100;
+
 /** How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times its own that is. Null while no lobby shows. */
 async function sizeInLobby() {
     const picture = document.querySelector(".side-card img");
@@ -109,10 +113,22 @@ export const cardArtMethods = {
     async sharpenCard(kind, width) {
         if (!this.art[kind]) return;
         const picture = Object.assign(new Image(), { src: this.art[kind] });
-        await this.whileDrawing(async () => {
-            await picture.decode();
-            if (width > picture.naturalWidth * LOOKS_SOFT) await this.redraw([kind], { card: Math.min(WIDEST, width) });
-        });
+        await picture.decode();
+        if (width <= picture.naturalWidth * LOOKS_SOFT) return;
+        this.wantedCard = kind;
+        await this.stillness();
+        // another card has been opened meanwhile, or this one again
+        if (this.wantedCard !== kind) return;
+        this.wantedCard = null;
+        await this.whileDrawing(() => this.redraw([kind], { card: Math.min(WIDEST, width) }));
+    },
+
+    /** Resolves once neither the figures nor the camera have moved for a moment and no picture is being drawn. */
+    async stillness() {
+        for (let looks = 0; looks < STILL_LOOKS; looks++) {
+            await new Promise((resolve) => setTimeout(resolve, LOOKS_EVERY));
+            if (this.isDrawingArt || (this.active && (this.cameraMoving || this.zoomGoal !== null || this.isAnimating()))) looks = -1;
+        }
     },
 
     /** Runs `draw` unless pictures are being drawn already: a renderer is a lot for a phone, so there is one at a time. */
