@@ -11,7 +11,7 @@ function numbers(count) {
     return Array.from({ length: count }, (_, i) => {
         const size = i % 1000 < 700 ? 1 : 2 ** Math.floor(next() * 23);
         const value = Math.floor(next() * size);
-        return { kind: Math.floor(next() * KINDS), value, signed: next() < 0.5 ? -value : value, bit: next() < 0.01 ? 1 : 0 };
+        return { kind: Math.floor(next() * KINDS), value, signed: next() < 0.5 ? -value : value, even: Math.floor(next() * 256) };
     });
 }
 
@@ -19,17 +19,17 @@ describe("NumberWriter and NumberReader", () => {
     it("give every number back", () => {
         const written = numbers(50_000);
         const writer = new NumberWriter(KINDS);
-        for (const { kind, value, signed, bit } of written) {
+        for (const { kind, value, signed, even } of written) {
             writer.number(kind, value);
             writer.signed(kind, signed);
-            writer.evenBit(bit);
+            writer.evenBits(8, even);
         }
 
         const reader = new NumberReader(writer.finish(), KINDS);
 
-        const wrong = written.filter(({ kind, value, signed, bit }) => {
-            const read = [reader.number(kind), reader.signed(kind), reader.evenBit()];
-            return read[0] !== value || read[1] !== signed + 0 || read[2] !== bit;
+        const wrong = written.filter(({ kind, value, signed, even }) => {
+            const read = [reader.number(kind), reader.signed(kind), reader.evenBits(8)];
+            return read[0] !== value || read[1] !== signed + 0 || read[2] !== even;
         });
         expect(wrong).toEqual([]);
     });

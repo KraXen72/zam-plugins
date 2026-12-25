@@ -110,8 +110,6 @@ export const SOFTWARE = {
     "three-mesh-bvh": { use: "Fast ray casting" },
     robot3: { use: "Turn state machine", licenseFile: "licenses/robot3.txt" },
     "solid-js": { use: "Interface", name: "SolidJS", author: "Ryan Carniato" },
-    // three.js ships meshoptimizer's decoder in its examples folder
-    meshoptimizer: { use: "Model decompression", files: ["three/examples/jsm/libs/meshopt_decoder.module.js"] },
     "@fontsource/almendra": { use: "Font", name: "Almendra", author: "Ana Sanfelippo" },
     "@fontsource/almendra-sc": { use: "Font", name: "Almendra SC", author: "Ana Sanfelippo" },
 };

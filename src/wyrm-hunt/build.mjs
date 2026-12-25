@@ -14,9 +14,9 @@
 // describe them than they take. Models and clips are cached in node_modules/.cache.
 //
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
-// markup and styles go into the script. The script, the models and the clips are compressed
-// together. The pictures and sounds, already compressed formats, go next to them as they are, and
-// a small loader unpacks it all (see packScript).
+// markup and styles go into the script. The script and the clips are compressed together. The
+// models (see models/pack-model.mjs), pictures and sounds, which nothing makes smaller, go next to
+// them as they are, and a small loader unpacks it all (see packScript).
 // NOMINIFY=1 keeps the script, styles and page readable and unpacked, for debugging.
 
 import { build, context } from "esbuild";
@@ -38,6 +38,8 @@ import { FPS, pack } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
 import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
+import { packModel, readGlb } from "./models/pack-model.mjs";
+import { splitModel } from "./models/packed-model.js";
 import { valleyModel } from "./models/valley.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,9 +53,9 @@ const webAssets = join(webDir, "assets");
 const cache = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt");
 mkdirSync(cache, { recursive: true });
 
-// made by models/sculpt.mjs, already compressed
+// made by models/sculpt.mjs
 const DRAGON = "models/dragon.glb";
-// made by models/dwarf-body-sculpt.mjs, compressed too
+// made by models/dwarf-body-sculpt.mjs
 const DWARVES = dwarfModelFiles(here);
 
 /** The character whose clips all three dwarves play: they are built on its skeleton. */
@@ -133,14 +135,17 @@ async function recordDwarfClips() {
     return Object.fromEntries(clips.map(record));
 }
 
-/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script of the valley changes (see modelCacheName). */
+/** The packed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script that makes or packs one changes (see modelCacheName). */
 async function assetModule() {
     const path = join(cache, modelCacheName(here));
     if (existsSync(path)) return readFileSync(path, "utf8");
-    const assets = {
+    const models = {
         dragon: readFileSync(join(here, DRAGON)),
         ...Object.fromEntries(Object.entries(DWARVES).map(([name, file]) => [name, readFileSync(file)])),
         valley: await valleyModel(),
+    };
+    const assets = {
+        ...Object.fromEntries(await Promise.all(Object.entries(models).map(async ([name, bytes]) => [name, packModel(await readGlb(bytes))]))),
         dwarfRecording: Buffer.from(JSON.stringify(await recordDwarfClips())),
     };
     const packed = {};
@@ -163,18 +168,24 @@ const modelFiles = WEB ? writeModelFiles(models) : null;
 const MEDIA_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".avif": "image/avif", ".mp3": "audio/mpeg", ".webm": "audio/webm" };
 
 /** The files for the widget's loader to unpack (see packScript), by name; a build adds those the script imports. */
-const packedFiles = { compressed: PACKED ? unpackedModels() : {}, stored: {} };
+const packedFiles = { compressed: {}, stored: {} };
+if (PACKED) addModels();
 
 /** `files` sorted by name. esbuild reads them in another order each time, and the same sources should always give the same widget. */
 const sorted = (files) => Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-function unpackedModels() {
-    const files = {};
+/** Adds the models and the dwarves' clips. A model's numbers are as small as they get; the text that says what it is made of is not. */
+function addModels() {
     for (const [name, bytes] of Object.entries(cachedModelBytes(models))) {
-        const contents = gunzipSync(bytes);
-        files["models/" + name] = name === "dwarfRecording" ? packRecording(JSON.parse(contents)) : contents;
+        const contents = new Uint8Array(gunzipSync(bytes));
+        if (name === "dwarfRecording") {
+            packedFiles.compressed["models/" + name] = packRecording(JSON.parse(Buffer.from(contents)));
+            continue;
+        }
+        const { text, numbers } = splitModel(contents);
+        packedFiles.compressed[`models/${name}.json`] = text;
+        packedFiles.stored["models/" + name] = numbers;
     }
-    return files;
 }
 
 /** Has the script find its pictures, sounds and recorded clips among the packed files. */

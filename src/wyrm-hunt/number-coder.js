@@ -35,10 +35,15 @@ export class NumberCoder {
         while (bits < MOST_BITS - 1 && this.bit(start + bits, bits < length ? 1 : 0)) bits++;
         if (bits < 2) return bits;
         let read = 1;
-        for (let left = bits - 2; left >= 0; left--) {
-            const bit = (value >> left) & 1;
-            // only the first two after the leading one are worth learning
-            read = (read << 1) | (read < 4 ? this.bit(start + LEADING + 4 * bits + read, bit) : this.evenBit(bit));
+        let left = bits - 1;
+        // only the first two bits after the leading one are worth learning
+        while (left > 0 && read < 4) {
+            left--;
+            read = (read << 1) | this.bit(start + LEADING + 4 * bits + read, (value >> left) & 1);
+        }
+        for (let count; left > 0; read = (read << count) | this.evenBits(count, (value >> left) & ((1 << count) - 1))) {
+            count = Math.min(left, 8);
+            left -= count;
         }
         return read;
     }
@@ -63,6 +68,70 @@ export class NumberReader extends NumberCoder {
         this.state = new Int32Array([5, -1, (bytes[1] << 24) | (bytes[2] << 16) | (bytes[3] << 8) | bytes[4]]);
     }
 
+    /**
+     * The same as in NumberCoder, written out: it reads nearly everything, while the player waits. The engine keeps
+     * numbers in its registers as long as nothing is called.
+     */
+    number(kind) {
+        const { fast, slow, state, bytes } = this;
+        const start = kind * PLACES;
+        let position = state[0];
+        let range = state[1];
+        let code = state[2];
+        let bits = 0;
+        // 1 while the leading bits are counted, then the bits themselves
+        let read = 1;
+        let left = -1;
+        let place = start;
+        for (;;) {
+            const quick = fast[place];
+            const steady = slow[place];
+            const bound = Math.imul(range >>> 12, ((quick + steady) >>> 5) | 1);
+            let bit = 0;
+            if (code >>> 0 < bound >>> 0) {
+                fast[place] = quick + ((65535 - quick) >> 4);
+                slow[place] = steady + ((65535 - steady) >> 7);
+                range = bound;
+                bit = 1;
+            } else {
+                fast[place] = quick - (quick >> 4);
+                slow[place] = steady - (steady >> 7);
+                code = (code - bound) | 0;
+                range = (range - bound) | 0;
+            }
+            while (range >>> 24 === 0) {
+                range <<= 8;
+                code = (code << 8) | bytes[position++];
+            }
+            if (left < 0) {
+                bits += bit;
+                if (bit && bits < MOST_BITS - 1) {
+                    place++;
+                    continue;
+                }
+                if (bits < 2) {
+                    read = bits;
+                    break;
+                }
+                left = bits - 1;
+            } else {
+                read = (read << 1) | bit;
+                left--;
+            }
+            if (left === 0 || read > 3) break;
+            place = start + LEADING + 4 * bits + read;
+        }
+        state[0] = position;
+        state[1] = range;
+        state[2] = code;
+        while (left > 0) {
+            const count = left < 8 ? left : 8;
+            read = (read << count) | this.evenBits(count);
+            left -= count;
+        }
+        return read;
+    }
+
     bit(place) {
         const { fast, slow, state } = this;
         const quick = fast[place];
@@ -83,14 +152,15 @@ export class NumberReader extends NumberCoder {
         return 0;
     }
 
-    /** A bit that is 0 or 1 equally often. */
-    evenBit() {
+    /** A number of `count` bits, at most 8, that are 0 or 1 equally often. */
+    evenBits(count) {
         const { state } = this;
-        const half = state[1] >>> 1;
-        const bit = state[2] >>> 0 < half ? 1 : 0;
-        if (!bit) state[2] -= half;
-        this.narrow(bit ? half : state[1] - half);
-        return bit;
+        const part = state[1] >>> count;
+        // whatever is left of the range after the last part belongs to nobody
+        const value = Math.min((1 << count) - 1, Math.floor((state[2] >>> 0) / part));
+        state[2] -= Math.imul(value, part);
+        this.narrow(part);
+        return value;
     }
 
     narrow(range) {

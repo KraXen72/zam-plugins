@@ -1,7 +1,7 @@
 // The packing side of number-coder.js, which only the build needs.
 import { NumberCoder } from "./number-coder.js";
 
-/** Writes numbers for a NumberReader. Call its bit(), evenBit(), number() and signed() in the order in which the reader will. */
+/** Writes numbers for a NumberReader. Call its bit(), evenBits(), number() and signed() in the order in which the reader will. */
 export class NumberWriter extends NumberCoder {
     constructor(kinds) {
         super(kinds);
@@ -24,10 +24,10 @@ export class NumberWriter extends NumberCoder {
         return bit;
     }
 
-    evenBit(bit) {
-        const half = this.range >>> 1;
-        this.narrow(bit ? 0 : half, bit ? half : this.range - half);
-        return bit;
+    evenBits(count, value) {
+        const part = this.range >>> count;
+        this.narrow(value * part, part);
+        return value;
     }
 
     narrow(from, range) {

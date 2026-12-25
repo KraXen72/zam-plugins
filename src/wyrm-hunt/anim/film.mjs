@@ -52,7 +52,7 @@ async function writePage() {
                     b.onResolve({ filter: /^three$/ }, () => ({ path: fileURLToPath(import.meta.resolve("three")) }));
                     b.onResolve({ filter: /^wyrm-board$/ }, () => ({ path: join(source, "board3d.js") }));
                     b.onResolve({ filter: /^wyrm-assets$/ }, () => ({ path: "wyrm-assets", namespace: "wyrm-assets" }));
-                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js" }));
+                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js", resolveDir: source }));
                 },
             },
         ],
