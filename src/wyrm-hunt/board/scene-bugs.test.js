@@ -251,6 +251,30 @@ describe("a move that comes while the last one plays", () => {
     });
 });
 
+describe("a dwarf does one thing at a time", () => {
+    it("stops loading his crossbow when he throws himself down under the fire", async () => {
+        const game = await openBoard({ dragon: [-2, 0], dwarves: [[0, 0], [1, 0], [2, -2]] });
+        const { Reload } = game.board.dwarves[0].actions;
+        game.make([{ t: "attack", k: "crossbow", by: [0], targets: [-1] }, { t: "wound", area: 0 }]);
+        game.until(() => Reload.isRunning(), 5);
+        game.make([{ t: "fire", dir: 0 }, { t: "attack", k: "fire", by: [], targets: [0, 1] }]);
+        game.step(0.7);
+        game.make([{ t: "block", target: 0 }, { t: "hit", target: 1, dmg: 1 }]);
+        game.until(() => game.tilt(0) > 1.4, 5);
+        game.step(0.3);
+        expect(Reload.isRunning(), "his hands still load it").toBe(false);
+    });
+
+    it("stands still again after the feast, with nothing left to draw at the full rate", async () => {
+        const game = await openBoard({ wounds: [4, 2, 2, 2] });
+        game.make(strike(1, 3));
+        game.step(20);
+        const [a, b, c] = game.board.dwarves.map(({ figure }) => figure.position);
+        expect(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), "how far apart they stand").toBeLessThan(1);
+        expect(game.board.isAnimating()).toBe(false);
+    });
+});
+
 /* ---- fire ---------------------------------------------------------------------------------------- */
 
 /** Which way the dragon breathes here, and hexes off that line for whoever does not stand in it. */
