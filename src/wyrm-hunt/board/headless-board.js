@@ -222,6 +222,7 @@ vi.doMock("./labels.js", () => ({
     makeLabel: () => ({ ...element(), hidden: true }),
     fillLabel: (label, shown) => (label.shown = shown),
     setHidden: (label, hidden) => (label.hidden = hidden),
+    tagHeight: (y) => y,
 }));
 globalThis.window ??= { devicePixelRatio: 1, addEventListener() {} };
 globalThis.document ??= { createElement: element };

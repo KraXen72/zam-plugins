@@ -78,13 +78,14 @@ function Game() {
                 <DragonLedger />
                 <DwarfLedger />
             </div>
-            <MoveLog />
             <ActionOrbs />
+            {/* before the moves and the hand: both make way for what it asks (its classes) */}
             <Tray />
+            <MoveLog />
             <Hand />
+            <HandCount />
             <div class="pile">
                 <RecentreButton />
-                <HandCount />
                 <Deck />
             </div>
             <TurnBand />

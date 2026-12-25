@@ -1,0 +1,671 @@
+/* ==== The wound choice ========================================================================== */
+
+/* Bring the same sheet out over the board. Keep it above the hand until it has glided all the way back. */
+.game {
+    --wound-zoom: 1.55;
+    --wound-space: 112px; /* half the taller, netted sheet, before scaling */
+}
+.ledger.dragon {
+    z-index: 0;
+    transition:
+        transform 0.25s var(--ease-paper),
+        z-index 0s 0.25s;
+}
+.ledger.dragon.choosing {
+    z-index: 6;
+    transform: translate(calc(50vw - var(--ledger-left) - 50%), calc(50vh - var(--ledger-top) - 50%)) scale(var(--wound-zoom));
+    transition: transform 0.4s var(--ease-glide);
+}
+.ledgers::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: rgba(18, 12, 8, 0.52);
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+.ledgers:has(.dragon.choosing)::before {
+    pointer-events: auto;
+    opacity: 1;
+}
+/* Use the existing prompt and Play/Cancel actions, one on either side of the sheet. */
+#app .game .tray.wounding {
+    --offset: min(var(--wound-space) * var(--wound-zoom) + 12px, 50vh - 48px);
+    inset: 50% 0 auto;
+    pointer-events: none;
+    z-index: 6;
+}
+.game .tray.wounding .prompt,
+.game .tray.wounding .buttons {
+    position: absolute;
+    animation: wound-in 0.2s var(--ease-paper);
+}
+.game .tray.wounding .prompt {
+    bottom: var(--offset);
+    font-size: 18px;
+}
+.game .tray.wounding .buttons {
+    top: var(--offset);
+}
+@keyframes wound-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Only the ink changes when a wound moves. Keep a steady outline under the initial flash. */
+button.lrow {
+    cursor: default;
+    transition: background-color 0.15s;
+}
+button.lrow:disabled {
+    color: var(--ink);
+}
+button.lrow.pick {
+    cursor: pointer;
+    border-radius: 6px;
+    background: rgba(214, 166, 70, 0.2);
+    box-shadow: inset 0 0 0 1.5px rgba(140, 100, 32, 0.6);
+}
+@media (hover: hover) and (pointer: fine) {
+    button.lrow.pick:hover {
+        background: rgba(214, 166, 70, 0.4);
+    }
+}
+button.lrow.pick[aria-pressed="true"] {
+    position: relative;
+    background: rgba(158, 42, 30, 0.12);
+    box-shadow: inset 0 0 0 2px var(--crimson);
+}
+.preselected .lrow[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 3px var(--gilt-hi), 0 0 0 1px var(--crimson);
+    pointer-events: none;
+    opacity: 0;
+    animation: wound-flash 0.5s ease-in-out 0.3s 2;
+}
+@keyframes wound-flash {
+    50% {
+        opacity: 1;
+    }
+}
+
+/* ==== An attack to answer ======================================================================= */
+
+/* an incoming attack: a dark slip per hit, a row in the rail: who is hit, by what, for how much */
+.hits {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+.hit {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0 14px;
+    min-height: 52px;
+    padding: 5px 10px;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    filter: var(--lift-1);
+    animation:
+        slip-in 0.5s var(--ease-paper) both,
+        threat 1.6s ease-in-out infinite;
+    transition: transform 0.2s var(--ease-settle);
+}
+/* nobody can tap it: it only says what is coming */
+.hit:disabled {
+    cursor: default;
+    animation: slip-in 0.5s var(--ease-paper) both;
+}
+.hit:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+@keyframes threat {
+    50% {
+        filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
+    }
+}
+.hit .name {
+    grid-area: 1 / 2;
+    align-self: end;
+    font: 400 16px/1.1 "Almendra SC", serif;
+    letter-spacing: 0.04em;
+}
+.hit .portrait {
+    grid-area: 1 / 1 / span 2;
+    position: relative;
+}
+.hit .face {
+    --size: 36px;
+    font-size: 17px;
+}
+.hit .dmg {
+    position: absolute;
+    right: -9px;
+    bottom: -4px;
+    --size: 23px;
+    font-size: 12px;
+}
+.hit .by {
+    grid-area: 2 / 2;
+    align-self: start;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    line-height: 1.2;
+    color: var(--paper-2);
+}
+.hit .by .icon {
+    width: 14px;
+    height: 14px;
+    color: #ff9a6a;
+}
+/* the slip itself is the button; this label shows that a tap blocks the hit */
+.hit .call {
+    grid-area: 1 / 3 / span 2;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 16px;
+    pointer-events: none;
+}
+.hit .call .icon {
+    width: 18px;
+    height: 18px;
+}
+.hit:hover .call {
+    filter: brightness(1.15);
+}
+/* blocked: a blue ink stamp in the label's place */
+.hit .stamp {
+    grid-area: 1 / 3 / span 2;
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border: 2px solid var(--woad-hi);
+    border-radius: 5px;
+    background: rgba(27, 58, 82, 0.85);
+    color: #cfe6ff;
+    font: 400 15px "Almendra SC", serif;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    rotate: -5deg;
+}
+.hit.blocked {
+    animation: none;
+    filter: drop-shadow(0 0 5px rgba(106, 156, 192, 0.7)) var(--lift-1);
+}
+.hit.blocked .stamp {
+    display: flex;
+    animation: stamp-in 0.3s var(--ease-settle) both;
+}
+.hit.blocked .call {
+    display: none;
+}
+.hit.blocked .portrait,
+.hit.blocked .by {
+    filter: grayscale(0.8) opacity(0.45);
+}
+
+/* ==== Turn band, ending ============================================================================= */
+
+/* whose turn: a dark band across the board, fading at both ends; it opens from a thin line,
+   holds, then fades. Only transform and opacity animate */
+.turn-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 42%;
+    height: 104px;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    pointer-events: none !important;
+}
+.turn-band .bar {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(12, 8, 5, 0.82) 22%, rgba(12, 8, 5, 0.82) 78%, transparent);
+    box-shadow:
+        0 1px 0 rgba(244, 216, 138, 0.25),
+        0 -1px 0 rgba(244, 216, 138, 0.25);
+}
+.turn-band .text {
+    position: relative;
+    font: 400 clamp(34px, 6vw, 52px) "Almendra SC", serif;
+    letter-spacing: 0.04em;
+    color: var(--paper-1);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+.turn-band.mine .text {
+    color: var(--gilt-hi);
+}
+.turn-band.go {
+    animation: band-fade 1.7s ease-in-out both;
+}
+.turn-band.go .bar {
+    animation: band-open 1.7s var(--ease-paper) both;
+}
+.turn-band.go .text {
+    animation: band-text 1.7s var(--ease-paper) both;
+}
+@keyframes band-fade {
+    0% {
+        opacity: 0;
+    }
+    12%,
+    78% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes band-open {
+    from {
+        transform: scaleY(0.08);
+    }
+    25% {
+        transform: scaleY(1);
+    }
+}
+@keyframes band-text {
+    from {
+        transform: translateY(8px);
+        opacity: 0;
+    }
+    30% {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+/* the result: big words on a dark band in the hand's place, the next steps below. The board stays free */
+.ending {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: max(12px, var(--safe-bottom));
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.ending .band {
+    width: 100%;
+    padding: 4px 16px 8px;
+    text-align: center;
+    background: linear-gradient(90deg, transparent, rgba(8, 5, 3, 0.85) 20%, rgba(8, 5, 3, 0.85) 80%, transparent);
+    animation: band-open 0.9s var(--ease-paper) both;
+}
+.ending h2 {
+    margin: 0;
+    /* with the reason and the buttons it is as tall as the hand */
+    font: 400 calc(var(--cw) * 0.52) / 1 "Almendra SC", serif;
+    letter-spacing: 0.03em;
+    animation: band-text 1.2s var(--ease-paper) 0.2s both;
+}
+.ending.won h2 {
+    background: linear-gradient(#f9e29a, var(--gilt) 55%, #9a6a1f);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.ending.lost h2 {
+    color: #d23a2a;
+    text-shadow: 0 0 30px rgba(200, 40, 20, 0.35);
+}
+.ending .sub {
+    margin: 0;
+    font-size: 20px;
+    color: var(--paper-1);
+}
+.ending .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    animation: slip-in 0.5s var(--ease-paper) 0.6s both;
+}
+/* nothing else of the game screen takes taps while the result shows */
+.game:has(.ending) > :not(.ending, .topbar, .sheet-backdrop) {
+    visibility: hidden;
+}
+
+:where([data-shape="tall"], [data-shape="square"]) {
+    .ending {
+        gap: 6px;
+    }
+    .ending .sub {
+        font-size: 16px;
+    }
+    .ending .buttons {
+        gap: 6px;
+    }
+    .ending .btn {
+        min-height: 44px;
+        padding: 0 9px;
+        font-size: 15px;
+    }
+    .game {
+        --wound-zoom: 2;
+        --wound-space: 52px;
+    }
+    /* In the two-column ledger give the selectable areas their names back in place of
+       the icons. Leave room for the drops even on a narrow phone. */
+    .dragon.choosing .lrow.pick {
+        grid-template-columns: 1fr auto;
+        gap: 2px;
+        padding: 0 4px;
+    }
+    .dragon.choosing .pick > .icon {
+        display: none;
+    }
+    .dragon.choosing .pick .name {
+        display: block;
+        font-size: 10px;
+    }
+    /* a row is as tall as a finger again when the sheet has grown */
+    .dragon.choosing .lrow {
+        min-height: 22px;
+    }
+}
+
+/* a low window: three slips and the buttons still fit above the deck */
+@media (max-height: 760px) {
+    :where([data-shape="wide"]) {
+        .tray.attacked {
+            gap: 8px;
+        }
+        .tray.attacked .prompt .title,
+        .hit .by {
+            display: none;
+        }
+        .hit {
+            min-height: 44px;
+        }
+        .hit .name {
+            grid-area: 1 / 2 / span 2;
+            align-self: center;
+        }
+    }
+}
+@media (max-height: 640px) {
+    :where([data-shape="wide"]) {
+        .tray.attacked {
+            gap: 6px;
+        }
+        .tray.attacked .prompt {
+            padding: 3px 10px;
+            font-size: 14px;
+        }
+        .hits {
+            grid-auto-flow: column;
+        }
+        .hit {
+            justify-content: center;
+            grid-template-columns: auto;
+            padding: 4px;
+        }
+        .hit :is(.name, .call) {
+            display: none;
+        }
+        .hit .stamp {
+            grid-area: 1 / 1 / span 2;
+            font-size: 12px;
+        }
+    }
+}
+/* in a narrow column a slip has room for the seal and one word: whether it can be blocked, else who is hit */
+:where([data-shape="square"]) {
+    .tray.attacked .buttons {
+        flex-wrap: nowrap;
+    }
+    .tray.attacked .buttons .btn {
+        padding: 0 5px;
+    }
+    .tray.attacked .btn.block .icon {
+        display: none;
+    }
+    .hit {
+        grid-template-columns: auto 1fr;
+        min-height: 44px;
+        padding: 4px 8px;
+    }
+    .hit .face {
+        --size: 32px;
+        font-size: 15px;
+    }
+    .hit .by,
+    .hit.blockable .name,
+    .hit :is(.call, .stamp) .icon {
+        display: none;
+    }
+    .hit .name,
+    .hit .call,
+    .hit .stamp {
+        grid-area: 1 / 2 / span 2;
+        align-self: center;
+        justify-self: center;
+    }
+    .hit .name {
+        font-size: 14px;
+    }
+    .hit .call {
+        min-height: 28px;
+        padding: 0 8px;
+        font-size: 14px;
+    }
+    .hit .stamp {
+        padding: 1px 4px;
+        font-size: 12px;
+    }
+}
+/* the slips and the buttons share a row as tall as a finger, with a line of text above */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .game .tray.attacked {
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 0 6px;
+    }
+    .tray.attacked .prompt {
+        flex: 0 0 100%;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        font-size: 13px;
+        line-height: 12px;
+        text-shadow:
+            0 1px 2px #0a0602,
+            0 0 5px #0a0602;
+    }
+    .tray.attacked .prompt .title {
+        display: none;
+    }
+    /* a warning takes the line of the prompt */
+    .tray.attacked .notice {
+        flex: 0 0 100%;
+        padding: 0;
+        line-height: 12px;
+    }
+    .hits {
+        display: flex;
+        width: auto;
+    }
+    .hit {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        min-width: 48px;
+        height: 44px;
+        min-height: 0;
+        padding: 0 10px 0 5px;
+    }
+    .hit .face {
+        --size: 30px;
+        font-size: 14px;
+    }
+    .hit .dmg {
+        --size: 20px;
+        font-size: 11px;
+    }
+    .hit .portrait {
+        order: -1;
+    }
+    .hit .by,
+    .hit.blockable .name,
+    .hit .call .icon,
+    .tray.attacked .btn.block .icon {
+        display: none;
+    }
+    .hit .name {
+        align-self: center;
+        font-size: 13px;
+    }
+    .hit .call {
+        min-height: 26px;
+        padding: 0 6px;
+        font-size: 13px;
+    }
+    /* with a third slip there is no room for the names */
+    .hits:has(> :nth-child(3)) .name {
+        display: none;
+    }
+}
+@media (max-width: 400px) {
+    :where([data-shape="tall"]) {
+        .hit .name {
+            display: none;
+        }
+        .hits,
+        .tray.attacked .buttons {
+            gap: 4px;
+        }
+    }
+}
+/* the narrowest columns have room for two slips side by side, without a word */
+@media (max-width: 699px) {
+    :where([data-shape="square"]) {
+        .tray.attacked {
+            gap: 6px;
+        }
+        .tray.attacked:has(.hit:nth-child(3)) .prompt .title {
+            display: none;
+        }
+        .tray.attacked .prompt .title {
+            font-size: 14px;
+        }
+        .tray.attacked .buttons {
+            gap: 6px;
+        }
+        .hits {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .hit {
+            display: grid;
+            grid-template-columns: auto;
+            justify-content: center;
+            width: 58px;
+        }
+        .hit .portrait {
+            left: -4px;
+        }
+        .hit .name {
+            display: none;
+        }
+    }
+}
+/* where a slip has no room for a word, a small shield at the seal says that a tap blocks the hit, and a blue
+   ring that it is blocked */
+@media (max-width: 699px) {
+    :where([data-shape="tall"], [data-shape="square"], [data-shape="short"]) {
+        .hit .stamp,
+        .hits:has(> :nth-child(3)) .hit .call,
+        .hits:has(.blocked) .hit .call {
+            position: absolute;
+            grid-area: auto;
+            inset: 1px 1px auto auto;
+            display: flex;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            min-height: 0;
+            padding: 0;
+            border: 1.5px solid var(--woad-hi);
+            border-radius: 50%;
+            background: var(--woad);
+            font-size: 0;
+            rotate: none;
+        }
+        .hit:not(.blocked) .stamp,
+        .hits .hit.blocked .call {
+            display: none;
+        }
+        .hit .stamp .icon,
+        .hits:has(> :nth-child(3)) .hit .call .icon,
+        .hits:has(.blocked) .hit .call .icon {
+            display: block;
+            width: 13px;
+            height: 13px;
+            font-size: 13px;
+        }
+        .hit.blocked .portrait {
+            filter: none;
+        }
+        .hit.blocked .face {
+            outline: 3px solid var(--woad-hi);
+        }
+        .hit.blocked .dmg {
+            opacity: 0.35;
+        }
+    }
+    :where([data-shape="square"]) {
+        .hits .hit .call {
+            position: absolute;
+            grid-area: auto;
+            inset: 1px 1px auto auto;
+            justify-content: center;
+            width: 20px;
+            height: 20px;
+            min-height: 0;
+            padding: 0;
+            border: 1.5px solid var(--woad-hi);
+            border-radius: 50%;
+            font-size: 0;
+        }
+        .hits .hit .call .icon {
+            display: block;
+            width: 13px;
+            height: 13px;
+            font-size: 13px;
+        }
+    }
+}
+
+:where([data-shape="short"]) {
+    /* Leave the confirmation buttons on screen in a short window or landscape phone. */
+    .game {
+        --wound-zoom: 1.15;
+    }
+}
+
+@media (max-height: 360px) {
+    :where([data-shape="short"]) {
+        .game {
+            --wound-zoom: 1.02;
+        }
+    }
+}

@@ -79,6 +79,7 @@ export const CONTROLS = {
     "Play button": { selector: "button:enabled", text: "Play" },
     "Break free button": { selector: "button:enabled", text: "Break free" },
     "Don't block button": { selector: "button:enabled", text: "Don't block" },
+    "Confirm button": { selector: "button:enabled", text: "Confirm" },
     "Confirm block button": { selector: "button:enabled", text: "Confirm block" },
     "Take the hits button": { selector: "button:enabled", text: "Take the hits" },
     // it says how many cards are still to be picked, and can't be tapped before they are
@@ -129,6 +130,8 @@ export const MOMENTS = {
         "hits2-blocked": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true, needs: blocked(2) },
         "hits2-helpless": { state: "blocking", hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]), needs: helpless(2) },
         discard: { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"], needs: DISCARDING },
+        // the player's own attack, which waits for the other side's answer
+        attacking: { state: "watching", hand: DRAGON_HAND, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), needs: { ...IN_GAME, "attack slip nobody can block": 2 } },
         // a card that can't be played now, tapped
         refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"], needs: TURN[DRAGON] },
         waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES }, needs: IN_GAME },
@@ -137,6 +140,7 @@ export const MOMENTS = {
     },
     [DWARVES]: {
         placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, needs: { ...IN_GAME, "New hand button": 1 } },
+        placed: { state: "placed", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2], [0, 2], [2, 0]], needs: { ...IN_GAME, "New hand button": 1, "Confirm button": 1 } },
         ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, needs: TURN[DWARVES] },
         target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"], needs: PICKED[DWARVES] },
         option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"], needs: { ...PICKED[DWARVES], "option square": 2 } },
@@ -147,6 +151,7 @@ export const MOMENTS = {
         hits2: { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), needs: attacked(2) },
         "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true, needs: blocked(2) },
         hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: attacked(3) },
+        "hits3-blocked": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), blocks: true, needs: blocked(3) },
         "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: helpless(3) },
         discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"], needs: DISCARDING },
         // where the wound past the armour goes

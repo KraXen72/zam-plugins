@@ -10,7 +10,8 @@
 // scene director (ui/scenes.js), as on the 3D board.
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
-import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { fillLabel, makeLabel, setHidden, tagHeight } from "./board/labels.js";
+import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
@@ -133,7 +134,9 @@ class FlatBoard {
         this.rect = this.stage.getBoundingClientRect();
         if (!w || !h) return;
 
-        const { unit, y } = fitBoard(w, h, (x, z, unit) => {
+        const { areas } = areasNow(w, h);
+        this.areaTop = areas.board.top;
+        const { unit, y } = fitBoard(areas, (x, z, unit) => {
             const at = project(x, 0, z);
             return { x: at.x * unit, y: at.y * unit };
         });
@@ -344,7 +347,7 @@ class FlatBoard {
         // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
         const foot = this.toScreen(at.x, at.y || 0, at.z);
         const above = project(shift, height, 0);
-        const transform = `translate(${(foot.x + above.x * foot.unit).toFixed(1)}px, ${(foot.y + above.y * foot.unit).toFixed(1)}px) translate(-50%, -100%)`;
+        const transform = `translate(${(foot.x + above.x * foot.unit).toFixed(1)}px, ${tagHeight(foot.y + above.y * foot.unit, foot.y, this.areaTop).toFixed(1)}px) translate(-50%, -100%)`;
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;

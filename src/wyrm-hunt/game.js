@@ -3,6 +3,7 @@ import { ZamWidget } from "./widget-api.js";
 import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
 import { sound, music } from "./audio.js";
+import { keepAreas } from "./board/areas-page.js";
 import { cursorHex, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, press as pressButton, setOpt, tapHex } from "./ui/choices.js";
 import { ON_BOARD, picks, turnState, whyNot } from "./ui/turn.js";
@@ -109,6 +110,7 @@ Sfx.define({
 /* ---- the board: hover lights hexes, a tap picks; a drag turns the camera ---------------------- */
 
 const stage = document.getElementById("stage");
+keepAreas(document.getElementById("app"));
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
     const h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;

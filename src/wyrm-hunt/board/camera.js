@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { areasNow } from "./areas-page.js";
 import { fitBoard } from "./layout.js";
 
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
@@ -188,11 +189,13 @@ export const cameraMethods = {
     fitCamera() {
         const { width: w, height: h } = this;
         this.camera.aspect = w / h;
+        const { shape, areas } = areasNow(w, h);
+        this.areaTop = areas.board.top;
         // a tall screen looks at the board head on
-        const tilt = THREE.MathUtils.degToRad(w / h < 0.8 ? 66 : 58);
+        const tilt = THREE.MathUtils.degToRad(shape === "tall" ? 66 : 58);
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
         const distanceFor = (unit) => h / 2 / tan / unit;
-        const fit = fitBoard(w, h, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
+        const fit = fitBoard(areas, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
         const dist = distanceFor(fit.unit);
 
         // the camera turns around the middle hex's centre; the picture shifts up or down instead
@@ -229,7 +232,7 @@ export const cameraMethods = {
  * Where the point (x, z) of the ground shows, in pixels from the middle hex, with the camera
  * `dist` from that hex and `tilt` up from the ground. `unit` is the pixels per unit at the middle hex.
  */
-function projectGround(x, z, tilt, dist, unit) {
+export function projectGround(x, z, tilt, dist, unit) {
     const scale = (unit * dist) / (dist - z * Math.cos(tilt));
     return { x: x * scale, y: z * Math.sin(tilt) * scale };
 }

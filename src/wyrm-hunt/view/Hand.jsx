@@ -296,6 +296,8 @@ function Choice(props) {
             onClick={(e) => {
                 // the tap chooses the option; it must not reach the card, which would put it back
                 e.stopPropagation();
+                // the second click of a double click on the card, whose options have just come under the pointer
+                if (e.detail > 1) return;
                 props.onPick(e.detail === 0);
             }}
         >

@@ -38,6 +38,16 @@ export function fillLabel(label, { letter, text, title, threats }) {
     label.title = title;
 }
 
+/** How tall a tag is, with a little air. */
+const TAG_HEIGHT = 26;
+
+/**
+ * How far down the screen the lower edge of a tag stands that belongs at `y`: a figure on the farthest hex would
+ * wear it behind the ledgers, so there it comes down over the figure, to the `top` of the board's area (see
+ * areas.js), but never below the figure's `foot`.
+ */
+export const tagHeight = (y, foot, top) => Math.max(y, Math.min(foot, top + TAG_HEIGHT));
+
 /** Shows or hides an element, touching the DOM only when that changes. */
 export function setHidden(el, hidden) {
     if (el.hidden !== hidden) el.hidden = hidden;
