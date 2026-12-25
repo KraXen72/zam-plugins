@@ -45,13 +45,14 @@ function writePngs(folder, pictures) {
     console.log(folder);
 }
 
-/** Writes the pictures for the widget. */
+/** Writes the pictures for the widget, several at a time. */
 async function writeAvifs(folder, pictures) {
-    for (const [name, dataUrl] of Object.entries(pictures)) {
+    const write = async ([name, dataUrl]) => {
         const file = join(folder, `${name}.avif`);
         const size = await writeAvif(name, bytesOf(dataUrl), file);
         console.log(`${file}: ${(size / 1024).toFixed(1)} KB`);
-    }
+    };
+    await Promise.all(Object.entries(pictures).map(write));
 }
 
 const wanted = process.argv.slice(2);

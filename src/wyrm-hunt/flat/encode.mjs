@@ -24,6 +24,9 @@ const OUTLINE = { quality: 20, tune: "iq" };
 // full colour detail: halving it blurs the figures' small gold parts and the dragon's scales, which differ mostly in their red
 const ALWAYS = { effort: 9, chromaSubsampling: "4:4:4" };
 
+// every further thread cuts the picture into more tiles, which costs up to 5% more bytes; so the size does not depend on the computer either
+sharp.concurrency(1);
+
 /** Pixels less opaque than this (of 255) hardly show, so their colour need not be right. */
 const FAINT = 24;
 
