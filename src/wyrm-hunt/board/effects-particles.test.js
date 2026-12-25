@@ -68,6 +68,23 @@ describe("Particles", () => {
     });
 });
 
+describe("the camera's shake", () => {
+    it("stops as soon as it is turned off", () => {
+        let canShake = true;
+        const here = { ...effectMethods, options: { canShake: () => canShake } };
+        here.shakeCamera(0.05, 1);
+        const before = here.stepShake(0.02).length();
+
+        canShake = false;
+        const after = here.stepShake(0.02);
+        canShake = true;
+
+        expect(before).toBeGreaterThan(0);
+        expect(after).toBe(null);
+        expect(here.stepShake(0.02)).toBe(null);
+    });
+});
+
 describe("IMPACTS", () => {
     it.each(Object.keys(IMPACTS))("%s: its parts are gone within 3 seconds, wherever it lands", (name) => {
         const here = board();
@@ -116,7 +133,8 @@ describe("IMPACTS", () => {
 
             const aside = places(here.particles).filter((_, i) => shape(i) === scale.shape).map(([x]) => x - AT.x);
             expect(aside.length).toBeGreaterThan(10);
-            for (const side of [-1, 1]) expect(aside.filter((x) => side * x > HALF_WIDTH).length / aside.length).toBeGreaterThan(1 / 6);
+            expect(aside.filter((x) => Math.abs(x) > HALF_WIDTH).length / aside.length).toBeGreaterThan(1 / 3);
+            for (const side of [-1, 1]) expect(Math.max(...aside.map((x) => side * x))).toBeGreaterThan(HALF_WIDTH);
         }
     });
 

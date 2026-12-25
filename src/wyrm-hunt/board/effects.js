@@ -31,12 +31,17 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
  */
 export const IMPACTS = {
     /**
-     * Steel, or a bolt, in the dragon's hide. To show from the game's camera the scales must clear the dragon and its base,
-     * and the dwarf who strikes: he may stand in front of it all, so they fan out past him on either side.
+     * Steel in the dragon's hide. To show from the game's camera the scales must clear the dragon and its base, and the
+     * dwarf who strikes: he may stand in front of it all, so most of them fan out past him on either side.
      */
     hide: [
         { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
-        { kind: scale, count: 16, speed: [0.7, 3.4], fans: [1.3, 4.6], up: [1.6, 3.8], spread: 1.2 },
+        { kind: scale, count: 16, speed: [0.7, 3.4], fans: [0, 5], up: [1.6, 3.8], spread: 1.2 },
+    ],
+    /** A bolt in it. The Archer stands too far off to hide the scales, so they fly straight back at him. */
+    bolt: [
+        { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
+        { kind: scale, count: 16, speed: [1.8, 4.2], up: [1.6, 3.8], spread: 1.9 },
     ],
     /** The dragon's teeth in a dwarf. */
     teeth: [{ kind: blood, count: 13, speed: [0, 1], up: [0.6, 2.2], spread: 1.9 }],
