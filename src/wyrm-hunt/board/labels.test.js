@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tagTransform } from "./labels.js";
+import { noteNeighbours, tagTransform } from "./labels.js";
 
 /** Where a tag stands over a figure at `x` whose foot is 60 px under the top of the board's area; the board's middle is at 200. */
 const at = (label, x, over = {}) => tagTransform(label, { x, y: 90, foot: 160, top: 100, middle: 200, ...over });
@@ -12,6 +12,29 @@ describe("the tag of a figure on the farthest hex", () => {
         expect(across(at({}, 100))).toBeLessThan(80);
         expect(at({}, 300, { y: 140, foot: 210 })).toBe("translate(300.0px, 140.0px) translate(-50.0%, -100%)");
         expect(across(at({}, 300, { staysOver: true }))).toBe(300);
+    });
+
+    /** Where the tag of the dragon on the farthest middle hex stands, with dwarves on `hexes`: 1 on the right of him, -1 on the left, 0 over him. */
+    const sideWith = (hexes, over) => {
+        const label = {};
+        noteNeighbours([{ label, hex: [0, -2] }, ...hexes.map((hex) => ({ label: {}, hex }))]);
+        return Math.sign(across(at(label, 200, over)) - 200);
+    };
+    it("changes to the other side when somebody stands there, and stays over him between two", () => {
+        expect(sideWith([])).toBe(1);
+        // in front of him, and two hexes away
+        expect(sideWith([[0, -1], [2, -2]])).toBe(1);
+        expect(sideWith([[1, -2]])).toBe(-1);
+        expect(sideWith([[-1, -1]])).toBe(1);
+        expect(sideWith([[1, -2], [-1, -1]])).toBe(0);
+        // a dead dwarf has no tag
+        expect(sideWith([null])).toBe(1);
+    });
+
+    it("goes by where they stand on the screen when the camera has been turned", () => {
+        // seen from the other side, who stood on his right is on his left
+        expect(sideWith([[1, -2]], { right: { x: -1, z: 0 } })).toBe(1);
+        expect(sideWith([[-1, -1]], { right: { x: -1, z: 0 } })).toBe(-1);
     });
 
     it("keeps its side while the camera shakes around the middle, and changes it when he goes across", () => {

@@ -4,31 +4,40 @@
 // it is complete.
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
-import { picksOfDrop } from "./drag.js";
+import { picksOfDrop, takesDrop } from "./drag.js";
 import { endAnswer, say } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
+import { dropRefusal } from "./reasons.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
-import { ON_BOARD, PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
+import { PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
 
 /** Sends `event` to the turn machine, and a move it completes to the game. Returns whether it was allowed. */
 function pick(event) {
     if (!turnSend(event)) {
-        explain(event);
+        explain(whyNot(event), event.type === "tap" ? [event.q, event.r] : null);
         return false;
     }
-    endAnswer();
+    takeAnswerBack();
     if (turnState() === "sent") sendAct(picks().act);
     else refresh();
     return true;
 }
-/** Tells the player why `event` is refused. A wrong hex for a card or a dwarf stays without an answer here. */
-function explain(event) {
-    const { text, ask } = whyNot(event);
+/**
+ * Tells the player why something is refused (see whyNot): the sentence in the rail, and for a tap or a drop on the
+ * board the tag over its `hex`. That turns red, unless the game only asks which dwarves are meant.
+ */
+function explain({ tag, text, ask }, hex) {
     if (ask) ui.board3d?.pulseDwarves(ask);
-    if (ask || event.type !== "tap" || turnState() === "blocking") say(text);
+    ui.board3d?.answer(hex, tag, !ask);
+    say(text);
+}
+/** Takes away what an earlier tap was told, in the rail and on the board. */
+export function takeAnswerBack() {
+    endAnswer();
+    ui.board3d?.answer(null);
 }
 
 /** A press on one of the game's buttons; `type` is its name in the turn machine (see whyNot in turn.js). */
@@ -38,7 +47,7 @@ export function press(type) {
 /** Puts back the picked card and its targets, or whatever else is picked: blocks, or cards to discard. */
 export function cancelPick() {
     if (!turnSend("cancel")) return;
-    endAnswer();
+    takeAnswerBack();
     refresh();
 }
 
@@ -67,14 +76,18 @@ export function takeCard(id) {
 }
 /**
  * Lets the card that was dragged go on board hex `hex` ([q, r]), or beside the board (null), where it is
- * put back. The game asks for what the drop leaves open, as it does after taps.
+ * put back. So is one that has no use for the hex. The game asks for what the drop leaves open, as it does
+ * after taps, and says why a hex is no use.
  */
 export function dropCard(hex) {
     const events = picksOfDrop(turnState(), picks(), hex);
+    const no = !hex || takesDrop(turnState(), picks(), hex) ? null : dropRefusal(turnState(), picks(), hex[0], hex[1]);
     opened().hover = -1;
-    if (!events) return cancelPick();
+    takeAnswerBack();
+    if (!events) cancelPick();
     // each pick redraws; a card that only waits for its option has to be redrawn too
-    if (!events.map(pick).includes(true)) refresh();
+    else if (!events.map(pick).includes(true)) refresh();
+    if (no) explain(no, hex);
 }
 export function setOpt(oi) {
     // when the option completes the play, its card has just left with a sound of its own
@@ -95,9 +108,9 @@ export function tapHit(i) {
 export function pickArea(a) {
     if (pick({ type: "area", a })) sound("stamp", { v: 0.6 });
 }
+/** A tap on the board at a point of the screen. The game answers it at any time: where a hex takes no tap, it says why. */
 export function boardPick(clientX, clientY) {
-    if (!ON_BOARD.has(turnState())) return;
-    const h = worldHex(clientX, clientY);
+    const h = opened() && worldHex(clientX, clientY);
     if (h) tapHex(h[0], h[1]);
 }
 /** A tap on board hex (q, r): places a dwarf, picks a target of the play, or blocks the hit on the figure there. */

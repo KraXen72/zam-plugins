@@ -26,7 +26,7 @@
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
 import { actorOf, blockCards, hasDefence, wireAct } from "../rules.js";
 import { refusalOf } from "./reasons.js";
-import { NO_PLAY, aimsOf, hitAt, pickArea, pickCard, pickOption, pickTarget, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
+import { NO_PLAY, aimsOf, fireAt, hitAt, pickArea, pickCard, pickOption, pickTarget, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
 
 /** The states in which the player is picking a play: a card, its option, its targets and its wounds. */
 export const PICKING = new Set(["ready", "option", "target", "more", "confirm", "wounds"]);
@@ -213,9 +213,18 @@ export function pickableHexes() {
     return pickableIn(turnState(), picks());
 }
 
-/** What card `id` could reach if the player picked it now: its first targets, over all its options. Null outside "ready". */
+/** The hexes, as [q, r], of the fire that a pick on hex (q, r) would breathe; empty when it picks no fire. */
+export function fireOver(q, r) {
+    return fireAt(turnState(), picks(), q, r);
+}
+
+/**
+ * What card `id` could reach if the player picked it now: its first targets, over all its options. While the player
+ * still has to choose between the picked card's options, what that one could reach. Null at any other time.
+ */
 export function cardReach(id) {
-    if (turnState() !== "ready") return null;
+    if (turnState() === "option") return aimsOf("option", picks());
+    if (turnState() !== "ready" || id === -1) return null;
     const picked = pickCard(picks(), { id });
     return aimsOf(stateAfterCard(picked), picked);
 }

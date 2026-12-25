@@ -149,7 +149,7 @@ const PAGES = [
         "",
         () => [
             <>Tap a card, then a glowing hex or dwarf. If the card can only be played in one way, tap it again to play it.</>,
-            <>Or drag a card up to its target. A plain Net has no target: let it go anywhere over the board.</>,
+            <>Or drag a card up to its target. A plain Net may go anywhere over the board.</>,
             <>To see what a card does, hold a finger on it, right-click it or press I.</>,
             <>On a keyboard, use Tab and Enter for cards and buttons, the arrow keys on the board, and Escape to cancel.</>,
             <>On the 3D board, drag with one finger or the right mouse button to turn the view. Pinch or scroll to zoom.</>,

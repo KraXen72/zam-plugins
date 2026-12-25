@@ -7,6 +7,7 @@ import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, stron
 import { lessMotion } from "../motion.js";
 import { GROUND } from "./effects.js";
 import { Crew, CrewShape, undraw } from "./crew.js";
+import { targetRing } from "./hexes.js";
 import { figureStep, makePlaceable, makeRestable } from "./pacing.js";
 import { Sway } from "./sway.js";
 import { hurtOf } from "./wounds.js";
@@ -264,21 +265,7 @@ export const dwarfMethods = {
         this.scene.add(bolt);
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
-            const ring = new THREE.Mesh(
-                new THREE.RingGeometry(0.5, 0.62, 48),
-                // a flat ring needs no pass for each of its sides
-                new THREE.MeshBasicMaterial({
-                    color: "#ffd36e",
-                    transparent: true,
-                    opacity: 0.9,
-                    depthWrite: false,
-                    side: THREE.DoubleSide,
-                    forceSinglePass: true,
-                }),
-            );
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.y = 0.03;
-            ring.visible = false;
+            const ring = targetRing(0.5, 0.62);
             d.figure.add(ring);
             // an expanding blue circle, for "pick one of these dwarves" (see pulseDwarves)
             const pulse = new THREE.Mesh(

@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { reportFailure, say } from "../view/store.js";
-import { cardClick, clickDeck, press, tapHex } from "./choices.js";
+import { boardPick, cardClick, clickDeck, dropCard, press, tapHex } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
-import { games, me } from "./state.js";
+import { games, me, ui } from "./state.js";
 import { picks, turnState } from "./turn.js";
 
-vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: () => null }));
+// a point of the screen is the hex with these numbers
+vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: (q, r) => [q, r] }));
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("../audio.js", () => ({ sound() {}, music() {} }));
 vi.mock("./sound.js", () => ({ playFx() {} }));
@@ -30,8 +31,12 @@ function openDwarves(change = () => {}, fields = { local: true }) {
 }
 
 vi.stubGlobal("requestAnimationFrame", () => 0);
+/** The answer the board shows: { hex, tag, isWrong }, or null. */
+let shown = null;
 beforeEach(() => {
     closeGame();
+    shown = null;
+    ui.board3d = { resetEnding() {}, setActive() {}, pulseDwarves: vi.fn(), answer: (hex, tag, isWrong) => (shown = hex && { hex, tag, isWrong }) };
     vi.restoreAllMocks();
     say.mockClear();
     games.clear();
@@ -112,6 +117,89 @@ describe("a tap that is refused", () => {
 
         expect(say).toHaveBeenCalledWith("Tap the dwarf who should strike.");
         expect(turnState()).toBe("target");
+        // a question, and no mistake
+        expect(shown).toEqual({ hex: [0, 0], tag: "Who strikes?", isWrong: false });
+        expect(ui.board3d.pulseDwarves).toHaveBeenCalledWith([0, 1]);
+    });
+
+    it("is answered over the hex and in the rail, until a tap does something", () => {
+        const step = cardWith(1, "step", "shield");
+        openDwarves((st) => (st.hands[1] = [step]));
+        cardClick(step);
+
+        tapHex(0, 0);
+        expect(shown).toEqual({ hex: [0, 0], tag: "Pick a dwarf", isWrong: true });
+        expect(say).toHaveBeenLastCalledWith("First tap the dwarf who should move.");
+
+        tapHex(2, 0);
+        expect(shown).toBe(null);
+        tapHex(-1, 0);
+        expect(shown.tag).toMatch(/^Too far/);
+        expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/^The Archer moves up to/));
+        expect(picks().card).toBe(step);
+    });
+
+    it("is answered with nothing picked and in the other side's turn too", () => {
+        openDwarves();
+        boardPick(1, 0);
+        expect(shown).toMatchObject({ hex: [1, 0], tag: "Pick a card" });
+
+        closeGame();
+        openDwarves((st) => (st.turn = 0));
+        boardPick(1, 0);
+        expect(shown).toMatchObject({ hex: [1, 0], tag: "Not your turn" });
+    });
+
+    it("tells why a card dropped on a wrong hex goes back to the hand", () => {
+        const step = cardWith(1, "step", "shield");
+        openDwarves((st) => {
+            st.dwarves[1].alive = st.dwarves[2].alive = false;
+            st.hands[1] = [step];
+        });
+        cardClick(step);
+        dropCard([0, 0]);
+        expect(picks().card).toBe(-1);
+        expect(shown).toEqual({ hex: [0, 0], tag: "Taken", isWrong: true });
+
+        // beside the board the player only puts it back
+        cardClick(step);
+        dropCard(null);
+        expect(shown).toBe(null);
+    });
+
+    it("tells that a dropped card with two options has no use on a hex, and asks for the option", () => {
+        const either = cardWith(1, "strike", "step");
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.hands[1] = [either];
+        });
+        cardClick(either);
+        dropCard([-2, 1]);
+        expect(turnState()).toBe("option");
+        expect(shown).toEqual({ hex: [-2, 1], tag: "No use there", isWrong: true });
+
+        // both fit the dwarf beside the dragon: that is no mistake
+        dropCard([1, 0]);
+        expect([turnState(), shown]).toEqual(["option", null]);
+    });
+
+    it("does not tell a player to tap something for a card that is back in the hand", () => {
+        const strike = cardWith(1, "strike");
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.dwarves[1].pos = [0, 1];
+            st.hands[1] = [strike];
+        });
+        cardClick(strike);
+        dropCard([-1, 0]);
+        expect(shown.tag).toBe("No dwarf there");
+        expect(say).toHaveBeenLastCalledWith(expect.not.stringMatching(/tap/i));
+
+        // on the dragon it stays picked, and the game asks who strikes
+        cardClick(strike);
+        dropCard([0, 0]);
+        expect(turnState()).toBe("target");
+        expect(shown).toEqual({ hex: [0, 0], tag: "Who strikes?", isWrong: false });
     });
 
     it("tells why a greyed card is no use, and keeps the picked one", () => {

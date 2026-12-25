@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CARDS, actorOf, applyAct, hk, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
 import { game, pickingState, tapsFor } from "./turn-fixture.js";
-import { pickableHexes, picks, syncTurn, targetsNow, turnSend, turnState, whyNot } from "./turn.js";
+import { cardReach, fireOver, pickableHexes, picks, syncTurn, targetsNow, turnSend, turnState, whyNot } from "./turn.js";
 
 describe("turn machine", () => {
     it("follows the rules: hand decision, placing, then the dragon's first move", () => {
@@ -100,6 +100,52 @@ describe("turn machine", () => {
         expect(picks().alloc).toEqual([2, 2]);
         turnSend({ type: "area", a: 3 });
         expect(picks().alloc).toEqual([3, 2]);
+    });
+
+    describe("what the board marks", () => {
+        /** The turn of `slot` with one card, whose options are `kinds`, and the pieces where `pos` puts them. */
+        function holding(slot, kinds, pos) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("marks")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            const card = CARDS.findIndex((c) => c.side === slot && c.opts.map((o) => o.k).join() === kinds);
+            Object.assign(st, { turn: slot, actionsUsed: 0, actionsMax: 2 });
+            st.hands[slot] = [card];
+            st.dwarves.forEach((d, i) => (d.pos = pos[i]));
+            syncTurn(game(st), slot);
+            turnSend({ type: "card", id: card });
+        }
+        const TWO_NEAR = [[1, 0], [0, 1], [-2, 0]];
+
+        it("the dragon, for every card that goes at him and no other", () => {
+            for (const [kinds, isAtDragon] of [["strike", true], ["rally", true], ["crossbow", true], ["net", true], ["step,shield", false], ["march", false]]) {
+                holding(1, kinds, TWO_NEAR);
+                expect(targetsNow().dragon, kinds).toBe(isAtDragon);
+            }
+        });
+
+        it("lets a tap on the dragon throw the net, but on no other hex", () => {
+            holding(1, "net", TWO_NEAR);
+            expect([...pickableHexes()]).toEqual([hk(0, 0)]);
+            expect(turnSend({ type: "tap", q: -1, r: 0 })).toBe(false);
+            expect(turnSend({ type: "tap", q: 0, r: 0 })).toBe(true);
+            expect(picks().chosen.k).toBe("net");
+        });
+
+        it("the targets of both options while the player chooses between them", () => {
+            holding(1, "strike,step", TWO_NEAR);
+            expect(turnState()).toBe("option");
+            const both = cardReach(-1);
+            expect(both.dragon).toBe(true);
+            expect([...both.dwarves].sort()).toEqual([0, 1, 2]);
+            // they are only shown: the option comes first
+            expect(pickableHexes().size).toBe(0);
+        });
+
+        it("the whole line of the fire that a hex stands for", () => {
+            holding(0, "fire", [[0, 2], [0, 1], [2, 0]]);
+            expect(fireOver(0, 1)).toEqual([[0, 1], [0, 2]]);
+            expect(fireOver(2, 0)).toEqual([[1, 0], [2, 0]]);
+            expect(fireOver(-1, 0)).toEqual([]);
+        });
     });
 
     describe("a tap on the board during an attack", () => {

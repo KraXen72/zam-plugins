@@ -611,7 +611,8 @@ input {
    move without being painted again */
 .board3d-label,
 .board-hint,
-.pop-text {
+.board-answer,
+.pop {
     will-change: transform;
 }
 /* a small dark tag over a figure, the board showing through: the dragon's wounds left, a dwarf's
@@ -709,14 +710,61 @@ input {
         translate: 0 -9px;
     }
 }
-/* damage and block call-outs that rise from a figure */
-.pop-text {
+/* why a tap on the board does nothing, over its hex (board/tap-answer.js). The board sets the outer transform, so the
+   inner tag moves */
+.board-answer {
     position: absolute;
     left: 0;
     top: 0;
+    z-index: 1;
+}
+.board-answer > span {
+    display: block;
+    padding: 4px 10px 5px;
+    border-radius: 6px;
+    background: linear-gradient(#6f1712, #430d0a);
+    color: #ffe9d2;
+    font-size: 16px;
+    line-height: 19px;
+    white-space: nowrap;
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 138, 110, 0.5),
+        0 3px 9px rgba(0, 0, 0, 0.55);
+    transform-origin: 50% 100%;
+    animation:
+        answer-in 0.18s var(--ease-settle) both,
+        answer-out 0.3s 2.3s forwards;
+}
+/* a question, such as which dwarf is meant: nothing is wrong */
+.board-answer.asks > span {
+    background: linear-gradient(#3a2b1a, #221810);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 211, 110, 0.55),
+        0 3px 9px rgba(0, 0, 0, 0.55);
+}
+@keyframes answer-in {
+    0% {
+        opacity: 0;
+        scale: 0.8;
+    }
+}
+@keyframes answer-out {
+    100% {
+        opacity: 0;
+    }
+}
+/* damage and block call-outs that rise from a figure, several one above the other. The board sets the transform of the
+   outer element: `scale` on the same one would scale its place on the screen too */
+.pop {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+.pop-text {
+    position: relative;
+    top: calc(-30px * var(--row));
     font-size: 30px;
     white-space: nowrap;
-    pointer-events: none;
     color: #ff6a4a;
     /* a dark rim from shadows: a text stroke cuts into the letters and makes them hard to read */
     text-shadow:

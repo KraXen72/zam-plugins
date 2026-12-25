@@ -113,8 +113,10 @@ describe("letting a card go", () => {
                 pickUp(id);
                 const { hexes, dwarves } = dropTargets(turnState(), picks());
                 const lit = new Set([...hexes, ...[...dwarves].map((i) => hk(...st.dwarves[i].pos))]);
-                for (const hex of lit.size ? ALL_HEXES : []) {
-                    expect([hex, lit.has(hk(...hex))]).toEqual([hex, takesDrop(turnState(), picks(), hex)]);
+                // a Net lights the dragon, and may be let go anywhere
+                const isNet = picks().chosen?.k === "net";
+                for (const hex of ALL_HEXES) {
+                    expect([hex, isNet || lit.has(hk(...hex))]).toEqual([hex, takesDrop(turnState(), picks(), hex)]);
                 }
 
                 for (const o of plays) {
@@ -140,7 +142,7 @@ describe("letting a card go", () => {
                     // the dwarf who is the only one that can move is picked already: the card goes to his hex
                     const isForced = picks().cur !== -1 || (turnState() === "confirm" && o.moves);
                     const [target, ...rest] = isForced ? taps.slice(1) : taps;
-                    // a Net has no target: it goes to the dragon's hex, which nothing else of its card can use
+                    // a Net goes to the dragon's hex, which nothing else of its card can use
                     const events = drop(target ? [target.q, target.r] : st.dragon.pos);
                     expect(events).not.toBe(null);
                     // asked for the option, the player goes on with taps

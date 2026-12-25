@@ -24,7 +24,7 @@ function settle(board) {
 
     // builds up to 1.24 keep what is still to come here; later ones end it with the scenes that play out below
     if (board.timers) board.timers.length = 0;
-    board.time = MOMENT;
+    board.time = board.pulseTime = MOMENT;
     // games from before the weather have none; lightning would strike in some pictures and not in others
     if (board.weather) Object.assign(board.weather, { time: MOMENT, flash: board.weather.flash ?? 0 });
     for (const { mixer } of [dragon, ...dwarves]) mixer.setTime(0);
@@ -333,6 +333,7 @@ const HEX_STATES = {
     target: { target: true },
     "target under the pointer": { target: true, hover: true },
     picked: { picked: true },
+    wrong: { wrong: true },
 };
 /** The hexes of the picture with every state at once; the others are at rest. The Archer and the Warden stand on the picked ones. */
 const SHOWN_STATES = {
@@ -341,16 +342,23 @@ const SHOWN_STATES = {
     target: ["1,-1", "1,0", "0,2"],
     "target under the pointer": ["2,-1"],
     picked: ["-2,2", "0,1"],
+    wrong: ["1,1"],
 };
+/** How long a target takes to pulse once, in seconds of the board's clock. */
+const PULSE = (2 * Math.PI) / 4;
 /** Where the glow is: this near the edge of a hex. */
 const GLOW_WIDTH = 0.2;
 
 /** Marks the hexes as `stateOf(key)` says and draws the board with the pulse at its lowest (0), its middle or its highest (1). */
 function markHexes(board, stateOf, pulse) {
-    for (const [key, tile] of board.tiles) Object.assign(tile, { reach: false, hover: false, target: false, picked: false }, HEX_STATES[stateOf(key)]);
-    board.time = (Math.round((MOMENT * 4) / (2 * Math.PI)) * 2 * Math.PI + Math.asin(2 * pulse - 1)) / 4;
-    // long enough for every glow to have come up
-    board.animateHexes(10);
+    for (const [key, tile] of board.tiles) Object.assign(tile, { reach: false, hover: false, target: false, picked: false, wrong: false }, HEX_STATES[stateOf(key)]);
+    // the answer to a tap is no mark of the tile: it shows as it stands after the flash (GLOW in board/tap-answer.js). Builds up to 1.24 have none
+    const wrongs = board.hexes.material.uniforms.wrongs?.value;
+    for (const { number, wrong } of board.tiles.values()) if (wrongs) wrongs[number] = wrong ? 0.6 : 0;
+    // builds up to 1.24 pulse by the board's own clock
+    board.pulseTime = board.time = (Math.round((MOMENT * 4) / (2 * Math.PI)) * 2 * Math.PI + Math.asin(2 * pulse - 1)) / 4;
+    // long enough for every glow to have come up, and a whole number of pulses
+    board.animateHexes(PULSE * 8);
     board.composer.render(0);
 }
 
@@ -387,6 +395,7 @@ function hexColours(board) {
         ["target, bright", "target", 1],
         ["target under the pointer", "target under the pointer", 0],
         ["picked", "picked", 0],
+        ...(board.hexes.material.uniforms.wrongs ? [["wrong", "wrong", 0]] : []),
     ]) {
         markHexes(board, () => state, pulse);
         const picture = readPixels(canvas);
