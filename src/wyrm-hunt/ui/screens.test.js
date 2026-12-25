@@ -161,7 +161,7 @@ describe("nothing of a game shows in the next one", () => {
         // after the last try
         await seconds(120);
         expect(sentence()).toBe(null);
-        expect(lobbyNote().text).toBe("Game with @ben:x: Your resignation wasn't sent. Check your connection.");
+        expect(lobbyNote().text).toBe("Game with @ben:x: You haven't resigned. Check your connection and try again.");
     });
 });
 
@@ -406,7 +406,7 @@ describe("a random visit", () => {
             // the computer plays on in practice games
             if (!since.played && !g.local && turnBand()) throw new Error(place("the turn band of another game"));
             // a send of this game that failed after the player had left it and come back is news of its own
-            const isOwnNews = /wasn't sent|couldn't be created/.test(sentence()?.text);
+            const isOwnNews = /wasn't sent|haven't resigned|couldn't be created/.test(sentence()?.text);
             if (!since.played && !since.looked && !since.warned && !isOwnNews && sentence()) throw new Error(place(`"${sentence().text}" from another game`));
             if (shown) seen.results++;
             if (shown && (!isDone(g) || g.cancelled)) throw new Error(place("a result while the game goes on"));

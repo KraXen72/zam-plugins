@@ -55,11 +55,12 @@ export function openGame(gid, wish) {
     // the board shows the game as it stands: what has happened so far is no news any more
     if (g.last) g.last.shown = true;
     g.wasCorrected = false;
-    // A seat already held by this player (a rematch) is joined by this device, so the game can start.
-    if (canJoin(g) && seatOf(g, me) !== -1) joinGame(g);
     // a restored practice game may be waiting for the computer
     if (g.local) botSoon(g);
     refresh();
+    // A seat already held by this player (a rematch) is joined by this device, so the game can start. Only now, when
+    // the turn machine knows this game, for it may have something to say in the rail
+    if (canJoin(g) && seatOf(g, me) !== -1) joinGame(g);
     // the game screen is in the page now: let the board fit the space it leaves
     requestAnimationFrame(resize);
     // a v2 game may have events the room's first reads did not bring: read the whole game

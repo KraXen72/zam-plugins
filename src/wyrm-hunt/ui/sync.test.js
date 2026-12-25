@@ -50,6 +50,15 @@ describe("loading the room", () => {
         expect(reads()).toBe(before);
     });
 
+    it("tries again also when the redactions take longer than the wait for that", async () => {
+        ZamWidget.readEvents.mockImplementation((type) => (type === EVENT_TYPE ? Promise.reject(new Error("offline")) : new Promise((resolve) => setTimeout(() => resolve([]), 3000))));
+        loadRoom();
+        await seconds(2);
+        ZamWidget.readEvents.mockImplementation(async () => []);
+        await seconds(2);
+        expect(lobbyNote()).toBe(null);
+    });
+
     it("leaves another line in the lobby alone", async () => {
         ZamWidget.readEvents.mockRejectedValue(new Error("offline"));
         loadRoom();

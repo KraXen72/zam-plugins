@@ -33,6 +33,9 @@ export function Lobby() {
         return isChallenging();
     };
     const [boardOpen, setBoardOpen] = createSignal(false);
+    // on a phone the line can lie below the screen's edge
+    let noteLine;
+    createEffect(() => lobbyNote()?.isError && noteLine.scrollIntoView({ block: "nearest" }));
     const lists = () => {
         watch();
         const mine = [];
@@ -134,7 +137,7 @@ export function Lobby() {
                         <ShakeToggle />
                     </span>
                 </div>
-                <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
+                <Show when={lobbyNote()}>{(note) => <p ref={noteLine} class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
                     <Show when={HOSTED}>

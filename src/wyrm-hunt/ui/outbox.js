@@ -43,8 +43,8 @@ function giveUp(g, n) {
         Sfx.cancel();
         Sfx.play("error");
     }
+    refresh();
     // the other player may have resigned meanwhile: then there is no move to make any more. During an attack a
     // phone's rail has room for two lines
     reportFailure(g.gid, isDone(g) ? "Your move wasn't sent, so it was taken back." : "Your move wasn't sent. Check your connection and try again.");
-    refresh();
 }

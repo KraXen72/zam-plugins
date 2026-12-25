@@ -1,4 +1,5 @@
 // Sending room events: moves, new games, joining, and revealing the creator's seed.
+import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { sha256, randomHex, actorOf } from "../rules.js";
 import { sound } from "../audio.js";
@@ -6,7 +7,7 @@ import { turnState } from "./turn.js";
 import { storeSet } from "./dom.js";
 import { addMention, seal, unseal } from "./host.js";
 import { postInvite } from "./invite.js";
-import { reportFailure, say, wantInvite } from "../view/store.js";
+import { endSentence, reportFailure, say, sentence, wantInvite } from "../view/store.js";
 import { nameOf } from "./members.js";
 import { awaited, stopWaiting } from "./open-game.js";
 import { applyLocal, botSoon } from "./practice.js";
@@ -16,7 +17,7 @@ import { playOwnMove, seatOf } from "./room.js";
 import { maySend, roomErrand } from "./room-errand.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { games, HEX32, me, mySeeds } from "./state.js";
+import { CAP_SEND, games, HEX32, me, mySeeds } from "./state.js";
 
 /**
  * The text a new game's seed is sealed with, for the creator's own devices. A v2 game's id
@@ -50,8 +51,9 @@ export function sendAct(act) {
         return;
     }
 
-    // who plays on here no longer waits for another game
+    // who plays on here no longer waits for another game, and older news, such as a move that was not sent, is over
     stopWaiting(awaited());
+    endSentence(sentence());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) say("The rules don't allow that move.", true);
@@ -75,31 +77,32 @@ function playInRoom(g, act) {
     return true;
 }
 /**
- * An errand that posts a new game with this player on `side`; the event it sends gives the game its id. With `opponent`
- * it is a rematch of game `rematchOf`. It has one try only: a failed one may have reached the room all the same, and a
- * second one would be a second game.
+ * An errand that posts a new game; its go(side) says which side this player takes. The event it sends gives the game its
+ * id. With `opponent` it is a rematch of game `rematchOf`. It has one try only: a failed one may have reached the room
+ * all the same, and a second one would be a second game.
  */
-export function newGame(opponent, rematchOf, side) {
-    const seed = randomHex(16);
-    const seedHash = sha256(seed);
-    // the genesis event: its own event id is the game's id, so nothing names the game yet
-    const content = ZamGames.genesis({
-        v: 1,
-        kind: "new",
-        side,
-        seed_hash: seedHash,
-        sealed: seal(seed, sealKeyText(seedHash)),
-    });
-    if (opponent) content.opponent = opponent;
-    if (rematchOf) content.rematch = rematchOf;
-    const invite = wantInvite();
-    addMention(
-        content,
-        invite ? null : opponent,
-        nameOf(me) + " wants a rematch at Wyrm Hunt.",
-    );
+export function newGame(opponent, rematchOf) {
+    let seed;
+    let side;
+    let invite;
     return roomErrand({
-        prepare: () => content,
+        prepare(chosenSide) {
+            side = chosenSide;
+            invite = wantInvite();
+            seed = randomHex(16);
+            const seedHash = sha256(seed);
+            // the genesis event: its own event id is the game's id, so nothing names the game yet
+            const content = ZamGames.genesis({
+                v: 1,
+                kind: "new",
+                side,
+                seed_hash: seedHash,
+                sealed: seal(seed, sealKeyText(seedHash)),
+            });
+            if (opponent) content.opponent = opponent;
+            if (rematchOf) content.rematch = rematchOf;
+            return addMention(content, invite ? null : opponent, nameOf(me) + " wants a rematch at Wyrm Hunt.");
+        },
         onTaken(gid) {
             mySeeds.set(gid, seed);
             if (invite) postInvite(gid, opponent, side).catch(() => {});
@@ -123,6 +126,8 @@ export async function joinGame(g) {
 }
 /** The creator's client reveals the creator's seed once a player has joined, in every game where that is due. */
 export function revealDue() {
+    // the lobby says so already
+    if (!ZamWidget.hasCapability(CAP_SEND)) return;
     for (const g of games.values()) {
         if (g.creator !== me || !g.joinSeed || g.creatorSeed || g.cancelled) continue;
         let seed = mySeeds.get(g.gid);

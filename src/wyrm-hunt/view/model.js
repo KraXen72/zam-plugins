@@ -35,22 +35,23 @@ function waitingForDeal(g, slot) {
         return nameOf(g.join.sender) + " has joined. " + (start?.trouble === "retrying" ? "The cards haven't been dealt yet. Trying again." : "The cards are being dealt.");
     }
     if (hasJoined(g)) return "You have joined. Waiting for " + nameOf(g.creator) + "'s device to deal the cards.";
-    if (join?.state === "failed") return "You haven't joined this game yet. Check your connection and try again.";
+    if (join?.state === "failed" && canJoin(g)) return "You haven't joined this game yet. Check your connection and try again.";
     if (join?.isRunning) return join.trouble === "retrying" ? "You haven't joined yet. Trying again." : "Joining the game...";
     if (canJoin(g)) return slot === -1 ? "This game needs a second player." : nameOf(g.creator) + " is waiting for you to join.";
-    return "Waiting for the other player to join.";
+    if (slot === -1 && g.join) return nameOf(g.join.sender) + " has joined. Waiting for the cards to be dealt.";
+    const other = g.players[1 - slot];
+    return "Waiting for " + (other ? nameOf(other) : "another player") + " to join.";
 }
 
-/** What the player should know about a move or a resignation that is slow to reach the room, or "" when all is well. */
+/** What the player should know about a resignation on its way to the room, or a move that is slow to reach it, or "" when all is well. */
 export function sendingNote(g) {
-    // a practice game sends nothing
-    const resignation = g.errands?.resign?.trouble;
-    if (resignation) return stillSending("resignation", resignation);
+    if (isResigning(g)) return g.errands.resign.trouble === "retrying" ? "Your resignation hasn't been sent yet. Trying again." : "Sending your resignation...";
     const moves = g.outbox.map((move) => move.errand.trouble);
-    const trouble = ["retrying", "slow"].find((kind) => moves.includes(kind));
-    return trouble ? stillSending("last move", trouble) : "";
+    if (moves.includes("retrying")) return "Your last move hasn't been sent yet. Trying again.";
+    return moves.includes("slow") ? "Your last move is still being sent." : "";
 }
-const stillSending = (what, trouble) => (trouble === "retrying" ? `Your ${what} hasn't been sent yet. Trying again.` : `Your ${what} is still being sent.`);
+/** Whether the player's resignation is on its way to the room. A practice game sends nothing. */
+const isResigning = (g) => !!g.errands?.resign?.isRunning;
 
 /**
  * The prompt above the player's buttons: an optional title for something that needs an
@@ -58,6 +59,8 @@ const stillSending = (what, trouble) => (trouble === "retrying" ? `Your ${what} 
  * status is left out.
  */
 export function promptOf(g) {
+    // until the room has it the game goes on, but the player is done with it
+    if (isResigning(g)) return { title: "", text: sendingNote(g) };
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
     const title = kind === "warn" ? status : "";

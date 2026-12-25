@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { actorOf, legalActions, rng, sha256, wireAct } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { statusOf } from "../view/model.js";
+import { promptOf, statusOf } from "../view/model.js";
 import { lobbyNote, sentence, showLobbyNote } from "../view/store.js";
 import { isChallenging, joinOpenGame, rematch, resign, startRoomGame } from "./actions.js";
 import { RETRY_AFTER } from "./errand.js";
@@ -28,6 +28,8 @@ vi.mock("../sfx.js", () => ({ Sfx: { play() {}, cancel() {}, later() {} } }));
 vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex() {} }));
 vi.mock("./members.js", () => ({ nameOf: (user) => user }));
 vi.mock("./invite.js", () => ({ postInvite: async () => {} }));
+// Solid does not redraw in node: each redraw checks instead that the open game is whole, as the components need it
+vi.mock("../view/store.js", async (original) => ({ ...(await original()), refreshView: () => checkScreen() }));
 vi.mock("./sync.js", () => ({ loadRoom: async () => {}, reloadRoom: async () => {}, readWholeGame: async () => {} }));
 
 const FOE = "@ben:x";
@@ -35,6 +37,13 @@ const [MY_SEED, FOE_SEED] = ["a".repeat(32), "b".repeat(32)];
 const GID = "0123456789abcdef";
 const OTHER = "fedcba9876543210";
 const seconds = (n) => vi.advanceTimersByTimeAsync(n * 1000);
+
+const faults = [];
+function checkScreen() {
+    const g = curGame();
+    if (opened() && !g) faults.push("the open game is gone from the games");
+    if (g && !g.state && turnState() !== "watching") faults.push(`the turn machine is at "${turnState()}" in a game that is not dealt`);
+}
 
 let eventCount = 0;
 /** What the page does with an event from the room (see game.js). */
@@ -91,7 +100,10 @@ beforeEach(() => {
     ZamWidget.hasCapability = () => true;
     refuse(0);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    vi.useRealTimers();
+    expect(faults.splice(0)).toEqual([]);
+});
 
 describe("a message the room does not take at once", () => {
     it("joins a rematch at a later try (R1)", async () => {
@@ -152,8 +164,44 @@ describe("a message the room does not take at once", () => {
         expect(statusOf(g)[0]).toMatch(/couldn't be dealt/);
         refuse(0);
         revealDue();
+        // the news is over at once
+        expect(sentence()).toBe(null);
         await seconds(1);
         expect(g.state).not.toBe(null);
+    });
+
+    it("names the same player in every try to deal the cards", async () => {
+        refuse(Infinity);
+        joined(GID);
+        await seconds(120);
+        // an older join comes late, and has the seat for now
+        eventCount++;
+        take({ type: EVENT_TYPE, sender: "@eve:x", event_id: "e" + eventCount, origin_server_ts: 1, content: { v: 1, game: GID, kind: "join", seed: MY_SEED } });
+        expect(games.get(GID).join.sender).toBe("@eve:x");
+        await seconds(120);
+        const joins = ZamWidget.sendEvent.mock.calls.map(([, content]) => content.join);
+        expect(joins.length).toBeGreaterThan(RETRY_AFTER.length + 1);
+        expect(new Set(joins).size).toBe(1);
+    });
+
+    it("counts a resignation from a clock that is slow as one after the deal", async () => {
+        const g = dealt(GID);
+        openGame(GID);
+        vi.setSystemTime(Date.now() - 3600_000);
+        resign();
+        resign();
+        await seconds(1);
+        expect([g.cancelled, g.resignedBy, g.state.winner]).toEqual([false, 0, 1]);
+    });
+
+    it("joins a rematch from a game in which it is the player's turn", async () => {
+        dealt(OTHER);
+        openGame(OTHER);
+        expect(turnState()).toBe("hands");
+        invite(GID);
+        openGame(GID);
+        await seconds(1);
+        expect(games.get(GID).joins.length).toBe(1);
     });
 
     it("sends a resignation at a later try, and stops when the game is over meanwhile", async () => {
@@ -162,9 +210,11 @@ describe("a message the room does not take at once", () => {
         refuse(1);
         resign();
         resign();
-        expect(sentence().text).toBe("Sending your resignation...");
+        expect(promptOf(resigned)).toEqual({ title: "", text: "Sending your resignation..." });
+        await seconds(0.5);
+        expect(promptOf(resigned).text).toBe("Your resignation hasn't been sent yet. Trying again.");
         await seconds(5);
-        expect([isDone(resigned), resigned.resignedBy, sentence()]).toEqual([true, 0, null]);
+        expect([isDone(resigned), resigned.resignedBy]).toEqual([true, 0]);
 
         const left = dealt(OTHER);
         openGame(OTHER);
@@ -269,7 +319,6 @@ describe("a random room", () => {
 
         const record = []; // the messages of this player that the room has
         const inFlight = new Set(); // tries without an answer, by message
-        const faults = []; // kept for check(): an error from a send would only be a failed try
         ZamWidget.sendEvent = vi.fn((type, content) => {
             const key = [content.game, content.kind, content.n].join();
             const before = record.filter((c) => c.game === content.game && c.kind === "move").map((c) => c.n);
@@ -370,7 +419,8 @@ describe("a random room", () => {
         const errandsOf = (g) => [...Object.values(g.errands), ...g.outbox.map((move) => move.errand)];
         function check(name) {
             const place = (what) => new Error(`${seed}, ${name}: ${what}`);
-            if (faults.length) throw place(faults.join(", "));
+            // from sends too, where an error would only be a failed try
+            if (faults.length) throw place(faults.splice(0).join(", "));
             for (const g of games.values()) {
                 const { join, start, resign: resignation } = g.errands;
                 const isHere = (list) => list.some((event) => event.sender === me);

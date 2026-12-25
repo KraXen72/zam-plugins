@@ -22,18 +22,38 @@ export function maySend(gid) {
     return false;
 }
 
+let isRedrawDue = false;
+/**
+ * Redraws the interface once the code that is running now is done. A message can begin or end in the middle of a change
+ * to its game, for example while the game is being deleted, when there is nothing whole to draw.
+ */
+function redrawSoon() {
+    if (isRedrawDue) return;
+    isRedrawDue = true;
+    queueMicrotask(() => {
+        isRedrawDue = false;
+        refreshView();
+    });
+}
+
 /**
  * An errand with a message of this player's to the room.
  *
  * @param {object} options
- * @param {() => object} options.prepare makes the event's content
+ * @param {(...args) => object} options.prepare makes the event's content, from what go() was given
  * @param {(eventId: string) => void} [options.onTaken] the room has it, and the game has taken it in
- * @param {() => void} options.onFailed the room did not take it
+ * @param {() => (() => void) | void} options.onFailed the room did not take it. May return what takes the news of that
+ *   back (see reportFailure): it is called when the message is sent anew
  * @param {number[]} [options.retryAfter] see createErrand
  */
 export function roomErrand({ prepare, onTaken = () => {}, onFailed, retryAfter }) {
+    let takeBackNews;
     return createErrand({
-        prepare,
+        prepare(...args) {
+            takeBackNews?.();
+            takeBackNews = null;
+            return prepare(...args);
+        },
         async send(content) {
             const eventId = (await sendGameEvent(content))?.event_id;
             // the event of a new game gives it its id
@@ -47,8 +67,8 @@ export function roomErrand({ prepare, onTaken = () => {}, onFailed, retryAfter }
             onTaken(eventId);
             refresh();
         },
-        onFailed,
-        onChange: refreshView,
+        onFailed: () => (takeBackNews = onFailed()),
+        onChange: redrawSoon,
         retryAfter,
     });
 }

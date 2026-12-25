@@ -1,7 +1,7 @@
 // What the interface's buttons do outside of picking a play: starting, joining, resigning,
 // deleting and replaying games. Taps that pick a play live in choices.js.
 import { ZamGames } from "../zam-games.js";
-import { endSentence, refreshView, reportFailure, say, showLobbyNote } from "../view/store.js";
+import { refreshView, reportFailure, showLobbyNote } from "../view/store.js";
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
 import { joinGame, newGame } from "./moves.js";
@@ -18,10 +18,10 @@ export function startPractice(side, level) {
     openGame(newPractice(side, level));
 }
 
-/** Opens the room game that `making` posts (see newGame), if the player still waits for it by then. */
-async function openWhenMade(making) {
+/** Opens the room game that `making` posts (see newGame), if the player still waits for it by then. One that is on its way is waited for again. */
+async function openWhenMade(making, side) {
     const wish = waitFor();
-    if ((await making.go()) === "done") openGame(making.eventId, wish);
+    if ((await making.go(side)) === "done") openGame(making.eventId, wish);
     // the room did not take it
     else stopWaiting(wish);
 }
@@ -29,11 +29,11 @@ async function openWhenMade(making) {
 // the challenge to the room that was made last
 let challenge = null;
 
-/** Challenges the room: posts a new game for anyone to join, and opens it. One that is on its way is waited for again. */
+/** Challenges the room: posts a new game for anyone to join, and opens it. */
 export async function startRoomGame(side) {
     if (!maySend(null)) return;
-    if (!isChallenging()) challenge = newGame(null, null, side);
-    await openWhenMade(challenge);
+    if (!challenge || challenge.state === "done") challenge = newGame(null, null);
+    await openWhenMade(challenge, side);
 }
 /** Whether a challenge is on its way to the room. */
 export function isChallenging() {
@@ -88,11 +88,9 @@ export async function resign() {
             return ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
         },
         // during an attack a phone's rail has room for two lines
-        onFailed: () => reportFailure(g.gid, "Your resignation wasn't sent. Check your connection."),
+        onFailed: () => reportFailure(g.gid, "You haven't resigned. Check your connection and try again."),
     });
-    const said = say("Sending your resignation...", true);
     await g.errands.resign.go();
-    endSentence(said);
 }
 
 /**
@@ -116,8 +114,9 @@ export async function rematch(swap) {
         return;
     }
     if (!maySend(g.gid)) return;
-    if (!g.errands.rematch?.isRunning) g.errands.rematch = newGame(other, g.gid, side);
-    await openWhenMade(g.errands.rematch);
+    const { rematch: last } = g.errands;
+    if (!last || last.state === "done") g.errands.rematch = newGame(other, g.gid);
+    await openWhenMade(g.errands.rematch, side);
 }
 
 export async function deleteGame() {

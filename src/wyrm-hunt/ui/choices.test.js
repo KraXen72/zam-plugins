@@ -12,7 +12,7 @@ vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: () => null
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("../audio.js", () => ({ sound() {}, music() {} }));
 vi.mock("./sound.js", () => ({ playFx() {} }));
-vi.mock("../view/store.js", () => ({ say: vi.fn(), reportFailure: vi.fn(), endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
+vi.mock("../view/store.js", () => ({ say: vi.fn(), reportFailure: vi.fn(), sentence: () => null, endSentence() {}, endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
 vi.mock("./practice.js", async (original) => ({ ...(await original()), botSoon() {} }));
 
 const cardWith = (side, ...kinds) => CARDS.findIndex((c) => c.side === side && c.opts.map((o) => o.k).join() === kinds.join());

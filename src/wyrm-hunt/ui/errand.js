@@ -55,7 +55,7 @@ const machine = createMachine(
  * An errand with one message. Nothing is sent before go().
  *
  * @param {object} options
- * @param {() => object} options.prepare makes the content, once per go()
+ * @param {(...args) => object} options.prepare makes the content, once per go(), from what go() was given
  * @param {(content: object) => Promise<string>} options.send one try; resolves with the event's id
  * @param {(eventId: string, content: object) => void} [options.onTaken] the room has taken the message
  * @param {() => void} [options.onFailed] every try has failed
@@ -126,10 +126,10 @@ export function createErrand({ prepare, send, onTaken = () => {}, onFailed = () 
             return service.context.eventId;
         },
         /** Sends the message, unless it is on its way already. Resolves with the state in which that ends: "done", "failed", or "idle" when it was dropped. */
-        go() {
+        go(...args) {
             if (current() === "idle" || current() === "failed") {
                 ending = new Promise((resolve) => (resolveEnding = resolve));
-                post({ type: "go", content: prepare() });
+                post({ type: "go", content: prepare(...args) });
             }
             return ending;
         },

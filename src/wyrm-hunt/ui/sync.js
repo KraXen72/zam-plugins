@@ -56,11 +56,10 @@ export function readWholeGame(gid) {
     return done;
 }
 
-const NOT_LOADED = "The games in this room couldn't be loaded.";
-
 let loading = null; // the promise of the load under way
 let failedLoads = 0; // how many in a row have brought nothing
 let retryTimer = 0;
+let failureNote = null; // what the lobby says about it
 
 /** Loads the room's games. While a load is under way, that one is what the caller gets. */
 export function loadRoom() {
@@ -80,9 +79,10 @@ function noteLoad(hasWorked) {
     const seconds = hasWorked ? 0 : RETRY_AFTER[failedLoads++];
     if (hasWorked) {
         failedLoads = 0;
-        endLobbyNote(NOT_LOADED);
-    } else showLobbyNote(NOT_LOADED + (seconds ? " Trying again." : " Close the game and open it again."), true);
-    if (seconds) retryTimer = setTimeout(loadRoom, seconds * 1000);
+        endLobbyNote(failureNote);
+    } else failureNote = showLobbyNote("The games in this room couldn't be loaded." + (seconds ? " Trying again." : " Close the game and open it again."), true);
+    // this load may still wait for the redactions by then
+    if (seconds) retryTimer = setTimeout(reloadRoom, seconds * 1000);
     else markGamesRead();
 }
 /**

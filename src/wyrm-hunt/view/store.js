@@ -56,11 +56,18 @@ export function endAnswer() {
     if (said && !said.isNews) endSentence(said);
 }
 
-/** Says what went wrong in game `gid`: in its rail while it is open, else in the lobby, which says which game it is about. */
+/**
+ * Says what went wrong in game `gid`: in its rail while it is open, else in the lobby, which says which game it is about.
+ * Returns a function that takes the news back.
+ */
 export function reportFailure(gid, text) {
-    if (isOpen(gid)) return void say(text, true);
+    if (isOpen(gid)) {
+        const said = say(text, true);
+        return () => endSentence(said);
+    }
     const other = games.get(gid)?.players.find((player) => player && player !== me);
-    showLobbyNote(other ? `Game with ${nameOf(other)}: ${text}` : text, true);
+    const note = showLobbyNote(other ? `Game with ${nameOf(other)}: ${text}` : text, true);
+    return () => endLobbyNote(note);
 }
 
 /* ---- the lobby ------------------------------------------------------------------------------ */
@@ -68,13 +75,13 @@ export function reportFailure(gid, text) {
 const [lobbyNote, setLobbyNote] = createSignal(null);
 export { lobbyNote };
 
-/** A line under the lobby's buttons, e.g. "Game deleted."; an empty text hides it. */
+/** A line under the lobby's buttons, e.g. "Game deleted."; an empty text hides it. Returns what endLobbyNote takes to hide it. */
 export function showLobbyNote(text, isError) {
-    setLobbyNote(text ? { text, isError: !!isError } : null);
+    return setLobbyNote(text ? { text, isError: !!isError } : null);
 }
-/** Clears the lobby's line if it still says `text`, which is no longer so; it may go on after that. */
-export function endLobbyNote(text) {
-    if (lobbyNote()?.text.startsWith(text)) setLobbyNote(null);
+/** Hides `note`, unless a newer line has replaced it. */
+export function endLobbyNote(note) {
+    if (lobbyNote() === note) setLobbyNote(null);
 }
 
 // until the room's games have been read, an empty list says it is searching
