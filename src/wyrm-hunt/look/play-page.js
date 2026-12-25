@@ -176,7 +176,7 @@ function checkScreen() {
     });
 }
 
-/** Holds the figures against the game, once nothing plays. Until all is still the dragon may finish what it did last, a roar for example. */
+/** Holds the figures against the game, once nothing plays. Until all is still the dragon may finish what it did last, a roar for example, or still brace itself for its fire. */
 function checkFigures(isStill) {
     const g = w.curGame();
     const st = g.state;
@@ -194,6 +194,7 @@ function checkFigures(isStill) {
     if (isOver(g)) return;
     const [is, should] = [standing(board), expected(st)];
     if (!isStill && !st.pending) for (const { dragon } of [is, should]) dragon.act = dragon.pose = null;
+    if (!isStill && is.dragon.act === "brace") is.dragon.act = "inhale";
     for (const [who, figure, goal] of [["dragon", is.dragon, should.dragon], ...is.dwarves.map((d, i) => [DWARVES[i].name, d, should.dwarves[i]])]) {
         if (figure.at.some((x, k) => Math.abs(x - goal.at[k]) > 1e-6)) say(`the ${who} stands on another place`, `${figure.at.map((x) => x.toFixed(2))} instead of ${goal.at.map((x) => x.toFixed(2))}`);
         delete figure.at;

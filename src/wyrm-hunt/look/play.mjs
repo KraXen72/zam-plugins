@@ -193,7 +193,10 @@ class Player {
     /* ---- hands ---- */
 
     /** Taps with the mouse or a finger, `times` in a row, and holds what happens against what the game says about it. */
-    async tap(point, times = 1) {
+    async tap(at, times = 1) {
+        const { width, height } = this.page.viewportSize();
+        // the browser takes a finger on the outermost pixels for one beside the page
+        const point = [Math.max(2, Math.min(width - 3, at[0])), Math.max(2, Math.min(height - 3, at[1]))];
         if (times === 1) await this.ask("beforeTap", point);
         if (this.device.hasTouch) {
             for (let i = 0; i < times; i++) await this.page.touchscreen.tap(...point);
@@ -433,8 +436,10 @@ class Player {
                 goal = { n: now.n, act: this.pick(this.pick([...Map.groupBy(wanted, ({ t, k }) => k ?? t).values()])) };
                 steps = 0;
             }
-            if (this.isLucky(CLUMSY)) await this.slip();
-            else {
+            if (this.isLucky(CLUMSY)) {
+                this.hasWaited = false;
+                await this.slip();
+            } else {
                 // the wounds may go anywhere
                 if (now.wounds && this.isLucky(0.5)) {
                     const point = await this.ask("pointOn", ".wound-row:not([aria-disabled=true])", this.below(3));
