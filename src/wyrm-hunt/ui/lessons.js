@@ -55,7 +55,7 @@ export const LESSONS = [
         // a new hand is a move too, but teaches nothing of this
         until: ({ st }) => st.phase,
         cue: () => "Tap a glowing hex for the Archer.",
-        text: () => "The Archer shoots from afar. The Warden and the Netter come next.",
+        text: () => "To strike the dragon, a dwarf has to get next to it.",
     },
     {
         id: "blocking",
@@ -85,17 +85,23 @@ export const LESSONS = [
         text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your deck and hand run out. The bar at the top shows how many cards are left."),
     },
     {
+        id: "line-of-fire",
+        page: "Dragon cards",
+        when: (now) => isReady(now) && !isDragon(now) && couldBurn(now),
+        text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
+    },
+    {
         id: "armour",
         page: "Wounds",
-        when: (now) => isReady(now) && now.st.dragon.w[0] > 0,
-        text: (now) => (isDragon(now) ? "Wounds fill your armour first. Then the dwarves choose Flight, Fire or Move, and a full part is lost." : "Wounds fill the armour first. Then you choose Flight, Fire or Move. The dragon can't use a full part."),
+        when: (now) => isReady(now) && (now.st.dragon.w[0] > 0 || (isDragon(now) && isMidTurn(now))),
+        text: (now) => (isDragon(now) ? "Wounds fill your armour first. Then the dwarves choose Flight, Fire or Move. You can't use a full part." : "Wounds fill the armour first. Then you choose Flight, Fire or Move. The dragon can't use a full part."),
     },
     {
         id: "net",
         page: "Dwarf cards",
         when: ({ state, st }) => state === "ready" && st.dragon.netted,
         cue: (now) => (isDragon(now) ? "Netted!" : ""),
-        text: (now) => (isDragon(now) ? "No Move or Flight until you break free with both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
+        text: (now) => (isDragon(now) ? "Only Bite and Fire work until you break free with both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
     },
     {
         id: "full-row",
@@ -107,12 +113,6 @@ export const LESSONS = [
             const { name } = AREAS[lostPart(now)];
             return `${name} is full of wounds: you can't use ${name} for the rest of the game.`;
         },
-    },
-    {
-        id: "line-of-fire",
-        page: "Dragon cards",
-        when: (now) => isReady(now) && !isDragon(now) && couldBurn(now),
-        text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
     },
     {
         id: "hand-limit",
@@ -212,6 +212,13 @@ export function closeLesson() {
     lessons.shown = null;
     syncLessons();
     refreshView();
+}
+
+/** The game has just told the player what the lesson `id` says. */
+export function tookLesson(id) {
+    learned.add(id);
+    store();
+    syncLessons();
 }
 
 /** Has every lesson come again at its moment. Returns whether one shows at once. */

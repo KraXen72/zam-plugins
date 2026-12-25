@@ -48,12 +48,15 @@ describe("a press on Fury", () => {
     it("says what it costs first, and uses it when pressed again while that shows", () => {
         const g = openDwarves();
         const now = vi.spyOn(performance, "now").mockReturnValue(10000);
+        vi.spyOn(window.localStorage, "setItem");
         const health = () => g.state.dwarves[1].hp;
         let told = null;
         say.mockImplementation((text) => (told = { text }));
         sentence.mockImplementation(() => told);
         pressFury();
         expect([health(), said()]).toEqual([6, expect.stringMatching(/costs the Warden 1 health/)]);
+        // no tip says it again
+        expect(window.localStorage.setItem).toHaveBeenLastCalledWith("wyrmhunt.lessons", expect.stringContaining("fury"));
         // the sentence has gone since: it asks again
         told = null;
         pressFury();

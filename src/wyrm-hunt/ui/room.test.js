@@ -242,9 +242,9 @@ describe("what the log says", () => {
     it("counts the wounds, names who moves, and says each thing once", () => {
         const rally = CARDS.findIndex(({ opts }) => opts[0].k === "rally");
         const march = CARDS.findIndex(({ opts }) => opts[0].k === "march");
-        expect(say({ t: "play", card: rally, opt: 0, dwarves: [0, 1] }, [wound(0), wound(0)])).toBe("played Rally 1: 2 wounds on Armour.");
+        expect(say({ t: "play", card: rally, opt: 0, dwarves: [0, 1] }, [wound(0), wound(0)])).toBe("played Rally 1, no Guard: 2 wounds on Armour.");
         expect(say({ t: "respond", block: [] }, [wound(0), wound(2)])).toBe("took the hits: 2 wounds on Armour and Fire.");
-        expect(say({ t: "respond", block: [0] }, [{ t: "block" }, wound(3)])).toBe("blocked 1 hit: 1 wound on Move.");
+        expect(say({ t: "respond", block: [0] }, [{ t: "block" }, wound(3)])).toBe("blocked 1 hit, not all: 1 wound on Move.");
         expect(say({ t: "respond", block: [0] }, [{ t: "block" }])).toBe("blocked 1 hit.");
         expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1]] }, [])).toBe(`played ${optName(CARDS[march].opts[0])}: Archer moves.`);
         expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1], [2, 0, 1]] }, [])).toMatch(/: Archer and Netter move\.$/);

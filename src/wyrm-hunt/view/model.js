@@ -91,7 +91,7 @@ export function hintOf(g) {
         case "hands":
             return "Keep these cards, or swap them all for four new ones. You can swap once.";
         case "placing":
-            return "Tap a glowing hex for the " + DWARVES[sel.place.indexOf(null)].name + ".";
+            return placingHint(sel.place.indexOf(null));
         case "placed":
             return "Confirm the placement, or tap a dwarf to pick him up again.";
         case "blocking": {
@@ -101,7 +101,7 @@ export function hintOf(g) {
             if (!held) return "You have no " + defence + " to block with.";
             if (sel.blocks.length && sel.blocks.length < Math.min(held, st.pending.hits.length)) return "Block another hit, or confirm.";
             if (sel.blocks.length) return "Confirm the block, or cancel it.";
-            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it.";
+            return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap Block to use " + (held === 1 ? "it." : "one.");
         }
         case "discarding": {
             const missing = st.needDiscard - sel.discard.length;
@@ -127,6 +127,9 @@ export function hintOf(g) {
     }
 }
 
+/** Where dwarf i goes at the start, and what he is good at, which helps to choose. */
+const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots along straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
+
 const actions = (n) => n + (n === 1 ? " action" : " actions");
 const cards = (n) => n + (n === 1 ? " card" : " cards");
 const IN_WORDS = ["no", "one", "two"];
@@ -150,7 +153,8 @@ function readyHint(st, slot) {
     }
     const last = ways.at(-1);
     const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
-    const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : st.hands[slot].length ? ". None of your cards is of use now" : ". You hold no cards";
+    const isIdle = !canPlay && st.hands[slot].length > 0;
+    const why = isNetted ? ". Your dragon is netted" + (isIdle ? ", and no card is of use" : "") : isIdle ? ". None of your cards is of use now" : canPlay ? "" : ". You hold no cards";
     // the dragon opens the game with a single action
     const left = st.actionsMax === 1 ? "Your first turn has 1 action" : `${actions(st.actionsMax - st.actionsUsed)} left`;
     return `${left}${why}: ${what}.`;

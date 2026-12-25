@@ -6,6 +6,7 @@ import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { picksOfDrop, takesDrop } from "./drag.js";
 import { endAnswer, say, sentence } from "../view/store.js";
+import { tookLesson } from "./lessons.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
@@ -93,8 +94,10 @@ let furyAsked = { said: null, at: 0 };
 export function pressFury() {
     const now = performance.now();
     if (whyNot({ type: "fury" })) press("fury");
-    else if (!furyAsked.said || sentence() !== furyAsked.said) furyAsked = { said: tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap Fury again to use it."), at: now };
-    else if (now - furyAsked.at >= DOUBLE_CLICK_MS) press("fury");
+    else if (!furyAsked.said || sentence() !== furyAsked.said) {
+        furyAsked = { said: tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap Fury again to use it."), at: now };
+        tookLesson("fury");
+    } else if (now - furyAsked.at >= DOUBLE_CLICK_MS) press("fury");
 }
 
 export function cardClick(id) {

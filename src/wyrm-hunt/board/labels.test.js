@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { noteNeighbours, tagTransform } from "./labels.js";
+import { noteNeighbours, tagTransform, woundWords } from "./labels.js";
 
 /** Where a tag stands over a figure at `x` whose foot is 60 px under the top of the board's area; the board's middle is at 200. */
 const at = (label, x, over = {}) => tagTransform(label, { x, y: 90, foot: 160, top: 100, middle: 200, ...over });
 /** How far across the screen a transform puts a tag. */
 const across = (transform) => parseFloat(transform.match(/translate\(([-\d.]+)px/)[1]);
+
+it("the wounds of one blow show as one word for each part of the dragon", () => {
+    expect(woundWords([0, 0])).toEqual(["-2 Armour", ""]);
+    expect(woundWords([0, 2, 1])).toEqual(["-1 Armour", "-1 Fire", "-1 Flight"]);
+});
 
 describe("the tag of a figure on the farthest hex", () => {
     it("stands beside him, away from the middle, and over him where there is room", () => {

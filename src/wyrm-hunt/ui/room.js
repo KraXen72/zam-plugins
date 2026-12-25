@@ -2,6 +2,8 @@
 import {
     sha256,
     AREAS,
+    KIND_NAME,
+    defenceKind,
     DWARVES,
     CARDS,
     optName,
@@ -77,13 +79,14 @@ export function pushLog(g, move, watched) {
 }
 /** What a move did, without the mover's name, and the side whose turn it starts if it ends one. */
 export function describeMove(sender, act, fx) {
+    const outcomes = (fx || []).filter((f) => f.t === "hit" || f.t === "wound");
     let s;
     if (act.t === "draw") s = "drew two cards";
     else if (act.t === "discard") s = "discarded to the hand limit";
     else if (act.t === "respond")
         s =
             act.block && act.block.length
-                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits")
+                ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits") + (outcomes.length ? ", not all" : "")
                 : "took the hits";
     else if (act.t === "breakfree") s = "broke free of the net";
     else if (act.t === "fury") s = "used Fury: the Warden takes 1 for a third action";
@@ -92,6 +95,8 @@ export function describeMove(sender, act, fx) {
     else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
+    // the blow of an attack lands at once when the other side has no card to block it with
+    if (act.t === "play" && outcomes.length) s += ", no " + KIND_NAME[defenceKind(1 - CARDS[act.card].side)];
     const movers = act.moves?.map(([i]) => DWARVES[i].name);
     const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
     const wounded = (fx || []).filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
@@ -102,7 +107,7 @@ export function describeMove(sender, act, fx) {
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
             bits.push(DWARVES[f.target].name + " dies");
-        else if (f.t === "net") bits.push("the dragon is netted");
+        else if (f.t === "net") bits.push("the Netter catches the dragon");
     }
     const turn = (fx || []).find((f) => f.t === "turn");
     return {

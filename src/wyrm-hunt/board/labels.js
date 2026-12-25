@@ -1,5 +1,6 @@
 // The tags over the figures, shared by the 3D board (board3d.js) and the flat one (board2d.js).
 
+import { AREAS } from "../rules.js";
 import { writeCentred } from "../view/ink.js";
 import { hexCentre, hexDistance } from "./geometry.js";
 
@@ -59,6 +60,8 @@ export function addPop(parent, pops, figure, text, kind) {
     pops.push(pop);
     return pop;
 }
+/** The word that rises from the dragon with each of its wounds, which go to `areas`: "-2 Armour" with the first one there, and "" with the others. */
+export const woundWords = (areas) => areas.map((area, n) => (areas.indexOf(area) === n ? `-${areas.filter((other) => other === area).length} ${AREAS[area].name}` : ""));
 /** Takes a word away again. */
 export function removePop(pops, pop) {
     pop.el.remove();

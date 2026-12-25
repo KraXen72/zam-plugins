@@ -1,8 +1,8 @@
 // What the flat board plays when a move is made: attacks, blocks, wounds and the closing scene.
 // The methods are copied onto the board (see board2d.js).
-import { AREAS, DIRS } from "../rules.js";
+import { DIRS } from "../rules.js";
 import { DRAGON_SIDE, DWARVES_SIDE, hexCentre } from "../board/geometry.js";
-import { addPop, removePop } from "../board/labels.js";
+import { addPop, removePop, woundWords } from "../board/labels.js";
 import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { HURT_TIME, lengthOf } from "./figures.js";
 
@@ -78,7 +78,8 @@ export const playMethods = {
 
     /** Shows what an attack did to those it was meant for, as its blow lands in `delay` seconds. */
     playOutcomes(outcomes, after, delay, need) {
-        // several wounds from one hit rise one after another
+        // several wounds from one hit show one after another
+        const words = woundWords(outcomes.filter(({ t }) => t === "wound").map(({ area }) => area));
         let wounds = 0;
         for (const effect of outcomes) {
             const who = effect.t === "wound" ? DRAGON : effect.target;
@@ -91,8 +92,9 @@ export const playMethods = {
                 need(who, raised + lengthOf(GUARD));
                 continue;
             }
+            const text = effect.t === "wound" ? words[wounds] : "-" + effect.dmg;
             const lands = delay + (effect.t === "wound" ? wounds++ * 0.18 : 0);
-            this.later(lands, () => this.hurt(figure, effect.t === "wound" ? "-1 " + AREAS[effect.area].name : "-" + effect.dmg));
+            this.later(lands, () => this.hurt(figure, text));
             need(who, lands + HURT_TIME);
             if (effect.t === "hit" && !after.dwarves[who].alive) this.fell(figure, delay);
         }
@@ -165,7 +167,7 @@ export const playMethods = {
     hurt(figure, text) {
         figure.hurtAt = this.time;
         this.act(figure, HURT);
-        this.popText(figure, text, "hurt");
+        if (text) this.popText(figure, text, "hurt");
     },
 
     /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */

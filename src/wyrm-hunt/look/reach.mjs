@@ -35,7 +35,7 @@ const covers = ({ by }) =>
 /** The readouts that need not be there in a moment: before the first turn, and once the game is over. */
 const BEFORE = ["the action orbs", "the hand count"];
 const AFTER = [...BEFORE, "the deck's count"];
-const ABSENT = { hands: BEFORE, placing: BEFORE, placed: BEFORE, "tip-placing": BEFORE, "dragon-wins": AFTER, "dwarves-win": AFTER, "time-out": AFTER };
+const ABSENT = { hands: BEFORE, placing: BEFORE, placed: BEFORE, "tip-hands": BEFORE, "tip-placing": BEFORE, "tip-placed": BEFORE, "dragon-wins": AFTER, "dwarves-win": AFTER, "time-out": AFTER };
 
 /** What is wrong in one moment of `side`, as faults (see faults.mjs). */
 function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readouts, words, smallestHex }) {
