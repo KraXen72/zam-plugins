@@ -209,6 +209,40 @@ vec3 glowIn( float burnt, float fine ) {
 	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
 	return cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
+/** How far at lies from the nearest crack in baked earth, 0 in it, and two numbers from 0 to 1 of the plate between the cracks. */
+vec3 crust( vec2 at ) {
+	vec2 p = at * 3.7;
+	vec2 i = floor( p );
+	float first = 9.0;
+	float second = 9.0;
+	vec2 own = vec2( 0.0 );
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec2 lot = fract( sin( vec2( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+		float d = distance( p, cell + 0.1 + 0.8 * lot );
+		if ( d < first ) { second = first; first = d; own = lot; } else second = min( second, d );
+	}
+	return vec3( second - first, own );
+}
+/**
+ * Ground that the dragon burnt long ago, by how far (burnt): soot at the edge, then charcoal, and pale ash in the
+ * middle. The earth under it has baked and cracked. Returns how much of a cinder still lies in the cracks there.
+ */
+float scorch( inout vec3 paint, inout float high, float burnt, vec4 fine ) {
+	// the same texture out of focus: broad, soft unevenness
+	vec4 drift = textureLod( detailMap, vAt.zx * 0.31 + 0.61, 4.0 ) - 0.45;
+	vec3 plate = crust( vAt.xz + 0.9 * drift.rb + 0.03 * fine.rb );
+	float crack = 1.0 - smoothstep( 0.02, 0.05 + 0.13 * plate.z, plate.x );
+	float black = smoothstep( 0.0, 0.4, burnt + 0.9 * drift.r + 0.45 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.15, burnt );
+	float ashen = smoothstep( 0.52, 0.86, burnt + 1.9 * drift.r + 0.6 * ( fine.r - 0.5 ) + 0.4 * ( plate.y - 0.5 ) );
+	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.38, 0.36, 0.335 ) * ( 0.35 + 0.95 * fine.r ), ashen );
+	paint = mix( paint, left * ( 1.0 - 0.9 * crack ), black );
+	high += 0.02 * smoothstep( 0.0, 0.2, plate.x ) * black;
+	float glows = textureLod( detailMap, vAt.xz * 0.47, 3.0 ).r;
+	return crack * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.6, 0.75, plate.y + drift.b ) * smoothstep( 0.45, 0.58, glows );
+}
+/** The light of such a cinder. The fires of a burning valley hardly wake it again. */
+vec3 cinderLight( float ember ) { return min( cinders, 0.5 ) * ember * ( 0.7 + 0.5 * gustAt( vAt.xz ) ) * vec3( 3.2, 0.62, 0.07 ); }
 `;
 
 /** Mud with grass and stones, and the pool. */
@@ -231,11 +265,14 @@ paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.
 high += 0.05 * stone * fine.g;
 
 // fire has left charcoal, with pale ash round it in flakes
-float charred = max( vBurnt, blaze.y );
-float burnt = charred + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, charcoal( paint, burnt, fine.r ), smoothstep( 0.0, 0.1, charred ) );
-float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.1, charred );
+float charred = smoothstep( 0.0, 0.1, blaze.y );
+float burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
+paint = mix( paint, charcoal( paint, burnt, fine.r ), charred );
+float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * charred;
 paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+// where it burnt long ago
+float ember = 0.0;
+if ( vBurnt > 0.0 ) ember = scorch( paint, high, vBurnt, fine );
 
 // mud darkens towards the water, and the water shows the sky
 float damp = smoothstep( 0.05, 0.5, vColor.a );
@@ -247,7 +284,8 @@ diffuseColor.rgb = paint * open;
 `;
 
 const SHINE_GROUND = /* glsl */ `
-if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * smoothstep( 0.0, 0.1, charred ) * glowIn( burnt, fine.r );
+if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * charred * glowIn( burnt, fine.r );
+totalEmissiveRadiance += ( 1.0 - water ) * cinderLight( ember );
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );
 	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
@@ -309,6 +347,10 @@ paint = mix( paint, mix( grassDark, grassLight, fine.b ), grown );
 float stone = level * smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b );
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ), stone );
 high += 0.05 * stone * fine.g;
+// the heaps burnt long ago with the ground at their foot
+float ember = 0.0;
+float old = loose > 0.0 ? loose * mapAt( land, vAt.xz ).a : 0.0;
+if ( old > 0.0 ) ember = scorch( paint, high, old, fine );
 float burnt = 0.0;
 if ( blaze.y > 0.0 ) {
 	// the heaps burn like the ground beside them, the bare rock does not
@@ -322,6 +364,7 @@ sunlit *= mix( 0.4, 1.0, loose );
 
 const SHINE_ROCK = /* glsl */ `
 if ( blaze.y > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += loose * smoothstep( 0.0, 0.1, blaze.y ) * glowIn( burnt, fine.r );
+totalEmissiveRadiance += cinderLight( ember );
 `;
 
 /** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */

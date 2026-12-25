@@ -2,7 +2,7 @@
 // of the valley and the weather need to know of the fires and the sunlight that show who is winning.
 
 import * as THREE from "three";
-import { LEEWARD, chance, cliffAt, groundHeight, offBoard } from "../models/valley-land.mjs";
+import { LEEWARD, chance, cliffAt, groundHeight, offBoard, scorched } from "../models/valley-land.mjs";
 
 /** Which way the wind blows along the ground, as [x, z]. */
 const DOWNWIND = new THREE.Vector2(LEEWARD[0], LEEWARD[2]).normalize();
@@ -46,9 +46,9 @@ export function groundMap(valuesAt) {
 
 /**
  * The land as the weather needs it: how high it is (red), how far a place lies outside the playable
- * hexes (green, negative on them), and how far behind the foot of the cliffs (blue).
+ * hexes (green, negative on them), how far behind the foot of the cliffs (blue), and how far the dragon burnt it long ago (alpha).
  */
-export const landMap = () => groundMap((x, z) => [groundHeight(x, z), offBoard(x, z), cliffAt(x, z).behind, 1]);
+export const landMap = () => groundMap((x, z) => [groundHeight(x, z), offBoard(x, z), cliffAt(x, z).behind, scorched(x, z)]);
 
 /** For shaders: `landAt(at)` reads the land map, and `mapAt(map, at)` any other map of the ground. */
 export const LAND = /* glsl */ `

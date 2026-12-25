@@ -25,7 +25,7 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { blend, clamp, lerp, polygonize, smoothstep } from "./field.mjs";
-import { POOL, SCORCHED, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough } from "./valley-land.mjs";
+import { POOL, chance, cliffAt, groundHeight, noise, offBoard, poolward, rough, scorched } from "./valley-land.mjs";
 import { makeRemains, underThorns } from "./valley-remains.mjs";
 
 // ---- the rock --------------------------------------------------------------------------------
@@ -166,9 +166,6 @@ function makeGround() {
     geometry.computeVertexNormals();
     return geometry;
 }
-
-/** How burnt the ground is at (x, z), from 0 to 1. */
-const scorched = (x, z) => clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + 0.4 * rough(x, z, 1.3, 161)))) * smoothstep(0.05, 0.4, offBoard(x, z));
 
 /** Grass, stones and water at a place on the ground, from 0 to 1. */
 function groundPaint(x, z) {

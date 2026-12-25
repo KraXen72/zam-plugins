@@ -50,7 +50,7 @@ export const MOODS = {
         clearing: { zenith: "#46617c", horizon: "#c4bda8", mist: "#a09c8e", sky: "#cad2d6", sun: 1.3 },
     },
     light: {
-        zenith: "#4d5b69", horizon: "#a3adb4", mist: "#5d666e", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.09, dragon: 1.13, gloom: 0.9,
+        zenith: "#4d5b69", horizon: "#a3adb4", mist: "#5d666e", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.09, dragon: 1.13, gloom: 0.92,
         burning: { zenith: "#4a3022", horizon: "#c07a48", mist: "#855637", sky: "#d8c6b4", sun: 1.35 },
         clearing: { zenith: "#7fa0bd", horizon: "#e0d8c0", mist: "#a5a396", sky: "#d2dade", sun: 1.7 },
     },
