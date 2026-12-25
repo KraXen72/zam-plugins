@@ -72,23 +72,33 @@ export function faintTest() {
     return (el) => opacityOf(el) < FAINT;
 }
 
+/** Whether a box only holds others: neither it nor what CSS draws before or after its content (such as the dark sheet behind the wound area) has a background. */
 function isEmptyBox(el) {
     if (!el.matches(BOXES)) return false;
-    // the dark sheet behind the wound area is drawn by the ledgers' box
-    if (el.matches(".ledgers") && el.querySelector(".choosing")) return false;
-    const { backgroundColor, backgroundImage } = getComputedStyle(el);
-    return backgroundImage === "none" && /^(transparent|rgba\(.*, 0\))$/.test(backgroundColor);
+    return ["", "::before", "::after"].every((part) => {
+        const { content, opacity, backgroundColor, backgroundImage } = getComputedStyle(el, part || null);
+        if (part && (content === "none" || content === "normal" || opacity < FAINT)) return true;
+        return backgroundImage === "none" && /^(transparent|rgba\(.*, 0\))$/.test(backgroundColor);
+    });
 }
 
 /** The topmost element the player sees at a point, the board's canvas included. Needs withEverythingSolid. */
 export const seenAt = (point, isFaint) => document.elementsFromPoint(...point).find((el) => isBoard(el) || (!isEmptyBox(el) && !isFaint(el)));
 
+/** A test whether a point lies within every box around `el` that cuts off what sticks out of it. */
+function uncutTest(el) {
+    const cuts = [];
+    for (let at = el.parentElement; at; at = at.parentElement) if (getComputedStyle(at).overflow !== "visible") cuts.push(at.getBoundingClientRect());
+    return ([x, y]) => cuts.every(({ left, top, right, bottom }) => x >= left && x <= right && y >= top && y <= bottom);
+}
+
 /** The share of `el` that the player sees, of its whole box. Needs withEverythingSolid. */
 export function seenShare(el, isFaint) {
     if (isFaint(el) || getComputedStyle(el).visibility === "hidden") return 0;
     const points = gridIn(el.getBoundingClientRect(), 4);
+    const isUncut = uncutTest(el);
     const isSeen = (point) => {
-        const top = isOnScreen(point) && seenAt(point, isFaint);
+        const top = isOnScreen(point) && isUncut(point) && seenAt(point, isFaint);
         // past its torn or round edge shows what it lies in
         return top && (el.contains(top) || (top.contains(el) && !isBoard(top)));
     };

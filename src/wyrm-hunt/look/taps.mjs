@@ -129,6 +129,8 @@ async function tapAt(page, { hand }, tap, isTouch) {
     await page.waitForTimeout(ANSWERS_WITHIN);
     const answer = await page.evaluate((at) => window.takeAnswers(at), tap.hex ? at : null);
     // what the part over the target says is no answer to this tap
+    // a ring around the dwarves has no place of its own
+    if (tap.hex && answer.text && answer.distance === null) answer.distance = Math.max(...Object.values(page.viewportSize()));
     return { looks: seen.looks, cover: seen.cover, ...(seen.cover ? { text: "", distance: null } : answer) };
 }
 
@@ -173,7 +175,7 @@ export async function taps(browser, out, base) {
                 (found[at] ??= {})[name] = answer;
                 if (answer.cover) onFault({ at, what: `${which}: the tap can't reach it`, detail: `under the ${answer.cover}`, kind: "a tap that can't reach its target" });
                 if (!answer.text) onFault({ at, what: `${which}: no answer`, detail: answer.looks, kind: "a tap without an answer" });
-                else if (needsTag(tap, scene) && answer.distance > NEAR) onFault({ at, what: `${which}: the answer is far from the tap`, detail: `${answer.distance} px`, amount: answer.distance / NEAR });
+                else if (needsTag(tap, scene) && !(answer.distance <= NEAR)) onFault({ at, what: `${which}: the answer is far from the tap`, detail: `${answer.distance} px`, amount: answer.distance / NEAR });
                 await page.mouse.move(1, 1);
             } catch (e) {
                 onFault({ at, what: `${which}: can't be staged`, detail: e.message.split("\n")[0], isBroken: true });

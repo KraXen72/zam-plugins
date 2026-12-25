@@ -62,8 +62,8 @@ window.lookAtBoard = (point) => ({ cover: tapTaker(point), looks: `cursor ${docu
 
 /**
  * Where a tap finds the element that `selector` stands for: { point }, the free point nearest to its middle, with
- * what the player sees of it. `point` is null when there is no such element, when it has scrolled off the
- * screen (`isAway`), or when something else takes every tap (`cover`).
+ * what the player sees of it. `point` is null when there is no such element on the screen, when it is a card that has
+ * scrolled off it (`isAway`), or when something else takes every tap (`cover`).
  */
 window.lookAt = (selector) => {
     const el = document.querySelector(selector);
@@ -81,7 +81,8 @@ window.lookAt = (selector) => {
     const point = points.find(takesTap);
     if (point) return { point, looks };
     // the cards at the ends of a phone's wheel fade out beside the screen
-    if (!points.length || (card && faintTest()(card))) return { point: null, isAway: true, looks };
+    if (card && (!points.length || faintTest()(card))) return { point: null, isAway: true, looks };
+    if (!points.length) return { point: null, looks: "not on the screen" };
     const covers = points.map((p) => document.elementFromPoint(...p)).filter((hit) => hit && !isBoard(hit));
     return { point: null, cover: covers.length ? nameOf(covers[0]) : "the board", looks };
 };
