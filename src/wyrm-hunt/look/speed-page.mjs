@@ -147,13 +147,12 @@ export class Page {
     }
 
     /** One finger goes through `places` (two or three, in CSS pixels) in straight lines at `speed` pixels a second, and lets go on the way. The browser moves it, once for each refresh. */
-    async swipe([from, to, back], speed) {
-        const way = (place) => ({ x: Math.round(place[0] - from[0]), y: Math.round(place[1] - from[1]) });
-        const { x: xDistance, y: yDistance } = way(to);
-        // the browser's word for it: where the finger ends when it turns back
-        const { x: xOverscroll, y: yOverscroll } = back ? way(back) : { x: 0, y: 0 };
-        const turns = back && !xOverscroll && !yOverscroll ? { xOverscroll: 1 } : { xOverscroll, yOverscroll };
-        await this.send("Input.synthesizeScrollGesture", { x: Math.round(from[0]), y: Math.round(from[1]), xDistance, yDistance, ...turns, speed: Math.round(speed), preventFling: false, gestureSourceType: "touch" });
+    async swipe(places, speed) {
+        const [from, turn, end = turn] = places.map((place) => place.map(Math.round));
+        const [xDistance, yDistance] = [turn[0] - from[0], turn[1] - from[1]];
+        // how far it goes the other way after that
+        const [xOverscroll, yOverscroll] = [turn[0] - end[0], turn[1] - end[1]];
+        await this.send("Input.synthesizeScrollGesture", { x: from[0], y: from[1], xDistance, yDistance, xOverscroll, yOverscroll, speed: Math.round(speed), preventFling: false, gestureSourceType: "touch" });
     }
 
     /** Two fingers around `place` spread (`scale` above 1) or close, at `speed` pixels a second. */

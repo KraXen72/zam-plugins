@@ -54,7 +54,8 @@ The cases are `idle`, `camera` (turns and pinches with short rests), `erratic` (
 
 How to read the numbers:
 
-- **Within one refresh** is the share of drawn frames after which the page's next refresh came on time. The tool measures the screen's refresh interval in the lobby, where the board rests. A median at the refresh rate says nothing.
+- **Within one refresh** is the share of drawn frames after which the page's next refresh came on time. A median at the refresh rate says nothing.
+- **Under a moving finger** and **without one** are counted apart, because Chrome on Android refreshes a page 120 times a second only while a finger moves on it, and 60 times otherwise. So `idle` and `action` run at 60 there, however fast the board is. The tool measures both rates in the lobby, where the board rests.
 - **Resolution over time** shows how the board lowered or raised its sharpness. Two builds compare only at the same resolution: use `FIXED`.
 - **Script per drawn frame** is the number that repeats best. Compare builds in turn (A B, B A), and only numbers of the same version of the tool.
 - **Graphics card time** depends on the card's clock, which falls when the card has little to do.

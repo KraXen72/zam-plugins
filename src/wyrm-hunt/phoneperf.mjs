@@ -37,8 +37,8 @@
 //                  then says nothing.
 //   THROTTLE=4     slows the CPU
 //   FIXED=1.0      holds the board at that resolution (canvas pixels per CSS pixel), and has it draw idle motion
-//                  at every refresh. Without it the board adapts both, and two builds may not compare.
-//                  Its numbers do not compare with those of a run without it: the figures move twice as often on a 120 Hz screen.
+//                  at every refresh. Without it the board adapts both, and two builds may not compare. The figures
+//                  then move twice as often on a 120 Hz screen, so its numbers do not compare with those of a run without it.
 //   PARTS=a,b,c    switches one part of the board off after another (look/speed-parts.js has them; PARTS=all is
 //                  every one) and plays the case without it and, before and after, with the board untouched.
 //                  Prints what each part costs. A cost below the spread of the untouched runs says nothing.
@@ -56,9 +56,9 @@
 // (GPU-independent counts) and the main thread's work.
 //
 // Chrome on Android refreshes a page 120 times a second only while a finger moves on it, and 60 times
-// otherwise, whatever the screen does. So frames are judged by what was on offer when they were drawn: the cases
-// `idle` and `action`, which nobody touches, run at 60. The browser itself moves the fingers: touches sent one by one
-// from here come too unevenly to keep it at 120.
+// otherwise, whatever the screen could do. So frames are judged by what was on offer when they were drawn: the
+// cases `idle` and `action`, which nobody touches, run at 60. The browser itself moves the fingers: touches sent
+// one by one from here come too unevenly to keep it at 120.
 //
 // The page is loaded with the jig's seeded random numbers, so every run deals the same hand.
 //
@@ -79,10 +79,10 @@ const CASES = {
     start: {},
     wheel: { side: "dragon", play: playWheel },
     "wheel-dwarves": { side: "dwarves", play: playWheel },
-    camera: { side: "dragon", play: playCamera },
-    "camera-dwarves": { side: "dwarves", play: playCamera },
-    erratic: { side: "dragon", play: playErratic },
-    "erratic-dwarves": { side: "dwarves", play: playErratic },
+    camera: { side: "dragon", play: playCamera, turns: true },
+    "camera-dwarves": { side: "dwarves", play: playCamera, turns: true },
+    erratic: { side: "dragon", play: playErratic, turns: true },
+    "erratic-dwarves": { side: "dwarves", play: playErratic, turns: true },
     idle: { side: "dragon", play: () => sleep(6000) },
     action: { side: "dragon", stage: stageAction, play: playAction },
 };
@@ -311,9 +311,10 @@ async function record(page, scene) {
     return { ...recording, work, heap, profile, graphics };
 }
 
-/** Prints why the numbers of this page are worth nothing, if they are. Returns whether they are. */
-async function isVoid(page) {
+/** Prints why the numbers of this page, and of a `recording` of `scene` on it, are worth nothing, if they are. Returns whether they are. */
+async function isVoid(page, scene = {}, recording = null) {
     const faults = await page.eval("window.speed.faults()").catch(() => []);
+    if (scene.turns && recording && recording.turned < recording.frames.length / 4) faults.push(`the fingers turned the view at ${recording.turned} of ${recording.frames.length} refreshes only`);
     if (!faults.length) return false;
     console.log("VOID: " + faults.join(", "));
     process.exitCode = 1;
@@ -357,7 +358,7 @@ async function comparePlays(page, name, intervals, scene) {
         // a part that has changed may need new shaders
         await sleep(1500);
         const recording = await record(page, scene);
-        if (await isVoid(page)) return null;
+        if (await isVoid(page, scene, recording)) return null;
         const { moving, resting } = pace(recording, intervals);
         const { mean, within } = moving.count ? moving : resting;
         const { graphics, work, drawn } = recording;
@@ -400,7 +401,7 @@ async function measure(page, name, scene) {
     if (PARTS) return comparePlays(page, name, intervals, scene);
     const recording = await record(page, scene);
     console.log(report(name, intervals, recording).join("\n"));
-    return !(await isVoid(page));
+    return !(await isVoid(page, scene, recording));
 }
 
 /** The functions with the most own time in a CPU profile, as text lines. */
