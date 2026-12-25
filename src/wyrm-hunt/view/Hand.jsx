@@ -1,17 +1,16 @@
 // The player's hand, its cards, and the deck they draw from.
 import { createEffect, createMemo, For, onCleanup, onMount, Show } from "solid-js";
-import { CARDS, HAND_MAX, KIND_NAME, blockCards, hasDefence, optName, playOptions } from "../rules.js";
+import { CARDS, HAND_MAX, KIND_NAME, blockCards, optName } from "../rules.js";
 import { draw } from "../ui/board-view.js";
 import { $ } from "../ui/dom.js";
-import { cardClick, cardOptions, setOpt } from "../ui/choices.js";
+import { cardClick, cardOptions, clickDeck, setOpt } from "../ui/choices.js";
 import { cardSound, sound } from "../audio.js";
-import { sendAct } from "../ui/moves.js";
-import { lostReason, unplayableReason } from "../ui/reasons.js";
+import { lostReason } from "../ui/reasons.js";
 import { seatOf } from "../ui/room.js";
 import { opened } from "../ui/open-game.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
-import { PICKING, picks, turnState } from "../ui/turn.js";
+import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
 import { setupCardDrag } from "./cardDrag.js";
 import { optionText } from "./cardText.js";
 import { clearHand, dealHand, layoutHand, resizeHand, setupWheelSwipe } from "./handLayout.js";
@@ -37,16 +36,17 @@ function handModel() {
     const spend = state === "blocking" ? blockCards(ids, slot, sel.blocks.length) : [];
     const look = new Map();
     for (const id of ids) {
-        const unplayable = picking && playOptions(st, slot, id).length === 0;
+        // a card that is no use now is greyed out, and says why
+        const useless = picking || state === "blocking" ? whyNot({ type: "card", id }) : null;
         const text = CARDS[id].opts.map((o) => optName(o) + ": " + optionText(o)).join("\n");
         look.set(id, {
             sel: sel.card === id,
             discard: state === "discarding" && sel.discard.includes(id),
-            dim: unplayable || (state === "blocking" && !hasDefence(id, slot)),
+            dim: !!useless,
             spend: spend.includes(id),
-            title: unplayable ? unplayableReason(st, id) + "\n\n" + text : text,
+            title: useless ? useless.text + "\n\n" + text : text,
             lost: CARDS[id].opts.map((o) => lostReason(st, o.k)),
-            costly: picking && !unplayable && !isReaction(id),
+            costly: picking && !useless && !isReaction(id),
             choices: sel.card === id ? cardOptions() : [],
         });
     }
@@ -319,8 +319,7 @@ export function Deck() {
             const st = g && g.state;
             const slot = g ? seatOf(g, me) : -1;
             if (!st || slot === -1) return null;
-            const ready = PICKING.has(turnState()) && st.decks[slot].length > 0 && st.actionsUsed < st.actionsMax;
-            return { count: st.decks[slot].length, ready, side: slot };
+            return { count: st.decks[slot].length, ready: !whyNot({ type: "draw" }), side: slot };
         },
         undefined,
         { equals: false },
@@ -336,7 +335,7 @@ export function Deck() {
                     title="Draw two cards (one action)"
                     onPointerEnter={() => showCost(m().ready)}
                     onPointerLeave={() => showCost(false)}
-                    onClick={() => sendAct({ t: "draw" })}
+                    onClick={clickDeck}
                 >
                     <span class="back" />
                     <span class="back" />

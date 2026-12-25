@@ -4,8 +4,8 @@ import { ZamGames } from "./zam-games.js";
 import { Sfx } from "./sfx.js";
 import { sound, music } from "./audio.js";
 import { cursorHex, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
-import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
-import { picks, turnState } from "./ui/turn.js";
+import { boardPick, cardClick, press as pressButton, setOpt, tapHex } from "./ui/choices.js";
+import { ON_BOARD, picks, turnState, whyNot } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, openLaunched, parseLaunch } from "./ui/launch.js";
@@ -44,7 +44,7 @@ import { App } from "./view/App.jsx";
 
 // ?perf exposes the games and the selection for profiling and scripted tests from the console
 if (new URLSearchParams(location.search).has("perf"))
-    window.wyrm = { games, opened, ui, refresh, curGame, playFx, turnState, picks, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
+    window.wyrm = { games, opened, ui, refresh, curGame, playFx, turnState, picks, whyNot, cardClick, setOpt, tapHex, press: pressButton, sendAct, botChoose };
 
 displayNames.set(BOT, "Computer");
 if (!ZamWidget.userId) displayNames.set(me, "You");
@@ -111,8 +111,7 @@ Sfx.define({
 const stage = document.getElementById("stage");
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const picking = ["placing", "target", "confirm"].includes(turnState());
-    const h = g && g.state && picking ? worldHex(e.clientX, e.clientY) : null;
+    const h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
     hoverHex(h);
     // a style write, even of the same value, can restyle the page; this runs on every pointer move
     const cursor = h ? "pointer" : "default";

@@ -1,0 +1,81 @@
+import "../ui/room-stubs.js";
+import { describe, expect, it, vi } from "vitest";
+import { ALL_HEXES, CARDS, actorOf, applyAct, initialState, legalActions, rng, sha256, wireAct } from "../rules.js";
+import { me } from "../ui/state.js";
+import { game } from "../ui/turn-fixture.js";
+import { picks, pickableHexes, syncTurn, turnSend, turnState, whyNot } from "../ui/turn.js";
+import { hintOf, playLabel, promptOf } from "./model.js";
+
+vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
+vi.mock("./store.js", () => ({ flash() {}, refreshView() {} }));
+vi.mock("../ui/screens.js", () => ({ refresh() {} }));
+
+/** `state` as a game in which the player has seat `slot`. */
+function seat(state, slot) {
+    const players = ["@other:x", "@other:x"];
+    players[slot] = me;
+    syncTurn(game(state), slot);
+    return { gid: "g", players, state, joins: [], outbox: [] };
+}
+
+/** What a prompt says the player can do, and whether they can. */
+const PROMISES = [
+    [/break free/i, () => !whyNot({ type: "breakfree" })],
+    [/draw two/, () => !whyNot({ type: "draw" })],
+    [/swap them all/, () => !whyNot({ type: "redraw" }) && !whyNot({ type: "keep" })],
+    [/Confirm the placement/, () => !whyNot({ type: "place" })],
+    [/Confirm the block/, () => !whyNot({ type: "respond" })],
+    [/^Discard/, () => !whyNot({ type: "discard" })],
+    [/press Play|place one wound/, () => !whyNot({ type: "play" })],
+    [/place one wound/, () => playLabel() === "Place wound"],
+    [/press Play/, () => playLabel() === "Play"],
+    [/tap (a|the|another)( glowing)? (hex|line|dwarf|dwarves|dragon)/i, () => pickableHexes().size > 0],
+    [/another dwarf/, () => turnState() === "more"],
+    [/Tap the card again/, () => !whyNot({ type: "card", id: picks().card })],
+    [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
+];
+
+describe("the prompt", () => {
+    it("names only what the player can do, in random games", () => {
+        const kept = new Set();
+        for (let s = 0; s < 60; s++) {
+            const random = rng(sha256("prompt" + s).slice(0, 32));
+            const oneOf = (list) => list[random() % list.length];
+            let st = initialState(sha256("prompts" + s));
+            for (let m = 0; m < 60 && st.winner === -1; m++) {
+                const slot = actorOf(st);
+                const g = seat(st, slot);
+                for (let e = 0; e < 8 && turnState() !== "sent"; e++) {
+                    const hint = hintOf(g);
+                    PROMISES.forEach(([words, isTrue], i) => {
+                        if (!words.test(hint)) return;
+                        kept.add(i);
+                        if (!isTrue()) expect.fail(`game ${s}, move ${m}, ${turnState()}: ${hint}`);
+                    });
+                    const taps = [
+                        ...ALL_HEXES.map(([q, r]) => ({ type: "tap", q, r })),
+                        ...st.hands[slot].map((id) => ({ type: "card", id })),
+                        ...(picks().card === -1 ? [] : CARDS[picks().card].opts).map((_, oi) => ({ type: "option", oi })),
+                        ...(st.pending ? st.pending.hits : []).map((_, i) => ({ type: "block", i })),
+                        { type: "play" },
+                    ].filter((event) => !whyNot(event));
+                    if (taps.length) turnSend(oneOf(taps));
+                }
+                const legal = oneOf(legalActions(st));
+                st = applyAct(st, legal.t === "play" ? wireAct(legal) : legal);
+            }
+        }
+        expect(kept.size).toBe(PROMISES.length);
+    }, 30000);
+
+    it("does not offer to break free once an action is used", () => {
+        const kept = applyAct(initialState(sha256("net")), { t: "keep" });
+        const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        st.hands[0] = [CARDS.findIndex(({ opts }) => opts[0].k === "fire")];
+        st.dragon.netted = true;
+        Object.assign(st, { actionsUsed: 0, actionsMax: 2 });
+        expect(promptOf(seat(st, 0)).text).toBe("Your dragon is caught in a net. Break free, play a card or draw two.");
+
+        expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("Your dragon is caught in a net. Play a card or draw two.");
+    });
+});

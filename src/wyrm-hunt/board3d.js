@@ -322,7 +322,7 @@ class Board {
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
      *          hover: number[] | null, tide?: number, progress?: number}} view
      *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
-     *   pickedDwarves: dwarves already picked for the play (Rally); their hexes glow steadily
+     *   pickedDwarves: dwarves already picked for the play (Rally, or who is about to move); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
      *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
      *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown

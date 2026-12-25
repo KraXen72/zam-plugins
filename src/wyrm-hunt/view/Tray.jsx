@@ -4,19 +4,15 @@
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind, hasDefence } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
-import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
-import { sendAct } from "../ui/moves.js";
+import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
-import { picks, turnState } from "../ui/turn.js";
-import { promptOf } from "./model.js";
+import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
+import { playLabel, promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
 import { endFlash, flashed, watch } from "./store.js";
-
-// the states in which the player picks hexes or figures on the board
-const AIMING = new Set(["placing", "target", "confirm"]);
 
 /** What the tray offers now, from the game and the turn machine. */
 function trayModel() {
@@ -31,8 +27,14 @@ function trayModel() {
     m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
     // while the result shows, it has these buttons
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
-    m.breakFree = state === "ready" && slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2;
-    m.canRedraw = !!st && slot !== -1 && !st.redrawn[slot];
+    m.placing = state === "placing" || state === "placed";
+    // the player picks on the board, or has just picked there
+    m.aiming = ON_BOARD.has(state) || state === "wounds";
+    m.isPicked = sel.card !== -1;
+    m.playLabel = whyNot({ type: "play" }) ? "" : playLabel();
+    m.canDiscard = !whyNot({ type: "discard" });
+    m.breakFree = state === "ready" && !whyNot({ type: "breakfree" });
+    m.canRedraw = !whyNot({ type: "redraw" });
     m.choosing = cardOptions().length > 0;
     if (st && st.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : [], state === "blocking");
     return m;
@@ -61,25 +63,25 @@ function hitsOf(st, blocks, mine) {
 export function Tray() {
     const model = createMemo(trayModel, undefined, { equals: false });
     return (
-        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().state === "placing", aiming: AIMING.has(model().state) }}>
+        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().placing, aiming: model().aiming }}>
             <Notice />
             <Prompt />
             <Switch>
                 <Match when={model().state === "hands"}>
                     <div class="buttons">
-                        <button type="button" class="btn primary" onClick={() => sendAct({ t: "keep" })}>
+                        <button type="button" class="btn primary" onClick={() => press("keep")}>
                             Keep
                         </button>
                         <RedrawButton />
                     </div>
                 </Match>
-                <Match when={model().state === "placing"}>
+                <Match when={model().placing}>
                     <div class="buttons">
                         <Show when={model().canRedraw}>
                             <RedrawButton />
                         </Show>
-                        <Show when={model().sel.place.indexOf(null) === -1}>
-                            <button type="button" class="btn primary" onClick={() => sendAct({ t: "place", pos: model().sel.place.map((p) => p.slice()) })}>
+                        <Show when={model().state === "placed"}>
+                            <button type="button" class="btn primary" onClick={() => press("place")}>
                                 Confirm placement
                             </button>
                         </Show>
@@ -100,22 +102,22 @@ export function Tray() {
                         <button
                             type="button"
                             class="btn primary"
-                            disabled={model().sel.discard.length !== model().st.needDiscard}
-                            onClick={() => sendAct({ t: "discard", cards: model().sel.discard.slice() })}
+                            disabled={!model().canDiscard}
+                            onClick={() => press("discard")}
                         >
                             <Icon name="close" />
                             Discard {model().sel.discard.length}/{model().st.needDiscard}
                         </button>
                     </div>
                 </Match>
-                <Match when={model().state === "target" || model().state === "confirm" || model().state === "option"}>
+                <Match when={model().isPicked}>
                     <div class="buttons">
                         <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
-                        <Show when={model().state === "confirm"}>
-                            <button type="button" class="btn primary" onClick={sendChosen}>
-                                {model().sel.rallyOpen ? "Place wound" : "Play"}
+                        <Show when={model().playLabel}>
+                            <button type="button" class="btn primary" onClick={() => press("play")}>
+                                {model().playLabel}
                             </button>
                         </Show>
                     </div>
@@ -123,7 +125,7 @@ export function Tray() {
             </Switch>
             <Show when={model().breakFree}>
                 <div class="buttons">
-                    <button type="button" class="btn primary" title="This takes your whole turn" onClick={() => sendAct({ t: "breakfree" })}>
+                    <button type="button" class="btn primary" title="This takes your whole turn" onClick={() => press("breakfree")}>
                         <Orb />
                         <Orb />
                         <Icon name="breakfree" />
@@ -189,7 +191,7 @@ function Prompt() {
 /** The advanced rule: the whole starting hand for four new cards, once. */
 function RedrawButton() {
     return (
-        <button type="button" class="btn" title="Shuffle your cards back into the deck and draw four new ones. You can do this once." onClick={() => sendAct({ t: "redraw" })}>
+        <button type="button" class="btn" title="Shuffle your cards back into the deck and draw four new ones. You can do this once." onClick={() => press("redraw")}>
             New hand
         </button>
     );
@@ -288,10 +290,10 @@ function Hits(props) {
             <Show when={props.blocking}>
                 <div class="buttons">
                     <Show when={props.anyBlocked}>
-                        <button type="button" class="btn" onClick={dropBlocks}>
+                        <button type="button" class="btn" onClick={cancelPick}>
                             Cancel
                         </button>
-                        <button type="button" class="btn block" onClick={answerAttack}>
+                        <button type="button" class="btn block" onClick={() => press("respond")}>
                             <Icon name={props.hits[0].defence} />
                             Confirm block
                         </button>
@@ -301,13 +303,13 @@ function Hits(props) {
                         <Show
                             when={props.hits[0].canBlock}
                             fallback={
-                                <button type="button" class="btn danger" onClick={answerAttack}>
+                                <button type="button" class="btn danger" onClick={() => press("respond")}>
                                     <Icon name="drop" />
                                     Take the hits
                                 </button>
                             }
                         >
-                            <button type="button" class="btn" title="Take the hits and keep your cards" onClick={answerAttack}>
+                            <button type="button" class="btn" title="Take the hits and keep your cards" onClick={() => press("respond")}>
                                 Don't block
                             </button>
                         </Show>

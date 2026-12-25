@@ -2,19 +2,18 @@
 // ledgers and the action orbs.
 import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { ZamWidget } from "../widget-api.js";
-import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, canFury, cardIds, totalWounds } from "../rules.js";
+import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } from "../rules.js";
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { pickArea } from "../ui/choices.js";
+import { pickArea, press } from "../ui/choices.js";
 import { nameOf } from "../ui/members.js";
-import { sendAct } from "../ui/moves.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
-import { PICKING, picks, turnState } from "../ui/turn.js";
-import { choosingArea, incomingWounds, sendingNote } from "./model.js";
+import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
+import { incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
 
@@ -219,7 +218,7 @@ export function DragonLedger() {
             const g = game();
             const st = g.state;
             const incoming = st ? incomingWounds(st) : null;
-            const choosing = !!st && choosingArea(st);
+            const choosing = turnState() === "wounds";
             return {
                 left: st ? WOUNDS - totalWounds(st) : WOUNDS,
                 netted: !!st && st.dragon.netted,
@@ -371,14 +370,13 @@ export function ActionOrbs() {
 
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
 export function FuryButton() {
-    const show = () => {
-        const g = game();
-        const st = g.state;
-        return !!st && seatOf(g, me) === 1 && PICKING.has(turnState()) && canFury(st);
+    const canUse = () => {
+        watch();
+        return !whyNot({ type: "fury" });
     };
     return (
-        <Show when={show()}>
-            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
+        <Show when={canUse()}>
+            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => press("fury")}>
                 <Orb state="plus" />
                 Fury
             </button>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ALL_HEXES, CARDS, actorOf, applyAct, hk, initialState, keyOf, playOptions, sha256 } from "../rules.js";
-import { dropTargets, meaningOf, picksOfDrop, trackDrag } from "./drag.js";
+import { dropTargets, meaningOf, picksOfDrop, takesDrop, trackDrag } from "./drag.js";
 import { game, pickingState, tapsFor } from "./turn-fixture.js";
 import { picks, syncTurn, turnSend, turnState } from "./turn.js";
 
@@ -132,8 +132,8 @@ describe("letting a card go", () => {
         return id;
     }
     const drop = (hex) => {
-        const events = picksOfDrop(picks(), hex);
-        events?.forEach(turnSend);
+        const events = picksOfDrop(turnState(), picks(), hex);
+        events?.forEach((event) => turnSend(event));
         return events;
     };
     const besideDragon = (st) => (st.dwarves[0].pos = [1, 0]);
@@ -146,16 +146,16 @@ describe("letting a card go", () => {
 
     it("plays a card without a target anywhere on the board, and only there", () => {
         const id = holding(1, "net");
-        expect(picksOfDrop(picks(), null)).toBe(null);
+        expect(picksOfDrop(turnState(), picks(), null)).toBe(null);
         expect(drop([-1, 2])).toEqual([{ type: "card", id }]);
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
     });
 
     it("uses the one option the target fits", () => {
         holding(0, "bite,move", besideDragon);
         expect(turnState()).toBe("option");
         drop([1, 0]);
-        expect(turnState()).toBe("submit");
+        expect(turnState()).toBe("sent");
         expect(picks().chosen).toMatchObject({ k: "bite", target: 0 });
 
         holding(0, "bite,move", besideDragon);
@@ -184,13 +184,28 @@ describe("letting a card go", () => {
         expect(picks().chosen.moves).toEqual([[0, 1, 0]]);
     });
 
+    it("lets the last dwarf take a card, and asks what for when he could also strike", () => {
+        const alone = (st) => {
+            besideDragon(st);
+            st.dwarves[1].alive = st.dwarves[2].alive = false;
+        };
+        holding(1, "strike,step", alone);
+        expect(drop([1, 0])).toEqual([]);
+        expect(turnState()).toBe("option");
+
+        holding(1, "step,shield", alone);
+        expect(drop([1, 0])).toEqual([]);
+        expect(turnState()).toBe("target");
+        expect(picks().cur).toBe(0);
+    });
+
     it("leaves the wounds past the armour to the player", () => {
         holding(1, "strike", (st) => {
             besideDragon(st);
             st.dragon.w = [4, 0, 0, 0];
         });
         drop([0, 0]);
-        expect(turnState()).toBe("confirm");
+        expect(turnState()).toBe("wounds");
         expect(picks().alloc).toHaveLength(1);
     });
 
@@ -211,18 +226,16 @@ describe("letting a card go", () => {
                 const plays = playOptions(st, slot, id);
                 if (!plays.length) return;
                 pickUp(id);
-                const { hexes, dwarves } = dropTargets(picks());
+                const { hexes, dwarves } = dropTargets(turnState(), picks());
                 const lit = new Set([...hexes, ...[...dwarves].map((i) => hk(...st.dwarves[i].pos))]);
                 for (const hex of lit.size ? ALL_HEXES : []) {
-                    const takes = !!picksOfDrop(picks(), hex)?.length;
-                    // a hex that both options of a card fit is lit too: there the game asks
-                    if (takes || picks().opt >= 0) expect([hex, lit.has(hk(...hex))]).toEqual([hex, takes]);
+                    expect([hex, lit.has(hk(...hex))]).toEqual([hex, takesDrop(turnState(), picks(), hex)]);
                 }
 
                 for (const o of plays) {
                     // tapping the dwarf being moved puts him down, so staying put is not a tap
                     if (o.moves?.some(([i, q, r]) => st.dwarves[i].pos[0] === q && st.dwarves[i].pos[1] === r)) continue;
-                    const isDone = () => turnState() === "submit" || (turnState() === "confirm" && keyOf(picks().chosen) === keyOf(o));
+                    const isDone = () => !!picks().chosen && keyOf(picks().chosen) === keyOf(o);
                     const finish = (taps) => {
                         if (turnState() === "option") turnSend({ type: "option", oi: o.opt });
                         for (const tap of taps) {
@@ -240,7 +253,7 @@ describe("letting a card go", () => {
                     pickUp(id);
                     const taps = tapsFor(st, o);
                     // the dwarf who is the only one that can move is picked already: the card goes to his hex
-                    const isForced = picks().cur !== -1 || (picks().byCardTap && o.moves);
+                    const isForced = picks().cur !== -1 || (turnState() === "confirm" && o.moves);
                     const [target, ...rest] = isForced ? taps.slice(1) : taps;
                     // a Net has no target: it goes to the dragon's hex, which nothing else of its card can use
                     const events = drop(target ? [target.q, target.r] : st.dragon.pos);
