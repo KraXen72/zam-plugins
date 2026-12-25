@@ -9,10 +9,9 @@ describe("trimShader", () => {
         expect(trimShader(source).text).toBe("\nvec3 a = b;\n#define X( a ) a\nfloat c = a.x / 2.0;\n");
     });
 
-    it("hands an open comment on to the next piece", () => {
-        const { text, inside } = trimShader("a; // see ");
-        expect([text, inside]).toEqual(["a; ", "//"]);
-        expect(trimShader(" there\nb;", inside)).toEqual({ text: "\nb;", inside: "" });
+    it("says which comment stays open", () => {
+        expect(trimShader("a; // see ")).toEqual({ text: "a; ", inside: "//" });
+        expect(trimShader("a; // see\nb;").inside).toBe("");
     });
 
     it("keeps apart what a comment stood between", () => {

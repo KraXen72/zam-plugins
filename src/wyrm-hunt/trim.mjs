@@ -63,11 +63,12 @@ const OFF_TONES = ["Reinhard", "Cineon", "AgX", "Neutral", "Custom"].map((name) 
 
 /**
  * The shader `source` without comments, indentation and empty lines. Within a line everything stays as it is, because the
- * game finds pieces of three.js's shaders by their text (see patch() in board/light.js). A shader in several pieces hands on
- * to the next piece which comment (`inside`, "//" or "/*") the text before it left open.
+ * game finds pieces of three.js's shaders by their text (see patch() in board/light.js). `inside`
+ * is the comment that it leaves open, "//" or "/*", or "".
  */
-export function trimShader(source, inside = "") {
+export function trimShader(source) {
     let text = "";
+    let inside = "";
     for (let at = 0; at < source.length; ) {
         if (inside) {
             const end = source.indexOf(inside === "//" ? "\n" : "*/", at);
@@ -93,6 +94,7 @@ export function trimShader(source, inside = "") {
 /** What the condition of an `#if` comes to if all macros are as `known` says: true, false, or null if other macros count too. */
 export function evaluate(condition, known) {
     const words = condition.match(/defined|\w+|&&|\|\||[<>=!]=|[<>!()]/g);
+    if (words.join("") !== condition.replace(/\s/g, "")) throw new Error("cannot read the condition " + condition);
     let at = 0;
     const next = () => words[at++];
     const skip = (word) => {
@@ -274,11 +276,7 @@ const STAND_INS = {
         const { boundsTree } = this.geometry;
         if (boundsTree) boundsTree.raycastObject3D(this, raycaster, intersects);
         else raycast.call(this, raycaster, intersects);
-    }
-    export function computeBoundsTree() { ${throws("computeBoundsTree")} }
-    export function disposeBoundsTree() { ${throws("disposeBoundsTree")} }
-    export function computeBatchedBoundsTree() { ${throws("computeBatchedBoundsTree")} }
-    export function disposeBatchedBoundsTree() { ${throws("disposeBatchedBoundsTree")} }`,
+    }`,
     // the trees are asked for rays and for the nearest place, not for boxes and other trees
     "three-mesh-bvh/src/math/OrientedBox.js": `export class OrientedBox {}`,
     "three-mesh-bvh/src/math/ExtendedTriangle.js": `import { Triangle } from "three"; export class ExtendedTriangle extends Triangle {}`,
@@ -309,8 +307,8 @@ const CHANGES = {
     "three/src/extras/TextureUtils.js": { getByteLength: null },
     "three/src/renderers/webgl/WebGLTextures.js": { uploadCubeTexture: null },
     "three/src/renderers/webgl/WebGLState.js": { reset: null, updateUBOMapping: null, uniformBlockBinding: null },
-    // three.js says so when it finds no colour of a name
-    "three/src/math/Color.js": { _colorKeywords: "{}" },
+    // "black" and the like
+    "three/src/math/Color.js": { _colorKeywords: "{}", "Color.setColorName": null },
     // copies: the game copies figures (see SkeletonUtils), which share their shapes, and MeshStandardMaterials
     "three/src/core/BufferGeometry.js": { "BufferGeometry.copy": null, "BufferGeometry.setFromPoints": null },
     "three/src/core/InterleavedBuffer.js": { "InterleavedBuffer.clone": null },
@@ -324,7 +322,7 @@ const CHANGES = {
     "three/src/cameras/PerspectiveCamera.js": { "PerspectiveCamera.copy": null },
     "three/src/cameras/OrthographicCamera.js": { "OrthographicCamera.copy": null },
     // the clips come ready (see anim/recording.js)
-    "three/src/animation/KeyframeTrack.js": { "KeyframeTrack.optimize": null, "KeyframeTrack.validate": null, "KeyframeTrack.trim": null },
+    "three/src/animation/KeyframeTrack.js": { "KeyframeTrack.optimize": null, "KeyframeTrack.trim": null },
     "three/src/animation/AnimationClip.js": { "AnimationClip.parse": null },
     // the board has no keys
     "three/examples/jsm/controls/OrbitControls.js": { "OrbitControls._handleKeyDown": null },
@@ -336,8 +334,8 @@ const CHANGES = {
         "EffectComposer.createDepthTexture": null,
         "EffectComposer.blitDepthBuffer": null,
     },
-    // see OrientedBox and ExtendedTriangle above; and no raycaster has `firstHitOnly`
-    "three-mesh-bvh/src/core/MeshBVH.js": { "MeshBVH.raycastFirst": null, "MeshBVH.bvhcast": null, "MeshBVH.intersectsGeometry": null, "MeshBVH.closestPointToGeometry": null },
+    // no raycaster has `firstHitOnly`
+    "three-mesh-bvh/src/core/MeshBVH.js": { "MeshBVH.raycastFirst": null },
 };
 
 /** The code of a library's file with CHANGES[path]. */
@@ -387,7 +385,7 @@ export function ownScripts(folder) {
  */
 export function checkSources(files) {
     // `anisotropy` is a texture's too; a material's needs a MeshPhysicalMaterial
-    const words = [...OFF_PROPERTIES.filter((name) => name !== "anisotropy"), "MeshPhysicalMaterial", "logarithmicDepthBuffer", "reversedDepthBuffer", "clippingPlanes", "envMap", "setMorphAt", "FogExp2", "SpotLight", "RectAreaLight", "SunLight", "LightProbe", "BasicShadowMap", "VSMShadowMap", "Data3DTexture", ...OFF_TONES, ...OFF.keys()];
+    const words = [...OFF_PROPERTIES.filter((name) => name !== "anisotropy"), "MeshPhysicalMaterial", "logarithmicDepthBuffer", "reversedDepthBuffer", "clippingPlanes", "envMap", "setMorphAt", "FogExp2", "SpotLight", "RectAreaLight", "SunLight", "LightProbe", "LightProbeGrid", "BasicShadowMap", "VSMShadowMap", "Data3DTexture", "VideoTexture", "morphAttributes\\.color", ...OFF_TONES, ...OFF.keys()];
     const word = new RegExp(`\\b(?:${words.join("|")})\\b`);
     for (const [path, text] of Object.entries(files)) {
         const [found] = text.match(word) ?? [];
@@ -434,14 +432,12 @@ function trimShaders(ast) {
             node.value = trimShader(node.value).text;
             delete node.extra;
         } else if (t.isTemplateLiteral(node) && isShader(node.quasis.map((piece) => piece.value.cooked).join("0"))) {
-            let inside = "";
-            for (const { value } of node.quasis) {
-                const trimmed = trimShader(value.cooked, inside);
+            for (const { value, tail } of node.quasis) {
+                const { text, inside } = trimShader(value.cooked);
                 // what is put into a comment stays, and would then stand in the open
-                if (trimmed.inside && node.quasis.at(-1).value !== value && inside !== trimmed.inside) throw new Error("a shader has a value inside a comment: " + value.cooked.slice(-80));
-                inside = trimmed.inside;
-                value.cooked = trimmed.text;
-                value.raw = trimmed.text.replace(/\\|`|\$\{/g, "\\$&");
+                if (inside && !tail) throw new Error("a shader has a value inside a comment: " + value.cooked.slice(-80));
+                value.cooked = text;
+                value.raw = text.replace(/\\|`|\$\{/g, "\\$&");
             }
         }
     });
