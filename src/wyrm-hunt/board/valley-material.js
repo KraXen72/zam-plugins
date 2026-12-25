@@ -9,7 +9,7 @@
 
 import * as THREE from "three";
 import { FIRE, LIGHTNING, SUNBEAM, VALLEY } from "./palette.js";
-import { LAND, TIDE, WIND, worldUniforms } from "./weather-parts.js";
+import { LAND, SHORT_NUMBERS, TIDE, WIND, worldUniforms } from "./weather-parts.js";
 import { STORM } from "./weather-storm.js";
 
 /** How far from the middle of the board the shadow of the cliffs ends: all of the board has the same light. */
@@ -473,12 +473,6 @@ const GLOW = /* glsl */ `
 	gl_FragColor.rgb += fogFactor * ( 0.035 * lit.x * FIRELIGHT + 0.02 * lit.y * SUNLIGHT + 0.03 * flash * FLASHLIGHT );
 #endif
 `;
-
-/**
- * Colours, shares and directions do with numbers of half the length, which a phone's graphics card works out two at a time. This goes
- * before everything that paints. Whatever is a place, goes into a texture as one, or is measured for its slope, has to be highp.
- */
-const SHORT_NUMBERS = "precision mediump float;\n";
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */

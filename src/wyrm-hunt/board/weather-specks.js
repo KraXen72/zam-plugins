@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { SCORCHED, chance } from "../models/valley-land.mjs";
 import { FIRE, VALLEY } from "./palette.js";
 import { FIRES } from "./weather-fires.js";
-import { NOISE, PARS, copies, weatherMesh } from "./weather-parts.js";
+import { NOISE, PARS, SHORT_NUMBERS, copies, weatherMesh } from "./weather-parts.js";
 
 const WISPS = 30;
 /** Embers that always rise, few and only from the ground that the dragon burnt long ago, and those that join them as the world burns. */
@@ -70,7 +70,7 @@ varying float vThick;
 /** Which end of the wisp is the longer one, from 0 to 1. */
 varying float vHead;
 varying float vSmall;
-${NOISE}
+${NOISE}${SHORT_NUMBERS}
 void main() {
 	float ends = smoothstep( - 1.0, mix( - 0.7, 0.5, vHead ), vOn.x ) * smoothstep( 1.0, mix( - 0.5, 0.7, vHead ), vOn.x );
 	float edge = ends * ( 1.0 - vOn.y * vOn.y );

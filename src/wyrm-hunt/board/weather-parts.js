@@ -103,6 +103,12 @@ float clearOfHexes( vec3 place ) {
 }
 `;
 
+/**
+ * For fragment shaders, right before main(): colours and shares do with numbers of half the length, which a phone's graphics card
+ * works out two at a time. Whatever is a place, goes into a texture as one, or is measured for its slope, has to be highp there.
+ */
+export const SHORT_NUMBERS = "precision mediump float;\n";
+
 /** What the vertex shaders of the weather's own meshes share. */
 export const PARS = /* glsl */ `
 attribute vec4 lot;

@@ -121,6 +121,14 @@ function packLight(buffers) {
     }
 }
 
+/**
+ * Has the last pass do colours in numbers of half the length, which a phone's graphics card works out two at a time. Every pair of
+ * numbers in it is a place in the picture, and those stay long.
+ */
+function shorten(shader) {
+    shader.fragmentShader = "precision mediump float;\n" + shader.fragmentShader.replace(/\bvec2(?=\s+\w)/g, "highp vec2");
+}
+
 export const postMethods = {
     /** Bloom makes fire and eyes glow, and a vignette pulls the eye to the board. */
     addPostprocessing() {
@@ -131,15 +139,9 @@ export const postMethods = {
         // the whole screen once more, which cost a 120 Hz laptop screen a sixth of its frame.
         this.fxaa = new SwitchedFxaa();
         const bloom = new SmallBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, levels: 4 });
-        composer.addPass(
-            new EffectPass(
-                this.camera,
-                this.fxaa,
-                bloom,
-                new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
-                new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
-            ),
-        );
+        const effects = new EffectPass(this.camera, this.fxaa, bloom, new VignetteEffect({ offset: 0.32, darkness: 0.6 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
+        effects.fullscreenMaterial.onBeforeCompile = shorten;
+        composer.addPass(effects);
         if (this.renderer.extensions.has("EXT_color_buffer_float")) packLight([composer.inputBuffer, composer.outputBuffer, ...bloom.buffers]);
         this.composer = composer;
         this.useFxaa();
