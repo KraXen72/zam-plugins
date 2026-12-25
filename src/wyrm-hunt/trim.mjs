@@ -15,34 +15,23 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseSync, transformFromAstSync, traverse, types as t } from "@babel/core";
+import * as THREE from "three";
+import { packagePath } from "./attribution.mjs";
 
-const { resolve } = createRequire(import.meta.url);
-const threeFile = resolve("three/src/Three.js");
-const postprocessingFile = join(dirname(resolve("postprocessing")), "index.js");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** Where esbuild finds the other files of three.js too. */
+const threeFile = createRequire(import.meta.url).resolve("three/src/Three.js");
 
 /* ---- what the game does without ---------------------------------------------------------------------- */
 
-/** What these properties of a material switch on. A material can have none of them, so the renderer need not ask. */
+/** Properties of a material that no material here has: the shaders are without what they switch on. */
 const OFF_PROPERTIES = `
 alphaHash alphaMap alphaTest alphaToCoverage anisotropy anisotropyMap aoMap bumpMap clearcoat clearcoatMap clearcoatNormalMap
 clearcoatRoughnessMap diffuseRoughness diffuseRoughnessMap dispersion displacementMap dithering emissiveMap gradientMap
 iridescence iridescenceMap iridescenceThicknessMap lightMap matcap metalnessMap normalMap retroreflection retroreflectivity roughnessMap
 sheen sheenColorMap sheenRoughnessMap specularColorMap specularIntensityMap specularMap thicknessMap transmission transmissionMap wireframe
-`.trim().split(/\s+/);
-
-/** The renderer's own words for those and for more that never happens: the properties of its \`parameters\`, which stand for a macro each. */
-const OFF_PARAMETERS = `
-batching batchingColor decodeVideoTexture decodeVideoTextureEmissive extensionClipCullDistance extensionMultiDraw fogExp2 instancingMorph logarithmicDepthBuffer
-morphColors normalMapObjectSpace normalMapTangentSpace packedNormalMap pointsUvs reversedDepthBuffer sizeAttenuation vertexTangents
-vertexUv1s vertexUv2s vertexUv3s
-`.trim().split(/\s+/);
-const OFF_MAPS = [...OFF_PROPERTIES, ...OFF_PARAMETERS].filter((name) => name.endsWith("Map")).map((name) => name + "Uv");
-
-/** Kinds of lights and the like of which there is never one: the numbers in the renderer's \`parameters\`. */
-const NONE_OF = `
-numClipIntersection numClippingPlanes numLightProbeGrids numLightProbes numPointLightShadows numRectAreaLights numSpotLightMaps numSpotLightShadows
-numSpotLightShadowsWithMaps numSpotLights numSunLightShadows numSunLights
 `.trim().split(/\s+/);
 
 /** The macros that stand for all this in the shaders. They are never defined, or 0. The only kind of shadow there is, is there wherever a shader asks for it. */
@@ -63,9 +52,6 @@ NUM_SPOT_LIGHT_SHADOWS NUM_SPOT_LIGHT_SHADOWS_WITH_MAPS NUM_SUN_LIGHTS NUM_SUN_L
 `.trim().split(/\s+/).map((name) => [name, 0]),
     ["SHADOWMAP_TYPE_PCF", 1],
 ]);
-
-/** Kinds of things that three.js names itself, so that trimBundle() could not know that the game has none. */
-const OFF_FLAGS = ["isSunLight", "isData3DTexture"];
 
 /** The entries of three.js's ShaderLib that no material here has. */
 const OFF_SHADERS = ["phong", "toon", "matcap", "points", "dashed", "normal", "sprite", "backgroundCube", "cube", "equirect", "distance", "shadow"];
@@ -251,9 +237,9 @@ export function trimChunks(chunks, others) {
 
 const throws = (what) => `throw new Error("${what}: take its stand-in out of trim.mjs");`;
 
-/** Files of three.js that the renderer asks for and the game does not need, and what takes their place. */
+/** Files of the libraries that others of theirs ask for and the game does not need, and what takes their place. */
 const STAND_INS = {
-    "renderers/webxr/WebXRManager.js": `export class WebXRManager {
+    "three/src/renderers/webxr/WebXRManager.js": `export class WebXRManager {
         enabled = false;
         isPresenting = false;
         addEventListener() {}
@@ -262,10 +248,10 @@ const STAND_INS = {
         getEnvironmentBlendMode() {}
         dispose() {}
     }`,
-    "renderers/webgl/WebGLUniformsGroups.js": `export function WebGLUniformsGroups() { this.dispose = () => {}; this.update = this.bind = () => { ${throws("groups of uniforms")} }; }`,
-    "renderers/webgl/WebGLOutput.js": `export function WebGLOutput() { ${throws("a renderer with an output buffer")} }`,
+    "three/src/renderers/webgl/WebGLUniformsGroups.js": `export function WebGLUniformsGroups() { this.dispose = () => {}; this.update = this.bind = () => { ${throws("groups of uniforms")} }; }`,
+    "three/src/renderers/webgl/WebGLOutput.js": `export function WebGLOutput() { ${throws("a renderer with an output buffer")} }`,
     // the only environment is a finished one (see lightFigures in board/light.js), and a background is a flat picture
-    "renderers/webgl/WebGLEnvironments.js": `import { EquirectangularReflectionMapping } from "../../constants.js";
+    "three/src/renderers/webgl/WebGLEnvironments.js": `import { EquirectangularReflectionMapping } from "../../constants.js";
     export function WebGLEnvironments() {
         this.get = (texture, usePMREM) => {
             if (!texture) return null;
@@ -274,30 +260,31 @@ const STAND_INS = {
         };
         this.dispose = () => {};
     }`,
-    "lights/PointLightShadow.js": `export class PointLightShadow { get autoUpdate() { ${throws("the shadow of a point light")} } dispose() {} }`,
-    "math/interpolants/CubicInterpolant.js": `export class CubicInterpolant { constructor() { ${throws("smooth interpolation")} } }`,
-    "math/interpolants/BezierInterpolant.js": `export class BezierInterpolant { constructor() { ${throws("Bezier interpolation")} } }`,
+    "three/src/lights/PointLightShadow.js": `export class PointLightShadow { get autoUpdate() { ${throws("the shadow of a point light")} } dispose() {} }`,
+    "three/src/math/interpolants/CubicInterpolant.js": `export class CubicInterpolant { constructor() { ${throws("smooth interpolation")} } }`,
+    "three/src/math/interpolants/BezierInterpolant.js": `export class BezierInterpolant { constructor() { ${throws("Bezier interpolation")} } }`,
     // three-mesh-bvh changes its prototype
-    "objects/BatchedMesh.js": `export class BatchedMesh { constructor() { ${throws("a BatchedMesh")} } }`,
-    "math/FrustumArray.js": `export class FrustumArray {}`,
-    "renderers/shaders/ShaderLib/vsm.glsl.js": `export const vertex = "", fragment = "";`,
+    "three/src/objects/BatchedMesh.js": `export class BatchedMesh { constructor() { ${throws("a BatchedMesh")} } }`,
+    "three/src/math/FrustumArray.js": `export class FrustumArray {}`,
+    "three/src/renderers/shaders/ShaderLib/vsm.glsl.js": `export const vertex = "", fragment = "";`,
+    // its raycast() for everything but meshes with a tree also names Line and Points
+    "three-mesh-bvh/src/utils/ExtensionUtilities.js": `import { Mesh } from "three";
+    const { raycast } = Mesh.prototype;
+    export function acceleratedRaycast(raycaster, intersects) {
+        const { boundsTree } = this.geometry;
+        if (boundsTree) boundsTree.raycastObject3D(this, raycaster, intersects);
+        else raycast.call(this, raycaster, intersects);
+    }
+    export function computeBoundsTree() { ${throws("computeBoundsTree")} }
+    export function disposeBoundsTree() { ${throws("disposeBoundsTree")} }
+    export function computeBatchedBoundsTree() { ${throws("computeBatchedBoundsTree")} }
+    export function disposeBatchedBoundsTree() { ${throws("disposeBatchedBoundsTree")} }`,
+    // the trees are asked for rays and for the nearest place, not for boxes and other trees
+    "three-mesh-bvh/src/math/OrientedBox.js": `export class OrientedBox {}`,
+    "three-mesh-bvh/src/math/ExtendedTriangle.js": `import { Triangle } from "three"; export class ExtendedTriangle extends Triangle {}`,
 };
 
-/** The same for three-mesh-bvh: its raycast() for everything but meshes with a tree, which also names Line and Points. */
-const RAYCAST = `import { Mesh } from "three";
-const { raycast } = Mesh.prototype;
-export function acceleratedRaycast(raycaster, intersects) {
-    const { boundsTree } = this.geometry;
-    if (boundsTree) boundsTree.raycastObject3D(this, raycaster, intersects);
-    else raycast.call(this, raycaster, intersects);
-}
-export function computeBoundsTree() { ${throws("computeBoundsTree")} }
-export function disposeBoundsTree() { ${throws("disposeBoundsTree")} }
-export function computeBatchedBoundsTree() { ${throws("computeBatchedBoundsTree")} }
-export function disposeBatchedBoundsTree() { ${throws("disposeBatchedBoundsTree")} }`;
-
-/** Passes that postprocessing makes but that never run here: the bloom has a blur of its own (see BrightBlur in board/post.js), and the tones do not adapt. */
-const IDLE_PASSES = ["KawaseBlurPass", "LuminancePass", "AdaptiveLuminancePass", "CopyPass", "MaskPass", "ClearMaskPass", "OverrideMaterialManager"];
+/** A pass that postprocessing makes but that never runs here: the bloom has a blur of its own (see BrightBlur in board/post.js), and the tones do not adapt. */
 const IDLE_PASS = `class {
     enabled = true;
     fullscreenMaterial = {};
@@ -308,54 +295,75 @@ const IDLE_PASS = `class {
     dispose() {}
     render() { ${throws("a pass of postprocessing")} }
 }`;
-/** How its effects mix with the picture: only the kinds that ours use. Any other fails when the effects' shader is put together. */
-const BLENDS = ["NORMAL", "SCREEN", "SRC"];
 
-/** The code of postprocessing without the rest of these. */
-function postprocessingSource() {
-    const ast = parseSync(readFileSync(postprocessingFile, "utf8"), PARSING);
-    const missing = new Set([...IDLE_PASSES, "blendFunctions"]);
-    traverse(ast, {
-        VariableDeclarator({ node }) {
-            if (!missing.delete(node.id.name)) return;
-            if (node.id.name === "blendFunctions") {
-                const [list] = node.init.arguments;
-                list.elements = list.elements.filter(({ elements: [kind] }) => BLENDS.includes(kind.property.name));
-            } else node.init = t.identifier("IdlePass");
-        },
-    });
-    if (missing.size) throw new Error("postprocessing has changed: update IDLE_PASSES in trim.mjs, which finds no " + [...missing]);
-    return `var IdlePass = ${IDLE_PASS};\n${generate(ast)}`;
-}
+/** The text of a library's file, such as "three/src/math/Color.js". */
+const readLibrary = (path) => readFileSync(join(root, "node_modules", path), "utf8");
 
-const readThree = (path) => readFileSync(join(dirname(threeFile), path), "utf8");
+/**
+ * Functions, methods and values in the libraries' files that the game does without, and their new body or value. It is null
+ * for one that throws. A method that others of the same name stand in for silently has to be here: trimBundle() goes by names.
+ */
+const CHANGES = {
+    // sigma, the blur of an environment, is 0
+    "three/src/extras/PMREMGenerator.js": { _getBlurMaterial: null },
+    "three/src/extras/TextureUtils.js": { getByteLength: null },
+    "three/src/renderers/webgl/WebGLTextures.js": { uploadCubeTexture: null },
+    "three/src/renderers/webgl/WebGLState.js": { reset: null, updateUBOMapping: null, uniformBlockBinding: null },
+    // three.js says so when it finds no colour of a name
+    "three/src/math/Color.js": { _colorKeywords: "{}" },
+    // copies: the game copies figures (see SkeletonUtils), which share their shapes, and MeshStandardMaterials
+    "three/src/core/BufferGeometry.js": { "BufferGeometry.copy": null, "BufferGeometry.setFromPoints": null },
+    "three/src/core/InterleavedBuffer.js": { "InterleavedBuffer.clone": null },
+    "three/src/core/InterleavedBufferAttribute.js": { "InterleavedBufferAttribute.clone": null },
+    "three/src/materials/MeshLambertMaterial.js": { "MeshLambertMaterial.copy": null },
+    "three/src/materials/MeshBasicMaterial.js": { "MeshBasicMaterial.copy": null },
+    "three/src/materials/MeshDepthMaterial.js": { "MeshDepthMaterial.copy": null },
+    "three/src/scenes/Scene.js": { "Scene.copy": null },
+    "three/src/objects/InstancedMesh.js": { "InstancedMesh.copy": null },
+    "three/src/lights/LightShadow.js": { "LightShadow.copy": null },
+    "three/src/cameras/PerspectiveCamera.js": { "PerspectiveCamera.copy": null },
+    "three/src/cameras/OrthographicCamera.js": { "OrthographicCamera.copy": null },
+    // the clips come ready (see anim/recording.js)
+    "three/src/animation/KeyframeTrack.js": { "KeyframeTrack.optimize": null, "KeyframeTrack.validate": null, "KeyframeTrack.trim": null },
+    "three/src/animation/AnimationClip.js": { "AnimationClip.parse": null },
+    // the board has no keys
+    "three/examples/jsm/controls/OrbitControls.js": { "OrbitControls._handleKeyDown": null },
+    "postprocessing/build/index.js": {
+        ...Object.fromEntries(["KawaseBlurPass", "LuminancePass", "AdaptiveLuminancePass", "CopyPass", "MaskPass", "ClearMaskPass", "OverrideMaterialManager"].map((pass) => [pass, IDLE_PASS])),
+        // how the effects mix with the picture: any other way fails when their shader is put together
+        blendFunctions: "new Map([[BlendFunction.NORMAL, normal_default], [BlendFunction.SCREEN, screen_default], [BlendFunction.SRC, src_default]])",
+        // no effect asks how far away things are
+        "EffectComposer.createDepthTexture": null,
+        "EffectComposer.blitDepthBuffer": null,
+    },
+    // see OrientedBox and ExtendedTriangle above; and no raycaster has `firstHitOnly`
+    "three-mesh-bvh/src/core/MeshBVH.js": { "MeshBVH.raycastFirst": null, "MeshBVH.bvhcast": null, "MeshBVH.intersectsGeometry": null, "MeshBVH.closestPointToGeometry": null },
+};
 
-/** three.js's file `path` with something else for each of `changes`, by the name of a function or variable of it: its new body or value. */
-function changedSource(path, changes) {
-    const ast = parseSync(readThree(path), PARSING);
+/** The code of a library's file with CHANGES[path]. */
+function changedSource(path) {
+    const ast = parseSync(readLibrary(path), PARSING);
+    const changes = CHANGES[path];
     const missing = new Set(Object.keys(changes));
-    traverse(ast, {
-        "FunctionDeclaration|VariableDeclarator"({ node }) {
-            if (!missing.delete(node.id.name)) return;
-            if (t.isFunctionDeclaration(node)) node.body = parseSync(changes[node.id.name], PARSING).program.body[0];
-            else node.init = parseSync(`(${changes[node.id.name]})`, PARSING).program.body[0].expression;
-        },
+    const put = (name, node, key) => {
+        if (!missing.delete(name)) return;
+        const code = changes[name] ?? `{ ${throws(name)} }`;
+        const [first] = parseSync(key === "init" ? `(${code})` : `function changed() ${code}`, PARSING).program.body;
+        node[key] = key === "init" ? first.expression : first.body;
+    };
+    t.traverseFast(ast, (node) => {
+        if (t.isFunctionDeclaration(node)) put(node.id.name, node, "body");
+        else if (t.isVariableDeclarator(node)) put(node.id.name, node, "init");
+        const [name, body] = t.isClassDeclaration(node) ? [node.id.name, node.body.body] : t.isVariableDeclarator(node) && t.isClassExpression(node.init) ? [node.id.name, node.init.body.body] : ["", []];
+        for (const method of body) if (t.isClassMethod(method, { kind: "method" })) put(`${name}.${method.key.name}`, method, "body");
     });
-    if (missing.size) throw new Error(`three.js has changed: update CHANGES in trim.mjs, which finds no ${[...missing]} in ${path}`);
+    if (missing.size) throw new Error(`a library has changed: update CHANGES in trim.mjs, which finds no ${[...missing]} in ${path}`);
     return generate(ast);
 }
 
-/** Parts of files of three.js that never run. */
-const CHANGES = {
-    "extras/PMREMGenerator.js": { _getBlurMaterial: `{ ${throws("a blurred environment")} }` },
-    "renderers/webgl/WebGLTextures.js": { uploadCubeTexture: `{ ${throws("a cube of pictures")} }` },
-    // three.js says so when it finds no colour of a name
-    "math/Color.js": { _colorKeywords: "{}" },
-};
-
 /** three.js's ShaderLib without the shaders in OFF_SHADERS. */
 function shaderLibSource() {
-    const ast = parseSync(readThree("renderers/shaders/ShaderLib.js"), PARSING);
+    const ast = parseSync(readLibrary("three/src/renderers/shaders/ShaderLib.js"), PARSING);
     traverse(ast, {
         VariableDeclarator({ node }) {
             if (node.id.name === "ShaderLib") node.init.properties = node.init.properties.filter(({ key }) => !OFF_SHADERS.includes(key.name));
@@ -379,7 +387,7 @@ export function ownScripts(folder) {
  */
 export function checkSources(files) {
     // `anisotropy` is a texture's too; a material's needs a MeshPhysicalMaterial
-    const words = [...OFF_PROPERTIES.filter((name) => name !== "anisotropy"), "MeshPhysicalMaterial", "logarithmicDepthBuffer", "reversedDepthBuffer", "clippingPlanes", "FogExp2", "SpotLight", "RectAreaLight", "SunLight", "LightProbe", "BasicShadowMap", "VSMShadowMap", "Data3DTexture", ...OFF_TONES, ...OFF.keys()];
+    const words = [...OFF_PROPERTIES.filter((name) => name !== "anisotropy"), "MeshPhysicalMaterial", "logarithmicDepthBuffer", "reversedDepthBuffer", "clippingPlanes", "envMap", "setMorphAt", "FogExp2", "SpotLight", "RectAreaLight", "SunLight", "LightProbe", "BasicShadowMap", "VSMShadowMap", "Data3DTexture", ...OFF_TONES, ...OFF.keys()];
     const word = new RegExp(`\\b(?:${words.join("|")})\\b`);
     for (const [path, text] of Object.entries(files)) {
         const [found] = text.match(word) ?? [];
@@ -398,18 +406,19 @@ export function trimPlugin(folder) {
                 checkSources(files);
                 const { ShaderChunk } = await import("three/src/renderers/shaders/ShaderChunk.js");
                 const shaderLib = shaderLibSource();
-                const others = [shaderLib, readThree("extras/PMREMGenerator.js"), readThree("renderers/webgl/WebGLProgram.js"), readFileSync(postprocessingFile, "utf8"), ...Object.values(files)].join("\n");
-                const chunks = `export const ShaderChunk = ${JSON.stringify(trimChunks(ShaderChunk, others), null, 1)};`;
-                const changed = Object.entries(CHANGES).map(([path, changes]) => [path, changedSource(path, changes)]);
-                sources = { ...STAND_INS, ...Object.fromEntries(changed), "renderers/shaders/ShaderLib.js": shaderLib, "renderers/shaders/ShaderChunk.js": chunks };
+                const others = [shaderLib, ...["three/src/extras/PMREMGenerator.js", "three/src/renderers/webgl/WebGLProgram.js", "postprocessing/build/index.js"].map(readLibrary), ...Object.values(files)].join("\n");
+                sources = {
+                    ...STAND_INS,
+                    ...Object.fromEntries(Object.keys(CHANGES).map((path) => [path, changedSource(path)])),
+                    "three/src/renderers/shaders/ShaderLib.js": shaderLib,
+                    "three/src/renderers/shaders/ShaderChunk.js": `export const ShaderChunk = ${JSON.stringify(trimChunks(ShaderChunk, others), null, 1)};`,
+                };
             });
             b.onResolve({ filter: /^three$/ }, () => ({ path: threeFile, sideEffects: false }));
-            b.onLoad({ filter: /[\\/]three[\\/]src[\\/].*\.js$/ }, ({ path }) => {
-                const contents = sources[path.replaceAll("\\", "/").split("/three/src/")[1]];
+            b.onLoad({ filter: /[\\/]node_modules[\\/](?:three|three-mesh-bvh|postprocessing)[\\/].*\.js$/ }, ({ path }) => {
+                const contents = sources[packagePath(path)];
                 return contents && { contents, resolveDir: dirname(path) };
             });
-            b.onLoad({ filter: /[\\/]postprocessing[\\/]build[\\/]index\.js$/ }, () => ({ contents: postprocessingSource() }));
-            b.onLoad({ filter: /[\\/]three-mesh-bvh[\\/]src[\\/]utils[\\/]ExtensionUtilities\.js$/ }, ({ path }) => ({ contents: RAYCAST, resolveDir: dirname(path) }));
         },
     };
 }
@@ -438,23 +447,6 @@ function trimShaders(ast) {
     });
 }
 
-/** The literal that `node` is, as { value }, or null for anything else. */
-function literalOf(node) {
-    if (t.isIdentifier(node, { name: "undefined" })) return { value: undefined };
-    if (t.isNullLiteral(node)) return { value: null };
-    if (t.isBooleanLiteral(node) || t.isNumericLiteral(node)) return { value: node.value };
-    return null;
-}
-
-const COMPARE = {
-    "===": (a, b) => a === b,
-    "!==": (a, b) => a !== b,
-    ">": (a, b) => a > b,
-    "<": (a, b) => a < b,
-    ">=": (a, b) => a >= b,
-    "<=": (a, b) => a <= b,
-};
-
 /** Whether leaving out `node` leaves out nothing that happens. */
 function isIdle(node) {
     if (t.isMemberExpression(node)) return !node.computed && isIdle(node.object);
@@ -463,110 +455,8 @@ function isIdle(node) {
     return t.isIdentifier(node) || t.isLiteral(node) || t.isThisExpression(node);
 }
 
-/** Whether a `var` in `node` could be the only place that declares a name used elsewhere. */
-function hasVar(node) {
-    let has = false;
-    if (node) t.traverseFast(node, (inner) => void (has ||= t.isVariableDeclaration(inner, { kind: "var" })));
-    return has;
-}
-
-/**
- * Goes through `node` from the inside out. `change(node, parent, key)` returns what takes the place of a node, null to take it
- * out of its list, or undefined to leave it.
- */
-function rewrite(node, change, parent = null, key = "") {
-    for (const name of t.VISITOR_KEYS[node.type]) {
-        const child = node[name];
-        if (Array.isArray(child)) {
-            let isShorter = false;
-            for (let i = 0; i < child.length; i++) {
-                if (!child[i]) continue;
-                const changed = rewrite(child[i], change, node, name);
-                if (changed === null) isShorter = true;
-                child[i] = changed ?? GONE;
-            }
-            // in place: `body` is asked for by others
-            if (isShorter) child.splice(0, child.length, ...child.filter((each) => each !== GONE));
-        } else if (child) node[name] = rewrite(child, change, node, name) ?? (name === "alternate" ? null : t.emptyStatement());
-    }
-    const changed = change(node, parent, key);
-    if (changed) t.inheritLeadingComments(changed, node);
-    return changed === undefined ? node : changed;
-}
-const GONE = {};
-
-/** What is left of `node`, or undefined for all of it, once the literals in it have been compared and asked. */
-function folded(node) {
-    if (t.isUnaryExpression(node, { operator: "!" })) {
-        const literal = literalOf(node.argument);
-        return literal ? t.booleanLiteral(!literal.value) : undefined;
-    }
-    if (t.isBinaryExpression(node) && COMPARE[node.operator]) {
-        const [left, right] = [literalOf(node.left), literalOf(node.right)];
-        return left && right ? t.booleanLiteral(COMPARE[node.operator](left.value, right.value)) : undefined;
-    }
-    if (t.isLogicalExpression(node) && node.operator !== "??") {
-        const left = literalOf(node.left);
-        if (left) return !!left.value === (node.operator === "||") ? node.left : node.right;
-    }
-    if (t.isConditionalExpression(node) || t.isIfStatement(node)) {
-        node.test = condition(node.test);
-        const test = literalOf(node.test);
-        if (!test || (t.isIfStatement(node) && hasVar(node))) return undefined;
-        return (test.value ? node.consequent : node.alternate) ?? null;
-    }
-    return undefined;
-}
-
-/** The condition `node` where only yes or no counts: there a literal on the right decides too. */
-function condition(node) {
-    if (!t.isLogicalExpression(node) || node.operator === "??") return node;
-    node.left = condition(node.left);
-    node.right = condition(node.right);
-    const whole = folded(node);
-    if (whole) return whole;
-    const right = literalOf(node.right);
-    if (!right) return node;
-    const isOr = node.operator === "||";
-    if (!!right.value !== isOr) return node.left;
-    return isIdle(node.left) ? t.booleanLiteral(isOr) : node;
-}
-
-const yesNoOrNumber = (value) => (typeof value === "number" ? t.numericLiteral(value) : value === undefined ? t.identifier("undefined") : t.booleanLiteral(value));
-
-/** Puts the literals that variables of the libraries always hold in their places. Returns whether there were any. */
-function spreadLiterals(ast) {
-    let isChanged = false;
-    const files = new Map(statementsByFile(ast).map(({ node, file }) => [node, file]));
-    traverse(ast, {
-        Statement(path) {
-            if (files.has(path.node) && !isLibrary(files.get(path.node))) path.skip();
-        },
-        VariableDeclaration({ node, scope }) {
-            for (const { id, init } of node.declarations) {
-                const binding = init && t.isIdentifier(id) && (t.isBooleanLiteral(init) || t.isIdentifier(init, { name: "undefined" })) ? scope.getBinding(id.name) : null;
-                if (!binding?.constant) continue;
-                for (const { container, key, parent } of binding.referencePaths) {
-                    if (container[key]?.name !== id.name) continue;
-                    if (parent.shorthand) parent.shorthand = false;
-                    container[key] = t.cloneNode(init);
-                    isChanged = true;
-                }
-            }
-        },
-    });
-    return isChanged;
-}
-
-/** All kinds of things that three.js can tell apart by a property such as `isSprite`. */
-function threeFlags() {
-    const flags = new Set();
-    for (const file of readdirSync(dirname(threeFile), { recursive: true })) {
-        if (!file.endsWith(".js")) continue;
-        for (const [, flag] of readFileSync(join(dirname(threeFile), file), "utf8").matchAll(/\.(is[A-Z]\w*) = true/g)) flags.add(flag);
-    }
-    return flags;
-}
+/** The properties by which three.js tells its classes apart, such as `isSprite`. */
+const FLAGS = new Set(Object.keys(THREE).map((name) => "is" + name));
 
 /** The statements of the bundle, with the file each comes from: esbuild names it in a comment before the first. */
 function statementsByFile(ast) {
@@ -580,128 +470,48 @@ function statementsByFile(ast) {
 
 const isLibrary = (file) => /node_modules\/(?:three|postprocessing|three-mesh-bvh)\/(?!.*node_modules)/.test(file);
 
-/** What the renderer asks its own variables, and the answer. */
-const SETTLED = [
-    [/^material\d*$/, OFF_PROPERTIES, false],
-    [/^parameters\d*$/, [...OFF_PROPERTIES, ...OFF_PARAMETERS, ...OFF_MAPS], false],
-    [/^parameters\d*$/, NONE_OF, 0],
-    [/^xr$/, ["enabled", "isPresenting"], false],
-    // nothing is smoothed by drawing it several times (see addPostprocessing in board/post.js)
-    [/^renderTarget\d*$/, ["samples"], 0],
-    [/^transmissiveObjects$/, ["length"], 0],
-];
-
-/** Answers what the renderer asks about the features in OFF_PROPERTIES and the like. */
-function dropFeatures(ast) {
-    const isReset = (node) => t.isCallExpression(node.expression) && node.expression.callee.object?.name === "array" && node.expression.arguments.length === 1 && literalOf(node.expression.arguments[0]);
-    for (const { node: statement, file } of statementsByFile(ast)) {
-        if (!file.includes("/three/src/renderers/")) continue;
-        rewrite(statement, (node, parent, key) => {
-            if (t.isMemberExpression(node) && !node.computed && t.isIdentifier(node.object) && !isTarget(parent, key)) {
-                const settled = SETTLED.find(([name, properties]) => name.test(node.object.name) && properties.includes(node.property.name));
-                if (settled) return yesNoOrNumber(settled[2]);
-                // a point light throws by itself when it should cast shadows (see STAND_INS)
-                if (node.property.name === "isPointLight" && file.endsWith("/WebGLShadowMap.js")) return yesNoOrNumber(false);
-            }
-            // nothing is cut off by a plane
-            if (t.isBinaryExpression(node) && t.isIdentifier(node.left, { name: "_clippingEnabled" })) return yesNoOrNumber(false);
-            if (t.isBinaryExpression(node) && t.isIdentifier(node.left, { name: "_outputBufferType" })) return yesNoOrNumber(node.operator === "===");
-            if (t.isVariableDeclarator(node) && /^parameters\d*$/.test(node.id.name) && t.isObjectExpression(node.init)) {
-                const off = SETTLED.flatMap(([name, properties]) => (name.test(node.id.name) ? properties : []));
-                node.init.properties = node.init.properties.filter((property) => !off.includes(property.key?.name));
-            }
-            // a program's key need not hold what is the same for all of them
-            if (t.isExpressionStatement(node) && isReset(node)) return null;
-            // the lines of a shader's beginning: those left out are empty
-            if (t.isArrayExpression(node)) node.elements = node.elements.filter((element) => !t.isStringLiteral(element, { value: "" }));
-            return folded(node);
-        });
-    }
-}
-
-/** Drops the uniforms of three.js's own materials that no shader has any more, and what fills them. */
-function dropUniforms(ast) {
-    let shaders = "";
-    t.traverseFast(ast, (node) => {
-        if (t.isStringLiteral(node)) shaders += node.value + "\n";
-        else if (t.isTemplateElement(node)) shaders += node.value.cooked + "\n";
-    });
-    const words = new Set(shaders.match(/\w+/g));
-    const isUniform = (node) => t.isObjectProperty(node) && !node.computed && t.isIdentifier(node.key) && t.isObjectExpression(node.value) && node.value.properties.some(({ key }) => key?.name === "value");
-    const lists = [];
-    const gone = new Set();
-    const statements = statementsByFile(ast);
-    for (const { node, file } of statements) {
-        if (!/\/shaders\/(?:UniformsLib|ShaderLib)\.js$/.test(file)) continue;
-        t.traverseFast(node, (inner) => {
-            if (!t.isObjectExpression(inner) || !inner.properties.some(isUniform)) return;
-            lists.push(inner);
-            for (const property of inner.properties) if (isUniform(property) && !words.has(property.key.name)) gone.add(property.key.name);
-        });
-    }
-    /** The uniform that a statement fills: uniforms.spotLights.value = ... */
-    const filled = (node) => {
-        const { expression } = node;
-        const target = t.isAssignmentExpression(expression) ? expression.left : null;
-        const uniform = t.isMemberExpression(target) && target.property.name === "value" ? target.object : null;
-        return t.isMemberExpression(uniform) && uniform.object.name === "uniforms" && !uniform.computed ? uniform.property.name : null;
-    };
-    const three = statements.filter(({ file }) => file.includes("/three/src/"));
-    /** How often each is named elsewhere: those stay. */
-    const uses = {};
-    for (const { node: statement } of three) {
-        rewrite(statement, (node) => {
-            if (t.isMemberExpression(node) && !node.computed && /uniforms$/i.test(node.object.name ?? node.object.property?.name)) uses[node.property.name] = (uses[node.property.name] ?? 0) + 1;
-            else if (t.isExpressionStatement(node) && filled(node)) uses[filled(node)]--;
-        });
-    }
-    for (const name of gone) if (uses[name]) gone.delete(name);
-    for (const { node: statement } of three) rewrite(statement, (node) => (t.isExpressionStatement(node) && gone.has(filled(node)) ? null : undefined));
-    for (const list of lists) list.properties = list.properties.filter((property) => !(isUniform(property) && gone.has(property.key.name)));
-}
-
 /** Whether what `parent` has as `key` is written to, deleted or called, not read. */
 const isTarget = (parent, key) => (t.isAssignmentExpression(parent) && key === "left") || t.isUpdateExpression(parent) || t.isUnaryExpression(parent, { operator: "delete" }) || (t.isCallExpression(parent) && key === "callee") || (t.isMemberExpression(parent) && key === "object");
 
-/** Answers "is this a ...?" where nothing in the bundle makes one, and "is it set to ...?" where nothing sets it to that. Returns whether there were any. */
-function dropIdleQuestions(ast, flags) {
-    const made = new Set();
-    /** three.js's constants that are more than compared with. */
-    const [constants, used] = [new Set(), new Set()];
+/** Calls `visit(node, parent, key)` for every node in `node`, and puts what it returns, if anything, in the node's place. */
+function rewrite(node, visit) {
+    for (const key of t.VISITOR_KEYS[node.type]) {
+        const isList = Array.isArray(node[key]);
+        const nodes = isList ? node[key] : [node[key]];
+        for (const [i, child] of nodes.entries()) {
+            if (!child) continue;
+            rewrite(child, visit);
+            const changed = visit(child, node, key);
+            if (changed && isList) nodes[i] = changed;
+            else if (changed) node[key] = changed;
+        }
+    }
+}
+
+/**
+ * Answers "is this a ...?" where nothing in the bundle makes one, and "is it set to ...?" where nothing sets it to that. The
+ * minifier then drops what hangs on the answer.
+ */
+function dropIdleQuestions(ast) {
+    /** The names of all properties that something sets, and of three.js's constants that are more than compared with. */
+    const [made, used] = [new Set(), new Set()];
+    const constants = new Set();
     for (const { node, file } of statementsByFile(ast)) if (file.endsWith("/three/src/constants.js") && t.isVariableDeclaration(node)) for (const { id } of node.declarations) constants.add(id.name);
-    const see = (node, parent, key) => {
+    rewrite(ast.program, (node, parent, key) => {
         if (t.isAssignmentExpression(node) && t.isMemberExpression(node.left)) made.add(node.left.property.name);
         else if (t.isObjectMember(node) || t.isClassMethod(node) || t.isClassProperty(node)) made.add(node.key.name);
         else if (t.isStringLiteral(node)) made.add(node.value);
         else if (t.isIdentifier(node) && constants.has(node.name)) {
             const isCompared = (t.isBinaryExpression(parent) && /^[!=]==?$/.test(parent.operator)) || (t.isSwitchCase(parent) && key === "test") || (t.isObjectProperty(parent) && parent.computed && key === "key");
-            const isElse = (t.isVariableDeclarator(parent) && key === "id") || (!parent.computed && (key === "property" || key === "key"));
-            if (!isCompared && !isElse) used.add(node.name);
+            const isName = (t.isVariableDeclarator(parent) && key === "id") || (!parent.computed && (key === "property" || key === "key"));
+            if (!isCompared && !isName) used.add(node.name);
         }
-    };
-    rewrite(ast.program, see);
-    const isUnset = (node) => t.isIdentifier(node) && constants.has(node.name) && !used.has(node.name);
-    let isChanged = false;
-    const answer = (value) => {
-        isChanged = true;
-        return yesNoOrNumber(value);
-    };
-    rewrite(ast.program, (node, parent, key) => {
-        if (t.isMemberExpression(node) && !node.computed && flags.has(node.property.name) && (!made.has(node.property.name) || OFF_FLAGS.includes(node.property.name)) && !isTarget(parent, key)) return answer(undefined);
-        if (t.isBinaryExpression(node) && COMPARE[node.operator] && (isUnset(node.right) ? isIdle(node.left) : isUnset(node.left) && isIdle(node.right))) return answer(node.operator === "!==");
-        if (t.isObjectProperty(node) && node.computed && isUnset(node.key)) return null;
-        if (t.isSwitchStatement(node)) {
-            node.cases = node.cases.filter(({ test, consequent }, i) => {
-                const before = node.cases[i - 1]?.consequent.at(-1);
-                const isOwn = !consequent.length || i === 0 || t.isBreakStatement(before) || t.isReturnStatement(before) || t.isThrowStatement(before);
-                return !(isUnset(test) && isOwn);
-            });
-        }
-        const left = folded(node);
-        if (left !== undefined) isChanged = true;
-        return left;
     });
-    return isChanged;
+    const isUnset = (node) => t.isIdentifier(node) && constants.has(node.name) && !used.has(node.name);
+    rewrite(ast.program, (node, parent, key) => {
+        if (t.isMemberExpression(node) && !node.computed && FLAGS.has(node.property.name) && !made.has(node.property.name) && !isTarget(parent, key)) return t.identifier("undefined");
+        if (t.isBinaryExpression(node) && /^[!=]==$/.test(node.operator) && (isUnset(node.right) ? isIdle(node.left) : isUnset(node.left) && isIdle(node.right))) return t.booleanLiteral(node.operator === "!==");
+    });
 }
 
 /** What JavaScript and the browser call by themselves. */
@@ -711,7 +521,7 @@ const isFunction = (node) => t.isFunctionExpression(node) || t.isArrowFunctionEx
 
 /**
  * Drops the functions, classes and methods of the libraries that nothing uses, going by their names: whatever has the name of
- * something that is used stays. `names` are those that count as used from outside the bundle. Returns whether there were any.
+ * something that is used stays. `names` are those that count as used from outside the bundle.
  */
 function dropUnused(ast, names) {
     /** What can go, each with what it names: { name, isBinding, parent, used, bindings, list, node }. */
@@ -739,7 +549,7 @@ function dropUnused(ast, names) {
             if (t.isMemberExpression(left.object) && left.object.property.name === "prototype" && t.isIdentifier(left.object.object)) {
                 // _Vector3.prototype.isVector3 = true
                 if (isIdle(right)) return add(left.object.object.name, true);
-                // OrientedBox.prototype.update = /* @__PURE__ */ (function () { return function () {}; })()
+                // PropertyBinding.prototype.BindingType = {}
                 return add(left.property.name, false);
             }
         }
@@ -759,7 +569,7 @@ function dropUnused(ast, names) {
                 for (const each of child) if (each) walk(each, unitOf(each, child, isLibrary, unit) ?? unit, isLibrary);
             } else if (!isName || t.isStringLiteral(child)) walk(child, unit, isLibrary);
             // a method is no use of its own name
-            else if (!t.isClassMethod(node) && !(unit.node?.expression?.left === node && !unit.isBinding)) unit.used.add(child.name);
+            else if (!t.isClassMethod(node) && (unit.isBinding || unit.node?.expression?.left !== node)) unit.used.add(child.name);
         }
     };
     for (const { node, file } of statementsByFile(ast)) walk(node, unitOf(node, body, isLibrary(file), null) ?? everything, isLibrary(file));
@@ -781,7 +591,6 @@ function dropUnused(ast, names) {
         for (const [i, node] of list.entries()) if (nodes.has(node) && node.leadingComments && list[i + 1]) (list[i + 1].leadingComments ??= []).unshift(...node.leadingComments);
         list.splice(0, list.length, ...list.filter((node) => !nodes.has(node)));
     }
-    return gone.length > 0;
 }
 
 /** The words in the scripts that measure and film the widget: they use the board's three.js from outside. */
@@ -799,15 +608,8 @@ export function toolNames(folder) {
  */
 export function trimBundle(code, names) {
     const ast = parseSync(code, { ...PARSING, sourceType: "script" });
-    const flags = new Set([...threeFlags(), ...OFF_FLAGS]);
-    dropFeatures(ast);
-    for (let isChanged = true; isChanged; ) {
-        traverse.cache.clear();
-        isChanged = dropIdleQuestions(ast, flags);
-        if (spreadLiterals(ast)) isChanged = true;
-        if (dropUnused(ast, [...names, ...CALLED_FROM_OUTSIDE])) isChanged = true;
-    }
-    dropUniforms(ast);
+    dropIdleQuestions(ast);
+    dropUnused(ast, [...names, ...CALLED_FROM_OUTSIDE]);
     trimShaders(ast);
     return generate(ast);
 }
