@@ -2,8 +2,7 @@
 // Plain functions of the current state: the components call them after watch().
 import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, SIDE_DRAGON, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
-import { sendingTrouble } from "../ui/outbox.js";
-import { resultText, seatOf } from "../ui/room.js";
+import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
 import { asksForWounds } from "../ui/turn-plays.js";
 import { picks, pickableHexes, targetsNow, turnState, whyNot } from "../ui/turn.js";
@@ -30,22 +29,29 @@ export function statusOf(g) {
 
 /** What an undealt game waits for. The deal takes a message from each player, which can take a while. */
 function waitingForDeal(g, slot) {
-    if (g.join && g.creator === me) return nameOf(g.join.sender) + " has joined. The cards are being dealt.";
-    if (g.joins.some((join) => join.sender === me)) return "You have joined. Waiting for " + nameOf(g.creator) + "'s device to deal the cards.";
-    return slot === -1 ? "This game needs a second player." : "Waiting for the other player to join.";
+    const { join, start } = g.errands;
+    if (g.join && g.creator === me) {
+        if (start?.state === "failed") return "The cards couldn't be dealt. Check your connection and try again.";
+        return nameOf(g.join.sender) + " has joined. " + (start?.trouble === "retrying" ? "The cards haven't been dealt yet. Trying again." : "The cards are being dealt.");
+    }
+    if (hasJoined(g)) return "You have joined. Waiting for " + nameOf(g.creator) + "'s device to deal the cards.";
+    if (join?.state === "failed" && canJoin(g)) return "You haven't joined this game yet. Check your connection and try again.";
+    if (join?.isRunning) return join.trouble === "retrying" ? "You haven't joined yet. Trying again." : "Joining the game...";
+    if (canJoin(g)) return slot === -1 ? "This game needs a second player." : nameOf(g.creator) + " is waiting for you to join.";
+    if (slot === -1 && g.join) return nameOf(g.join.sender) + " has joined. Waiting for the cards to be dealt.";
+    const other = g.players[1 - slot];
+    return "Waiting for " + (other ? nameOf(other) : "another player") + " to join.";
 }
 
-/** What the player should know about a move that is slow to reach the room, or "" when all is well. */
+/** What the player should know about a resignation on its way to the room, or a move that is slow to reach it, or "" when all is well. */
 export function sendingNote(g) {
-    switch (sendingTrouble(g)) {
-        case "failed":
-            return "Your last move hasn't been sent yet. Trying again.";
-        case "slow":
-            return "Your last move is still being sent.";
-        default:
-            return "";
-    }
+    if (isResigning(g)) return g.errands.resign.trouble === "retrying" ? "Your resignation hasn't been sent yet. Trying again." : "Sending your resignation...";
+    const moves = g.outbox.map((move) => move.errand.trouble);
+    if (moves.includes("retrying")) return "Your last move hasn't been sent yet. Trying again.";
+    return moves.includes("slow") ? "Your last move is still being sent." : "";
 }
+/** Whether the player's resignation is on its way to the room. A practice game sends nothing. */
+const isResigning = (g) => !!g.errands?.resign?.isRunning;
 
 /**
  * The prompt above the player's buttons: an optional title for something that needs an
@@ -53,6 +59,8 @@ export function sendingNote(g) {
  * status is left out.
  */
 export function promptOf(g) {
+    // until the room has it the game goes on, but the player is done with it
+    if (isResigning(g)) return { title: "", text: sendingNote(g) };
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
     const title = kind === "warn" ? status : "";

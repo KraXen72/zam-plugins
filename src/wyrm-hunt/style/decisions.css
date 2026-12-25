@@ -341,8 +341,8 @@ button.lrow.pick[aria-pressed="true"] {
     gap: 12px;
     animation: slip-in 0.5s var(--ease-paper) 0.6s both;
 }
-/* nothing else of the game screen takes taps while the result shows */
-.game:has(.ending) > :not(.ending, .topbar, .sheet-backdrop) {
+/* nothing else of the game screen takes taps while the result shows. The rail only says what went wrong, such as a rematch that could not be posted */
+.game:has(.ending) > :not(.ending, .topbar, .sheet-backdrop, .rail.warned) {
     visibility: hidden;
 }
 

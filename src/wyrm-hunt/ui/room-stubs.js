@@ -8,5 +8,5 @@ window.parent = window;
 vi.stubGlobal("document", { getElementById: () => null });
 vi.stubGlobal("location", { search: "" });
 
-vi.mock("./sync.js", () => ({ loadRoom: () => Promise.resolve() }));
+vi.mock("./sync.js", () => ({ reloadRoom: () => Promise.resolve() }));
 vi.mock("./members.js", () => ({ nameOf: (userId) => userId }));

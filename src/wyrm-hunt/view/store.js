@@ -9,7 +9,9 @@
 import { createSignal } from "solid-js";
 import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
+import { nameOf } from "../ui/members.js";
 import { isOpen, opened } from "../ui/open-game.js";
+import { games, me } from "../ui/state.js";
 
 const [tick, setTick] = createSignal(0);
 
@@ -32,7 +34,7 @@ export const sentence = () => opened()?.sentence.get() ?? null;
  * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
  * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
  * can't be played, goes as soon as the player is asked something else; `isNews`, such as a move that could not
- * be sent, stays its time.
+ * be sent, stays its time. Returns what endSentence takes to end it sooner.
  */
 export function say(text, isNews = false) {
     // a new object each time, so a repeated sentence plays its entrance again
@@ -40,6 +42,7 @@ export function say(text, isNews = false) {
     opened()?.sentence.set(said);
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
     setTimeout(() => endSentence(said), 8000);
+    return said;
 }
 
 /** Clears `said`, unless a newer sentence has replaced it. */
@@ -53,10 +56,18 @@ export function endAnswer() {
     if (said && !said.isNews) endSentence(said);
 }
 
-/** Says what went wrong in game `gid`: over the game while it is open, else in the lobby. */
+/**
+ * Says what went wrong in game `gid`: in its rail while it is open, else in the lobby, which says which game it is about.
+ * Returns a function that takes the news back.
+ */
 export function reportFailure(gid, text) {
-    if (isOpen(gid)) say(text, true);
-    else showLobbyNote(text, true);
+    if (isOpen(gid)) {
+        const said = say(text, true);
+        return () => endSentence(said);
+    }
+    const other = games.get(gid)?.players.find((player) => player && player !== me);
+    const note = showLobbyNote(other ? `Game with ${nameOf(other)}: ${text}` : text, true);
+    return () => endLobbyNote(note);
 }
 
 /* ---- the lobby ------------------------------------------------------------------------------ */
@@ -64,9 +75,13 @@ export function reportFailure(gid, text) {
 const [lobbyNote, setLobbyNote] = createSignal(null);
 export { lobbyNote };
 
-/** A line under the lobby's buttons, e.g. "Game deleted."; an empty text hides it. */
+/** A line under the lobby's buttons, e.g. "Game deleted."; an empty text hides it. Returns what endLobbyNote takes to hide it. */
 export function showLobbyNote(text, isError) {
-    setLobbyNote(text ? { text, isError: !!isError } : null);
+    return setLobbyNote(text ? { text, isError: !!isError } : null);
+}
+/** Hides `note`, unless a newer line has replaced it. */
+export function endLobbyNote(note) {
+    if (lobbyNote() === note) setLobbyNote(null);
 }
 
 // until the room's games have been read, an empty list says it is searching

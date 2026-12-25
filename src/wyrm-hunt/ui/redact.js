@@ -5,8 +5,8 @@ import { storeGet, storeSet } from "./dom.js";
 import { addMention } from "./host.js";
 import { refreshView, say, showLobbyNote } from "../view/store.js";
 import { nameOf } from "./members.js";
-import { sendGameEvent } from "./moves.js";
-import { mergeRematches, seatOf } from "./room.js";
+import { dropErrands, mergeRematches, seatOf } from "./room.js";
+import { sendGameEvent } from "./room-errand.js";
 import { awaited, isOpen, opened } from "./open-game.js";
 import { closeDeleted } from "./screens.js";
 import {
@@ -33,7 +33,9 @@ export function dropGame(gid) {
     deleted.add(gid);
     const g = games.get(gid);
     games.delete(gid);
-    if (g && g.rematchOf) mergeRematches(g.rematchOf);
+    if (!g) return;
+    dropErrands(g);
+    if (g.rematchOf) mergeRematches(g.rematchOf);
 }
 export function cardKey(gid) {
     return "wyrmhunt.card." + me + "." + gid;

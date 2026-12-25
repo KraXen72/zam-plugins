@@ -11,7 +11,7 @@ import {
     applyAct,
 } from "../rules.js";
 import { ZamGames } from "../zam-games.js";
-import { compareWithRoom, playEarly } from "./early.js";
+import { compareWithRoom, playEarly, takeBack } from "./early.js";
 import { nameOf } from "./members.js";
 import { isOpen } from "./open-game.js";
 import {
@@ -26,7 +26,7 @@ import {
     seenEvents,
     SIDE_NAME,
 } from "./state.js";
-import { loadRoom } from "./sync.js";
+import { reloadRoom } from "./sync.js";
 
 export function recordEvent(gid, id, sender, kind) {
     if (!id) return;
@@ -126,6 +126,11 @@ function applyMove(g, { n, sender, act, ts, live }) {
 export function playOwnMove(g, act) {
     return playEarly(g, { sender: me, act, live: false }, applyMove);
 }
+/** Takes back the player's move `n`, which the room never got. What the room has said since, such as a resignation, stands. */
+export function takeBackMove(g, n) {
+    takeBack(g, n);
+    settle(g);
+}
 /**
  * Takes a move that the other player's device sent straight to this one. Returns whether the
  * board has changed.
@@ -194,15 +199,40 @@ function settle(g) {
     }
     // which of two rematches counts depends on which of them has been played
     if (g.rematchOf) mergeRematches(g.rematchOf);
+    endErrands(g);
+}
+/** Ends the player's messages about the game that need no sending any more: the room has them, or they come too late. */
+function endErrands(g) {
+    const { join, start, resign } = g.errands;
+    if (hasJoined(g)) join?.arrived();
+    else if (g.state || g.cancelled) join?.drop();
+    if (g.creatorSeed) start?.arrived();
+    else if (g.cancelled) start?.drop();
+    if (g.resigns.some((r) => r.sender === me)) resign?.arrived();
+    else if (isDone(g)) resign?.drop();
+}
+/** Ends all of the player's messages about the game, which was deleted. */
+export function dropErrands(g) {
+    const { join, start, resign } = g.errands;
+    for (const errand of [join, start, resign]) errand?.drop();
+    for (const move of g.outbox) move.errand.drop();
+}
+/** Whether the room has this player's join of the game. */
+export function hasJoined(g) {
+    return g.joins.some((join) => join.sender === me);
+}
+/** Whether this player may take the seat that is free, or the one that was kept for them. */
+export function canJoin(g) {
+    return !g.state && !g.cancelled && g.creator !== me && !hasJoined(g) && (seatOf(g, me) !== -1 || g.players.includes(null));
 }
 /** Whether this player joined the game, but the creator accepted somebody else. */
 export function lostSeat(g) {
-    return !!g.state && seatOf(g, me) === -1 && g.joins.some((j) => j.sender === me);
+    return !!g.state && seatOf(g, me) === -1 && hasJoined(g);
 }
 let reloadTimer = 0;
 function reloadSoon() {
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => loadRoom().catch(() => {}), 1500);
+    reloadTimer = setTimeout(reloadRoom, 1500);
 }
 /** Takes one room event into the games map. Returns the game it changed. */
 export function ingest(ev, live) {
@@ -251,6 +281,7 @@ export function ingest(ev, live) {
             buffer: new Map(),
             early: [],
             outbox: [],
+            errands: {},
             direct: new Map(),
             wasCorrected: false,
             resigns: [],
@@ -322,7 +353,10 @@ export function ingest(ev, live) {
         if (move.n <= g.n) {
             const outcome = compareWithRoom(g, move);
             if (outcome === null) return null;
-            if (outcome === "recorded") return g;
+            if (outcome === "recorded") {
+                endErrands(g);
+                return g;
+            }
             g.wasCorrected = true;
         }
         const before = g.n;
@@ -395,8 +429,7 @@ export function gameStatus(g) {
             done: true,
         };
     if (!g.state) {
-        if (slot === -1 && g.creator !== me && g.players.indexOf(null) !== -1)
-            return { text: "Join", go: true, done: false };
+        if (canJoin(g)) return { text: "Join", go: true, done: false };
         return { text: "Waiting for a player", go: false, done: false };
     }
     const actor = actorOf(g.state);

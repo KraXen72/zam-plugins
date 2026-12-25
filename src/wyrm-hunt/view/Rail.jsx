@@ -1,12 +1,13 @@
 // The rail beside the board (board/areas.js): the one place that tells the player what they can do now, why
 // something is refused, and that holds the buttons and the hits of an attack. It never covers a hex. The turn
 // machine says what is allowed (whyNot in ui/turn.js); a button that does nothing now is greyed and says why.
-import { createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createEffect, createMemo, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
+import { revealDue } from "../ui/moves.js";
 import { opened } from "../ui/open-game.js";
-import { isDone, seatOf } from "../ui/room.js";
+import { canJoin, isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
@@ -24,7 +25,9 @@ function railModel() {
     const sel = picks();
     const finished = isDone(g);
     const m = { state, st, sel, slot };
-    m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
+    m.join = canJoin(g);
+    // the message that deals the cards did not reach the room
+    m.deal = !st && !finished && g.errands.start?.state === "failed";
     // while the result shows, it has these buttons
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
     m.placing = state === "placing" || state === "placed";
@@ -39,7 +42,7 @@ function railModel() {
     if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
     m.isWarned = !!sentence();
     // while the other side plays, the prompt only says so
-    m.asks = m.isWarned || m.join || m.rematch || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
+    m.asks = m.isWarned || m.join || m.deal || m.rematch || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
     return m;
 }
 
@@ -165,6 +168,13 @@ export function Rail(props) {
                     <JoinButton />
                 </div>
             </Show>
+            <Show when={model().deal}>
+                <div class="buttons">
+                    <button type="button" class="btn primary" onClick={revealDue}>
+                        Deal the cards
+                    </button>
+                </div>
+            </Show>
             <Show when={model().rematch}>
                 <div class="buttons">
                     <PlayAgain />
@@ -239,35 +249,29 @@ function RedrawButton() {
     );
 }
 
-/** Takes the open seat. It says so until the room has the message, which can take a while. */
+/** Whether the player's message `name` about the open game (see room-errand.js) is on its way to the room. */
+function isOnItsWay(name) {
+    watch();
+    return !!curGame()?.errands?.[name]?.isRunning;
+}
+
+/** Takes the player's seat. It says so until the room has the message, which can take a while. */
 function JoinButton() {
-    const [joining, setJoining] = createSignal(false);
-    const join = async () => {
-        setJoining(true);
-        await joinOpenGame();
-        setJoining(false);
-    };
     return (
-        <button type="button" class="btn primary" disabled={joining()} onClick={join}>
-            {joining() ? "Joining..." : "Join this game"}
+        <button type="button" class="btn primary" disabled={isOnItsWay("join")} onClick={joinOpenGame}>
+            {isOnItsWay("join") ? "Joining..." : "Join this game"}
         </button>
     );
 }
 
 /** Another game with the same players, on the same sides or swapped. */
 export function PlayAgain(props) {
-    const [busy, setBusy] = createSignal(false);
-    const go = async (swap) => {
-        setBusy(true);
-        await rematch(swap);
-        setBusy(false);
-    };
     return (
         <>
-            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(false)}>
+            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={isOnItsWay("rematch")} onClick={() => rematch(false)}>
                 Play again
             </button>
-            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(true)}>
+            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={isOnItsWay("rematch")} onClick={() => rematch(true)}>
                 Swap sides
             </button>
         </>

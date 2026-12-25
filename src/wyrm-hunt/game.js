@@ -233,9 +233,8 @@ ZamWidget.ready.then(async () => {
             });
     }
     await loadRoom();
-    // a game the player waits for may have come with the others
+    // the load has not brought the game the player waits for: read it on its own
     if (awaited()?.gid) launch(awaited().gid);
-    if (opened()) refresh();
 });
 
 // every button gives a short click; cards, their options, hits and the deck have their own sounds

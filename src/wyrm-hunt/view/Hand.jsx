@@ -27,7 +27,8 @@ function handModel() {
     const g = curGame();
     const st = g && g.state;
     const slot = g ? seatOf(g, me) : -1;
-    if (!st || slot === -1) return { ids: [], note: slot === -1 ? "You are watching. Only the players can see their cards." : "You get your cards once both players have joined." };
+    if (slot === -1) return { ids: [], note: "You are watching. Only the players can see their cards." };
+    if (!st) return { ids: [], note: g.join ? "You get your cards once they are dealt." : "You get your cards once both players have joined." };
     const ids = st.hands[slot];
     const sel = picks();
     const state = turnState();
