@@ -243,7 +243,8 @@ export function draw() {
         targetDwarves: Array.from(T.dwarves),
         reachHexes: reach ? ALL_HEXES.filter(([q, r]) => reach.hexes.has(hk(q, r))) : [],
         reachDwarves: reach ? Array.from(reach.dwarves) : [],
-        pickedDwarves: sel.picks,
+        // those who strike in a Rally, or the one who is up and waits for his hex
+        pickedDwarves: sel.cur === -1 ? sel.picks : [sel.cur],
         threats: threatsOf(st, sel),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === view.hover) || null,
         ...tideOf(st),
