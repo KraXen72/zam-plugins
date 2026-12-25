@@ -64,6 +64,11 @@ const PARTS = {
     },
     /** The smoothing of edges, which the board does only below a resolution of 1.75. On a phone measure it at FIXED=1.7. */
     fxaa: ({ fxaa }) => {
+        if ("isOn" in fxaa) {
+            if (!fxaa.isOn) throw new Error("no smoothing at this resolution");
+            return swap(fxaa, "isOn", false);
+        }
+        // an older build
         const SKIP = 9;
         if (fxaa.blendMode.blendFunction === SKIP) throw new Error("no smoothing at this resolution");
         swap(fxaa.blendMode, "blendFunction", SKIP);

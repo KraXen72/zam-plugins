@@ -10,14 +10,13 @@
 // to the screen), models.js (model loading, materials, dwarf and dragon assembly), crew.js and
 // bases.js (which draw the figures in few draws), fire.js (the jet of fire), palette.js (the
 // shared colours), and the Board methods by topic in camera.js,
-// light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
+// light.js, post.js (the effects over the whole picture), valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
 // wounds.js, how the hurt ones look) and effects.js.
 
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
 import { Pacer, figureStep } from "./board/pacing.js";
-import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { Bases } from "./board/bases.js";
 import { hexCentre } from "./board/geometry.js";
 import { loadModels, DWARF_HEIGHT } from "./board/models.js";
@@ -31,6 +30,7 @@ import { AIMED_AT, hexMethods, targetRing } from "./board/hexes.js";
 import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
+import { postMethods } from "./board/post.js";
 import { markStart } from "./board/start-marks.js";
 import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
 import { valleyMethods } from "./board/valley.js";
@@ -120,16 +120,6 @@ export async function create(stage, options) {
     await options.beforeBuild?.();
     markStart("last step painted");
     return new Board(stage, { ...options, powerPreference }, m);
-}
-
-/**
- * Bloom at half the board's resolution. The library's own resolutionScale does nothing with
- * mipmapBlur: its first pass, which picks out the bright pixels, covered the whole screen.
- */
-class HalfBloom extends BloomEffect {
-    setSize(width, height) {
-        super.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
-    }
 }
 
 class Board {
@@ -247,27 +237,6 @@ class Board {
         this.renderer.setAnimationLoop(this.loop);
     }
 
-    /** Bloom makes fire and eyes glow, and a vignette pulls the eye to the board. */
-    addPostprocessing() {
-        const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType });
-        composer.addPass(new RenderPass(this.scene, this.camera));
-        // FXAA smooths edges at about a third of SMAA's cost on integrated graphics. It comes
-        // first in the one pass that does all effects: a pass of its own would write and read
-        // the whole screen once more, which cost a 120 Hz laptop screen a sixth of its frame.
-        this.fxaa = new FXAAEffect();
-        composer.addPass(
-            new EffectPass(
-                this.camera,
-                this.fxaa,
-                new HalfBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, mipmapBlur: true, levels: 4 }),
-                new VignetteEffect({ offset: 0.32, darkness: 0.6 }),
-                new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }),
-            ),
-        );
-        this.composer = composer;
-        this.useFxaa();
-    }
-
     /**
      * Compiles the shaders of everything the board may show later, hidden things included (a
      * target ring, a see-through dwarf, the net, sparks and dust). Otherwise each would stall
@@ -290,13 +259,6 @@ class Board {
         });
     }
 
-    /** FXAA costs about a fifth of a frame; at 1.75 device pixels per CSS pixel and above the edges are fine enough without it. */
-    useFxaa() {
-        const blend = this.renderer.getPixelRatio() < 1.75 ? BlendFunction.SRC : BlendFunction.SKIP;
-        // each change rebuilds the effects' shader
-        if (this.fxaa.blendMode.blendFunction !== blend) this.fxaa.blendMode.blendFunction = blend;
-    }
-
     /** An invisible column that makes a figure easy to click. */
     pickProxy(radius, height) {
         const proxy = new THREE.Mesh(
@@ -313,12 +275,12 @@ class Board {
     }
 
     /** Lowers or raises the board's resolution with the frame rate (see board/resolution.js). */
-    adjustResolution(ms, capped) {
+    adjustResolution(ms, isMoved, isCapped) {
         // frames are judged at the resolution they were drawn at
-        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, capped);
-        // a change remakes the post-processing buffers, which holds up a frame: it waits
-        // until the player stops turning or zooming the camera
-        if (!this.nextRatio || this.cameraMoving || this.zoomGoal !== null) return;
+        if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, isMoved, isCapped);
+        // a change remakes the post-processing buffers, which holds up a frame: unless the board is far too
+        // slow it waits until the player stops turning or zooming the camera
+        if (!this.nextRatio || (!this.resolution.isUrgent && (this.cameraMoving || this.zoomGoal !== null))) return;
         this.renderer.setPixelRatio(this.nextRatio);
         this.nextRatio = null;
         this.resize();
@@ -496,9 +458,12 @@ class Board {
         const moved = this.cameraChanged || zoomed || recentred;
         const full = moved || this.cameraMoving || this.isAnimating();
         if (!full && this.pacer.waits(now - this.lastFrame)) return;
+        const isPlayerMoving = moved && this.cameraMoving;
+        // what it leaves out here, the next picture catches up with
+        if (this.resolution.peek(gap, isPlayerMoving)) return;
         this.cameraChanged = false;
         // card pictures bake between the first frames: only the frames after them show the board's own cost
-        if (this.artDone) this.adjustResolution(gap, !full && this.pacer.divisor > 1);
+        if (this.artDone) this.adjustResolution(gap, isPlayerMoving, !full && this.pacer.divisor > 1);
         if (moved) {
             this.limitPan();
             this.reportPan();
@@ -608,4 +573,4 @@ class Board {
 }
 
 // The Board methods are split by topic into the board/ modules and copied onto the class.
-Object.assign(Board.prototype, cameraMethods, lightMethods, weatherMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);
+Object.assign(Board.prototype, cameraMethods, lightMethods, postMethods, weatherMethods, valleyMethods, hexMethods, playMethods, cardArtMethods, dragonMethods, dwarfMethods, effectMethods);

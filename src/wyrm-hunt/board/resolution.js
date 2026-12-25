@@ -1,116 +1,207 @@
 // How sharp the board renders. Its cost grows with the number of pixels drawn, and a phone
 // screen has two to three device pixels per CSS pixel: the board starts as sharp as the
-// screen (up to 2 device pixels per CSS pixel) and steps down while frames miss the screen's
+// screen (up to 2 device pixels per CSS pixel) and goes down while frames miss the screen's
 // refreshes.
 //
-// The refresh interval is measured: a 120 Hz screen leaves a frame 8.3 ms, a 60 Hz one 16.7 ms.
-// A frame that misses a refresh shows on the next one, so it takes about two intervals.
+// A 120 Hz screen leaves a frame 8.3 ms, a 60 Hz one 16.7 ms. Which of them this is cannot be told from
+// slow frames: a phone that needs 14 ms for each shows it at every second refresh, just as a 60 Hz screen would.
+// So before it goes down the board leaves a few refreshes without a picture (see peek), and
+// their pace is the screen's. A browser on a phone refreshes that often only while a finger moves; without one it
+// offers 60 frames a second, and more are not asked of the board then on any screen.
+//
+// Every change of the resolution holds up a frame, so there are few. When the board is far too slow the first change goes
+// straight to about where it should hold. It rises again only after a long time without trouble, and waits
+// three times as long after each time that was too much. If even the lowest resolution does not help, the time
+// goes elsewhere (the page's own work, the browser's): then the board stays sharp.
 
 /** Frames per measurement. */
 const BATCH = 40;
 /** A frame longer than this many refresh intervals missed a refresh. */
 const MISSED = 1.5;
-/** A frame longer than this many refresh intervals waited for something besides the board, such as the page's scripts. */
+/** A frame longer than this many refresh intervals waited for something besides the board, such as the page's scripts, unless most of them do. */
 const STALLED = 2.5;
 /** A batch with this many frames that missed a refresh is slow. */
 const SLOW_FRAMES = 4;
 /** Slow batches in a row that lower the resolution: a short burst of work, such as the start of a camera turn, does not. */
 const SLOW_BATCHES = 2;
-/** Batches after a lower resolution that show whether it helped. */
-const TRIAL_BATCHES = 2;
 /** A batch with at most this many counts towards raising it again. */
 const SMOOTH_FRAMES = 1;
-/** Smooth batches in a row before the resolution rises. */
-const SMOOTH_BATCHES = 6;
-/** The refresh interval is the fastest pace of this many recent batches, so a move to another screen shows within a few seconds. */
-const INTERVAL_BATCHES = 8;
-/** The longest refresh interval assumed: slower frames always missed one. */
-const MAX_INTERVAL = 1000 / 60;
+/** Smooth batches before the resolution rises, at first and at most. */
+const PATIENCE = 30;
+const MOST_PATIENCE = 800;
+/** Batches before it tries again, after a lower resolution has not helped. Twice as many the next time. */
+const GIVES_UP_FOR = 240;
+/** A rise is on trial for this many batches: if one of them is slow, it was too much. */
+const TRIAL_BATCHES = 6;
+/** How much sharper each rise makes it, and how much less sharp a small step down. */
+const RISE = 1.15;
+const STEP_DOWN = 0.85;
+/** How much of a refresh interval a frame should take, and how much of it does not depend on the resolution (measured on a phone). */
+const GOAL = 0.9;
+const FIXED = 0.4;
+/** A lower resolution has helped when at most this share of the frames' delay is left. */
+const HELPED = 0.75;
+/** The refresh interval that is assumed without a moving finger or mouse, in ms, and the longest there is. */
+const SIXTY = 1000 / 60;
+/** Refreshes in a row without a picture that show the screen's pace, after one that still waits for the last picture. */
+const PEEKS = 3;
+/** When a finger starts to move, a phone's browser needs a few refreshes to get up to its pace. */
+const GETS_GOING = 6;
+/** The first frames after a change pay for it. */
+const SETTLES = 4;
 /** Frames longer than this are pauses (a hidden tab, card pictures baking), not the board's own cost. */
 const PAUSE_MS = 120;
+
+const middle = (list) => list.toSorted((a, b) => a - b)[list.length >> 1];
 
 export class Resolution {
     constructor(devicePixelRatio) {
         this.max = Math.min(devicePixelRatio || 1, 2);
         this.min = Math.min(1, this.max);
         this.ratio = this.max;
-        // a resolution that once ran too slowly is not tried again
-        this.ceiling = this.max;
-        this.frames = [];
-        // the pace of the fastest frames in each recent batch, in ms
-        this.paces = [];
+        /** Whether the board draws at half the screen's pace or less, so that a change is worth holding up a turn of the camera. */
+        this.isUrgent = false;
+        // the screen's refresh interval in ms while the player moves the camera, 0 until it is known
+        this.interval = 0;
+        // the refreshes of a peek so far, or null; and the batch that waits for it, or null
+        this.gaps = null;
+        this.waiting = null;
+        // how many refreshes the player has moved the camera for
+        this.moving = 0;
+        this.settling = 0;
+        // the lengths in ms of the frames of the batch that runs, with the player moving the camera and without
+        this.moved = [];
+        this.rested = [];
         this.slow = 0;
         this.smooth = 0;
+        this.patience = PATIENCE;
+        // how many batches it leaves things as they are, once a lower resolution has not helped, and how many the next time
+        this.givenUp = 0;
+        this.givesUpFor = GIVES_UP_FOR;
+        // the last change, while it is not known whether it was good: { from, delay }, or for a rise { from, isRise, batches }
+        this.trial = null;
     }
 
     /**
-     * Records one frame's length; returns the new pixel ratio when it should change, otherwise
-     * null. A `capped` frame (idle motion on a fast screen, drawn every other refresh) says
-     * nothing about what the board can hold at the screen's full rate, so it is not judged.
+     * Records the refresh that came `ms` after the last one, for which the board drew. `isMoved` says whether the player's finger or
+     * mouse moves the camera, and `isCapped` whether idle motion let refreshes pass, which says nothing about what
+     * the board can hold. Returns the new pixel ratio when it should change, otherwise null.
      */
-    sample(ms, capped = false) {
-        if (capped || ms > PAUSE_MS) return null;
-        this.frames.push(ms);
-        if (this.frames.length < BATCH) return null;
-
-        const sorted = this.frames.sort((a, b) => a - b);
-        this.frames = [];
-        const interval = this.refreshInterval(sorted[Math.floor(BATCH / 10)]);
-        const median = sorted[BATCH >> 1];
-        // a frame or two over a stall are the page's own work, which a lower resolution would not speed up
-        const missed = sorted.filter((f) => f > interval * MISSED && f <= interval * STALLED).length;
-        const overloaded = median > interval * MISSED;
-        const slow = missed >= SLOW_FRAMES || overloaded;
-        this.slow = slow ? this.slow + 1 : 0;
-        if (this.trial) return this.judgeTrial(missed);
-        if (this.slow >= SLOW_BATCHES && this.ratio > this.min) {
-            const from = this.ratio;
-            this.ceiling = from - 0.05;
-            this.slow = 0;
-            this.smooth = 0;
-            const next = this.set(from * 0.85);
-            // most frames keep up, but too many miss: a lower resolution may not be the cure
-            if (next && !overloaded) this.trial = { from, missedBefore: missed, missedAfter: 0, batches: 0 };
-            return next;
+    sample(ms, isMoved, isCapped = false) {
+        if (this.min === this.max) return null;
+        this.moving = isMoved ? this.moving + 1 : 0;
+        if (this.waiting && !this.gaps) {
+            const batch = this.waiting;
+            this.waiting = null;
+            return this.judge(batch, this.interval);
         }
-        if (missed > SMOOTH_FRAMES) {
-            this.smooth = 0;
+        if (isCapped || ms > PAUSE_MS || (isMoved && this.moving <= GETS_GOING)) return null;
+        if (this.settling > 0) {
+            this.settling--;
             return null;
         }
-        this.smooth++;
-        if (this.smooth < SMOOTH_BATCHES || this.ratio >= this.ceiling) return null;
-        this.smooth = 0;
-        return this.set(this.ratio * 1.1);
+        const frames = isMoved ? this.moved : this.rested;
+        frames.push(ms);
+        if (frames.length < BATCH) return null;
+        if (!isMoved) {
+            this.rested = [];
+            // frames at 60 a second do not show whether the board holds a faster screen's pace, only whether it is slower than that
+            const isTold = this.interval > SIXTY * 0.8 || !this.interval;
+            return isTold || delayOf(frames, SIXTY).isSlow ? this.judge(frames, Math.max(this.interval, SIXTY)) : null;
+        }
+        this.moved = [];
+        // a batch quicker than the screen was thought to be: the board has moved to another one
+        const pace = frames.toSorted((a, b) => a - b)[BATCH / 10];
+        if (pace < this.interval * 0.8) this.interval = pace;
+        const isKnown = this.interval && (this.givenUp || this.ratio === this.min || !delayOf(frames, this.interval).isSlow);
+        if (isKnown) return this.judge(frames, this.interval);
+        this.waiting = frames;
+        this.gaps = [];
+        return null;
     }
 
-    /**
-     * Judges a lower resolution by the batches after it. When it has hardly reduced the missed
-     * frames, they come from other work, such as the page's own or the browser's: the
-     * resolution goes back up and never again below that.
-     */
-    judgeTrial(missed) {
-        const trial = this.trial;
-        trial.missedAfter += missed;
-        trial.batches++;
-        if (trial.batches < TRIAL_BATCHES) return null;
+    /** Whether the refresh `ms` after the last one passes without a picture, to see how quickly the next one comes. The camera still moves with the player. */
+    peek(ms, isMoved) {
+        if (!this.gaps) return false;
+        if (!isMoved || ms > PAUSE_MS) {
+            // it has let go too soon: another batch will tell
+            this.gaps = this.waiting = null;
+            return false;
+        }
+        this.gaps.push(ms);
+        if (this.gaps.length <= PEEKS) return true;
+        this.interval = Math.min(SIXTY, middle(this.gaps.slice(1)));
+        this.gaps = null;
+        return false;
+    }
+
+    judge(frames, interval) {
+        if (this.givenUp > 0) {
+            this.givenUp--;
+            return null;
+        }
+        const { missed, delay, isSlow, isHalfRate } = delayOf(frames, interval);
+        this.isUrgent = isHalfRate;
+        this.slow = isSlow ? this.slow + 1 : 0;
+        const { trial } = this;
+        if (trial?.isRise) {
+            if (isSlow) {
+                this.patience = Math.min(MOST_PATIENCE, this.patience * 3);
+                return this.change(trial.from);
+            }
+            if (++trial.batches === TRIAL_BATCHES) this.trial = null;
+            return null;
+        }
+        if (isSlow) return isHalfRate || this.slow >= SLOW_BATCHES ? this.goDown(delay) : null;
         this.trial = null;
-        if (trial.missedAfter / trial.batches < trial.missedBefore * 0.75) return null;
-        this.min = trial.from;
-        this.ceiling = trial.from;
-        return this.set(trial.from);
+        this.smooth = missed <= SMOOTH_FRAMES ? this.smooth + 1 : Math.max(0, this.smooth - 2);
+        if (this.smooth < this.patience || this.ratio >= this.max) return null;
+        const from = this.ratio;
+        const next = this.change(from * RISE);
+        this.trial = { from, isRise: true, batches: 0 };
+        return next;
     }
 
-    /** The screen's refresh interval in ms, from the pace of a batch's fastest frames. */
-    refreshInterval(pace) {
-        this.paces.push(pace);
-        if (this.paces.length > INTERVAL_BATCHES) this.paces.shift();
-        return Math.min(MAX_INTERVAL, ...this.paces);
+    /** Lowers the resolution of a board whose frames come `delay` refreshes too late on average. */
+    goDown(delay) {
+        const { trial, ratio } = this;
+        const hasHelped = !trial || delay < trial.delay * HELPED;
+        if (hasHelped) {
+            const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));
+            if (next) this.trial = { from: ratio, delay };
+            return next;
+        }
+        if (ratio > this.min) {
+            const next = this.change(this.min);
+            // still against the resolution that was the first to be too slow
+            this.trial = trial;
+            return next;
+        }
+        // it is something else: as sharp as before, and no further try soon
+        this.givenUp = this.givesUpFor;
+        this.givesUpFor *= 2;
+        return this.change(trial.from);
     }
 
-    set(ratio) {
-        const next = Math.round(Math.max(this.min, Math.min(this.ceiling, this.max, ratio)) * 20) / 20;
+    change(ratio) {
+        const next = Math.round(Math.max(this.min, Math.min(this.max, ratio)) * 20) / 20;
+        this.trial = null;
+        this.slow = this.smooth = 0;
+        this.moved = [];
+        this.rested = [];
         if (next === this.ratio) return null;
+        this.settling = SETTLES;
         this.ratio = next;
         return next;
     }
+}
+
+/** How a batch of frames kept up with a screen that refreshes every `interval` ms: how many missed a refresh, by how many refreshes the average one came too late, and what that means. */
+function delayOf(frames, interval) {
+    const isOften = frames.filter((ms) => ms > interval * STALLED).length > BATCH / 4;
+    // a frame or two over a stall are the page's own work, which a lower resolution would not speed up
+    const own = isOften ? frames : frames.filter((ms) => ms <= interval * STALLED);
+    const missed = own.filter((ms) => ms > interval * MISSED).length;
+    const delay = own.reduce((sum, ms) => sum + Math.max(0, ms / interval - 1), 0) / own.length;
+    return { missed, delay, isSlow: missed >= SLOW_FRAMES, isHalfRate: missed > BATCH / 2 };
 }

@@ -78,29 +78,19 @@ class Renderer {
     async compileAsync() {}
 }
 
-/** Stands for the effects and passes of the post-processing. */
-class Pass {
-    blendMode = {};
-    setSize() {}
-}
-
-class ScenePass {
-    constructor(scene, seenBy) {
-        this.drawn = [scene, seenBy];
-    }
-}
-
 /** Draws nothing, but puts every bone where it is in the world, as three.js does with each picture: the board reads that in the next frame. */
-class Composer {
-    drawn = [];
-    addPass(pass) {
-        this.drawn.push(...(pass.drawn || []));
-    }
-    setSize() {}
-    render() {
-        for (const part of this.drawn) part.updateMatrixWorld();
-    }
-}
+const post = {
+    addPostprocessing() {
+        const drawn = [this.scene, this.camera];
+        this.composer = {
+            setSize() {},
+            render() {
+                for (const part of drawn) part.updateMatrixWorld();
+            },
+        };
+    },
+    useFxaa() {},
+};
 
 const camera = {
     addControls() {
@@ -213,17 +203,11 @@ const dwarfClips = async () => Object.fromEntries(Object.keys(CLIP_LENGTHS).map(
 vi.setConfig({ testTimeout: 60_000 });
 
 vi.doMock("three", async (original) => ({ ...(await original()), WebGLRenderer: Renderer }));
-vi.doMock("postprocessing", () => ({
-    ...Object.fromEntries(["BloomEffect", "EffectPass", "FXAAEffect", "ToneMappingEffect", "VignetteEffect"].map((name) => [name, Pass])),
-    RenderPass: ScenePass,
-    EffectComposer: Composer,
-    BlendFunction: {},
-    ToneMappingMode: {},
-}));
 vi.doMock("wyrm-assets", () => ({ modelBytes, dwarfClips }));
 vi.doMock("./camera.js", () => ({ cameraMethods: camera }));
 vi.doMock("./light.js", () => ({ lightMethods: light }));
 vi.doMock("./weather.js", () => ({ weatherMethods: weather }));
+vi.doMock("./post.js", () => ({ postMethods: post }));
 vi.doMock("./valley.js", () => ({ valleyMethods: { addValley() {} } }));
 vi.doMock("./card-art.js", () => ({ cardArtMethods: cardArt }));
 vi.doMock("./labels.js", async (original) => ({
