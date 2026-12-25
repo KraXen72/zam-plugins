@@ -181,6 +181,20 @@ class DwarfMaterial extends THREE.MeshStandardMaterial {
         shader.uniforms.detailTex = { value: detailTexture() };
         Object.assign(shader.uniforms, this.hurts ? { hurts: this.hurts, opacities: this.opacities } : { hurt: this.hurt, who: this.who });
         shader.vertexShader = shader.vertexShader
+            .replace(
+                "#include <skinnormal_vertex>",
+                // a part that he carries can be flattened (the net under a dead Netter): its normals follow the other way round
+                `#ifdef CREW
+if (mod(skinIndex.x, ${CREW_BONES.toFixed(1)}) >= float(WORN_BONES)) {
+	mat3 part = mat3(skinWeight.x * boneMatX + skinWeight.y * boneMatY);
+	objectNormal = part * (objectNormal / max(vec3(dot(part[0], part[0]), dot(part[1], part[1]), dot(part[2], part[2])), vec3(1e-9)));
+} else {
+#include <skinnormal_vertex>
+}
+#else
+#include <skinnormal_vertex>
+#endif`,
+            )
             .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vWorn;\n#ifdef CREW\nvarying float vWho;\n#endif")
             .replace(
                 "#include <begin_vertex>",
