@@ -1,8 +1,10 @@
 // Plays the built widget once through: a practice game for each side on each board, from the start
 // hand to one move of every kind and a victory, with real clicks. It fails on an error in the page, on
-// a move that is not taken, on a board that never comes to rest, and on one that draws nothing.
+// a move that is not taken, on a board that never comes to rest, and on one that draws nothing. A browser
+// without WebGL has to show the flat board by itself, and plays the same games on it.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { launchBrowser } from "../browser.mjs";
 import { DESKTOP, DRAGON, DWARVES, cardIds, openScene, serveWidget, stageScene } from "../jig.mjs";
 
 /** How long a move may take to play out on the board, in ms: a software renderer is slow. */
@@ -146,9 +148,9 @@ async function playMove(page, side, { hand, option, taps, press, act, foeHand, w
     if (wins && (await page.evaluate(() => window.wyrm.curGame().state.winner)) !== side) throw new Error("the game is not won");
 }
 
-/** Plays `side` on the board `kind`; returns what went wrong. */
+/** Plays `side` on the board `kind`, "auto" for the one the widget chooses in a browser without WebGL; returns what went wrong. */
 async function playSide(browser, url, kind, side, out) {
-    const name = `${kind} board, ${side === DRAGON ? "dragon" : "dwarves"}`;
+    const name = `${kind === "auto" ? "no WebGL" : kind + " board"}, ${side === DRAGON ? "dragon" : "dwarves"}`;
     const faults = [];
     const onError = (text) => faults.push(`${name}: error in the page: ${text}`);
     const { context, page } = await openScene(browser, url, { device: { ...DESKTOP, deviceScaleFactor: 1 }, board: kind, side, fresh: true, onError }, name);
@@ -164,7 +166,8 @@ async function playSide(browser, url, kind, side, out) {
     };
     // Chromium could fall back to the other board without an error
     const isFlat = await page.evaluate(() => !window.wyrmBoard.renderer);
-    if (isFlat !== (kind === "flat")) faults.push(`${name}: the page shows the other board`);
+    if (isFlat !== (kind !== "3d")) faults.push(`${name}: the page shows the other board`);
+    if (kind === "auto" && (await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")))) faults.push(`${name}: the browser has WebGL`);
     await attempt("opening", () => playOpening(page, side));
     await attempt("picture", () => checkPicture(page));
     for (const [move, details] of Object.entries(MOVES[side])) await attempt(move, () => playMove(page, side, details));
@@ -177,13 +180,16 @@ async function playSide(browser, url, kind, side, out) {
 export async function smoke(browser, out) {
     mkdirSync(out, { recursive: true });
     const { url, close } = await serveWidget();
+    const withoutWebGL = await launchBrowser(["--disable-3d-apis"]);
     try {
-        const games = ["3d", "flat"].flatMap((kind) => [DRAGON, DWARVES].map((side) => playSide(browser, url, kind, side, out)));
+        const browsers = { "3d": browser, flat: browser, auto: withoutWebGL };
+        const games = Object.entries(browsers).flatMap(([kind, browser]) => [DRAGON, DWARVES].map((side) => playSide(browser, url, kind, side, out)));
         const faults = (await Promise.all(games)).flat();
         for (const fault of faults) console.error("FAIL  " + fault);
         console.log(faults.length ? `smoke: ${faults.length} faults` : "smoke: passed");
         if (faults.length) process.exitCode = 1;
     } finally {
+        await withoutWebGL.close();
         close();
     }
 }
