@@ -103,6 +103,8 @@ let service = interpret(machine, () => {});
 export function pressState() {
     return service.machine.current;
 }
+/** Whether the press can't become a tap any more: it means something else, or has gone too far for one. */
+export const isPastTap = () => pressState() !== "pressed" || service.context.drift >= HELD_WITHIN;
 /** The picked card while it is dragged to its target, or -1. A drag ends with its pick. */
 export function draggedCard() {
     if (pressState() !== "dragging") return -1;

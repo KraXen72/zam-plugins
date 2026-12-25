@@ -156,6 +156,8 @@ stage.addEventListener("keydown", (e) => {
 });
 // a mouse or a tap never focuses the board, so its focus frame is the keyboard's alone
 stage.addEventListener("mousedown", (e) => e.preventDefault());
+// nor is a finger that flicks the board a fling, which would swallow the next tap on a card or button (see view/handPress.js)
+stage.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 stage.addEventListener("focus", placeCursor);
 stage.addEventListener("blur", () => hoverHex(null));
 

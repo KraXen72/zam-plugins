@@ -1,7 +1,7 @@
 // The press on a card: what one pointer means, and that nothing is left over once it is up.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyAct, initialState, playOptions, rng, sha256 } from "../rules.js";
-import { draggedCard, followPresses, meaningOf, pressState } from "./press.js";
+import { draggedCard, followPresses, isPastTap, meaningOf, pressState } from "./press.js";
 import { game } from "./turn-fixture.js";
 import { picks, syncTurn, turnSend } from "./turn.js";
 
@@ -241,6 +241,24 @@ describe("dragging a card", () => {
             expect(heard).toEqual([["dragStart", 7, 1], ["dragTo", 100, 400], ["dragCancel", 7]]);
             expect(pressState()).toBe("idle");
         }
+    });
+});
+
+describe("a finger that the browser may take for a tap", () => {
+    it("is one until it has gone further than a tap does, or its press means something else", () => {
+        follow();
+        press.down(finger(100, 500), WHEEL);
+        press.move(finger(103, 505));
+        expect(isPastTap()).toBe(false);
+        // down the screen means nothing, but a tap it is no more
+        press.move(finger(100, 515));
+        expect([pressState(), isPastTap()]).toEqual(["pressed", true]);
+        press.up(finger(100, 515));
+
+        press.down(finger(100, 500), WHEEL);
+        expect(isPastTap()).toBe(false);
+        press.move(finger(109, 500));
+        expect([pressState(), isPastTap()]).toEqual(["turning", true]);
     });
 });
 
