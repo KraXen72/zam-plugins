@@ -32,7 +32,7 @@ export function redness(t, isCalm) {
 /* ---- where the tag stands ------------------------------------------------------------------------ */
 
 /** The places for the tag, the best first: over the hex or under it, and how far aside, as a share of its width. */
-const SPOTS = [false, true].flatMap((isUnder) => [0, 0.25, -0.25, 0.5, -0.5].map((aside) => ({ isUnder, aside })));
+const SPOTS = [false, true].flatMap((isUnder) => [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7].map((aside) => ({ isUnder, aside })));
 
 /**
  * The box of a tag of `width` px in a spot, in px of the screen. `anchor` is the hex: its middle is at (`x`, `foot`), the
@@ -45,6 +45,8 @@ function boxIn({ isUnder, aside }, width, { x, foot, rise, tagRise }, { board })
     const bottom = isUnder ? foot + rise + HEIGHT : Math.max(board.top + HEIGHT, foot - (tagRise ? onTag : rise));
     return { left, top: bottom - HEIGHT, right: left + width, bottom };
 }
+/** How many times worse it is to hide a pixel of a figure's own tag, with his health, than one of the hex that the answer is about. */
+const TAG_COUNTS = 4;
 /** How many px two boxes share. */
 const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
@@ -57,7 +59,7 @@ export function spotFor(width, anchor, areas, labels) {
     let least = Infinity;
     for (const spot of SPOTS) {
         const box = boxIn(spot, width, anchor, areas);
-        const covered = isInTheWay(box) ? Infinity : [hex, ...labels].reduce((sum, other) => sum + overlap(box, other), 0);
+        const covered = isInTheWay(box) ? Infinity : labels.reduce((sum, label) => sum + TAG_COUNTS * overlap(box, label), overlap(box, hex));
         if (covered < least) [best, least] = [spot, covered];
     }
     return best;
