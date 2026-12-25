@@ -209,20 +209,25 @@ vec3 glowIn( float burnt, float fine ) {
 	bed *= 0.55 + 0.3 * gustAt( vAt.xz );
 	return cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
-/** How far at lies from the nearest crack in baked earth, 0 in it, and two numbers from 0 to 1 of the plate between the cracks. */
-vec3 crust( vec2 at ) {
+/**
+ * How far at lies from the nearest crack in baked earth, 0 in it, two numbers from 0 to 1 of the plate between the cracks,
+ * and which side of the plate it is on, from -1 to 1.
+ */
+vec4 crust( vec2 at ) {
 	vec2 p = at * 3.7;
 	vec2 i = floor( p );
 	float first = 9.0;
 	float second = 9.0;
 	vec2 own = vec2( 0.0 );
+	float side = 0.0;
 	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
 		vec2 cell = i + vec2( x, y );
 		vec2 lot = fract( sin( vec2( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
-		float d = distance( p, cell + 0.1 + 0.8 * lot );
-		if ( d < first ) { second = first; first = d; own = lot; } else second = min( second, d );
+		vec2 to = p - cell - 0.1 - 0.8 * lot;
+		float d = length( to );
+		if ( d < first ) { second = first; first = d; own = lot; side = to.x / max( d, 0.001 ); } else second = min( second, d );
 	}
-	return vec3( second - first, own );
+	return vec4( second - first, own, side );
 }
 /**
  * Ground that the dragon burnt long ago, by how far (burnt): singed earth at the edge, then charcoal, and grey ash in the
@@ -232,7 +237,7 @@ vec3 crust( vec2 at ) {
 float scorch( inout vec3 paint, inout float high, inout float sunlit, float burnt, vec4 fine ) {
 	// the same texture out of focus: broad, soft unevenness
 	vec4 drift = textureLod( detailMap, vAt.zx * 0.31 + 0.61, 4.0 ) - 0.45;
-	vec3 plate = crust( vAt.xz + 0.9 * drift.rb + 0.03 * fine.rb );
+	vec4 plate = crust( vAt.xz + 0.55 * drift.rb + 0.03 * fine.rb );
 	float lumps = textureLod( detailMap, vAt.xz * 0.83, 2.5 ).r;
 	float black = smoothstep( 0.08, 0.5, burnt + 0.9 * drift.r + 0.45 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.2, burnt );
 	paint *= mix( vec3( 1.0 ), vec3( 0.55, 0.44, 0.36 ), smoothstep( 0.0, 0.3, burnt ) );
@@ -241,9 +246,10 @@ float scorch( inout vec3 paint, inout float high, inout float sunlit, float burn
 	float crack = 1.0 - smoothstep( 0.02, ( 0.05 + 0.13 * plate.z ) * ( 1.0 - 0.45 * ashen ), plate.x );
 	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.36, 0.33, 0.295 ) * ( 0.1 + 0.55 * fine.r + 1.1 * lumps ) * ( 1.0 - 0.55 * gloom ), ashen );
 	paint = mix( paint, left * ( 1.0 - mix( 0.9, 0.6, ashen ) * crack ), black );
-	sunlit *= 1.0 - 0.75 * ashen * black;
+	sunlit *= 1.0 - 0.66 * ashen * black;
 	high += ( 0.02 * smoothstep( 0.0, 0.2, plate.x ) * ( 1.0 - ashen ) + 0.05 * lumps * ashen ) * black;
-	return crack * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.5, 0.65, plate.y + drift.b ) * smoothstep( 0.46, 0.58, lumps ) * smoothstep( 0.0, 0.08, drift.r );
+	// on one side of a plate only, or it would be a ring, which looks like a mark
+	return crack * smoothstep( - 0.3, 0.3, plate.w ) * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.5, 0.65, plate.y + drift.b ) * smoothstep( 0.46, 0.58, lumps ) * smoothstep( - 0.03, 0.05, drift.r );
 }
 /** The light of such a cinder. The fires of a burning valley wake it a little. */
 vec3 cinderLight( float ember ) { return min( cinders, 0.8 ) * ember * ( 0.7 + 0.5 * gustAt( vAt.xz ) ) * vec3( 3.8, 0.74, 0.08 ); }
