@@ -62,17 +62,21 @@ export class Page {
         url.searchParams.set("theme", "dark");
         // the board and the game show themselves to scripts
         url.searchParams.set("perf", "");
-        const page = new Page(ws, { framed, script, url: url.href });
+        const page = new Page(ws, { framed, script });
         // not the target's id: on Android that is a number of the tab
         page.mainFrame = (await page.send("Page.getFrameTree")).frameTree.frame.id;
         await page.prepare();
+        // Going to another address would keep the page that is open now, and its board, in the browser's memory.
+        // A tab that has just been opened is still empty, and has no address to change.
+        const renamed = async () => (await page.send("Runtime.evaluate", { expression: `location.origin === ${JSON.stringify(url.origin)} && !history.replaceState(null, "", ${JSON.stringify(url.href)})` })).result.value;
+        for (const start = Date.now(); !(await renamed()); await new Promise((r) => setTimeout(r, 100))) if (Date.now() - start > 20000) throw new Error("the tab does not open " + target.url);
         // a browser that isolates the iframe gives it a process, and a devtools session, of its own
         if (framed) await page.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
         return page;
     }
 
-    constructor(ws, { framed, script, url }) {
-        Object.assign(this, { ws, framed, script, url, mainFrame: null });
+    constructor(ws, { framed, script }) {
+        Object.assign(this, { ws, framed, script, mainFrame: null });
         this.nextId = 0;
         this.pending = new Map();
         // where the widget runs: a devtools session (none: the page's own) and a script context in it
@@ -139,7 +143,7 @@ export class Page {
     /** Loads the page again. The widget is there once waitFor() finds something in it. */
     async reload() {
         this.widget = null;
-        await this.send("Page.navigate", { url: this.url });
+        await this.send("Page.reload");
     }
 
     /** Waits until `expression` is true in the widget. */
