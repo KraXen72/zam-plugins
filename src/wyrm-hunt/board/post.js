@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { BloomEffect, EffectComposer, EffectPass, FXAAEffect, MipmapBlurPass, RenderPass, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { SHORT_NUMBERS } from "./weather-parts.js";
 
 /** FXAA that can be off. Leaving it out of the effects' shader instead would mean another shader, whose compiling holds up a phone. */
 class SwitchedFxaa extends FXAAEffect {
@@ -126,7 +127,12 @@ function packLight(buffers) {
  * numbers in it is a place in the picture, and those stay long.
  */
 function shorten(shader) {
-    shader.fragmentShader = "precision mediump float;\n" + shader.fragmentShader.replace(/\bvec2(?=\s+\w)/g, "highp vec2");
+    shader.fragmentShader =
+        SHORT_NUMBERS +
+        shader.fragmentShader
+            .replace(/\bvec2(?=\s+\w)/g, "highp vec2")
+            // the vertex shader has these too, and Firefox links only what is declared alike in both
+            .replace(/\buniform float (cameraNear|cameraFar|aspect|time);/g, "uniform highp float $1;");
 }
 
 export const postMethods = {

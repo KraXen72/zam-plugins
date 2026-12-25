@@ -52,7 +52,7 @@ function patch(name, find, replacement) {
  * Three's fog knows only the distance from the camera, so it would also cover the far half of the
  * board. Here it counts only outside the board, and a thin layer of mist that drifts low over the
  * ground joins it there. Nothing on a playable hex is ever in the fog, from wherever the camera looks. How the
- * mist drifts is worked out at the corners of the meshes: its waves are many times longer than any of their edges.
+ * mist drifts is worked out at the corners of the meshes: its waves are longer than any of their edges.
  */
 function mistInsteadOfFog() {
     const shared = `varying float vFogDepth;
@@ -83,6 +83,10 @@ uniform Mist mist;`;
     for (const { uniforms } of Object.values(ShaderLib)) if (uniforms.fogColor) uniforms.mist = { value: mist };
 }
 mistInsteadOfFog();
+
+// How a flat face lies comes from differences too small for short numbers (see SHORT_NUMBERS in weather-parts.js).
+patch("normal_fragment_begin", "vec3 fdx =", "highp vec3 fdx =");
+patch("normal_fragment_begin", "vec3 fdy =", "highp vec3 fdy =");
 
 // The one light for whatever burns is there all the time, and nearly always dark (see addLights): then nothing works out how it falls.
 patch("lights_fragment_begin", "pointLight = pointLights[ i ];", "pointLight = pointLights[ i ];\n\t\tif ( pointLight.color.r > 0.0 ) {");
