@@ -434,10 +434,14 @@ let hideTexture = null;
 /** A tiling picture of pebbly scales: bright bumps of uneven brightness with dark grooves between them. */
 function scalesTexture() {
     const size = 256;
-    const random = (x, y, n) => {
-        const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
-        return v - Math.floor(v);
-    };
+    // where the middle of each scale lies in its place, and its tone. Worked out once each, and in plain steps
+    // below: this holds up the start of the board
+    const chance = (n) =>
+        Float64Array.from({ length: HIDE_SCALES ** 2 }, (_, place) => {
+            const v = Math.sin((place % HIDE_SCALES) * 127.1 + Math.floor(place / HIDE_SCALES) * 311.7 + n * 74.7) * 43758.5453;
+            return v - Math.floor(v);
+        });
+    const [across, down, tones] = [chance(1), chance(2), chance(3)];
     const data = new Uint8Array(size * size * 4);
     for (let j = 0; j < size; j++)
         for (let i = 0; i < size; i++) {
@@ -449,17 +453,21 @@ function scalesTexture() {
             let tone = 0;
             for (let b = Math.floor(y) - 1; b <= Math.floor(y) + 1; b++)
                 for (let a = Math.floor(x) - 1; a <= Math.floor(x) + 1; a++) {
-                    const [u, v] = [(a + HIDE_SCALES) % HIDE_SCALES, (b + HIDE_SCALES) % HIDE_SCALES];
-                    const d = Math.hypot(x - a - 0.5 - 0.7 * (random(u, v, 1) - 0.5), y - b - 0.5 - 0.7 * (random(u, v, 2) - 0.5));
+                    const place = ((b + HIDE_SCALES) % HIDE_SCALES) * HIDE_SCALES + ((a + HIDE_SCALES) % HIDE_SCALES);
+                    const dx = x - a - 0.5 - 0.7 * (across[place] - 0.5);
+                    const dy = y - b - 0.5 - 0.7 * (down[place] - 0.5);
+                    const d = dx * dx + dy * dy;
                     if (d < near) {
                         next = near;
                         near = d;
-                        tone = random(u, v, 3);
+                        tone = tones[place];
                     } else if (d < next) next = d;
                 }
-            const bump = THREE.MathUtils.smoothstep(next - near, 0, 0.35);
-            data.fill(255 * bump * (0.5 + 0.3 * tone + 0.2 * (1 - near)), (j * size + i) * 4, (j * size + i) * 4 + 3);
-            data[(j * size + i) * 4 + 3] = 255;
+            near = Math.sqrt(near);
+            const bump = THREE.MathUtils.smoothstep(Math.sqrt(next) - near, 0, 0.35);
+            const at = (j * size + i) * 4;
+            data[at] = data[at + 1] = data[at + 2] = 255 * bump * (0.5 + 0.3 * tone + 0.2 * (1 - near));
+            data[at + 3] = 255;
         }
     const texture = new THREE.DataTexture(data, size, size);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
