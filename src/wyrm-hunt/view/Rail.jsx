@@ -184,7 +184,7 @@ export function ActButton(props) {
         return whyNot({ type: props.type });
     };
     return (
-        <button type="button" class={"btn " + (props.class || "primary")} aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => (props.onPress ? props.onPress() : press(props.type))}>
+        <button type="button" class={"btn " + (props.class || "primary")} aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onKeyDown={props.onKeyDown} onClick={() => (props.onPress ? props.onPress() : press(props.type))}>
             {props.children}
         </button>
     );

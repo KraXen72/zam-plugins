@@ -68,13 +68,6 @@ export function takeAnswerBack() {
 export function press(type) {
     return pick({ type });
 }
-/** What the first press on Fury was told, as long as the rail says it. */
-let furyAsked = null;
-/** A press on Fury, which costs health and comes once in a game: the first one says so, and a second one uses it. */
-export function pressFury() {
-    if (whyNot({ type: "fury" }) || (furyAsked && sentence() === furyAsked)) press("fury");
-    else furyAsked = tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap Fury again to use it.");
-}
 /** Puts back the picked card and its targets, or whatever else is picked: blocks, or cards to discard. */
 export function cancelPick() {
     if (!turnSend("cancel")) return;
@@ -90,6 +83,18 @@ export function clickDeck() {
     const isDouble = now - deckClickedAt < DOUBLE_CLICK_MS;
     deckClickedAt = now;
     if (!isDouble) press("draw");
+}
+/** What the first press on Fury was told, and when. */
+let furyAsked = { said: null, at: 0 };
+/**
+ * A press on Fury, which costs health and comes once in a game: the first one says so, and a second one uses it while
+ * the rail still says it. The second one of a double click means nothing.
+ */
+export function pressFury() {
+    const now = performance.now();
+    if (whyNot({ type: "fury" })) press("fury");
+    else if (!furyAsked.said || sentence() !== furyAsked.said) furyAsked = { said: tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap Fury again to use it."), at: now };
+    else if (now - furyAsked.at >= DOUBLE_CLICK_MS) press("fury");
 }
 
 export function cardClick(id) {

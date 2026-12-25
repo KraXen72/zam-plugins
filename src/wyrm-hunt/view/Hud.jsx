@@ -374,7 +374,7 @@ export function ActionOrbs() {
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
 function FuryButton() {
     return (
-        <ActButton type="fury" class="fury" onPress={pressFury} title="Once a game: the Warden takes a wound, and the dwarves get a third action">
+        <ActButton type="fury" class="fury" onPress={pressFury} onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()} title="Once a game: the Warden takes a wound, and the dwarves get a third action">
             <Orb state="plus" />
             Fury
         </ActButton>

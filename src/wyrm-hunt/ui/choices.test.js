@@ -47,6 +47,7 @@ beforeEach(() => {
 describe("a press on Fury", () => {
     it("says what it costs first, and uses it when pressed again while that shows", () => {
         const g = openDwarves();
+        const now = vi.spyOn(performance, "now").mockReturnValue(10000);
         const health = () => g.state.dwarves[1].hp;
         let told = null;
         say.mockImplementation((text) => (told = { text }));
@@ -56,7 +57,10 @@ describe("a press on Fury", () => {
         // the sentence has gone since: it asks again
         told = null;
         pressFury();
+        // a double click is no answer
+        pressFury();
         expect(health()).toBe(6);
+        now.mockReturnValue(10500);
         pressFury();
         expect([health(), g.state.actionsMax]).toEqual([5, 3]);
         pressFury();
