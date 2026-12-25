@@ -5,7 +5,7 @@
 //   pnpm build:wyrm-hunt --web   (the web build in _artifacts/wyrm-hunt-web/; see writeWeb)
 //
 // Zam runs a widget as one self-contained HTML file, so the build inlines everything:
-// index.html is the page, style.css its styles, and game.js the entry of a script bundle
+// index.html is the page, style/ its styles (see STYLES), and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
 // The models of the dragon and the dwarves are in models/, whose scripts also make the valley here.
@@ -279,23 +279,26 @@ function writeModelFiles(cached) {
     return files;
 }
 
+/** The styles, by feature. A later file may change what an earlier one says, so the order counts: the page gets them as one sheet. */
+const STYLES = ["base", "cards", "rail", "decisions", "lobby"].map((name) => `style/${name}.css`);
+
 /**
  * The styles with their fonts, and the page with its credits and its loading screen, whose
  * styles go into the page itself; writes CREDITS.md.
- * `fontUrl(path)` gives the address of a font file from node_modules as style.css needs it,
+ * `fontUrl(path)` gives the address of a font file from node_modules as STYLES need it,
  * and `pageFontUrl(path)` as the page's own styles need it.
  */
 function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
     const fonts = [];
-    const readStyles = (filename, addressOf) => {
-        const source = readFileSync(join(here, filename), "utf8").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
+    const readStyles = (filenames, addressOf) => {
+        const source = filenames.map((name) => readFileSync(join(here, name), "utf8")).join("\n").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
             fonts.push(path);
             return `url("${addressOf(path)}")`;
         });
-        return transformCss({ code: Buffer.from(source), filename, minify: true }).code.toString();
+        return transformCss({ code: Buffer.from(source), filename: filenames[0], minify: true }).code.toString();
     };
-    const css = readStyles("style.css", fontUrl);
-    const loadingCss = readStyles("loading.css", pageFontUrl);
+    const css = readStyles(STYLES, fontUrl);
+    const loadingCss = readStyles(["loading.css"], pageFontUrl);
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({

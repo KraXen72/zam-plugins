@@ -10,7 +10,7 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | --- | --- |
 | `pnpm build:wyrm-hunt` | Builds `widgets/com.zam.wyrm-hunt/widget.html` from this folder. |
 | `NOMINIFY=1 pnpm build:wyrm-hunt` | Builds with a readable script, for debugging. |
-| `pnpm build:wyrm-hunt --watch` | Rebuilds on every change to the scripts. Changes to `style.css` or `index.html` need a plain rebuild. |
+| `pnpm build:wyrm-hunt --watch` | Rebuilds on every change to the scripts. Changes to the styles or `index.html` need a plain rebuild. |
 | `pnpm build:widgets` | Updates `index.json` with the widget's hash and size. Run it before committing. |
 | `pnpm test` | Runs the repo's tests. |
 | `pnpm vitest run src/wyrm-hunt` | Runs only this game's tests. |
@@ -60,7 +60,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | --- | --- |
 | `index.html` | The page the build fills in. |
 | `loading.css`, `ui/loading.js` | The loading screen's styles, and the progress it shows. The build puts the screen in the page itself, so it shows before the script runs. |
-| `style.css` | All other styles. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
+| `style/` | All other styles, by feature: `base.css` (colours, paper, buttons, the board and its labels), `cards.css` (cards, hand and deck), `rail.css` (everything that stands around the board: top bar, timer, ledgers, prompts, moves), `decisions.css` (attacks, the wound choice, the result) and `lobby.css` (lobby and rules). The build joins them in this order. `url("font:<path>")` loads a font file from `node_modules` as a data URL. |
 | `game.js` | Entry point: mounts the interface, connects room events and starts the board. |
 | `rules.js` | The game rules as pure functions. Every device replays the same moves with them. |
 | `ui/` | The game's logic around the rules: `state.js` (shared state), `room.js` (room events), `sync.js` (loading the room's history, theme), `moves.js` (making moves), `early.js`, `outbox.js` and `direct.js` (moves on a slow connection, see below), `actions.js` (join, resign, rematch), `redact.js` (deleting games), `practice.js`, `turn.js` (the player's turn as a state machine: what they may do now, what they have picked, and `whyNot()`, which says for every tap and button whether it is allowed), `turn-plays.js` (what a pick means and which hexes and dwarves take the next one), `choices.js` (taps on cards, hexes, dwarves and buttons, and cards let go on the board), `drag.js` (when a press drags a card, and what it picks where it is let go), `reasons.js` (why something is refused, as a short tag and a sentence), `open-game.js` (which game is open or awaited, as a state machine, and the record of everything that belongs to the open one), `screens.js` (switching between the lobby and a game), `board-view.js`, `sound.js`, `ending.js`, `launch.js`, `invite.js` (invite cards), `members.js`, `host.js` (raw widget API requests) and `dom.js`. |

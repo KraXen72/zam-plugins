@@ -9,7 +9,7 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full
 // view, and `home` is where it was before a dragged card turned to the middle.
 export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
-const CARD_HEIGHT = 1.4; // of its width, as in style.css
+const CARD_HEIGHT = 1.4; // of its width, as in style/cards.css
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
@@ -61,7 +61,7 @@ export function cardTop(card) {
 }
 
 /**
- * While the player aims at the board, style.css lowers the hand's box at once. The cards stay
+ * While the player aims at the board, style/cards.css lowers the hand's box at once. The cards stay
  * where they are and then follow it on their springs, like any other move.
  */
 function followSink(hand) {
