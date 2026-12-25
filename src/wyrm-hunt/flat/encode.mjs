@@ -10,17 +10,18 @@ import sharp from "sharp";
  * sharp's AVIF options for a picture, by the start of its name. These pictures are what gives when the
  * widget grows too large. Versions up to 1.24 had effort 6, tune "iq", and quality 45 (valley), 43
  * (dragon, flight), 55 (dwarves) and 57 (cards), with the outlines in the same quality.
+ *
+ * `outline` is the quality of a figure's outline, which can be coarser: at 20 the dwarves' thin axe
+ * hafts would fade. The other pictures have none.
  */
 const CODING = {
     valley: { quality: 45, tune: "iq" },
     // below 55 the dragon's scales smear when he is enlarged
-    dragon: { quality: 57, tune: "ssim" },
-    flight: { quality: 57, tune: "ssim" },
-    dwarf: { quality: 53, tune: "ssim" },
+    dragon: { quality: 57, tune: "ssim", outline: 20 },
+    flight: { quality: 57, tune: "ssim", outline: 20 },
+    dwarf: { quality: 53, tune: "ssim", outline: 30 },
     card: { quality: 57, tune: "iq" },
 };
-/** The same for the outlines of the figures: on the board, a coarser one looks no different. */
-const OUTLINE = { quality: 20, tune: "iq" };
 // full colour detail: halving it blurs the figures' small gold parts and the dragon's scales, which differ mostly in their red
 const ALWAYS = { effort: 9, chromaSubsampling: "4:4:4" };
 
@@ -32,8 +33,8 @@ const FAINT = 24;
 
 /** Writes the picture `name` to `file`, from the bytes of a PNG, and returns its size in bytes. */
 export async function writeAvif(name, png, file) {
-    const coding = { ...CODING[Object.keys(CODING).find((start) => name.startsWith(start))], ...ALWAYS };
-    if ((await sharp(png).stats()).isOpaque) return (await sharp(png).removeAlpha().avif(coding).toFile(file)).size;
+    const { outline, ...coding } = CODING[Object.keys(CODING).find((start) => name.startsWith(start))];
+    if (!outline) return (await sharp(png).removeAlpha().avif({ ...coding, ...ALWAYS }).toFile(file)).size;
 
     // colours and outline apart, since sharp has one quality for both; ffmpeg joins them as they are
     const folder = mkdtempSync(join(tmpdir(), "wyrm-avif-"));
@@ -42,8 +43,8 @@ export async function writeAvif(name, png, file) {
         fillClear(data);
         const parts = { colours: join(folder, "colours.avif"), outline: join(folder, "outline.avif") };
         await Promise.all([
-            sharp(data, { raw: info }).removeAlpha().avif(coding).toFile(parts.colours),
-            sharp(png).linear([0, 0, 0, 1], [0, 0, 0, 0]).avif({ ...OUTLINE, ...ALWAYS }).toFile(parts.outline),
+            sharp(data, { raw: info }).removeAlpha().avif({ ...coding, ...ALWAYS }).toFile(parts.colours),
+            sharp(png).linear([0, 0, 0, 1], [0, 0, 0, 0]).avif({ quality: outline, tune: "iq", ...ALWAYS }).toFile(parts.outline),
         ]);
         // an AVIF's outline is its second stream
         execFileSync("ffmpeg", ["-v", "error", "-y", "-i", parts.colours, "-i", parts.outline, "-map", "0:v:0", "-map", "1:v:1", "-c", "copy", "-fflags", "+bitexact", file], { windowsHide: true });
