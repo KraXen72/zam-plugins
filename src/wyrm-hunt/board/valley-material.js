@@ -12,6 +12,9 @@ import { FIRE, LIGHTNING, SUNBEAM, VALLEY } from "./palette.js";
 import { LAND, TIDE, WIND, worldUniforms } from "./weather-parts.js";
 import { STORM } from "./weather-storm.js";
 
+/** How far from the middle of the board the shadow of the cliffs ends: all of the board has the same light. */
+export const SHADOW_END = 4.7;
+
 /** World units covered by one repeat of the detail texture, and its pixels across. */
 const TILE = 6;
 /** The same on the faces of the rock. */
@@ -404,6 +407,7 @@ if ( blaze.z > 0.0 ) {
 
 /** What the world does to the place where a mesh stands, worked out at its corners: the fires (see firesAt), how much sun would fall there without clouds, the storm (see stormOver) and the gusts of the wind. All of it changes slowly from place to place, but for the edges of the sunlight, and of the storm's clouds on the COARSE corners of the cliffs. */
 const WORLD_VARYINGS = /* glsl */ `
+#define SHADOWED ( dot( vAt.xz, vAt.xz ) > ${((SHADOW_END - 0.1) ** 2).toFixed(2)} )
 varying vec3 vAt;
 varying vec4 vWorld;
 varying vec3 vStorm;

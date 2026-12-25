@@ -89,6 +89,16 @@ patch(
 `,
 );
 
+// Whoever knows that no shadow falls on a place says so with SHADOWED, and saves the look at the shadow map.
+patch(
+    "lights_fragment_begin",
+    "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;",
+    `#ifndef SHADOWED
+			#define SHADOWED true
+		#endif
+		if ( directLight.visible && receiveShadow && SHADOWED ) directLight.color *= getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );`,
+);
+
 // The figures' own light is the scene's environment (see lightFigures). Three.js gives that to Lambert
 // materials too; without it the valley, which has only those, stays as dark as its weather, and costs less.
 ShaderLib.lambert.fragmentShader = "#undef USE_ENVMAP\n" + ShaderLib.lambert.fragmentShader;

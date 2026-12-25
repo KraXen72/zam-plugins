@@ -6,10 +6,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { floatGeometry } from "./models.js";
-import { valleyMaterials } from "./valley-material.js";
+import { SHADOW_END, valleyMaterials } from "./valley-material.js";
 
-/** How far from the middle of the board the shadow of the cliffs ends: all of the board has the same light. */
-const SHADOW_END = 4.7;
 /** How much a shadow is longer than what throws it is high, under the low sun. */
 const SHADOW_LENGTH = 1.85;
 

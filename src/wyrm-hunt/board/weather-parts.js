@@ -89,8 +89,8 @@ float sunAt( vec2 at ) {
 }
 `;
 
-/** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read. */
-export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning });
+/** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read, and that of NOISE. */
+export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning, noiseMap });
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 
@@ -124,14 +124,28 @@ gl_Position = projectionMatrix * seen;
 vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ${by.toFixed(1)} / length( seen.xyz ) ), 1.0 );
 gl_Position.z = nearer.z / nearer.w * gl_Position.w;`;
 
-/** For shaders: `noise(p)`, smooth and from 0 to 1. */
+/** After how many bumps `noise` repeats, each way. */
+const NOISE_BUMPS = 128;
+
+/** Chance for `noise`, a number for each corner between its bumps: one look at it is much cheaper than working out four of them for every pixel. */
+function noiseTexture() {
+    const data = Uint8Array.from({ length: NOISE_BUMPS * NOISE_BUMPS }, (_, n) => 256 * chance(n, 0, 977));
+    const texture = new THREE.DataTexture(data, NOISE_BUMPS, NOISE_BUMPS, THREE.RedFormat);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+}
+/** The uniform that NOISE reads. */
+export const noiseMap = { value: noiseTexture() };
+
+/** For shaders: `noise(p)`, smooth and from 0 to 1. It needs `noiseMap` among the uniforms. */
 export const NOISE = /* glsl */ `
-float lattice( vec2 i ) { return fract( sin( dot( mod( i, 289.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+uniform sampler2D noiseMap;
 float noise( vec2 p ) {
 	vec2 i = floor( p );
 	vec2 f = p - i;
-	f = f * f * ( 3.0 - 2.0 * f );
-	return mix( mix( lattice( i ), lattice( i + vec2( 1, 0 ) ), f.x ), mix( lattice( i + vec2( 0, 1 ) ), lattice( i + vec2( 1, 1 ) ), f.x ), f.y );
+	return textureLod( noiseMap, ( i + f * f * ( 3.0 - 2.0 * f ) + 0.5 ) / ${NOISE_BUMPS}.0, 0.0 ).r;
 }
 `;
 
