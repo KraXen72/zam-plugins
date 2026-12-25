@@ -13,6 +13,7 @@
 // They become recordings (see anim/recording.js), because their own format needs more room to
 // describe them than they take. Models and clips are cached in node_modules/.cache.
 //
+// What the game never uses of three.js and the other libraries is left out (see trim.mjs).
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
 // markup and styles go into the script. The script and the clips are compressed together. The
 // models (see models/pack-model.mjs), pictures and sounds, which nothing makes smaller, go next to
@@ -41,6 +42,7 @@ import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, 
 import { packModel, readGlb } from "./models/pack-model.mjs";
 import { splitModel } from "./models/packed-model.js";
 import { valleyModel } from "./models/valley.mjs";
+import { toolNames, trimBundle, trimPlugin } from "./trim.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -228,6 +230,7 @@ const options = {
     loader: Object.fromEntries(Object.keys(MEDIA_TYPES).map((ext) => [ext, WEB ? "file" : "dataurl"])),
     ...(WEB ? { outdir: webAssets, entryNames: "game", assetNames: "[name]-[hash]", publicPath: "assets" } : {}),
     plugins: [
+        trimPlugin(here),
         ...(PACKED ? [packFilesPlugin] : []),
         {
             // the UI is written in SolidJS: its JSX compiles to plain DOM code with babel-preset-solid
@@ -350,7 +353,7 @@ async function writeWidget(bundle, inputs) {
         const addPage =
             `document.body.insertAdjacentHTML("afterbegin",${JSON.stringify(markup)});` +
             `document.head.appendChild(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(css)}}));`;
-        const script = packScript(await minifyScript(addPage + bundle), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
+        const script = packScript(await minifyScript(addPage + trimBundle(bundle, toolNames(here))), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
         html = page.replace("<!-- build:style -->", "").replace("<!-- build:page -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
     }
 
@@ -386,7 +389,7 @@ async function writeWeb(outputs, inputs) {
     for (const file of outputs) {
         const name = basename(file.path);
         if (name !== "game.js") write(name, file.contents);
-        else scriptFile = hashed("game", "js", process.env.NOMINIFY ? file.text : await minifyScript(file.text));
+        else scriptFile = hashed("game", "js", process.env.NOMINIFY ? file.text : await minifyScript(trimBundle(file.text, toolNames(here))));
     }
 
     // files of earlier builds go; the models stay, writeModelFiles wrote them for this one

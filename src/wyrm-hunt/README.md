@@ -71,13 +71,14 @@ The models of the dragon and the dwarves are in `models/`. The first build downl
 
 ## How the widget is packed
 
-A widget is a single HTML file, so its size is what players download. The build makes it small in three steps:
+A widget is a single HTML file, so its size is what players download. The build makes it small in four steps:
 
-1. **Each asset gets the format that suits it.** Pictures are AVIF and music is Opus. The models and the animations are guessed number by number, from the triangles or the keys next to it, and only how far off each guess was is stored (`models/mesh-coder.js` and `anim/pack-recording.js`, both with `number-coder.js`). The `.glb` files in `models/` are only what the build starts from.
-2. **Everything that is not compressed yet goes into one LZMA stream:** the script, the styles and the texts that say what a model is made of (`lzma.mjs`). The rest follows it unchanged.
-3. **The result becomes text that holds 7 bits in each byte**, where base64 holds 6 (`encodeText` in `pack.mjs`).
+1. **Whatever the game never uses of its libraries stays out** (`trim.mjs`), most of all of three.js: kinds of materials, lights and textures it has none of, with their parts of the shaders, and methods nobody calls. The graphics card gets the same shaders. When the game begins to use such a thing, the build stops and names it, or its stand-in throws when it is called: take it off the lists in `trim.mjs` then.
+2. **Each asset gets the format that suits it.** Pictures are AVIF and music is Opus. The models and the animations are guessed number by number, from the triangles or the keys next to it, and only how far off each guess was is stored (`models/mesh-coder.js` and `anim/pack-recording.js`, both with `number-coder.js`). The `.glb` files in `models/` are only what the build starts from.
+3. **Everything that is not compressed yet goes into one LZMA stream:** the script, the styles and the texts that say what a model is made of (`lzma.mjs`). The rest follows it unchanged.
+4. **The result becomes text that holds 7 bits in each byte**, where base64 holds 6 (`encodeText` in `pack.mjs`).
 
-A small loader in the page undoes steps 2 and 3 while the loading screen shows, and then runs the script. The script gets the unpacked files from `packed-files.js`. Nothing is unpacked during play.
+A small loader in the page undoes steps 3 and 4 while the loading screen shows, and then runs the script. The script gets the unpacked files from `packed-files.js`. Nothing is unpacked during play.
 
 ## Files
 
@@ -100,6 +101,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `motion.js` | Whether the player's system asks for less motion. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Makes the valley, downloads the dwarves' clips and bundles everything into the widget. `model-source.mjs` hands the models to the script. |
+| `trim.mjs` | Leaves out of the script what the game never uses of three.js and the other libraries (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `pack.mjs`, `lzma.mjs`, `packed-files.js`, `number-coder.js`, `number-writer.mjs` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `browser.mjs`, `jig.mjs` | What the scripts share: starting Chromium, and opening the built widget in a fixed situation. |
 | `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |
