@@ -1,6 +1,6 @@
 // What the valley is made of: mud, dry grass, small stones, layered rock and dark water. The models
 // (models/valley.mjs) say what lies at each corner; the materials here paint it, with fine detail from
-// two tiling textures that the graphics card draws while the board loads. Only the trees and the remains
+// two tiling textures that the graphics card draws while the board loads and keeps to itself. Only the trees and the remains
 // bring colours of their own.
 //
 // They are Lambert materials, which do not take the light that is meant for the figures (see lightFigures
@@ -187,9 +187,16 @@ void main() {
 	gl_FragColor = vec4( second - first, own, 0.5 + 0.5 * side );
 }`;
 
-/** A tiling texture of `size` pixels with four values, drawn with `shader` by `renderer` but usable by every other one. */
+/** A tiling texture of `size` pixels with four values, drawn with `shader` by `renderer`, the only one that can use it: the page never waits for its pixels. */
 function drawTexture(renderer, shader, size) {
-    const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });
+    const target = new THREE.WebGLRenderTarget(size, size, {
+        depthBuffer: false,
+        wrapS: THREE.RepeatWrapping,
+        wrapT: THREE.RepeatWrapping,
+        minFilter: THREE.LinearMipmapLinearFilter,
+        generateMipmaps: true,
+        anisotropy: 2,
+    });
     const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
         new THREE.ShaderMaterial({
@@ -203,21 +210,10 @@ function drawTexture(renderer, shader, size) {
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.render(plane, new THREE.Camera());
-    const pixels = new Uint8Array(size * size * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
     renderer.setRenderTarget(before);
-    target.dispose();
     plane.geometry.dispose();
     plane.material.dispose();
-
-    const texture = new THREE.DataTexture(pixels, size, size);
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps = true;
-    texture.anisotropy = 2;
-    texture.needsUpdate = true;
-    return texture;
+    return target.texture;
 }
 
 /** What the painting of all but the grass starts with. */

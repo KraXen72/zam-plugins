@@ -37,7 +37,7 @@ import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
 
-// raycasts use a mesh's bounding-volume tree when it has one (the cliffs, the trees and the remains do)
+// raycasts use a mesh's bounding-volume tree when it has one (the ground, the cliffs, the trees and the remains do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 /**
@@ -102,13 +102,13 @@ function usablePowerPreference(allowEmulated) {
  * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
  * @param {object} options
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
- * @param {() => void} [options.onArt] called once every card picture is baked
+ * @param {() => void} [options.onArt] called when the lobby's pictures are there in a sharper version (see board/card-art.js)
  * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
  * @param {() => void} [options.onResult] called when the last scene of a game is over, or the board shows a game that is over already
  * @param {(panned: boolean) => void} [options.onPan] called when the player slides the view off the board's centre, and when it is back
  * @param {(loaded: number, total: number) => void} [options.onModel] called after each loaded model
  * @param {() => Promise<void>} [options.beforeBuild] awaited between loading the models and building the board
- * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
+ * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do, as for tests; then faulty shaders are reported too
  */
 export async function create(stage, options) {
     markStart("lobby built");
@@ -138,6 +138,8 @@ class Board {
         this.recentring = false;
         this.panned = false;
 
+        // whether every shader is there
+        this.isCompiled = false;
         // antialiasing and tone mapping happen in the post-processing passes
         this.renderer = new THREE.WebGLRenderer({
             antialias: false,
@@ -145,6 +147,8 @@ class Board {
             stencil: false,
             powerPreference: options.powerPreference,
         });
+        // asking each shader whether it has errors makes the page wait for the graphics card
+        this.renderer.debug.checkShaderErrors = !!options.allowEmulated;
         this.resolution = new Resolution(window.devicePixelRatio);
         this.renderer.setPixelRatio(this.resolution.ratio);
         this.renderer.toneMapping = THREE.NoToneMapping;
@@ -172,6 +176,9 @@ class Board {
         markStart("light and sky");
         this.addValley(m);
         this.addBoardHexes();
+        this.addPostprocessing();
+        this.requestEffectShaders();
+        this.requestShaders();
         markStart("valley and hexes");
         this.bases = new Bases();
         this.addDragon(m);
@@ -180,6 +187,7 @@ class Board {
         this.dragon.figure.add(this.dragon.ring);
         this.addDwarves(m);
         this.scene.add(this.bases);
+        this.requestShaders();
         markStart("figures");
         this.addWeather();
         this.fire = new FireJet();
@@ -188,17 +196,8 @@ class Board {
         this.addEffects();
         this.setTheme(true);
         markStart("weather and effects");
-        // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
-        this.art = {};
-        const shots = this.artShots(m);
-        for (let i = 0; i < 2; i++) {
-            const [kind, url] = shots.next().value;
-            this.art[kind] = url;
-        }
-        this.bakeCardArt(shots);
-        markStart("lobby pictures");
-        this.addPostprocessing();
-        this.precompile();
+        this.addCardArt(m);
+        this.compiled = this.precompile();
         markStart("shaders requested");
         // only the valley casts sun shadows, and it never moves: draw the shadow map once.
         // The figures stand on their own contact shadows instead.
@@ -230,6 +229,7 @@ class Board {
             }
             // the game is closed: nothing of it plays out later
             this.resetEnding();
+            this.sharpenLobby();
             return;
         }
         this.lastFrame = this.lastTick = performance.now();
@@ -238,35 +238,41 @@ class Board {
     }
 
     /**
-     * Compiles the shaders of everything the board may show later, hidden things included (a
-     * target ring, a see-through dwarf, the net, sparks and dust). Otherwise each would stall
-     * the frame it first appears in while the GPU compiles its shader.
+     * Asks the graphics card for the shaders of everything in the scene so far, hidden things included (a target
+     * ring, a see-through dwarf, the net, sparks and dust). It makes them while the page builds the rest of the
+     * board, so each part of the scene asks as soon as it stands.
      */
-    precompile() {
-        const compile = (what) => {
-            // the scene renders into the composer's buffer, which picks the shader variants
-            const target = this.renderer.getRenderTarget();
-            this.renderer.setRenderTarget(this.composer.inputBuffer);
-            const compiled = this.renderer.compileAsync(what, this.camera, this.scene);
-            this.renderer.setRenderTarget(target);
-            // A shader's first use asks the GPU for its inputs and waits for the answer, behind
-            // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
-            return compiled.then(() => {
-                for (const program of this.renderer.info.programs) {
-                    program.getUniforms();
-                    program.getAttributes();
-                }
-            });
+    requestShaders(what = this.scene) {
+        // the scene renders into the composer's buffer, which picks the shader variants
+        const target = this.renderer.getRenderTarget();
+        this.renderer.setRenderTarget(this.composer.inputBuffer);
+        const compiled = this.renderer.compileAsync(what, this.camera, this.scene);
+        this.renderer.setRenderTarget(target);
+        return compiled;
+    }
+
+    /** Asks for the last of the shaders and resolves once all are there. Otherwise each would stall the frame it first appears in. */
+    async precompile() {
+        // A shader's first use asks the GPU for its inputs and waits for the answer, behind
+        // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
+        const askForInputs = () => {
+            for (const program of this.renderer.info.programs) {
+                program.getUniforms();
+                program.getAttributes();
+            }
         };
-        compile(this.scene).then(() => {
-            markStart("shaders compiled");
-            // late in a game the Warden may need another one, with holes in it
-            const { crew } = this;
-            const { material } = crew;
-            crew.material = crew.materials.tattered;
-            compile(crew);
-            crew.material = material;
-        });
+        await this.requestShaders();
+        askForInputs();
+        this.isCompiled = true;
+        markStart("shaders compiled");
+        // late in a game the Warden may need another one, with holes in it
+        const { crew } = this;
+        const { material } = crew;
+        crew.material = crew.materials.tattered;
+        const last = this.requestShaders(crew);
+        crew.material = material;
+        await last;
+        askForInputs();
     }
 
     /** An invisible column that makes a figure easy to click. */
@@ -472,8 +478,8 @@ class Board {
         // what it leaves out here, the next picture catches up with
         if (this.resolution.peek(gap, isPlayerMoving)) return;
         this.cameraChanged = false;
-        // card pictures bake between the first frames: only the frames after them show the board's own cost
-        if (this.artDone) this.adjustResolution(gap, isPlayerMoving, !full && this.pacer.divisor > 1);
+        // the first frames wait for shaders: only those after them show the board's own cost
+        if (this.isCompiled) this.adjustResolution(gap, isPlayerMoving, !full && this.pacer.divisor > 1);
         if (moved) {
             this.limitPan();
             this.reportPan();

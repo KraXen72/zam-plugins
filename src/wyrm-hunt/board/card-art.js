@@ -1,12 +1,15 @@
-// Board methods that render the 3D card art (mixed into Board.prototype by board3d.js).
+// Board methods for the pictures on the cards and in the lobby (mixed into Board.prototype by board3d.js).
+// They come ready-made with the widget, as the flat board's: drawing them held up the start of a phone by
+// more than a second. flat/bake.mjs has them drawn here, from the game's own models. A large, fine screen
+// shows the lobby's two larger than they were made: it gets sharper ones, drawn once nothing else goes on.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { FireJet } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
-import { markStart } from "./start-marks.js";
 import { noWounds } from "./wounds.js";
+import { CARD_PICTURES } from "../flat/pictures.js";
 
 /** How bright the light on the figures is: dark steel and deep red have to stand out on a card the size of a thumb. */
 const DWARF_LIGHT = 1.4;
@@ -17,6 +20,38 @@ const BACKDROP_LIGHT = 0.28;
 /** How much ground a side's picture shows below its figures, next to their height. */
 const SIDE_FOOT = 0.3;
 
+/** How high the pictures are for their width. */
+const CARD_SHAPE = 0.8;
+const SIDE_SHAPE = 1.25;
+/** Shown this many times as large as it is, a ready-made picture looks soft; and the most pixels across for a sharper one. */
+const LOOKS_SOFT = 1.2;
+const WIDEST = 1200;
+
+const SIDES = ["side0", "side1"];
+
+/** How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times its own that is. Null while no lobby shows. */
+function sizeInLobby() {
+    const picture = document.querySelector(".side-card img");
+    if (!picture?.clientWidth || !picture.naturalWidth) return null;
+    const width = Math.ceil(Math.max(picture.clientWidth, picture.clientHeight / SIDE_SHAPE) * window.devicePixelRatio);
+    return { width, times: width / picture.naturalWidth };
+}
+
+/** Resolves when the page has nothing else to do. */
+const idle = () => new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2000 }) : setTimeout(resolve, 100)));
+
+/** The picture on `canvas` as a JPEG's data: URL. The browser packs it beside the page's work. */
+async function jpegOf(canvas) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    const reader = new FileReader();
+    await new Promise((resolve, reject) => {
+        reader.onload = resolve;
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+    return reader.result;
+}
+
 /** Draws the scene with its lights `strength` times as bright, except the glow of fire. */
 function renderLit(r, scene, cam, strength) {
     const lights = scene.children.filter((o) => o.isLight && !o.isPointLight);
@@ -26,34 +61,49 @@ function renderLit(r, scene, cam, strength) {
 }
 
 export const cardArtMethods = {
-    /** Bakes the remaining pictures one at a time between frames, then tells the game. */
-    bakeCardArt(shots) {
-        const step = () => {
-            const next = shots.next();
-            if (next.done) {
-                this.artDone = true;
-                markStart("card pictures");
-                if (this.options.onArt) this.options.onArt();
-                return;
-            }
-            this.art[next.value[0]] = next.value[1];
-            setTimeout(step, 20);
-        };
-        setTimeout(step, 50);
+    /** Shows the ready-made pictures. `m` are the loaded models (see loadModels), for sharper ones. */
+    addCardArt(m) {
+        this.models = m;
+        this.art = { ...CARD_PICTURES };
+        // whether this screen has the pictures it needs
+        this.artDone = false;
+        this.isDrawingArt = false;
     },
 
-    /** The baked picture for a card option or a side ("side0", "side1"), as a data URL. */
+    /** The picture for a card option or a side ("side0", "side1"), as a data URL. */
     cardArt(kind) {
         return this.art[kind] || null;
     },
 
+    /** Draws the lobby's pictures anew where it shows them larger than the ready-made ones are, unless a game opens meanwhile: then the next time. */
+    async sharpenLobby() {
+        if (this.artDone || this.isDrawingArt) return;
+        this.isDrawingArt = true;
+        await this.compiled;
+        await idle();
+        const size = this.active ? null : sizeInLobby();
+        if (size?.times > LOOKS_SOFT) {
+            const sharp = {};
+            for await (const [kind, url] of this.drawArt(SIDES, { side: Math.min(WIDEST, size.width) }, () => this.active)) sharp[kind] = url;
+            // both at once: they stand side by side
+            this.artDone = SIDES.every((kind) => sharp[kind]);
+            if (this.artDone) {
+                Object.assign(this.art, sharp);
+                this.options.onArt?.();
+            }
+        } else this.artDone = !!size;
+        this.isDrawingArt = false;
+    },
+
     /**
-     * Renders a picture for both sides and every card option from the game's own models,
-     * posed mid-action. A generator: each step bakes one picture and yields [kind, data URL],
-     * so the caller can spread the work over several frames. The sides come first.
+     * Draws the pictures `kinds` from the game's own models, posed mid-action, a `card` and a `side` as wide as
+     * `widths` says. Yields [kind, data URL] for each, and lets the page go on between its steps. It ends early
+     * once `isStopped()`.
      */
-    *artShots(m) {
+    async *drawArt(kinds, widths, isStopped = () => false) {
+        const m = this.models;
         const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+        r.debug.checkShaderErrors = this.renderer.debug.checkShaderErrors;
         r.toneMapping = THREE.ACESFilmicToneMapping;
         r.setClearColor(0x000000, 0);
         const scene = new THREE.Scene();
@@ -137,14 +187,19 @@ export const cardArtMethods = {
             net: [() => [dwarf(2, "Throw", 0.45), net()], [0.6, 0.25, 1]],
             shield: [() => [dwarf(1, "Block", 0.5)], [0.2, 0.05, 1]],
         };
-        // a side fills half the lobby (all of its width on a phone); cards show at up to ~280 device pixels wide
-        const dpr = window.devicePixelRatio || 1;
-        const portrait = window.innerWidth < window.innerHeight;
-        const sideW = Math.min(1200, Math.max(480, Math.ceil(window.innerWidth * dpr * (portrait ? 1 : 0.5))));
         try {
-            for (const [kind, [build, dir, extra]] of Object.entries(shots)) {
+            // painted by this renderer: a texture that another one has drawn shows nothing here
+            const valley = this.copyValley(r);
+            for (const kind of kinds) {
+                const [build, dir, extra] = shots[kind];
                 glow.intensity = 0;
-                yield [kind, this.bakeShot(r, scene, cam, m, kind, { build, dir, ...extra }, sideW)];
+                const group = new THREE.Group().add(...build());
+                // the shaders first, which the graphics card makes meanwhile
+                await Promise.all([group, valley].map((what) => r.compileAsync(what, cam, scene)));
+                await idle();
+                if (isStopped()) return;
+                const width = kind.startsWith("side") ? widths.side : widths.card;
+                yield [kind, await jpegOf(this.drawShot(r, scene, cam, kind, { group, valley, dir, ...extra }, width))];
             }
         } finally {
             r.dispose();
@@ -157,21 +212,19 @@ export const cardArtMethods = {
      * Card pictures are framed on that outline, so wings, heads and weapons stay in the
      * picture; `air` keeps the ground far below.
      */
-    bakeShot(r, scene, cam, m, kind, { build, dir, air = false, close = false }, sideW) {
+    drawShot(r, scene, cam, kind, { group, valley, dir, air = false, close = false }, w) {
         this.calmWorld();
-        // a game may be open already while the pictures bake: they show the dragon without its wounds all the same
+        // the last game may have left the dragon wounded: the pictures show it unhurt all the same
         const { wounds } = this.dragon;
         const shown = wounds.value;
         wounds.value = noWounds().value;
         const side = kind.startsWith("side");
         // cards show the picture a little wider than tall (from about 1.1:1 in the hand to 1.35:1 enlarged)
-        const w = side ? sideW : 480;
-        const h = side ? Math.round(sideW * 1.25) : 384;
-        const px = side ? w / 480 : w / 320; // outline width, scaled from the old bake sizes
+        const h = Math.round(w * (side ? SIDE_SHAPE : CARD_SHAPE));
+        // how wide the outline is
+        const px = side ? w / 480 : w / 320;
         r.setSize(w, h, false);
         cam.aspect = w / h;
-        const group = new THREE.Group();
-        group.add(...build());
         scene.add(group);
         group.updateMatrixWorld(true);
         const dragonSide = kind === "side0" || ["move", "flight", "bite", "fire", "guard"].includes(kind);
@@ -198,7 +251,7 @@ export const cardArtMethods = {
         figures.height = h;
         figures.getContext("2d").drawImage(r.domElement, 0, 0);
         scene.remove(group);
-        const backdrop = this.artBackdrop(box, ground, cam, dragonSide, air);
+        const backdrop = this.artBackdrop(valley, box, ground, cam, dragonSide, air);
         scene.add(backdrop);
         // the camera may stand behind the cliffs or a rock on its own side of the valley: look past them
         const { near } = cam;
@@ -218,14 +271,14 @@ export const cardArtMethods = {
         g.drawImage(r.domElement, 0, 0);
         g.filter = `drop-shadow(0 0 ${1.5 * px}px #140b06) drop-shadow(0 0 ${px}px #140b06)`;
         g.drawImage(figures, 0, 0);
-        return out2d.toDataURL("image/jpeg", 0.9);
+        return out2d;
     },
 
-    /** The board's own valley, with its floor at the height `ground`, and a coloured sky behind a card's figures, which fill `box`. */
-    artBackdrop(box, ground, cam, dragonSide, air) {
-        const group = this.copyValley();
+    /** A copy of the board's own valley (`group`), with its floor at the height `ground`, and a coloured sky behind a card's figures, which fill `box`. */
+    artBackdrop(group, box, ground, cam, dragonSide, air) {
         const size = box.getSize(new THREE.Vector3());
         // a flying figure soars well above the valley floor
+        group.position.set(0, 0, 0);
         group.position.y = air ? ground - Math.max(size.x, size.z) * 1.4 : ground;
         // whichever way the camera looks, the highest cliffs stand behind the figures, and it stands in the
         // valley itself: for a wide picture the figures step back towards the cliffs

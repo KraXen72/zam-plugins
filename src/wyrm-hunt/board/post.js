@@ -144,13 +144,30 @@ export const postMethods = {
         // first in the one pass that does all effects: a pass of its own would write and read
         // the whole screen once more, which cost a 120 Hz laptop screen a sixth of its frame.
         this.fxaa = new SwitchedFxaa();
-        const bloom = new SmallBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, levels: 4 });
+        const bloom = (this.bloom = new SmallBloom({ intensity: 0.8, luminanceThreshold: 0.75, luminanceSmoothing: 0.25, levels: 4 }));
         const effects = new EffectPass(this.camera, this.fxaa, bloom, new VignetteEffect({ offset: 0.32, darkness: 0.6 }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }));
         effects.fullscreenMaterial.onBeforeCompile = shorten;
         composer.addPass(effects);
         if (this.renderer.extensions.has("EXT_color_buffer_float")) packLight([composer.inputBuffer, composer.outputBuffer, ...bloom.buffers]);
         this.composer = composer;
         this.useFxaa();
+    },
+
+    /** Asks the graphics card for the shaders of these passes, as Board.requestShaders does for the scene's. */
+    requestEffectShaders() {
+        const { renderer } = this;
+        const request = (pass, material, target) => {
+            pass.fullscreenMaterial = material;
+            renderer.setRenderTarget(target);
+            renderer.compile(pass.scene, pass.camera);
+        };
+        const [, effects] = this.composer.passes;
+        request(effects, effects.fullscreenMaterial, null);
+        const blur = this.bloom.mipmapBlurPass;
+        request(blur, blur.upsamplingMaterial, blur.upsamplingMipmaps[0]);
+        request(blur, blur.downsamplingMaterial, blur.downsamplingMipmaps[1]);
+        request(blur, blur.bright, blur.downsamplingMipmaps[0]);
+        renderer.setRenderTarget(null);
     },
 
     /** FXAA costs about a fifth of a frame; at 1.75 device pixels per CSS pixel and above the edges are fine enough without it. */

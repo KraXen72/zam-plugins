@@ -258,7 +258,12 @@ async function lobby(browser, out) {
 
 async function cards(browser, out) {
     await inLobby(browser, "desktop", async (page) => {
-        const art = await page.evaluate(() => ({ ...window.wyrmBoard.art }));
+        // drawn now, as for the bake: the game shows the ones that the last bake left in flat/
+        const art = await page.evaluate(async () => {
+            const board = window.wyrmBoard;
+            for await (const [kind, url] of board.drawArt(Object.keys(board.art), { card: 480, side: 720 })) board.art[kind] = url;
+            return board.art;
+        });
         for (const [kind, picture] of Object.entries(art)) savePicture(out, `card-${kind}.jpg`, picture);
         await saveArtSheet(page, join(out, "cards.png"));
         console.log(join(out, "cards.png"));

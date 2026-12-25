@@ -26,6 +26,8 @@ export const valleyMethods = {
         };
         const ground = meshOf("ground");
         ground.geometry.computeVertexNormals();
+        // for addWeather, which asks how high the land lies in many places; it leaves the triangles in their order
+        ground.geometry.boundsTree = new MeshBVH(ground.geometry, { indirect: true });
         const [cliffs, remains] = ["cliffs", "remains"].map((name) => {
             const mesh = meshOf(name);
             mesh.castShadow = true;
@@ -44,14 +46,15 @@ export const valleyMethods = {
         ground.renderOrder = 0.5;
     },
 
-    /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */
-    copyValley() {
-        const { ground, cliffs, remains, grass } = this.land;
+    /** A copy of the valley for the scene of a card picture (see artBackdrop), which `renderer` draws: the shapes are shared, the materials are its own. */
+    copyValley(renderer) {
+        const { grass, ...rest } = this.land;
+        const materials = valleyMaterials(renderer, this.weather.uniforms);
         const copy = new THREE.Group();
-        const tufts = new THREE.InstancedMesh(grass.geometry, grass.material, grass.count);
+        const tufts = new THREE.InstancedMesh(grass.geometry, materials.grass, grass.count);
         tufts.instanceMatrix = grass.instanceMatrix;
         tufts.instanceColor = grass.instanceColor;
-        return copy.add(...[ground, cliffs, remains].map(({ geometry, material }) => new THREE.Mesh(geometry, material)), tufts);
+        return copy.add(...Object.entries(rest).map(([name, { geometry }]) => new THREE.Mesh(geometry, materials[name])), tufts);
     },
 };
 

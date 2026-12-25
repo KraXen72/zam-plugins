@@ -64,6 +64,7 @@ class Renderer {
     domElement = element();
     shadowMap = {};
     info = { programs: [] };
+    debug = {};
     setPixelRatio() {}
     getPixelRatio() {
         return 1;
@@ -89,6 +90,7 @@ const post = {
             },
         };
     },
+    requestEffectShaders() {},
     useFxaa() {},
 };
 
@@ -135,13 +137,8 @@ const weather = {
 };
 
 const cardArt = {
-    *artShots() {
-        yield ["side0", ""];
-        yield ["side1", ""];
-    },
-    bakeCardArt() {
-        this.artDone = true;
-    },
+    addCardArt() {},
+    sharpenLobby() {},
     cardArt: () => null,
 };
 

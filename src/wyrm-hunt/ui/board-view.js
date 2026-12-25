@@ -50,7 +50,7 @@ export function startBoard() {
         letter: DWARF_LETTER[i],
         colour: DWARF_COLOUR[i],
     }));
-    // the card pictures finish baking after the board appears; redraw the cards with them
+    // a large screen gets sharper pictures for the lobby after a while
     const onArt = refreshView;
     const onModel = (loaded, total) => showProgress(0.4 + 0.4 * (loaded / total), "Waking the dragon");
     // building the board blocks the page for a moment: show the step before it starts
@@ -65,7 +65,7 @@ export function startBoard() {
             ui.board3d.setTheme(
                 document.documentElement.getAttribute("data-theme") === "dark",
             );
-            // the lobby's side pictures are among the first to bake
+            // the lobby and the cards take their pictures from the board
             refreshView();
             resize();
             // ?perf exposes the board for profiling from the console
