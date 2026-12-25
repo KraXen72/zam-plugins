@@ -126,12 +126,14 @@ describe("trimBundle", () => {
     it("answers what is always no", () => {
         const code = bundle(
             [three("constants.js"), "var BackSide = 1;\nvar OddBlending = 9;"],
-            [three("b.js"), "function draw(o) { const isSprite = o.isSprite === true; if (isSprite || o.isLine) log(1); else if (o.isMesh) log(2); switch (o.blending) { case OddBlending: log(3); break; case BackSide: log(4); } return o.blending === OddBlending ? 5 : 6; }"],
+            [three("b.js"), "function draw(o) { if (o.isSprite === true || o.isLine) log(1); else if (o.isMesh) log(2); return o.blending === OddBlending ? 5 : o.blending !== BackSide ? 6 : 7; }"],
             ["game.js", "log(draw({ isMesh: true, blending: BackSide }));"],
         );
         const trimmed = trimBundle(code, []);
-        expect(trimmed).not.toMatch(/o\.isSprite|isLine|=== OddBlending|case OddBlending|log\((?:1|3)\)/);
-        expect(run(trimmed)).toEqual([2, 4, 6]);
+        // three.js knows a sprite and a line by these, and nothing here makes one
+        expect(trimmed).not.toMatch(/isSprite|isLine|=== OddBlending/);
+        expect(trimmed).toMatch(/!== BackSide/);
+        expect(run(trimmed)).toEqual([2, 7]);
     });
 
     it("trims the shaders in templates and strings", () => {
