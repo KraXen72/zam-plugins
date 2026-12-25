@@ -228,7 +228,8 @@ async function playAction(page) {
     // the dwarves strike and the dragon is wounded
     await play([{ t: "attack", k: "strike", targets: [-1], by: [1] }]);
     await sleep(700);
-    await play([{ t: "wound", area: 0 }], "view.dragon.wounds[0]++; view.dragon.left--;");
+    // 1.23 and before do not show which wounds the dragon has
+    await play([{ t: "wound", area: 0 }], "if (view.dragon.wounds) view.dragon.wounds[0]++; view.dragon.left--;");
     await sleep(1800);
     // a flight across the valley
     await play([{ t: "dragon", to: [-2, 0], fly: true }], "view.dragon.pos = [-2, 0];");
