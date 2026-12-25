@@ -1,6 +1,7 @@
 // The shared set-up of the scripts that open the built widget (shots.mjs, look.mjs, handperf.mjs,
 // flat/bake.mjs): the widget on a local server, a seeded practice game, and a staged turn with a
-// fixed hand and pieces.
+// fixed hand and pieces. The screen checks (look.mjs screens, reach and taps) share the sizes and
+// the moments of a game that are listed here.
 //
 // WIDGET_FILE=<path> opens that built widget instead of this checkout's, to compare two builds.
 import { readFileSync } from "node:fs";
@@ -29,6 +30,87 @@ export const LOG = [
     { n: 2, sender: "@computer:practice", side: DWARVES, text: "played Crossbow 1: dragon wounded (Armour).", passes: DRAGON },
     { n: 3, sender: "@you:local", side: DRAGON, text: "drew two cards." },
 ];
+
+/* ---- the sizes and moments of the screen checks ------------------------------------------------- */
+
+/** Every screen the game has to serve, by width and height: a desktop, half a window of Zam, and phones upright. */
+export const SIZES = ["1920x1080", "1440x810", "900x900", "720x720", "600x600", "412x732", "412x915", "360x740", "360x640"];
+/** Up to this width a size is a phone's, with a finger instead of a mouse. */
+const PHONE_WIDTH = 412;
+
+/** The device of a size: "360x640". */
+export function deviceOf(size) {
+    const [width, height] = size.split("x").map(Number);
+    const isPhone = width <= PHONE_WIDTH;
+    return { viewport: { width, height }, deviceScaleFactor: isPhone ? 2 : 1, isMobile: isPhone, hasTouch: isPhone };
+}
+
+const DWARF_CARDS = ["strike 1/step 1", "march 1", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
+const DWARF_CARDS_BLOCKING = ["strike 1/step 1", "march 1/shield", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
+/** The Warden and the Netter next to the dragon. */
+const TWO_NEAR = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [1, -1]] };
+
+const dragonHit = (by) => ({ attacker: DWARVES, defender: DRAGON, k: by.length > 1 ? "rally" : "strike", by, hits: by.map(() => ({ target: -1, dmg: 1 })), alloc: by.map(() => 1) });
+const dwarvesHit = (targets) => ({ attacker: DRAGON, defender: DWARVES, k: "fire", by: [], hits: targets.map((target) => ({ target, dmg: 2 })), alloc: [] });
+/** Archer, Warden: in one line below the dragon. */
+const TWO_IN_LINE = { dragon: [0, 0], dwarves: [[0, 2], [0, 1], [2, -2]] };
+const THREE_IN_LINE = { dragon: [0, -2], dwarves: [[0, 1], [0, -1], [0, 0]] };
+
+/** A finished game: the dragon has killed all three, or has all its wounds. */
+const DRAGON_WINS = { health: [0, 0, 0], rules: { winner: DRAGON } };
+const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES } };
+
+/**
+ * The moments of a game in which the player looks at the screen or has to tap something, by side
+ * and name. Each is a scene (see stageScene) with what the player has done since: `cards` tapped, then
+ * the board's hexes `taps`, then the first hit blocked (`blocks`). `state` is where the turn machine stands then (see
+ * ui/turn.js); a second name is that of builds up to 1.24.
+ */
+export const MOMENTS = {
+    [DRAGON]: {
+        // before the first turn: keep the starting hand or not
+        hands: { state: "hands", hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" } },
+        ready: { state: "ready", hand: DRAGON_HAND },
+        target: { state: "target", hand: DRAGON_HAND, cards: ["flight"] },
+        fire: { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"] },
+        option: { state: "option", hand: DRAGON_HAND, cards: ["bite 2/move 2"] },
+        netted: { state: "ready", hand: DRAGON_HAND, netted: true },
+        // attacked, and who can block
+        hit1: { state: "blocking", hand: DRAGON_HAND, pending: dragonHit([1]) },
+        hits2: { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
+        "hits2-blocked": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true },
+        "hits2-helpless": { state: "blocking", hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
+        discard: { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"] },
+        // a card that can't be played now, tapped
+        refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"] },
+        waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES } },
+        "dragon-wins": { state: "watching", hand: DRAGON_HAND, ...DRAGON_WINS },
+        "dwarves-win": { state: "watching", hand: DRAGON_HAND, ...DWARVES_WIN },
+    },
+    [DWARVES]: {
+        placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" } },
+        ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR },
+        target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"] },
+        option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"] },
+        "march-from": { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]] },
+        "march-again": { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2], [-1, 2]] },
+        rally: { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["rally 1"], taps: [[0, 1]] },
+        hit1: { state: "blocking", hand: DWARF_CARDS, pending: dwarvesHit([1]) },
+        hits2: { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]) },
+        "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true },
+        hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
+        "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
+        discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"] },
+        // where the wound past the armour goes
+        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]] },
+        refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"] },
+        waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON } },
+        "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
+        "dwarves-win": { state: "watching", hand: DWARF_CARDS, ...DWARVES_WIN },
+    },
+};
+
+/* ---- staging ------------------------------------------------------------------------------------- */
 
 /** The ids of the cards with these specs, each id used once. */
 export function cardIds(specs) {
@@ -67,20 +149,33 @@ function seedRandom() {
 }
 
 /** Puts the open practice game into the scene's situation: the player's turn, with its hand and pieces. Runs in the page (see stageScene). */
-function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, health }) {
+function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, health, rules, noDeck, afresh }) {
     const w = window.wyrm;
     const g = w.curGame();
+    if (afresh) {
+        // nothing of the scene before is left: neither its cards, nor its result, nor what moves on the board
+        window.dealt ??= g.state.decks.map((deck, i) => deck.concat(g.state.hands[i]));
+        // back before the first turn, where nothing has been picked: the turn machine keeps a placement as long as it is under way
+        g.state = Object.assign(structuredClone(g.state), { decks: window.dealt, phase: "hands", winner: -1, pending: null, needDiscard: 0 });
+        w.refresh();
+        // builds up to 1.24 show the result of a game only once
+        if (w.view) w.view.endFor = null;
+        window.wyrmBoard.resetEnding();
+        // the last warning goes at once instead of after its few seconds
+        for (const el of document.querySelectorAll(".notice")) for (const animation of el.getAnimations()) animation.finish();
+    }
     // the computer must not move while the scene is set up
     clearTimeout(g.botTimer);
     g.botTimer = 0;
     // a new state object: the turn machine looks again only at a state it has not seen
     const st = structuredClone(g.state);
     g.state = st;
-    Object.assign(st, { phase: "play", turn: side, actionsUsed: 0, actionsMax: 2, dragonFirstDone: true, furyUsed: false, pending: null, needDiscard: 0, winner: -1, reason: null, fx: [] });
+    Object.assign(st, { phase: "play", turn: side, actionsUsed: 0, actionsMax: 2, dragonFirstDone: true, furyUsed: false, pending: null, needDiscard: 0, winner: -1, reason: null, fx: [], ...rules });
     st.hands[side] = hand;
     if (foeHand) st.hands[1 - side] = foeHand;
     // no card is in a hand and in a deck
     st.decks = st.decks.map((deck, i) => deck.filter((id) => !st.hands[i].includes(id)));
+    if (noDeck) st.decks[side] = [];
     if (pending) {
         st.pending = pending;
         st.turn = pending.attacker;
@@ -88,7 +183,7 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
     st.dragon.pos = pieces.dragon;
     st.dragon.netted = !!netted;
     st.dragon.w = wounds;
-    st.dwarves = pieces.dwarves.map((pos, i) => ({ pos, hp: health[i], alive: health[i] > 0 }));
+    st.dwarves = pieces.dwarves.map((pos, i) => ({ pos: st.phase === "play" ? pos : null, hp: health[i], alive: health[i] > 0 }));
     g.log = log;
     w.refresh();
 }
@@ -97,10 +192,94 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
  * Stages `scene` in the page's open practice game: `side` plays with `hand` and the computer holds
  * `foeHand` (card specs; none: what it was dealt), the figures stand on `pieces`, the dragon has
  * `wounds` per area and may be `netted`, the dwarves have `health` left (0: dead), and `pending` is an
- * attack waiting for its answer.
+ * attack waiting for its answer. `rules` is whatever else differs in the state of the rules, e.g.
+ * { actionsUsed: 1 }, `noDeck` empties the player's deck, and `afresh` drops all that the scenes
+ * before have left in the page.
  */
-export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending, netted, wounds = [0, 0, 0, 0], health = DWARF_INFO.map((d) => d.hp) }) {
-    return page.evaluate(stage, { side, hand: cardIds(hand), foeHand: foeHand && cardIds(foeHand), pieces, log: LOG, pending, netted, wounds, health });
+export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending, netted, wounds = [0, 0, 0, 0], health = DWARF_INFO.map((d) => d.hp), rules, noDeck, afresh }) {
+    return page.evaluate(stage, { side, hand: cardIds(hand), foeHand: foeHand && cardIds(foeHand), pieces, log: LOG, pending, netted, wounds, health, rules, noDeck, afresh });
+}
+
+/**
+ * Stages a moment of MOMENTS (or one like it) for `side` in the page's open practice game, and waits
+ * until everything stands still. Fails when the game does not come to that moment.
+ */
+export async function stageMoment(page, side, { state, cards = [], taps = [], blocks, ...scene }) {
+    await stageScene(page, { side, wounds: [1, 1, 0, 0], ...scene, afresh: true });
+    await atRest(page);
+    const ids = cardIds(scene.hand);
+    for (const card of cards) await page.evaluate((id) => window.wyrm.cardClick(id), ids[scene.hand.indexOf(card)]);
+    for (const hex of taps) await page.evaluate((hex) => window.wyrm.tapHex(...hex), hex);
+    if (blocks) await page.evaluate(() => document.querySelector(".hit").click());
+    if (cards.length || taps.length || blocks) await atRest(page);
+    const reached = await page.evaluate(() => window.wyrm.turnState());
+    if (![state].flat().includes(reached)) throw new Error(`the game waits in "${reached}" instead of "${state}"`);
+}
+
+/** For how many ms nothing may move, and how long the wait for that lasts at most. */
+const STILL_FOR = 250;
+const STILL_WITHIN = 20000;
+
+/**
+ * Waits until the board has played out and no card or other part of the interface moves. What pulses for
+ * ever does not count.
+ */
+export async function atRest(page) {
+    const stillMoving = await page.evaluate(
+        async ([stillFor, within]) => {
+            const isMoving = (animation) => {
+                const { progress, endTime } = animation.effect.getComputedTiming();
+                return animation.playState === "running" && progress !== null && endTime !== Infinity;
+            };
+            const placeOf = (el) => {
+                const { left, top, width } = el.getBoundingClientRect();
+                return [left, top, width].map((x) => x.toFixed(1)).join();
+            };
+            const places = () => [...document.querySelectorAll("#app .card, #app button")].map(placeOf).join(" ");
+            const start = performance.now();
+            let stillSince = start;
+            let before = "";
+            let moving = "";
+            while (performance.now() - start < within) {
+                await new Promise(requestAnimationFrame);
+                const now = places();
+                const animation = document.getAnimations().find(isMoving);
+                if (now !== before) moving = "cards or buttons";
+                else if (animation) moving = `${animation.animationName || animation.transitionProperty || "an animation"} on .${animation.effect.target?.className}`;
+                else if (window.wyrmBoard.hasPlayedOut?.() === false) moving = "the board";
+                else if (performance.now() - stillSince > stillFor) return null;
+                else moving = "";
+                if (moving) stillSince = performance.now();
+                before = now;
+            }
+            return moving || "something now and then";
+        },
+        [STILL_FOR, STILL_WITHIN],
+    );
+    if (stillMoving) throw new Error(`the screen never came to rest: ${stillMoving}`);
+}
+
+/**
+ * Has the board draw its picture or not. Without it a page costs next to nothing, so that many can be open at
+ * once, and everything else goes on as always: the figures move, and taps find them.
+ */
+export async function setDrawing(page, isOn) {
+    await page.evaluate(async (isOn) => {
+        const board = window.wyrmBoard;
+        const { composer, scene, camera } = board;
+        const [owner, draw] = composer ? [composer, "render"] : [board, "draw"];
+        if (!isOn) {
+            // drawing the scene also places what taps are tested against
+            owner[draw] = () => {
+                scene?.updateMatrixWorld();
+                camera?.updateMatrixWorld();
+            };
+            return;
+        }
+        delete owner[draw];
+        board.changed = board.cameraChanged = true;
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    }, isOn);
 }
 
 /**
@@ -116,6 +295,7 @@ export async function serveWidget() {
  * Opens a page on the scene's device, starts a practice game as the scene's side and stages
  * it (see stageScene); a scene with `lobby` stays in the lobby, one with `fresh` shows the game as it starts.
  * `theme` is "dark" (as without it) or "light", and `board` the kind of board, "3d" or "flat".
+ * With `board` "auto" the widget chooses by itself.
  * `onError` gets the text of every error in the page and its console, from the start on; without
  * it, uncaught errors are printed. Returns the page and its browser context.
  */
@@ -129,7 +309,7 @@ export async function openScene(browser, url, scene, name = "page") {
         page.on("pageerror", (e) => scene.onError(e.message));
         page.on("console", (m) => m.type() === "error" && scene.onError(m.text()));
     } else page.on("pageerror", (e) => console.error(name + ": " + e.message));
-    await page.goto(url + `?theme=${scene.theme || "dark"}&perf&board=${board}`);
+    await page.goto(url + `?theme=${scene.theme || "dark"}&perf` + (board === "auto" ? "" : `&board=${board}`));
     await page.waitForFunction(() => window.wyrmBoard && window.wyrmBoard.artDone, null, { timeout: 240000 });
 
     // a lobby scene shows the screen before any game

@@ -16,14 +16,22 @@
 //                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,run
 //                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
 //                                          WAITS=0,1.5 how many seconds later into the dragon's idle
-//   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
+//   node src/wyrm-hunt/look.mjs screens    every moment of a game in which the player has something to look for or to tap, at every size the game serves,
+//                                          for both sides and on both boards (see look/screens.mjs); env SIZES=600x600,360x640, MOMENTS=option,hits2,
+//                                          BOARD_KIND=flat and THEME=light pick some, for `reach` and `taps` too
+//   node src/wyrm-hunt/look.mjs reach      what covers the hexes, figures and buttons in those moments, and how large they are (reach.json, see look/reach.mjs);
+//                                          fails when something is covered or too small
+//   node src/wyrm-hunt/look.mjs taps       the taps a player makes by mistake, and what the game says to each (taps.json, see look/taps.mjs); fails when it says nothing
+//   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards, and in a browser without WebGL; fails on any error (see look/smoke.mjs)
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// Several of the first twelve can run at once: look.mjs dwarves game measure.
+// All but the last two can run several at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
+//     BASE=<name or path> for `reach` and `taps`: the folder of an earlier run, of the branch before a change. Only what was not
+//                         wrong there fails,
 //     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
 //     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, `contacts`, the
@@ -38,8 +46,11 @@ import { launchBrowser } from "./browser.mjs";
 import { DRAGON, DRAGON_HAND, openScene, root, saveArtSheet, serveWidget, stageScene } from "./jig.mjs";
 import { compare } from "./look/compare.mjs";
 import { COUNTS, counts } from "./look/counts.mjs";
+import { reach } from "./look/reach.mjs";
+import { screens } from "./look/screens.mjs";
 import { smoke } from "./look/smoke.mjs";
 import { DEVICES, eachStill } from "./look/still.mjs";
+import { taps } from "./look/taps.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const looks = join(root, "_artifacts", "look");
@@ -324,7 +335,7 @@ async function contacts(browser, out) {
 
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, screens, reach, taps, smoke };
 const [first, ...rest] = process.argv.slice(2);
 const known = [...Object.keys(COMMANDS), "counts", "compare"];
 const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);
@@ -332,6 +343,7 @@ const unknown = wanted.filter((name) => !known.includes(name));
 if (!wanted.length || unknown.length) throw new Error(`${unknown.length ? "no command " + unknown.join(", ") : "name a command"}; there are ${known.join(", ")}`);
 
 const out = folderOf(process.env.OUT || (first === "compare" ? "compare" : "now"));
+const base = process.env.BASE && folderOf(process.env.BASE);
 mkdirSync(out, { recursive: true });
 if (first === "compare") {
     if (rest.length !== 2) throw new Error("compare takes two folders");
@@ -343,7 +355,7 @@ if (first === "compare") {
 } else {
     const browser = await launchBrowser();
     try {
-        for (const name of wanted) await COMMANDS[name](browser, out);
+        for (const name of wanted) await COMMANDS[name](browser, out, base);
     } finally {
         await browser.close();
     }
