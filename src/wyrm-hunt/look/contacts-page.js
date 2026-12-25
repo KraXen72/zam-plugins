@@ -324,6 +324,7 @@ window.death = (i, how, wantsPictures) => {
         if (wantsPictures && step % 5 === 0 && t < 0.8) shots.push(pictures(d.figure.position.clone().multiplyScalar(0.8).setY(0.6), new THREE.Vector3(1, 0, 0)).toDataURL("image/jpeg", 0.9));
         if (d.lie?.t >= d.lie?.length) break;
     }
+    if (!d.lie) throw new Error(`the ${NAMES[i]} does not die of the ${how}`);
     return { things: things.map(({ mesh, ...thing }) => thing), pictures: shots };
 };
 
