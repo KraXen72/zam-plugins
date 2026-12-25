@@ -32,7 +32,7 @@ export function TurnBand() {
     );
 }
 
-/** The result of a finished game, on a band across the board, with the next steps below. */
+/** The result of a finished game, on a band in the hand's place, with the next steps below. */
 export function Ending(props) {
     const shown = createMemo(shownResult);
     return (

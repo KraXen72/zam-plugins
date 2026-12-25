@@ -427,6 +427,15 @@ button.lrow.pick[aria-pressed="true"] {
 }
 /* in a narrow column a slip has room for the seal and one word: whether it can be blocked, else who is hit */
 :where([data-shape="square"]) {
+    .tray.attacked .buttons {
+        flex-wrap: nowrap;
+    }
+    .tray.attacked .buttons .btn {
+        padding: 0 5px;
+    }
+    .tray.attacked .btn.block .icon {
+        display: none;
+    }
     .hit {
         grid-template-columns: auto 1fr;
         min-height: 44px;
@@ -528,8 +537,14 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 @media (max-width: 400px) {
-    :where([data-shape="tall"]) .hit .name {
-        display: none;
+    :where([data-shape="tall"]) {
+        .hit .name {
+            display: none;
+        }
+        .hits,
+        .tray.attacked .buttons {
+            gap: 4px;
+        }
     }
 }
 /* the narrowest columns have room for two slips side by side, without a word */

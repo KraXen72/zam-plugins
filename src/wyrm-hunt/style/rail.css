@@ -834,19 +834,16 @@
         font-size: 15px;
         line-height: 1.1;
     }
-    /* a warning stands where the prompt does, in front of it */
+    /* a warning takes the prompt's place for its few seconds */
     .tray .notice {
-        position: absolute;
-        inset: 0 0 auto;
-        z-index: 1;
-        width: fit-content;
-        margin: 0 auto;
-        padding: 6px 12px;
-        font-size: 14px;
+        order: 0;
+        min-width: 0;
+        padding: 4px 10px;
+        font-size: 13px;
         line-height: 1.2;
     }
     .tray.warned .prompt {
-        visibility: hidden;
+        display: none;
     }
 }
 

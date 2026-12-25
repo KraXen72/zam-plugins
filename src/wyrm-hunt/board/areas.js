@@ -1,7 +1,8 @@
 // The one geometry of the game screen: which part of the screen belongs to the board, and which to each part of
 // the interface. The boards fit themselves into it (see layout.js), the hand lies in it (view/handLayout.js), and
 // the styles read it as variables (areas-page.js). No two areas overlap, and the board's is the same in every
-// moment of a game, so nothing the interface shows can cover a hex or move the board.
+// moment of a game, so what stands in its area covers no hex and never moves the board. The wound choice is the
+// one part of the interface that leaves its area and lies over the board.
 //
 // The shape follows the screen's proportions:
 //   wide     full ledgers in the upper corners, the rail under the dwarves' one, the hand between orbs and deck
@@ -39,7 +40,7 @@ export function shapeOf(w, h) {
  * much as the wider inset, so the board stands in the middle.
  *
  * In a tall screen the board's area reaches down between the corners: the action orbs, the deck and the hand count
- * lie in it, clear of every hex. No other two areas overlap.
+ * lie in it, clear of every hex. No other two areas overlap, except on a short screen (see above).
  */
 export function areasOf(w, h, insets = NO_INSETS) {
     const side = Math.max(insets.left, insets.right);
@@ -126,6 +127,7 @@ function square(w, h) {
     const handTop = h - (cardWidth * CARD_HEIGHT + 12);
     const column = Math.max(138, 0.18 * w);
     const corners = smallCorners(w, handTop, clamp(52, column - 84, 80));
+    const recentre = box(w - 54, corners.deck.top - 52, w - 12, corners.deck.top - 10);
     const { head, headBottom } = smallHead(w, 44);
     const top = headBottom + GAP;
     const boardTop = headBottom + HEAD_ROOM * h;
@@ -133,9 +135,10 @@ function square(w, h) {
         cardWidth,
         ...head,
         rail: box(8, top, column - GAP, corners.actions.top - 8),
-        log: box(w - column + GAP, top, w - 8, corners.deck.top - 8),
+        log: box(w - column + GAP, top, w - 8, recentre.top - 8),
         board: box(column, boardTop, w - column, handTop - GAP),
         ...corners,
+        recentre,
         hand: box(8, handTop, w - 8, h - 12),
     };
 }
@@ -144,6 +147,7 @@ function tall(w, h) {
     const cardWidth = clamp(84, Math.min(0.26 * w, 0.132 * h), 140);
     const handTop = h - (cardWidth * CARD_HEIGHT + 10);
     const margin = BOARD_MARGIN * w;
+    // the button that brings a slid view back stands on the deck, where the board is no longer in its area
     // on the smallest phones the hexes need every pixel of the height
     const { head, headBottom } = smallHead(w, h < 700 ? 36 : 44);
     const railBottom = headBottom + 56;

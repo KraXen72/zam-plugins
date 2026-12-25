@@ -31,8 +31,6 @@ function trayModel() {
     // a card is picked, and the player picks its target on the board, or has just picked it
     m.aiming = ON_BOARD.has(state) && !m.placing;
     m.warned = !!flashed();
-    // while the other side plays, the prompt only says so
-    m.asks = m.warned || m.join || m.rematch || (state !== "watching" && !!promptOf(g).text);
     m.isPicked = sel.card !== -1;
     m.playLabel = whyNot({ type: "play" }) ? "" : playLabel();
     m.canDiscard = !whyNot({ type: "discard" });
@@ -40,6 +38,8 @@ function trayModel() {
     m.canRedraw = !whyNot({ type: "redraw" });
     m.choosing = cardOptions().length > 0;
     if (st && st.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : [], state === "blocking");
+    // while the other side plays, the prompt only says so
+    m.asks = m.warned || m.join || m.rematch || !!m.hits || (state !== "watching" && !!promptOf(g).text);
     return m;
 }
 
@@ -90,7 +90,7 @@ export function Tray() {
                         </Show>
                         <Show when={model().state === "placed"}>
                             <button type="button" class="btn primary" onClick={() => press("place")}>
-                                Confirm placement
+                                Confirm
                             </button>
                         </Show>
                     </div>
@@ -249,50 +249,59 @@ function Hits(props) {
         <>
             <div class="hits">
                 <Index each={props.hits}>
-                    {(h, n) => (
-                        <button
-                            type="button"
-                            class="paper dark hit"
-                            classList={{ blocked: h().blocked, blockable: h().canBlock }}
-                            ref={torn("tb", 3, 70 + n)}
-                            style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
-                            disabled={!h().canBlock}
-                            aria-pressed={h().blocked}
-                            title={h().canBlock ? (h().blocked ? "Blocked. Tap again to confirm." : h().name + " takes " + h().dmg + ". Tap to block.") : h().name + " takes " + h().dmg}
-                            onClick={() => tapHit(h().i)}
-                        >
-                            <span class="name">{h().name}</span>
-                            <span class="portrait">
-                                <Show when={h().target !== -1} fallback={<Wax class="face" icon="dragon" />}>
-                                    <Wax class="face" kind={DWARF_SEAL[h().target]}>
-                                        {DWARF_LETTER[h().target]}
-                                    </Wax>
-                                </Show>
-                                <Wax class="dmg" kind="blood">
-                                    −{h().dmg}
-                                </Wax>
-                            </span>
-                            <Show when={h().kind}>
-                                <span class="by">
-                                    <Icon name={h().kind} />
-                                    {KIND_NAME[h().kind]}
-                                    <Show when={h().by !== undefined}>
-                                        <b> · {DWARF_LETTER[h().by]}</b>
+                    {(h, n) => {
+                        const says = () => {
+                            const hit = h().name + " takes " + h().dmg;
+                            if (!h().canBlock) return hit;
+                            return h().blocked ? h().name + ": blocked. Tap again to confirm." : hit + ". Tap to block.";
+                        };
+                        return (
+                            <button
+                                type="button"
+                                class="paper dark hit"
+                                classList={{ blocked: h().blocked, blockable: h().canBlock }}
+                                ref={torn("tb", 3, 70 + n)}
+                                style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
+                                disabled={!h().canBlock}
+                                aria-pressed={h().blocked}
+                                title={says()}
+                                // on a small screen the slip shows only the seal
+                                aria-label={says()}
+                                onClick={() => tapHit(h().i)}
+                            >
+                                <span class="name">{h().name}</span>
+                                <span class="portrait">
+                                    <Show when={h().target !== -1} fallback={<Wax class="face" icon="dragon" />}>
+                                        <Wax class="face" kind={DWARF_SEAL[h().target]}>
+                                            {DWARF_LETTER[h().target]}
+                                        </Wax>
                                     </Show>
+                                    <Wax class="dmg" kind="blood">
+                                        −{h().dmg}
+                                    </Wax>
                                 </span>
-                            </Show>
-                            <Show when={h().canBlock}>
-                                <span class="btn block call">
+                                <Show when={h().kind}>
+                                    <span class="by">
+                                        <Icon name={h().kind} />
+                                        {KIND_NAME[h().kind]}
+                                        <Show when={h().by !== undefined}>
+                                            <b> · {DWARF_LETTER[h().by]}</b>
+                                        </Show>
+                                    </span>
+                                </Show>
+                                <Show when={h().canBlock}>
+                                    <span class="btn block call">
+                                        <Icon name={h().defence} />
+                                        Block
+                                    </span>
+                                </Show>
+                                <span class="stamp">
                                     <Icon name={h().defence} />
-                                    Block
+                                    Blocked
                                 </span>
-                            </Show>
-                            <span class="stamp">
-                                <Icon name={h().defence} />
-                                Blocked
-                            </span>
-                        </button>
-                    )}
+                            </button>
+                        );
+                    }}
                 </Index>
             </div>
             <Show when={props.blocking}>
