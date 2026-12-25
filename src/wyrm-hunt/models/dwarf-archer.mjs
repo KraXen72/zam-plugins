@@ -1,5 +1,5 @@
 // The Archer: the leanest of the three, in bronze scales over brown leather and dull mail, with an
-// open helmet of bronze plates in an iron frame, a quiver at his left hip and a long crossbow. See README.md.
+// open bronze helmet in an iron frame, a quiver at his left hip and a long crossbow. See README.md.
 import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
@@ -88,7 +88,7 @@ function addCoat(dwarf) {
     const row = (y, lift = 0) => angles.map((a) => onTrunk(a, y, lift));
     dwarf.sheet([row(1.215), row(1.1), row(0.97), row(0.8), row(0.56)], LEATHER, { closed: true, both: false, weights: trunkWeights });
     addScales(dwarf);
-    // the belt that carries the quiver, from his right shoulder to his left hip
+    // the belt that carries the quiver, from his right shoulder to his left hip; at the top it lies lower, under the mail
     const strap = (path) => dwarf.strap(onTrunk, path, 0.03, (y) => 0.052 * smoothstep(0.62, 0.7, y) - 0.02 * smoothstep(1.02, 1.1, y), DARK_LEATHER, { weights: trunkWeights });
     strap(spread(0, 1, 7).map((t) => [lerp(-0.7, 1.15, t), lerp(1.12, 0.63, t)]));
     strap(spread(0, 1, 7).map((t) => [lerp(Math.PI - 1.2, Math.PI + 0.7, t), lerp(0.63, 1.15, t)]));
@@ -288,7 +288,7 @@ function addHelmet(dwarf) {
     const girths = [[1.49, 0.199, 0.17, 0.214], [1.4, 0.19, 0.17, 0.204], [1.31, 0.176, 0.168, 0.186], [1.23, 0.196, 0.172, 0.206], [1.165, 0.232, 0.184, 0.24], [1.11, 0.25, 0.19, 0.262]];
     // folds, deepest at the hem
     const torn = seededRandom(23);
-    const mail = girths.map(([y, ...girth], r) => hanging.map((a, c) => around(a, y - (r === girths.length - 1 ? 0.034 * torn() : 0), ...girth.map((g) => g + (c % 2 ? 0.0045 : -0.003) * r))));
+    const mail = girths.map(([y, ...girth], r) => hanging.map((a, c) => around(a, y - (r === girths.length - 1 ? 0.034 * torn() : 0), ...girth.map((g) => g + (c % 2 ? 0.0045 : 0) * r))));
     dwarf.sheet(mail, NECK_MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
 }
 
