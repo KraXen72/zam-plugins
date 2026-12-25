@@ -74,8 +74,8 @@ const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
 
-/** How fast the morning comes once the dwarves have won: the share of the way in a second. It takes as long as the dragon's fall. */
-const DAWNS = 0.8;
+/** How many seconds the morning takes to come once the dwarves have won: about as long as the dragon's fall. */
+const DAWN_TAKES = 4;
 /** What is left of the storm's gloom then: a little shade under the last clouds. */
 const DAWN_GLOOM = 0.12;
 
@@ -180,9 +180,10 @@ export const weatherMethods = {
         const share = 1 - Math.exp(-dt * FOLLOW);
         w.tide += THREE.MathUtils.clamp((goal.tide - w.tide) * share, -FASTEST * dt, FASTEST * dt);
         w.progress += (goal.progress - w.progress) * share;
-        w.dawn += ((isDawn(goal) ? 1 : 0) - w.dawn) * (1 - Math.exp(-dt * DAWNS));
+        w.dawn = THREE.MathUtils.clamp(w.dawn + (isDawn(goal) ? dt : -dt) / DAWN_TAKES, 0, 1);
+        const risen = THREE.MathUtils.smoothstep(w.dawn, 0, 1);
 
-        const storm = w.effects.storm ? Math.min(1, w.progress / STORM_FULL) * (1 - w.dawn) : 0;
+        const storm = w.effects.storm ? Math.min(1, w.progress / STORM_FULL) * (1 - risen) : 0;
         const moves = !lessMotion();
         if (moves) w.time += dt * (1 + FASTER * storm);
         w.uniforms.windTime.value = w.time;
@@ -191,7 +192,7 @@ export const weatherMethods = {
         const clearing = w.effects.clearing ? shown(-w.tide) : 0;
         w.uniforms.burning.value = burning;
         w.uniforms.clearing.value = clearing;
-        const dawn = Math.min(w.dawn, clearing);
+        const dawn = Math.min(risen, clearing);
         w.uniforms.dawn.value = dawn;
         const gloom = THREE.MathUtils.lerp(Math.max(storm ** GATHERS * w.darkest, THREE.MathUtils.lerp(CLOUDS_BREAK, 1, storm) * clearing), DAWN_GLOOM, dawn);
         w.uniforms.gloom.value = w.effects.storm ? gloom * (1 - BLAZE_THROUGH * burning) : 0;

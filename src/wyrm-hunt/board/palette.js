@@ -15,7 +15,9 @@ export const FIRE = "#ff7029";
 /** The sun where the clouds break. */
 export const SUNBEAM = "#f8f0dc";
 /** The low sun of the morning after the dwarves' victory. */
-export const SUNRISE = "#ffd79f";
+export const SUNRISE = "#ffdcaa";
+/** The clear sky of that morning, as it lies on the water. */
+export const MORNING_SKY = "#9cc4ea";
 /** Lightning behind the clouds. */
 export const LIGHTNING = "#c6dcff";
 /** What is left of the red, green and blue light under the darkest clouds of the storm. */

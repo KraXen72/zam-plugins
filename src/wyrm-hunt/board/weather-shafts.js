@@ -30,7 +30,8 @@ void main() {
 	vOn = vec2( position.x, up );
 	vSeed = lot.x * 61.0;
 	vec3 along = normalize( ${UPWARD} );
-	vec3 at = place.xyz + along * ( 6.0 * up - 0.35 );
+	// in the morning they come down nearer to the board, where a tall screen shows them too
+	vec3 at = place.xyz * vec3( 1.0 - 0.06 * dawn, 1.0, 1.0 - 0.12 * dawn ) + along * ( 6.0 * up - 0.35 );
 	vBright = max( mix( 0.35, 0.9, dawn ) * clearing, smoothstep( 0.0, 0.7, sunAt( place.xz ) ) );
 	// from above one looks along it through less of the lit haze
 	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.2 * gloom ) * ( 1.0 + 0.45 * dawn );
@@ -55,12 +56,12 @@ void main() {
 	float across = 1.0 - vOn.x * vOn.x;
 	// thinner rays side by side, which come and go as the clouds move: a few broad ones, and fine ones in each of them
 	float broad = noise( vec2( vOn.x * 2.9 + vSeed, windTime * 0.17 + vSeed ) );
-	float fine = noise( vec2( vOn.x * 10.0 - vSeed, windTime * 0.23 + 0.25 * vOn.y ) );
-	float rays = 0.08 + 1.65 * smoothstep( 0.24, 0.98, 0.5 * broad + 0.5 * fine );
+	float fine = noise( vec2( vOn.x * 8.5 - vSeed, windTime * 0.23 + 0.08 * vOn.y ) );
+	float rays = 0.24 + 1.4 * smoothstep( 0.24, 0.98, 0.5 * broad + 0.5 * fine );
 	rays *= 0.7 + 0.6 * noise( vec2( vOn.x * 1.7 - vSeed, vOn.y * 3.5 - windTime * 0.12 ) );
 	// each ray fades out in the haze over the ground at its own height, so that no shaft has an edge at its foot
 	float foot = 0.02 + 0.2 * broad;
-	float light = across * across * across * rays * smoothstep( foot, foot + 0.5, vOn.y ) * smoothstep( 1.0, 0.3, vOn.y );
+	float light = across * across * across * rays * smoothstep( foot, foot + mix( 0.5, 0.3, dawn ), vOn.y ) * smoothstep( 1.0, 0.3, vOn.y );
 	gl_FragColor = vec4( mix( sunbeam * vec3( 0.7, 0.63, 0.5 ), 0.75 * sunrise, dawn ) * light * vBright * clearOfHexes( vPlace ), 1.0 );
 }`,
         transparent: true,

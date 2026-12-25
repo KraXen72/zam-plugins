@@ -14,13 +14,13 @@ const SHAFTS = [[-6.6, -0.6, 1.5], [-5.2, -4.4, 1.3], [-1.6, -5.4, 1.2], [2.6, -
 /** How long they are, how far their light leans to the left for every unit up, and how many rays each has. */
 const LENGTH = 7;
 const LEAN = 0.32;
-const RAYS = 9;
+const RAYS = 4;
 /** Everything up to so far from the middle hex keeps its light, and past the second radius the sun has all its strength. */
 const BOARD = [4.5, 6.4];
 
 const [red, green, blue] = [1, 3, 5].map((i) => parseInt(SUNRISE.slice(i, i + 2), 16));
 /** The same light for "color-dodge", which makes what lies under it so many times brighter: no part may come near 255, or dark ground turns red. */
-const warmth = (strength) => `rgba(184, 162, 130, ${strength})`;
+const warmth = (strength) => `rgba(186, 160, 124, ${strength})`;
 const sun = (strength) => `rgba(${red}, ${green}, ${blue}, ${strength})`;
 
 /** Paints it on `c`, which counts in units from the middle hex, x to the right and y down. */
@@ -35,7 +35,7 @@ export function paintMorning(c) {
         c.save();
         c.translate(at.x, at.y);
         c.scale(at.scale, at.scale * flatness);
-        c.fillStyle = fading(c, reach, warmth(0.52));
+        c.fillStyle = fading(c, reach, warmth(0.52), warmth(0));
         c.fillRect(-reach, -reach, 2 * reach, 2 * reach);
         c.restore();
     }
@@ -49,15 +49,15 @@ export function paintMorning(c) {
             // uneven rays beside each other, each with a foot of its own
             const lot = (Math.sin((i * RAYS + k) * 12.9898) * 43758.5453) % 1;
             const middle = ((k + 0.5) / RAYS - 0.5) * wide;
-            const half = (wide / RAYS) * (0.8 + 0.5 * lot);
-            const low = -0.5 + 0.9 * Math.abs(lot);
-            const strength = 0.2 * (0.55 + 0.45 * lot) * Math.cos((Math.PI * middle) / wide);
-            const light = c.createLinearGradient(0, -LENGTH, 0, -low);
-            light.addColorStop(0, sun(0));
-            light.addColorStop(0.6, sun(strength));
-            light.addColorStop(1, sun(0));
-            c.fillStyle = light;
-            c.fillRect(middle - half, -LENGTH, 2 * half, LENGTH - low);
+            const half = (wide / RAYS) * (1.3 + 0.8 * lot);
+            const low = 0.4 + 0.9 * Math.abs(lot);
+            // soft on all sides, like a long spot of light
+            c.save();
+            c.translate(middle, -(LENGTH + low) / 2);
+            c.scale(half, (LENGTH - low) / 2);
+            c.fillStyle = fading(c, 1, sun(0.17 * (0.6 + 0.4 * lot)), sun(0));
+            c.fillRect(-1, -1, 2, 2);
+            c.restore();
         }
         c.restore();
     }
@@ -77,9 +77,10 @@ function ring(c, flatness, strength) {
     c.restore();
 }
 
-function fading(c, reach, colour) {
+/** A round spot that fades from `colour` to `nothing`, the same one without strength. */
+function fading(c, reach, colour, nothing) {
     const light = c.createRadialGradient(0, 0, 0, 0, 0, reach);
     light.addColorStop(0, colour);
-    light.addColorStop(1, warmth(0));
+    light.addColorStop(1, nothing);
     return light;
 }
