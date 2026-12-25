@@ -12,7 +12,7 @@ import sharp from "sharp";
  * (dragon, flight), 55 (dwarves) and 57 (cards), with the outlines in the same quality.
  */
 const CODING = {
-    valley: { quality: 49, tune: "ssim" },
+    valley: { quality: 45, tune: "iq" },
     // below 55 the dragon's scales smear when he is enlarged
     dragon: { quality: 57, tune: "ssim" },
     flight: { quality: 57, tune: "ssim" },
