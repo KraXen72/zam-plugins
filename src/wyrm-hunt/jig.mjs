@@ -87,6 +87,9 @@ export const CONTROLS = {
     "Play again button": { selector: "button:enabled", text: "Play again" },
     "Swap sides button": { selector: "button:enabled", text: "Swap sides" },
     "Exit button": { selector: "button:enabled", text: "Exit" },
+    tip: { selector: ".lesson" },
+    "tip's More button": { selector: ".lesson .more" },
+    "tip's close button": { selector: ".lesson .close" },
 };
 
 /* What the moments need, by the names in CONTROLS, with the least number of each. */
@@ -105,6 +108,9 @@ const DISCARDING = { ...IN_GAME, "Discard button": 1 };
 const wounding = (parts) => ({ ...ALWAYS, deck: 1, "Fury button": 1, "Cancel button": 1, "Play button": 1, "wound row": parts });
 const ENDED = { ...ALWAYS, "Play again button": 1, "Swap sides button": 1, "Exit button": 1 };
 
+/** With a lesson of ui/lessons.js open. In an attack there may be no room for its buttons. */
+const withTip = (needs) => ({ ...needs, tip: 1, "tip's More button": 1, "tip's close button": 1 });
+
 /** A finished game: the dragon has killed all three, or has all its wounds. */
 const DRAGON_WINS = { health: [0, 0, 0], rules: { winner: DRAGON }, needs: ENDED };
 const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES }, needs: ENDED };
@@ -114,7 +120,8 @@ const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES }, needs: E
  * and name. Each is a scene (see stageScene) with what the player has done since: `cards` tapped, then
  * the board's hexes `taps`, then the first hit blocked (`blocks`). `state` is where the turn machine stands then (see
  * ui/turn.js); a second name is that of builds up to 1.24. `needs` are the controls that must show then, on every
- * screen: how many at least of each kind of CONTROLS.
+ * screen: how many at least of each kind of CONTROLS. `lesson` names the one of ui/lessons.js that shows; the others count
+ * as learned.
  */
 export const MOMENTS = {
     [DRAGON]: {
@@ -141,6 +148,12 @@ export const MOMENTS = {
         "refused-long": { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[-2, 1], [-1, 2], [2, -1]] }, wounds: [1, 0, 0, 3], cards: ["flight", "bite 2/move 2"], needs: PICKED[DRAGON] },
         // attacked, and tapped a card that can't block
         "hits2-refused": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), cards: ["fire 2"], needs: attacked(2) },
+        // a tip where it has the least room: the longest one in the turn, and beside each kind of button
+        "tip-turn": { state: "ready", hand: DRAGON_HAND, lesson: "goal", needs: withTip(TURN[DRAGON]) },
+        "tip-net": { state: "ready", hand: DRAGON_HAND, netted: true, lesson: "net", needs: withTip({ ...TURN[DRAGON], "Break free button": 1 }) },
+        "tip-fire": { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"], lesson: "fire", needs: withTip(PICKED[DRAGON]) },
+        "tip-attack": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), lesson: "blocking", needs: { ...attacked(2), tip: 1 } },
+        "tip-discard": { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, lesson: "hand-limit", needs: withTip(DISCARDING) },
         waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DRAGON_HAND, ...DRAGON_WINS },
         "dwarves-win": { state: "watching", hand: DRAGON_HAND, ...DWARVES_WIN },
@@ -171,6 +184,10 @@ export const MOMENTS = {
         // two wounds, with the armour and one part full
         "wound-full": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [4, 2, 1, 1], cards: ["strike 2"], taps: [[0, 1]], needs: wounding(2) },
         refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"], needs: TURN[DWARVES] },
+        "tip-placing": { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, lesson: "placing", needs: withTip({ ...IN_GAME, "New hand button": 1 }) },
+        "tip-turn": { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, lesson: "timer", needs: withTip(TURN[DWARVES]) },
+        "tip-attack": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), lesson: "blocking", needs: { ...attacked(3), tip: 1 } },
+        "tip-wound": { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]], lesson: "armour", needs: withTip(wounding(3)) },
         waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
         // the longest reason for the end of a game
@@ -218,7 +235,7 @@ function seedRandom() {
 }
 
 /** Puts the open practice game into the scene's situation: the player's turn, with its hand and pieces. Runs in the page (see stageScene). */
-function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, health, rules, noDeck, afresh }) {
+function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, health, rules, noDeck, afresh, lesson }) {
     const w = window.wyrm;
     const g = w.curGame();
     if (afresh) {
@@ -254,6 +271,8 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
     st.dragon.w = wounds;
     st.dwarves = pieces.dwarves.map((pos, i) => ({ pos: st.phase === "play" ? pos : null, hp: health[i], alive: health[i] > 0 }));
     g.log = log;
+    // the player has learned everything but this lesson; builds up to 1.24 have none
+    w.skipLessons?.(lesson);
     w.refresh();
 }
 
@@ -263,10 +282,10 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
  * `wounds` per area and may be `netted`, the dwarves have `health` left (0: dead), and `pending` is an
  * attack waiting for its answer. `rules` is whatever else differs in the state of the rules, e.g.
  * { actionsUsed: 1 }, `noDeck` empties the player's deck, and `afresh` drops all that the scenes
- * before have left in the page.
+ * before have left in the page. No tip shows but the one with the id `lesson`, at its moment.
  */
-export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending, netted, wounds = [0, 0, 0, 0], health = DWARF_INFO.map((d) => d.hp), rules, noDeck, afresh }) {
-    return page.evaluate(stage, { side, hand: cardIds(hand), foeHand: foeHand && cardIds(foeHand), pieces, log: LOG, pending, netted, wounds, health, rules, noDeck, afresh });
+export function stageScene(page, { side, hand, foeHand, pieces = PIECES, pending, netted, wounds = [0, 0, 0, 0], health = DWARF_INFO.map((d) => d.hp), rules, noDeck, afresh, lesson }) {
+    return page.evaluate(stage, { side, hand: cardIds(hand), foeHand: foeHand && cardIds(foeHand), pieces, log: LOG, pending, netted, wounds, health, rules, noDeck, afresh, lesson });
 }
 
 /**

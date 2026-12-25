@@ -6,6 +6,9 @@ import { AT_DRAGON, dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf, way
 
 const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
+/** What the dragon can't do any more once a part is full of wounds, by the number of the part. Its armour costs it nothing. */
+export const AREA_LOSS = ["", "can't fly", "can't breathe fire", "can't move"];
+
 const because = (tag, text) => ({ tag, text });
 /** A reason whose sentence says what to tap, which means nothing to a player who has let a dragged card go. */
 const advise = (tag, text) => ({ tag, text, isAdvice: true });

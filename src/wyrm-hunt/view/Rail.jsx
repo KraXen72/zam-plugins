@@ -5,6 +5,7 @@ import { createEffect, createMemo, Index, Match, on, onCleanup, onMount, Show, S
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
 import { joinOpenGame } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, takeAnswerBack, tapHit } from "../ui/choices.js";
+import { closeLesson, shownLesson } from "../ui/lessons.js";
 import { revealDue } from "../ui/moves.js";
 import { canJoin, isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
@@ -13,7 +14,7 @@ import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
 import { Icon, Numbers, Orb, Wax, torn } from "./parts.jsx";
 import { asksForPlace } from "./WoundChoice.jsx";
-import { endSentence, sentence, watch } from "./store.js";
+import { endSentence, openRules, sentence, watch } from "./store.js";
 
 /** What the rail offers now, from the game and the turn machine. */
 function railModel() {
@@ -60,13 +61,12 @@ function hitsOf(st, blocks) {
     }));
 }
 
-/** `props.children` is an extra sentence under the prompt, such as a lesson. */
-export function Rail(props) {
+export function Rail() {
     const model = createMemo(railModel, undefined, { equals: false });
     // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
         const { aiming, isWarned, asks, hits } = model();
-        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks };
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks, teaches: !!shownLesson() };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
@@ -97,8 +97,8 @@ export function Rail(props) {
             <div class="words">
                 <Prompt />
                 <Sentence />
-                {props.children}
             </div>
+            <Lesson />
             <Switch>
                 <Match when={model().state === "hands"}>
                     <div class="buttons">
@@ -198,8 +198,40 @@ function Sentence() {
     return (
         <Show when={sentence()} keyed>
             {(said) => (
-                <div class="notice" classList={{ calm: said.isCalm, long: said.text.length > 90 }} role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endSentence(said)}>
+                <div class="notice" classList={{ calm: said.isCalm, long: said.text.length > 90 }} style={{ "--stays": said.seconds + "s" }} role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endSentence(said)}>
                     <Numbers text={said.text} />
+                </div>
+            )}
+        </Show>
+    );
+}
+
+/**
+ * What the game teaches now (see lessons.js). It has a place of its own in the rail, and takes the prompt's where there
+ * is no room for both. "More" opens the page of the rules it is about.
+ */
+function Lesson() {
+    const lesson = createMemo(
+        () => {
+            watch();
+            return shownLesson();
+        },
+        undefined,
+        { equals: (a, b) => a?.id === b?.id && a?.text === b?.text },
+    );
+    return (
+        <Show when={lesson()} keyed>
+            {({ text, page }) => (
+                <div class="lesson" role="status">
+                    <p>
+                        {text} <span class="more-word" aria-hidden="true">More</span>
+                    </p>
+                    <button type="button" class="more" title={`The rules: ${page}`} onClick={() => openRules(page)}>
+                        <span>More</span>
+                    </button>
+                    <button type="button" class="close" title="Close this tip" aria-label="Close this tip" onClick={closeLesson}>
+                        <Icon name="close" />
+                    </button>
                 </div>
             )}
         </Show>
@@ -312,9 +344,9 @@ function Hits(props) {
                             <Show when={h().kind}>
                                 <span class="by">
                                     <Icon name={h().kind} />
-                                    {KIND_NAME[h().kind]}
+                                    <span class="kind">{KIND_NAME[h().kind]}</span>
                                     <Show when={h().by !== undefined}>
-                                        <b> · {DWARF_LETTER[h().by]}</b>
+                                        <b>by {DWARVES[h().by].name}</b>
                                     </Show>
                                 </span>
                             </Show>

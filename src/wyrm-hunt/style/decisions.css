@@ -506,6 +506,10 @@
         line-height: 15px;
         white-space: nowrap;
     }
+    /* there is room for who strikes, or for the only one of them also for what with */
+    .hit.struck:not(:only-child) .kind {
+        display: none;
+    }
     .hit .call,
     .hit .stamp {
         grid-area: 2 / 2;
@@ -530,8 +534,13 @@
         gap: 4px;
     }
 }
-:where([data-shape="square"]) .rail.attacked .buttons .btn {
-    padding: 0 5px;
+:where([data-shape="square"]) {
+    .rail.attacked .buttons .btn {
+        padding: 0 5px;
+    }
+    .hit.struck .kind {
+        display: none;
+    }
 }
 /* three rows and the buttons have to fit in the column of the smallest window */
 @media (max-width: 699px) {

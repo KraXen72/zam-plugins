@@ -9,6 +9,7 @@ const PARTS = [
     [".wound-choice", "wound choice"],
     [".notice", "notice"],
     [".prompt", "prompt"],
+    [".lesson", "tip"],
     [".hit", "attack slip"],
     [".btn.fury", "Fury button"],
     [".rail .btn", "rail button"],

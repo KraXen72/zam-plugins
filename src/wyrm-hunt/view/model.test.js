@@ -151,6 +151,13 @@ describe("what the readouts say", () => {
         expect([dwarfText(st, 0), dwarfText(st, 1)]).toEqual(["The Archer is dead, so nobody can shoot the Crossbow.", "Warden: 6 of 6 health. The dwarves have used their Fury."]);
     });
 
+    it("promises no Fury from a Warden who would die of it", () => {
+        const st = start();
+        expect(dwarfText(st, 1)).toBe("Warden: 6 of 6 health. Fury costs him 1 and gives an action.");
+        st.dwarves[1].hp = 1;
+        expect(dwarfText(st, 1)).toBe("Warden: 1 of 6 health. Fury costs 1, so he has too little left for it.");
+    });
+
     it("tells of the figures before the cards are dealt, too", () => {
         expect([dragonText(UNDEALT), dwarvesText(UNDEALT), areaText(UNDEALT, 1), dwarfText(UNDEALT, 2)]).toEqual([
             "The dragon has 11 of 11 health left. At zero, the dwarves win.",

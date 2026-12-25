@@ -119,6 +119,8 @@ function applyMove(g, { n, sender, act, ts, live }) {
     g.n = n;
     g.ts = Math.max(g.ts, ts);
     g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
+    // the player has moved again, or the room has the move after all
+    if (sender === me) g.takeBackNews?.();
     pushLog(g, describeMove(sender, act, st.fx), live && isOpen(g.gid));
     return true;
 }
@@ -214,6 +216,7 @@ function endErrands(g) {
 /** Ends all of the player's messages about the game, which was deleted. */
 export function dropErrands(g) {
     const { join, start, resign } = g.errands;
+    g.takeBackNews?.();
     for (const errand of [join, start, resign]) errand?.drop();
     for (const move of g.outbox) move.errand.drop();
 }

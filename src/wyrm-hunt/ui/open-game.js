@@ -100,6 +100,12 @@ function live(value) {
 }
 
 /**
+ * How far the lessons are in this game (see lessons.js): the ones that have begun, each with the value of its `until`
+ * then, the moments that had one, and the one that shows.
+ */
+export const lessonRecord = () => ({ begun: new Map(), told: new Set(), shown: null });
+
+/**
  * Everything that belongs to one open game and ends when it closes. What the player has picked lives in
  * the turn machine (turn.js).
  */
@@ -119,6 +125,7 @@ export function gameRecord(gid, seen = -1, since = null) {
         // scene plays, then "shown"
         result: null,
 
+        lessons: lessonRecord(),
         sentence: live(null), // what the rail says for a few seconds (see say in view/store.js)
         band: live(null), // whose turn it now is, on a band across the board, { text, mine }
         detail: live(-1), // the card a long press opened in full, or -1

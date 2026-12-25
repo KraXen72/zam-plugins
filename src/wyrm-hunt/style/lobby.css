@@ -303,6 +303,10 @@
         transform: translateY(30px);
     }
 }
+/* the page that the player asked for */
+.rule-page.asked {
+    filter: drop-shadow(0 0 2px var(--gilt-hi)) drop-shadow(0 0 12px var(--gilt));
+}
 .rule-page h3 {
     display: flex;
     align-items: center;
