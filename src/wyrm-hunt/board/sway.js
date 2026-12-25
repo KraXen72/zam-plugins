@@ -34,8 +34,8 @@ export const NET_SWINGS = { aside: 0, back: 1, up: 2 };
 const STEP = 1 / 120;
 /** Whoever is this far from where he was in the last frame was put there, and nothing swings. */
 const PUT_ELSEWHERE = 0.6;
-/** Slower than this (in lengths a second) it only stirs with his breath; for QUIET seconds, and it hangs still. */
-const STIRS = 0.12;
+/** Slower than this (in lengths a second) it only stirs with his breath, and as he watches the dragon heave against the net; for QUIET seconds, and it hangs still. */
+const STIRS = 0.2;
 const QUIET = 0.2;
 /** Lying down, he lies on it: it swings freely only while his back is this upright (the height of a unit of it). */
 const LIES = 0.15;
