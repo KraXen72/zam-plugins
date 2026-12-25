@@ -3,6 +3,7 @@
 import JSZip from "jszip";
 import * as XLSX from "@e965/xlsx";
 import * as CFB from "cfb";
+import { tr } from "./strings.js";
 
 export const SHEETS = /\.(xlsx|xlsm|xltx|xltm|xlsb|xlam|xls|xlt|xla|ods|ots|fods)$/i;
 export const WORD = /\.(docx|docm|dotx|dotm)$/i;
@@ -37,7 +38,7 @@ async function pptx(bytes) {
     const blocks = [];
     for (const [i, path] of slides.entries()) {
         if (blocks.length >= MAX_BLOCKS) break;
-        blocks.push({ h: `Diapositiva ${i + 1}` });
+        blocks.push({ h: `${tr("Slide", "Diapositiva")} ${i + 1}` });
         const xml = xmlOf(await zip.file(path).async("string"));
         for (const p of tags(xml, "a:p")) {
             const t = tags(p, "a:t").map((x) => x.textContent).join("");
@@ -63,16 +64,16 @@ const stream = (cfb, name) => {
 function doc(bytes) {
     const cfb = CFB.read(bytes, { type: "array" });
     const word = stream(cfb, "WordDocument");
-    if (!word) throw new Error("No parece un documento de Word.");
+    if (!word) throw new Error(tr("This doesn't look like a Word document.", "No parece un documento de Word."));
     const w = new DataView(word.buffer, word.byteOffset, word.byteLength);
     const flags = w.getUint16(0x0a, true);
-    if (flags & 0x0100) throw new Error("El documento tiene contraseña.");
+    if (flags & 0x0100) throw new Error(tr("The document is password-protected.", "El documento tiene contraseña."));
     const table = stream(cfb, flags & 0x0200 ? "1Table" : "0Table");
     const t = new DataView(table.buffer, table.byteOffset, table.byteLength);
     let pos = w.getUint32(0x01a2, true);
     const end = pos + w.getUint32(0x01a6, true);
     while (pos < end && t.getUint8(pos) === 1) pos += 3 + t.getInt16(pos + 1, true);
-    if (t.getUint8(pos) !== 2) throw new Error("No se pudo leer el texto.");
+    if (t.getUint8(pos) !== 2) throw new Error(tr("Could not read the text.", "No se pudo leer el texto."));
     const n = (t.getUint32(pos + 1, true) - 4) / 12;
     const cps = pos + 5;
     const pcds = cps + (n + 1) * 4;
@@ -95,7 +96,7 @@ function doc(bytes) {
 // PowerPoint 97-2003: se recogen los registros de texto.
 function ppt(bytes) {
     const data = stream(CFB.read(bytes, { type: "array" }), "PowerPoint Document");
-    if (!data) throw new Error("No parece una presentación de PowerPoint.");
+    if (!data) throw new Error(tr("This doesn't look like a PowerPoint presentation.", "No parece una presentación de PowerPoint."));
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const out = [];
     for (let pos = 0; pos + 8 <= data.length && out.length < MAX_BLOCKS; ) {

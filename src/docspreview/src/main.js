@@ -4,6 +4,8 @@ import { renderAsync } from "docx-preview";
 import JSZip from "jszip";
 import { odtPage } from "./odt.js";
 import { flow, sheetsOf } from "./pages.js";
+import { tr } from "./strings.js";
+import { checkZip } from "./zip.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
 globalThis.pdfjsWorker = pdfWorker; // todo en un solo archivo, sin cargar nada de fuera
@@ -12,6 +14,8 @@ const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_PAGES = 100;
 const AUTO_TEXT = 1024 * 1024; // más grande: la tarjeta no descarga sola, y no se edita
 const AUTO_DOC = 8 * 1024 * 1024;
+const MAX_UNZIPPED = 300 * 1024 * 1024; // lo que puede ocupar un documento zip al descomprimirse
+const AUTO_UNZIPPED = 64 * 1024 * 1024; // y en la tarjeta, que se pinta sola
 const TEXT_EXT = /\.(txt|md|markdown|json|html?|xml|csv|tsv|log|ya?ml|toml|ini|conf|cfg|env|[cm]?js|jsx|tsx?|fdf|xfdf|py|sh|bash|java|kt|c|h|cpp|hpp|cs|go|rs|rb|php|lua|sql|css|scss|svelte|vue)$|(^|\/)(Dockerfile|Caddyfile|Makefile)$/i;
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 let closeCurrent = null;
@@ -121,7 +125,7 @@ function paper(blocks) {
             page.append(img);
         }
     }
-    if (!blocks.length) page.append(make("p", "", "No se ha encontrado texto ni imágenes que mostrar."));
+    if (!blocks.length) page.append(make("p", "", tr("No text or images found to show.", "No se ha encontrado texto ni imágenes que mostrar.")));
     return page;
 }
 
@@ -138,6 +142,11 @@ const A4 = { width: 794, height: 1123, padding: "76px" };
  */
 async function renderDoc(blob, info, host, { mini, scroller, alive }) {
     if (info.kind === "pdf") return renderPdf(blob, host, { mini, scroller, alive });
+    if (info.kind !== "text") {
+        await checkZip(blob, mini ? AUTO_UNZIPPED : MAX_UNZIPPED).catch((e) => {
+            throw e instanceof RangeError ? new Error(tr("The file is too large to preview; download it.", "El archivo es demasiado grande para la vista previa; descárgalo.")) : e;
+        });
+    }
     if (info.kind === "docx") return renderDocx(blob, host);
     let source, size = A4;
     if (info.kind === "sheet") {
@@ -242,7 +251,7 @@ async function renderPdf(blob, host, { mini, scroller, alive }) {
         host.append(slot);
         watcher.observe(slot);
     }
-    if (pdf.numPages > total) host.append(make("p", "text-align:center;font-size:13px", `Se muestran las primeras ${total} páginas.`));
+    if (pdf.numPages > total) host.append(make("p", "text-align:center;font-size:13px", tr(`Showing the first ${total} pages.`, `Se muestran las primeras ${total} páginas.`)));
     const slots = [...host.querySelectorAll(".vp-page")];
     return { width, total: pdf.numPages, pages: () => slots, destroy: () => { watcher.disconnect(); task.destroy(); } };
 }
@@ -318,11 +327,11 @@ function attachCard(zam, row) {
         card.tabIndex = 0;
         const body = make("div", "height:220px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8a8d93 #eee");
         const small = info.size > (info.kind === "text" ? AUTO_TEXT : AUTO_DOC);
-        body.append(make("p", "margin:8px;font-size:13px", small ? "Archivo grande: toca para abrir." : "Cargando…"));
-        card.title = "Vista previa de " + info.name;
+        body.append(make("p", "margin:8px;font-size:13px", small ? tr("Large file: tap to open.", "Archivo grande: toca para abrir.") : tr("Loading…", "Cargando…")));
+        card.title = tr("Preview of ", "Vista previa de ") + info.name;
         const count = make("span", "", "");
         const foot = make("div", "display:flex;justify-content:space-between;padding:5px 8px;font-size:12px;border-top:1px solid #ddd;color:#555");
-        foot.append(count, make("span", "", "⤢ Ampliar"));
+        foot.append(count, make("span", "", tr("⤢ Expand", "⤢ Ampliar")));
         card.append(body, foot);
         // Que un toque en la tarjeta no active los gestos del mensaje.
         for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "mousedown", "dblclick", "contextmenu"]) {
@@ -353,7 +362,7 @@ function attachCard(zam, row) {
                 host.style.zoom = body.clientWidth / doc.width;
                 host.style.visibility = "";
                 trackPages(doc, body, count);
-            })().catch(() => body.replaceChildren(make("p", "margin:8px;font-size:13px", "Toca para abrir.")));
+            })().catch(() => body.replaceChildren(make("p", "margin:8px;font-size:13px", tr("Tap to open.", "Toca para abrir."))));
         }, { rootMargin: "200px" });
         watcher.observe(card);
     };
@@ -377,7 +386,7 @@ function renderEditor(zam, roomId, info, file, box, bar, state) {
     if (!file.editable) return;
 
     const original = area.value;
-    const LABEL = window.innerWidth < 520 ? "Enviar" : "Guardar y enviar";
+    const LABEL = window.innerWidth < 520 ? tr("Send", "Enviar") : tr("Save and send", "Guardar y enviar");
     const save = make("button", BUTTON + ";background:var(--zam-accent-fill,#5c6db1);color:#fff;padding:0 10px;white-space:nowrap", LABEL);
     save.disabled = true;
     save.style.opacity = ".5";
@@ -395,13 +404,13 @@ function renderEditor(zam, roomId, info, file, box, bar, state) {
     save.onclick = async () => {
         if (!armed) {
             armed = true;
-            const room = zam.matrix.getRoomSummary(roomId)?.name || "este chat";
-            save.textContent = `¿Enviar a ${room.slice(0, 20)}?`;
+            const room = zam.matrix.getRoomSummary(roomId)?.name || tr("this chat", "este chat");
+            save.textContent = tr(`Send to ${room.slice(0, 20)}?`, `¿Enviar a ${room.slice(0, 20)}?`);
             return;
         }
         sending = true;
         save.disabled = true;
-        save.textContent = "Enviando…";
+        save.textContent = tr("Sending…", "Enviando…");
         try {
             const sent = area.value;
             const text = (file.bom ? "\ufeff" : "") + (file.crlf ? sent.replace(/\n/g, "\r\n") : sent);
@@ -409,11 +418,11 @@ function renderEditor(zam, roomId, info, file, box, bar, state) {
             await zam.matrix.sendMedia(roomId, new Blob([text], { type }), { name: info.name, type, msgtype: "m.file" });
             state.dirty = false;
             state.close();
-            zam.ui.notify({ title: "Vista previa", body: "Versión enviada: " + info.name });
+            zam.ui.notify({ title: tr("Preview", "Vista previa"), body: tr("Version sent: ", "Versión enviada: ") + info.name });
         } catch (e) {
             sending = false;
             reset();
-            zam.ui.notify({ title: "No se pudo enviar", body: String(e?.message || e) });
+            zam.ui.notify({ title: tr("Could not send", "No se pudo enviar"), body: String(e?.message || e) });
         }
     };
     bar.prepend(save);
@@ -442,7 +451,7 @@ function openViewer(zam, roomId, eventId) {
     const tryClose = () => {
         if (state.dirty && !warned) {
             warned = true;
-            closeButton.textContent = "¿Descartar cambios?";
+            closeButton.textContent = tr("Discard changes?", "¿Descartar cambios?");
             setTimeout(() => { warned = false; closeButton.replaceChildren(icon("close")); }, 3000);
             return false;
         }
@@ -457,7 +466,7 @@ function openViewer(zam, roomId, eventId) {
     overlay = zam.ui.addOverlay({
         interactive: true,
         render(el) {
-            const name = nameOf(zam.matrix.getEvent(roomId, eventId)) || "Documento";
+            const name = nameOf(zam.matrix.getEvent(roomId, eventId)) || tr("Document", "Documento");
             const root = document.createElement("div");
             root.style.cssText = "position:fixed;inset:0;display:flex;flex-direction:column;background:#2b2d31;color:#fff;pointer-events:auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)";
             root.style.cssText += ";background:var(--zam-bg-tertiary,#e9eaee);color:var(--zam-text-primary,#222);font-family:var(--zam-font-family,inherit);padding-top:0";
@@ -471,7 +480,7 @@ function openViewer(zam, roomId, eventId) {
             const actions = make("div", "display:flex;align-items:center;gap:2px");
             bar.append(fileIcon, title, actions);
             const box = make("div", "flex:1;min-height:0;overflow:auto;padding:8px 6px");
-            const status = make("p", "text-align:center", "Cargando…");
+            const status = make("p", "text-align:center", tr("Loading…", "Cargando…"));
             box.append(status);
             const button = (content, hint, onclick) => {
                 const b = make("button", BUTTON);
@@ -494,19 +503,19 @@ function openViewer(zam, roomId, eventId) {
                 if (doc) counter.textContent = `${currentPage(doc, box)} / ${doc.total}`;
                 if (area) area.style.fontSize = 13 * zoom + "px";
             };
-            button(icon("minus"), "Alejar", () => setZoom(zoom - 0.25));
-            const percent = button("100%", "Restablecer zoom", () => setZoom(1));
-            button(icon("plus"), "Acercar", () => setZoom(zoom + 0.25));
-            button(icon("jump"), "Ir al mensaje", () => {
+            button(icon("minus"), tr("Zoom out", "Alejar"), () => setZoom(zoom - 0.25));
+            const percent = button("100%", tr("Reset zoom", "Restablecer zoom"), () => setZoom(1));
+            button(icon("plus"), tr("Zoom in", "Acercar"), () => setZoom(zoom + 0.25));
+            button(icon("jump"), tr("Go to message", "Ir al mensaje"), () => {
                 if (tryClose()) zam.navigation.openRoom(roomId, { eventId });
             });
-            button(icon("download"), "Descargar", async () => {
+            button(icon("download"), tr("Download", "Descargar"), async () => {
                 const { blob } = await getMedia(zam, roomId, eventId);
                 const url = URL.createObjectURL(blob);
                 Object.assign(document.createElement("a"), { href: url, download: name }).click();
                 setTimeout(() => URL.revokeObjectURL(url), 60000);
             });
-            closeButton = button(icon("close"), "Cerrar", tryClose);
+            closeButton = button(icon("close"), tr("Close", "Cerrar"), tryClose);
             root.append(bar, box, counter);
             el.append(root);
 
@@ -514,8 +523,8 @@ function openViewer(zam, roomId, eventId) {
                 const { blob, mimetype } = await getMedia(zam, roomId, eventId);
                 if (!open) return;
                 const kind = kindOf(name, mimetype);
-                if (!kind) throw new Error("Este tipo de archivo todavía no se puede previsualizar.");
-                if (blob.size > MAX_BYTES) throw new Error("El archivo pesa más de 30 MB; descárgalo.");
+                if (!kind) throw new Error(tr("This type of file can't be previewed yet.", "Este tipo de archivo todavía no se puede previsualizar."));
+                if (blob.size > MAX_BYTES) throw new Error(tr("The file is over 30 MB; download it.", "El archivo pesa más de 30 MB; descárgalo."));
                 status.remove();
                 if (kind === "text") {
                     const file = await readText(blob);
@@ -526,7 +535,8 @@ function openViewer(zam, roomId, eventId) {
                     area.style.borderRadius = "8px";
                     const lines = () => {
                         const total = area.value.split("\n").length;
-                        counter.textContent = `Línea ${area.value.slice(0, area.selectionStart).split("\n").length} de ${total}`;
+                        const line = area.value.slice(0, area.selectionStart).split("\n").length;
+                        counter.textContent = tr(`Line ${line} of ${total}`, `Línea ${line} de ${total}`);
                     };
                     for (const t of ["keyup", "click", "input"]) area.addEventListener(t, lines);
                     area.setSelectionRange(0, 0);
@@ -547,7 +557,7 @@ function openViewer(zam, roomId, eventId) {
                 }
             })().catch((e) => {
                 if (!open) return;
-                status.textContent = "No se pudo abrir: " + (e?.message || e);
+                status.textContent = tr("Could not open: ", "No se pudo abrir: ") + (e?.message || e);
                 box.prepend(status);
             });
             return () => root.remove();
@@ -558,7 +568,7 @@ function openViewer(zam, roomId, eventId) {
 export function onload(zam) {
     zam.messages.addAction({
         id: "vista-previa",
-        label: "Vista previa",
+        label: tr("Preview", "Vista previa"),
         when: ({ roomId, eventId }) => !!fileInfo(zam, roomId, eventId),
         onSelect: ({ roomId, eventId }) => openViewer(zam, roomId, eventId),
     });
