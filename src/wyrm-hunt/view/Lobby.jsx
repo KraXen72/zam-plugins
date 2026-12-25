@@ -35,7 +35,7 @@ export function Lobby() {
     const [boardOpen, setBoardOpen] = createSignal(false);
     // on a phone the line can lie below the screen's edge
     let noteLine;
-    createEffect(() => lobbyNote()?.isError && noteLine.scrollIntoView({ block: "nearest" }));
+    createEffect(() => lobbyNote() && noteLine.scrollIntoView({ block: "nearest" }));
     const lists = () => {
         watch();
         const mine = [];
