@@ -183,8 +183,8 @@ function pickableTest({ view }) {
     return (hex) => lit.has(String(hex));
 }
 
-/** What `window.reach()` finds in the page as it stands. */
-window.reach = () => {
+/** What `window.reach()` finds in the page as it stands; `controls` are the CONTROLS of jig.mjs, of which it counts those that show. */
+window.reach = (controls) => {
     const board = window.wyrmBoard;
     const project = projection(board);
     const takesTap = pickableTest(board);
@@ -205,7 +205,10 @@ window.reach = () => {
         const { width, height } = el.getBoundingClientRect();
         return width > 0 && height > 0 && getComputedStyle(el).visibility !== "hidden" && !isFaint(el);
     };
-    const buttons = [...document.querySelectorAll("#app button:not(:disabled)")].filter(isUsable).map(measureButton);
+    const app = document.getElementById("app");
+    const buttons = [...app.querySelectorAll("button:not(:disabled)")].filter(isUsable).map(measureButton);
+    const textOf = (el) => el.textContent.trim().replace(/\s+/g, " ");
+    const countOf = ({ selector, text = "" }) => [...app.querySelectorAll(selector)].filter((el) => isUsable(el) && textOf(el).startsWith(text)).length;
 
     const { eyes, readouts } = withEverythingSolid(() => {
         const coverAt = (point) => {
@@ -234,6 +237,7 @@ window.reach = () => {
         hexes: hexes.map((place, i) => ({ hex: place.hex, ...describe(place, i), own: own[i] })),
         figures: figures.map((place, i) => ({ name: place.name, ...describe(place, hexes.length + i) })),
         buttons,
+        controls: Object.fromEntries(Object.entries(controls).map(([kind, control]) => [kind, countOf(control)])),
         readouts,
     };
 };
