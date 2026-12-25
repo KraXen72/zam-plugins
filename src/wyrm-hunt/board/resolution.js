@@ -31,6 +31,8 @@ const STALLED = 3.5;
 const SLOW = 0.1;
 /** Slow batches in a row that lower the resolution: a short burst of work, such as the start of a camera turn, does not. */
 const SLOW_BATCHES = 2;
+/** The same while the player leaves the camera alone: the page deals cards and opens games then, and holds up most frames of a phone for up to two seconds, whatever the board costs. */
+const SLOW_AT_REST = 4;
 /** A batch with at most this many counts towards raising it again. */
 const SMOOTH_FRAMES = 1;
 /** Smooth batches before the resolution rises: while no level was too much yet, after one was, and at most. */
@@ -100,6 +102,7 @@ export class Resolution {
         this.moved = [];
         this.rested = [];
         this.slow = 0;
+        this.slowAtRest = 0;
         this.smooth = 0;
         this.patience = EAGER;
         // how many batches it leaves things as they are, once a lower resolution has not helped, and how many the next time
@@ -136,9 +139,11 @@ export class Resolution {
         if (!isOver) return null;
         if (!isMoved) {
             this.rested = [];
+            const interval = Math.max(this.interval, SIXTY);
+            this.slowAtRest = delayOf(frames, interval).isSlow ? this.slowAtRest + 1 : 0;
+            if (this.slowAtRest) return this.slowAtRest < SLOW_AT_REST ? null : this.judge(frames, interval, true);
             // frames at 60 a second do not show whether the board holds a faster screen's pace, only whether it is slower than that
-            const isTold = this.interval > SIXTY * 0.8 || !this.interval;
-            return isTold || delayOf(frames, SIXTY).isSlow ? this.judge(frames, Math.max(this.interval, SIXTY)) : null;
+            return this.interval > SIXTY * 0.8 ? this.judge(frames, interval) : null;
         }
         this.moved = [];
         // a batch quicker than the screen was thought to be: the board has moved to another one
@@ -169,7 +174,8 @@ export class Resolution {
         return false;
     }
 
-    judge(frames, interval) {
+    /** Decides what a batch of frames says about the resolution; `isAtRest` for the last of some slow ones while the player left the camera alone. */
+    judge(frames, interval, isAtRest = false) {
         this.hasPeeked = false;
         if (this.givenUp > 0) {
             this.givenUp--;
@@ -187,10 +193,8 @@ export class Resolution {
             if (++trial.batches === TRIAL_BATCHES) this.trial = null;
             return null;
         }
-        if (isSlow) return isHalfRate || this.slow >= SLOW_BATCHES ? this.goDown(delay) : null;
+        if (isSlow) return isAtRest || isHalfRate || this.slow >= SLOW_BATCHES ? this.goDown(delay, isAtRest) : null;
         this.trial = null;
-        // as long as the screen's pace is not known, nothing says that more would fit
-        if (!this.interval) return null;
         this.handOn(this.patience === EAGER ? rounded(this.ratio * RISE) : this.ratio);
         this.smooth = missed <= SMOOTH_FRAMES ? this.smooth + 1 : Math.max(0, this.smooth - 2);
         if (this.smooth < this.patience || this.ratio >= this.max) return null;
@@ -200,22 +204,25 @@ export class Resolution {
         return next;
     }
 
-    /** Has the next time start at `ratio`. While the player has not moved the camera the board cannot rise again, so what slowed it down says nothing for later. */
+    /** Has the next time start at `ratio`. */
     handOn(ratio) {
-        if (this.interval) this.next = ratio >= this.max ? Infinity : ratio;
+        this.next = ratio >= this.max ? Infinity : ratio;
     }
 
-    /** Lowers the resolution of a board whose frames come `delay` refreshes too late on average. */
-    goDown(delay) {
+    /**
+     * Lowers the resolution of a board whose frames come `delay` refreshes too late on average. If that was `isAtRest` it says
+     * nothing for the next time, when nobody may move the camera either, without which the board never rises again.
+     */
+    goDown(delay, isAtRest) {
         const { trial, ratio } = this;
-        this.patience = Math.max(PATIENCE, this.patience);
+        if (!isAtRest) this.patience = Math.max(PATIENCE, this.patience);
         const hasHelped = !trial || delay < trial.delay * HELPED;
         if (hasHelped && (trial || ratio > this.min)) {
             const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));
             if (next) {
                 this.trial = { from: ratio, delay };
                 // a short game may end before it has shown that this one holds
-                this.handOn(next);
+                if (!isAtRest) this.handOn(next);
             }
             return next;
         }
@@ -224,7 +231,7 @@ export class Resolution {
             trial.isSecond = true;
             // still against the resolution that was the first to be too slow
             this.trial = trial;
-            this.handOn(this.ratio);
+            if (!isAtRest) this.handOn(this.ratio);
             return next;
         }
         // it has started here and nothing has held: the next time shows whether a low resolution helps at all
@@ -235,14 +242,14 @@ export class Resolution {
         // it is something else: as sharp as before, and no further try soon
         this.givenUp = this.givesUpFor;
         this.givesUpFor *= 2;
-        this.handOn(trial.from);
+        if (!isAtRest) this.handOn(trial.from);
         return this.change(trial.from);
     }
 
     change(ratio) {
         const next = rounded(Math.max(this.min, Math.min(this.max, ratio)));
         this.trial = null;
-        this.slow = this.smooth = 0;
+        this.slow = this.slowAtRest = this.smooth = 0;
         this.moved = [];
         this.rested = [];
         // these belong to the resolution before
