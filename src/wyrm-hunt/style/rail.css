@@ -1229,6 +1229,18 @@
     .lesson .more-word {
         display: none;
     }
+    /* beside the board, where the rail is while the player picks a target, there is room for the sentence only */
+    .game .rail.aiming .lesson {
+        width: auto;
+        max-width: 100%;
+        grid-template-columns: 1fr;
+        padding-right: 8px;
+        font-size: 13px;
+        line-height: 1.2;
+        button {
+            display: none;
+        }
+    }
     .rail.teaches .lesson .more {
         position: static;
         margin-block: -5px;

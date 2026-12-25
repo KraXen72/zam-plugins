@@ -11,7 +11,7 @@ import { canJoin, isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
-import { playLabel, promptOf } from "./model.js";
+import { playLabel, promptOf, sendingNote } from "./model.js";
 import { Icon, Numbers, Orb, Wax, torn } from "./parts.jsx";
 import { asksForPlace } from "./WoundChoice.jsx";
 import { endSentence, openRules, sentence, watch } from "./store.js";
@@ -66,7 +66,7 @@ export function Rail() {
     // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
         const { aiming, isWarned, asks, hits } = model();
-        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks, teaches: !!shownLesson() };
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks, teaches: !!lessonNow() };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
@@ -206,6 +206,9 @@ function Sentence() {
     );
 }
 
+/** The lesson to show now, or null. It gives way to news of a message that is slow to reach the room, which stands in the prompt. */
+const lessonNow = () => (sendingNote(curGame()) ? null : shownLesson());
+
 /** A plain cross: the drawn one of the icons is a blot at this size. */
 const CROSS = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 
@@ -217,7 +220,7 @@ function Lesson() {
     const lesson = createMemo(
         () => {
             watch();
-            return shownLesson();
+            return curGame() ? lessonNow() : null;
         },
         undefined,
         { equals: (a, b) => a?.id === b?.id && a?.cue === b?.cue && a?.text === b?.text },
@@ -228,9 +231,7 @@ function Lesson() {
                 <div class="lesson" role="status">
                     <p>
                         <Show when={cue}>
-                            <span class="cue">
-                                <Numbers text={cue} />
-                            </span>{" "}
+                            <span class="cue">{cue}</span>{" "}
                         </Show>
                         {text} <span class="more-word" aria-hidden="true">More</span>
                     </p>

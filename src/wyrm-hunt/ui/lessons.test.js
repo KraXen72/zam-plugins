@@ -156,6 +156,16 @@ describe("a lesson", () => {
         expect(shown()).toBe(null);
     });
 
+    it("about anything but the net waits until the dragon is free", () => {
+        const g = inPlay(DRAGON, (st) => (st.dragon.netted = true));
+        repeatLessons();
+        expect(shown()).toBe("net");
+        goOn(g, (st) => (st.actionsUsed = 1));
+        expect(shown()).toBe(null);
+        goOn(g, (st) => Object.assign(st, { actionsUsed: 0 }) && (st.dragon.netted = false));
+        expect(shown()).toBe("goal");
+    });
+
     it("is not for somebody who only watches", () => {
         const g = inPlay(DRAGON);
         repeatLessons();
@@ -230,7 +240,7 @@ describe("a first game", () => {
     const TAUGHT = { [DRAGON]: ["fire", ...FOR_BOTH], [DWARVES]: ["placing", "line-of-fire", "fury", ...FOR_BOTH] };
 
     // in these games everything comes up
-    it.each([["dragon", DRAGON, "first150"], ["dwarves", DWARVES, "first400"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
+    it.each([["dragon", DRAGON, "first681"], ["dwarves", DWARVES, "first400"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
         open(initialState(sha256(seed)), slot);
         repeatLessons();
         closeGame();

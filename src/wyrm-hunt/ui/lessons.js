@@ -19,9 +19,9 @@ const STORE_KEY = "wyrmhunt.lessons";
 
 const DWARF_DECK_SIZE = cardIds(SIDE_DWARVES).length;
 
-/** The player's turn, with nothing picked. */
-const isReady = ({ state }) => state === "ready";
 const isDragon = ({ slot }) => slot === SIDE_DRAGON;
+/** The player's turn, with nothing picked. While the dragon is netted, its button to break free leaves room for the lesson about the net only. */
+const isReady = (now) => now.state === "ready" && !(isDragon(now) && now.st.dragon.netted);
 /** The first part of the dragon that is full of wounds and lost to it, by its number, or -1. The armour is none. */
 const lostPart = ({ st }) => AREAS.findIndex(({ cap }, a) => a && st.dragon.w[a] >= cap);
 const isArmourFull = ({ st }) => st.dragon.w[0] >= AREAS[0].cap;
@@ -75,7 +75,7 @@ export const LESSONS = [
     {
         id: "net",
         page: "Dwarf cards",
-        when: (now) => isReady(now) && now.st.dragon.netted,
+        when: ({ state, st }) => state === "ready" && st.dragon.netted,
         cue: (now) => (isDragon(now) ? "Netted!" : ""),
         text: (now) => (isDragon(now) ? "No Move or Flight until you break free with both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
     },
@@ -93,7 +93,7 @@ export const LESSONS = [
         id: "hand-limit",
         page: "Your turn",
         when: (now) => now.state === "discarding" || (isReady(now) && drawsTooMany(now)),
-        cue: ({ state, st }) => (state === "discarding" ? `Tap ${st.needDiscard === 1 ? "1 card" : st.needDiscard + " cards"} to discard.` : ""),
+        cue: ({ state }) => (state === "discarding" ? "Tap the cards to discard." : ""),
         text: ({ state }) => (state === "discarding" ? "You can hold no more than six." : "You can hold six cards. If you draw now, you discard down to six."),
     },
     {
