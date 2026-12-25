@@ -242,7 +242,7 @@ function buttonRefusal(state, ctx, type) {
             return missing ? because("Pick " + missing + " more", `First pick ${missing} more ${missing === 1 ? "card" : "cards"} to discard.`) : null;
         }
         case "cancel":
-            return card !== -1 || blocks.length ? null : because("Nothing picked", "There is nothing to put back.");
+            return card !== -1 || blocks.length || discard.length ? null : because("Nothing picked", "There is nothing to put back.");
         case "play":
             return state === "confirm" || state === "more" || state === "wounds" ? null : first(state);
     }

@@ -14,6 +14,7 @@ import { refreshView, setViewPanned, showLobbyNote } from "../view/store.js";
 import { finishLoading, nextPaint, showProgress } from "./loading.js";
 import { showResult } from "./ending.js";
 import { opened } from "./open-game.js";
+import { draggedCard } from "./press.js";
 import { isDone } from "./room.js";
 import { curGame, refresh } from "./screens.js";
 import { dropTargets } from "./drag.js";
@@ -215,8 +216,8 @@ export function draw() {
         return;
     }
     const sel = picks();
-    const { hover, handHover, dragged } = opened();
-    const T = dragged === -1 ? targetsNow() : dropTargets(turnState(), sel, hover);
+    const { hover, handHover } = opened();
+    const T = draggedCard() === -1 ? targetsNow() : dropTargets(turnState(), sel, hover);
     // a hovered card, before any is picked, faintly lights what it could reach
     const reach = handHover !== -1 ? cardReach(handHover) : null;
     const setup = PLACING.has(turnState());

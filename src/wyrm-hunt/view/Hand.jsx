@@ -11,10 +11,10 @@ import { opened } from "../ui/open-game.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
-import { setupCardDrag } from "./cardDrag.js";
 import { optionText } from "./cardText.js";
-import { clearHand, dealHand, layoutHand, resizeHand, setupWheelSwipe } from "./handLayout.js";
+import { clearHand, dealHand, layoutHand, resizeHand } from "./handLayout.js";
 import { onCardStep } from "./handMotion.js";
+import { setupHandPress } from "./handPress.js";
 import { Icon, Orb, Wax, cardEdge } from "./parts.jsx";
 import { showCardDetail, showCost, watch } from "./store.js";
 
@@ -68,7 +68,7 @@ function wayOut(id) {
 export function Hand() {
     let hand;
     let leaving;
-    let drag;
+    let press;
     const model = createMemo(handModel, undefined, { equals: false });
     // after every redraw the cards move to their new places
     createEffect(() => {
@@ -76,13 +76,12 @@ export function Hand() {
         const wasHovered = opened().handHover !== -1;
         dealHand(hand, leaving, wayOut);
         if (wasHovered && opened().handHover === -1) showCost(false);
-        drag?.check();
+        press?.check();
     });
     onCardStep(cardSound);
     onMount(() => {
-        onCleanup(setupWheelSwipe(hand));
-        drag = setupCardDrag(hand);
-        onCleanup(drag.stop);
+        press = setupHandPress(hand);
+        onCleanup(press.stop);
         const relayout = () => resizeHand(hand);
         window.addEventListener("resize", relayout);
         onCleanup(() => window.removeEventListener("resize", relayout));
@@ -141,7 +140,6 @@ export function Card(props) {
         return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card.opts[0].k) : null;
     };
     const look = () => props.look || {};
-    const hold = holdToShow(props.id);
     let press;
     return (
         // the card's button and the option buttons sit side by side: buttons cannot nest
@@ -151,10 +149,7 @@ export function Card(props) {
             classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend }}
             onPointerEnter={props.onHover}
             onPointerLeave={props.onLeave}
-            onPointerDown={hold.down}
-            onContextMenu={hold.contextMenu}
             onClick={(e) => {
-                if (hold.swallowClick(e)) return;
                 cardClick(props.id);
                 // a click without a pointer came from the keyboard
                 if (e.detail === 0) followPick(press);
@@ -227,61 +222,6 @@ export function Card(props) {
 function followPick(press) {
     if (turnState() === "target") $("stage").focus();
     else press.focus();
-}
-
-const HOLD_MS = 450;
-const HOLD_SLOP = 10; // px a finger may drift before the hold counts as a swipe
-
-/**
- * Opens a card's details: a finger held still on it, or a right-click. The tap that ends a
- * hold does not also pick the card.
- */
-function holdToShow(id) {
-    let timer = 0;
-    let start = null;
-    let held = false;
-    let touch = false;
-    // the wheel may capture the pointer while it turns, so the drift is watched on the window
-    const move = (e) => {
-        if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > HOLD_SLOP) cancel();
-    };
-    const cancel = () => {
-        clearTimeout(timer);
-        start = null;
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", cancel);
-        window.removeEventListener("pointercancel", cancel);
-    };
-    // a card that goes away takes its hold along
-    onCleanup(cancel);
-    return {
-        down(e) {
-            held = false;
-            touch = e.pointerType === "touch";
-            if (!touch) return;
-            cancel();
-            start = [e.clientX, e.clientY];
-            window.addEventListener("pointermove", move);
-            window.addEventListener("pointerup", cancel);
-            window.addEventListener("pointercancel", cancel);
-            timer = setTimeout(() => {
-                cancel();
-                held = true;
-                showCardDetail(id);
-            }, HOLD_MS);
-        },
-        contextMenu(e) {
-            e.preventDefault();
-            // a held finger raises this too, and has its own timer
-            if (!touch) showCardDetail(id);
-        },
-        swallowClick(e) {
-            if (!held) return false;
-            held = false;
-            e.stopPropagation();
-            return true;
-        },
-    };
 }
 
 /** One option of a picked card with two, as a glowing square above the card; a tap chooses it. */

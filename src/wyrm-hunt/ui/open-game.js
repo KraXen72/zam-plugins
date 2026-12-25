@@ -111,7 +111,6 @@ export function gameRecord(gid, seen = -1, since = null) {
 
         hover: -1, // key of the hex under the pointer or the keyboard's cursor, or -1
         handHover: -1, // the card the pointer is over in the hand, or -1
-        dragged: -1, // the picked card while it is dragged to its target, or -1
 
         armed: null, // the button that does its thing on a second tap: "resign", "delete" or null
         armTimer: 0,
