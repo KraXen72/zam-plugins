@@ -96,7 +96,7 @@ export const LESSONS = [
         page: "Dwarf cards",
         when: (now) => (isDragon(now) ? now.state === "ready" : isMidTurn(now)) && now.st.dragon.netted,
         cue: (now) => (isDragon(now) ? "Netted!" : ""),
-        text: (now) => (isDragon(now) ? "No Move or Flight until you break free with both actions." : "A netted dragon can still bite and breathe fire. It needs a whole turn to break free."),
+        text: (now) => (isDragon(now) ? "No Move or Flight until you break free with both actions." : "A netted dragon can still attack. It needs a whole turn to break free."),
     },
     {
         id: "full-row",
