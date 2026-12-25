@@ -61,7 +61,8 @@ vec3 landAt( vec2 at ) { return mapAt( land, at ).rgb; }
  * For shaders, after WIND and LAND: how the world shows who is winning at the place `at`, by the weather's
  * uniforms `burning` and `clearing`, of which one is always 0, and how bright the `cinders` glow. `firesAt` is how strongly fire lights the
  * place, how far the ground there is burnt, and how much of what stands there is in flames. `sunAt` is how
- * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex.
+ * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex. It is `openAt`, how much
+ * would fall there without clouds, times `gapAt`, how much they let through.
  * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`).
  */
 export const TIDE = /* glsl */ `
@@ -76,11 +77,15 @@ vec3 firesAt( vec2 at ) {
 	float flicker = 0.86 + 0.14 * sin( windTime * 7.3 + at.x * 2.1 ) * sin( windTime * 4.7 + at.y * 2.7 );
 	return vec3( fire.r * flicker, fire.b, fire.a ) * caught;
 }
-float sunAt( vec2 at ) {
-	if ( clearing == 0.0 ) return 0.0;
+float openAt( vec2 at ) { return clearing == 0.0 ? 0.0 : clearing * smoothstep( 0.4, 1.3, landAt( at ).g ); }
+float gapAt( vec2 at ) {
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );
-	return clearing * ( 0.22 + 0.78 * smoothstep( - 0.05, 0.7, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
+	return 0.22 + 0.78 * smoothstep( - 0.05, 0.7, gaps );
+}
+float sunAt( vec2 at ) {
+	float open = openAt( at );
+	return open > 0.0 ? open * gapAt( at ) : 0.0;
 }
 `;
 
