@@ -1,5 +1,5 @@
 // The Archer: the leanest of the three, in bronze scales over brown leather and dull mail, with an
-// open helmet under a bristle crest, a quiver at his left hip and a long crossbow. See README.md.
+// open bronze helmet in an iron frame, a quiver at his left hip and a long crossbow. See README.md.
 import { DwarfBody, GRIP, add, allRound, around, battered, beardWeights, blendWeights, bodyWeights, chipped, clamp, cone, joint, lerp, mix, normalize, patches, rgb, rigid, scale, seededRandom, skirtWeights, smoothstep, spread, surfaceFrom, toned, trunkOf, wrap } from "./dwarf-body.mjs";
 
 /* ---- what he is made of ------------------------------------------------------------------------- */
@@ -16,7 +16,12 @@ const DARK_BRONZE = { kind: "steel", colour: grimy(battered(rgb("#c19a6b"), 0.6,
 const BRONZE_EDGE = chipped(rgb("#dcc6a0"), rgb("#6b5338"));
 const IRON = { kind: "steel", colour: battered(rgb("#94969a"), 0.8, RUST) };
 const IRON_EDGE = chipped(rgb("#dcdedf"), rgb("#6a6663"));
+/** The frame of his helmet, browner than his crossbow, so that it does not look like the Warden's steel. */
+const OLD_IRON = { kind: "steel", colour: battered(rgb("#928d83"), 0.8, RUST) };
+const OLD_IRON_EDGE = chipped(rgb("#c2beb5"), rgb("#625a52"));
 const MAIL = { kind: "mail", colour: battered(rgb("#c4baaa"), 0.8, rgb("#7a5a44")) };
+/** The mail round his neck, dimmer: light mail would look like fur from the game's camera. */
+const NECK_MAIL = { kind: "mail", colour: (p) => scale(MAIL.colour(p), lerp(0.45, 0.72, smoothstep(1.1, 1.3, p[1]))) };
 const LEATHER = { kind: "leather", colour: grimy(battered(rgb("#8c573c"), 0.6, MUD)) };
 /** His gloves, boots and belts. */
 const DARK_LEATHER = { kind: "leather", colour: battered(rgb("#5a4536"), 0.4, MUD) };
@@ -29,6 +34,9 @@ const HAIR_DARK = { kind: "hair", colour: rgb("#483224") };
 const HAIR_LIGHT = { kind: "hair", colour: rgb("#6c5140") };
 const WOOD = { kind: "wood", colour: battered(rgb("#665750"), 0.4, MUD) };
 const DARKNESS = { kind: "leather", colour: rgb("#0b0908") };
+
+/** The ridge on top, which his hands have kept free of soot. */
+const RIDGE = { kind: "steel", colour: (p) => mix(rgb("#8c877d"), RUST, 0.6 * smoothstep(0.55, 0.95, patches([p[1], p[2], p[0]], 0.045))) };
 
 /** Weathered, with soot round the eyes, on the nose and on the cheeks. */
 const SKIN = {
@@ -80,8 +88,8 @@ function addCoat(dwarf) {
     const row = (y, lift = 0) => angles.map((a) => onTrunk(a, y, lift));
     dwarf.sheet([row(1.215), row(1.1), row(0.97), row(0.8), row(0.56)], LEATHER, { closed: true, both: false, weights: trunkWeights });
     addScales(dwarf);
-    // the belt that carries the quiver, from his right shoulder to his left hip
-    const strap = (path) => dwarf.strap(onTrunk, path, 0.03, (y) => 0.052 * smoothstep(0.62, 0.7, y), DARK_LEATHER, { weights: trunkWeights });
+    // the belt that carries the quiver, from his right shoulder to his left hip; at the top it lies lower, under the mail
+    const strap = (path) => dwarf.strap(onTrunk, path, 0.03, (y) => 0.052 * smoothstep(0.62, 0.7, y) - 0.02 * smoothstep(1.02, 1.1, y), DARK_LEATHER, { weights: trunkWeights });
     strap(spread(0, 1, 7).map((t) => [lerp(-0.7, 1.15, t), lerp(1.12, 0.63, t)]));
     strap(spread(0, 1, 7).map((t) => [lerp(Math.PI - 1.2, Math.PI + 0.7, t), lerp(0.63, 1.15, t)]));
     dwarf.block(onTrunk(Math.PI - 0.1, 0.9, 0.062), [0.042, 0.038, 0.01], BRONZE, { both: false, right: [-Math.cos(0.1), 0, -Math.sin(0.1)], bevel: 0.01, rim: BRONZE_EDGE, weights: trunkWeights });
@@ -224,49 +232,64 @@ function addFace(dwarf) {
     dwarf.gash(scar, 0.007, [0.3, 0, 1], () => rgb("#a5705f"), onHead);
 }
 
+/** The bowl of his helmet, from the top down: height, half width, and depth in front and behind. It has eight flat sides, one of them ahead. */
+const BOWL = [[1.752, 0.01, 0.01, 0.01], [1.744, 0.066, 0.074, 0.082], [1.69, 0.144, 0.154, 0.16], [1.645, 0.178, 0.19, 0.195], [1.59, 0.2, 0.215, 0.219], [1.5, 0.207, 0.224, 0.226]];
+/** The line over its crown that the ridge follows, from his brow to the band at the back of his head: height and depth. */
+const SPINE = [[1.54, 0.214], [1.6, 0.204], [1.692, 0.146], [1.75, 0.068], [1.752, -0.074], [1.694, -0.152], [1.6, -0.208], [1.522, -0.226]];
+
 function addHelmet(dwarf) {
-    const angles = allRound(12).map((a) => a + Math.PI / 12);
-    const row = (y, wide, front, back, dip = 0) =>
-        angles.map((a) => {
-            const p = around(a, y, wide, front, back);
-            return [p[0], p[1] - dip * Math.max(0, Math.cos(a)) ** 3, p[2]];
-        });
+    const single = { both: false, ...onHead };
+    const ring = (y, ...girth) => allRound(8).map((a) => around(a + Math.PI / 8, y, ...girth));
     // years of weather on the crown, which shows most from the game's camera
     const tarnished = [[0.08, 1.67, 0.12], [-0.15, 1.62, 0.04], [-0.05, 1.68, -0.12], [0.15, 1.6, -0.1]];
-    const crown = { ...BRONZE, colour: (p) => tarnished.reduce((colour, at) => mix(colour, rgb("#33311f"), 0.85 * smoothstep(0.12, 0.05, Math.hypot(...add(p, scale(at, -1))))), BRONZE.colour(p)) };
-    dwarf.plate([row(1.735, 0.012, 0.012, 0.012), row(1.7, 0.112, 0.118, 0.128), row(1.66, 0.147, 0.157, 0.163), row(1.6, 0.174, 0.188, 0.192), row(1.51, 0.188, 0.204, 0.207)], crown, { closed: true, both: false, rim: BRONZE_EDGE, crease: 0.75, ...onHead });
+    const panels = (p) => tarnished.reduce((colour, at) => mix(colour, rgb("#33311f"), 0.85 * smoothstep(0.12, 0.05, Math.hypot(...add(p, scale(at, -1))))), BRONZE.colour(p));
+    dwarf.tonedSheet(BOWL.map((row) => ({ row: ring(...row), colour: panels })), "steel", { closed: true, crease: 1, ...single });
     // a blow that slid off it
-    dwarf.gash([[0.7, 1.665, 0.142, 0.155], [0.95, 1.625, 0.168, 0.182], [1.2, 1.575, 0.183, 0.198]].map(([a, y, wide, deep]) => around(a, y, wide, deep, deep)), 0.011, [0.8, 0.4, 0.4], BRONZE_EDGE, onHead);
-    // the brim stands out over his brow and keeps his eyes in the dark
-    dwarf.plate([row(1.545, 0.196, 0.214, 0.214), row(1.485, 0.214, 0.246, 0.226, 0.012)], DARK_BRONZE, { closed: true, both: false, rim: BRONZE_EDGE, thickness: 0.03, crease: 0.4, ...onHead });
-    dwarf.rivets(spread(0.5, 2.9, 5).map((a) => ({ p: around(a, 1.517, 0.207, 0.232, 0.222), n: [Math.sin(a), 0, Math.cos(a)] })), 0.011, BRONZE, onHead);
-    // a guard down to the tip of his nose
-    dwarf.slab([[-0.018, 1.53], [-0.025, 1.46], [-0.016, 1.418], [0.016, 1.418], [0.025, 1.46], [0.018, 1.53]], 0.011, BRONZE, { origin: [0, 0, 0.243], both: false, bevel: 0.007, rim: BRONZE_EDGE, ...onHead });
-    // cheeks, open in front, and the neck
-    const cheek = [[1.5, 0.196, 0.205], [1.4, 0.19, 0.206], [1.31, 0.178, 0.212], [1.25, 0.165, 0.215]].map(([y, wide, front], r) => spread([0.78, 0.66, 0.5, 0.62][r], [1.62, 1.6, 1.5, 1.1][r], 4).map((a) => around(a, y, wide, front, 0.2)));
-    dwarf.plate(cheek, BRONZE, { rim: BRONZE_EDGE, thickness: 0.02, crease: 0.3, facingFrom: [0, 1.35, 0], ...onHead });
-    const behind = spread(1.55, 2 * Math.PI - 1.55, 8);
-    dwarf.plate([[1.5, 0.198, 0.212], [1.4, 0.206, 0.222], [1.32, 0.232, 0.26]].map(([y, wide, back]) => behind.map((a) => around(a, y, wide, 0.2, back))), DARK_BRONZE, { both: false, rim: BRONZE_EDGE, crease: 0.35, ...onHead });
-    // mail from under it to his shoulders
-    const hanging = spread(0.75, 2 * Math.PI - 0.75, 13);
-    const mail = [[1.42, 0.186, 0.17, 0.2], [1.3, 0.2, 0.17, 0.225], [1.2, 0.226, 0.176, 0.23], [1.135, 0.24, 0.186, 0.235]].map(([y, ...girth]) => hanging.map((a) => around(a, y, ...girth)));
-    dwarf.sheet(mail, MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
+    const [from, to] = [0, 1].map((corner) => BOWL.slice(2).map((row) => ring(...row)[corner]));
+    dwarf.gash([0.2, 0.42, 0.66].map((t, k) => add(mix(from[k], to[k], t), [0.002, 0.003, 0.002])), 0.01, normalize([0.55, 0.65, 0.55]), BRONZE_EDGE, onHead);
 
-    // the crest, from his brow to his neck: a bronze comb with boar's bristles
-    const arc = (turn, r) => [0, 1.515 + Math.cos(turn) * r[0], -0.004 + Math.sin(turn) * r[1]];
-    const turns = spread(1.38, -1.72, 9);
-    const comb = [...turns.map((t) => arc(t, [0.2, 0.2])), ...[...turns].reverse().map((t) => arc(t, [0.25, 0.252]))];
-    dwarf.slab(comb.map(([, y, z]) => [-z, y]), 0.026, DARK_BRONZE, { right: [0, 0, -1], both: false, bevel: 0.012, rim: toned(BRONZE_EDGE, 0.4), ...onHead });
-    const random = seededRandom(21);
-    const bristles = { kind: "hair", colour: (p) => mix(rgb("#432c21"), rgb("#74482f"), patches(p, 0.035)) };
-    const tufts = 18;
-    for (let k = 0; k < tufts; k++) {
-        const t = lerp(1.12, -1.7, (k + 0.5 * random()) / (tufts - 1));
-        const long = lerp(0.085, 0.125, smoothstep(1.1, 0.2, t)) * lerp(0.65, 1.12, random());
-        const aside = (random() - 0.5) * 0.02;
-        const [root, middle, tip] = [[0.225, 0], [0.25 + long * 0.55, -0.05], [0.25 + long, -0.22]].map(([r, sweep], i) => add(arc(t + sweep, [r, r]), [aside * i, 0, 0]));
-        dwarf.lock([root, middle, tip], 0.075, 0.04, bristles, { both: false, up: [1, 0, 0], ...onHead });
+    // an iron strap over the crown from ear to ear
+    const strap = [[0.05, 1.757], [0.144, 1.697], [0.2, 1.605], [0.201, 1.535]];
+    dwarf.plate(strap.map(([x, y]) => [0.036, -0.036].map((z) => [x, y, z])), OLD_IRON, { rim: OLD_IRON_EDGE, thickness: 0.02, bevel: 0.006, crease: 0.3, facingFrom: [0, 1.5, 0], ...onHead });
+    dwarf.rivets([{ p: [0.175, 1.647, 0], n: normalize([1, 0.65, 0]) }], 0.014, BRONZE, onHead);
+    // a heavy band round his brow
+    dwarf.plate([ring(1.55, 0.214, 0.231, 0.233), ring(1.478, 0.224, 0.243, 0.243)], OLD_IRON, { closed: true, rim: OLD_IRON_EDGE, thickness: 0.028, bevel: 0.009, crease: 0.3, ...single });
+    const outside = ring(1.514, 0.219, 0.237, 0.238);
+    dwarf.rivets([0, 1, 2].map((k) => mix(outside[k], outside[k + 1], 0.5)).map((p) => ({ p, n: normalize([p[0], 0, p[2]]) })), 0.014, BRONZE, onHead);
+    // brows and nose, beaten from one piece that widens out of the ridge, with a keel down the middle
+    const mask = [[1.575, 0.231, 0.05], [1.514, 0.241, 0.088], [1.47, 0.246, 0.088], [1.446, 0.248, 0.029], [1.405, 0.252, 0.034], [1.37, 0.25, 0.015]];
+    dwarf.plate(mask.map(([y, z, half], r) => [[1, 0], [0.24, 0.016], [-0.24, 0.016], [-1, 0]].map(([x, out]) => [x * half, y + (r === 2 ? 0.014 * x * x : 0), z + out])), OLD_IRON, { rim: OLD_IRON_EDGE, thickness: 0.036, bevel: 0.007, crease: 0.3, facingFrom: [0, 1.5, 0], ...single });
+    dwarf.rivets([{ p: [0.066, 1.497, 0.247], n: [0, 0, 1] }], 0.012, BRONZE, onHead);
+
+    // the ridge: iron plates, each with its end over the next one, narrower and lower towards the back of his head
+    const spineAt = (t) => {
+        const i = Math.min(SPINE.length - 2, Math.floor(t));
+        const [[y0, z0], [y1, z1]] = [SPINE[i], SPINE[i + 1]];
+        return { p: [0, lerp(y0, y1, t - i), lerp(z0, z1, t - i)], n: normalize([0, z0 - z1, y1 - y0]) };
+    };
+    for (const [from, over, to, wide] of [[0, 1, 2.2, 0.056], [2.1, 2.6, 3.45, 0.054], [3.35, 3.8, 4.5, 0.05], [4.4, 4.9, 5.6, 0.045], [5.5, 6.1, 7, 0.04]]) {
+        const rows = [from, over, to].map((t, k) => {
+            const { p, n } = spineAt(t);
+            const high = (0.036 + 0.006 * k) * lerp(1.15, 0.6, t / 7);
+            // where it lies over the next one its sides rise as well
+            const low = 0.004 + 0.004 * k;
+            return [[wide, low], [0.014, high], [-0.014, high], [-wide, low]].map(([x, up]) => add(add(p, [x, 0, 0]), scale(n, up)));
+        });
+        dwarf.plate(rows, RIDGE, { rim: OLD_IRON_EDGE, thickness: 0.024, bevel: 0.006, crease: 0.3, facingFrom: [0, 1.5, 0], ...single });
     }
+    dwarf.rivets([{ p: [0, 1.544, -0.251], n: [0, 0.22, -0.97] }], 0.012, BRONZE, single);
+
+    // a guard over each ear, held between the band and the mail
+    const ear = [[[1.05, 1.5], [1.2, 1.5], [1.74, 1.5], [1.89, 1.5]], [[1.05, 1.415], [1.2, 1.405], [1.74, 1.405], [1.89, 1.415]], [[1.25, 1.36], [1.42, 1.335], [1.52, 1.335], [1.69, 1.36]]];
+    dwarf.plate(ear.map((row, r) => row.map(([a, y]) => around(a, y, ...[0.219, 0.222, 0.226].map((g) => g - 0.007 * r)))), OLD_IRON, { rim: OLD_IRON_EDGE, thickness: 0.02, bevel: 0.009, crease: 0.3, facingFrom: [0, 1.4, 0], ...onHead });
+    dwarf.rivets([1.25, 1.69].map((a) => ({ p: around(a, 1.445, 0.212, 0.215, 0.219), n: [Math.sin(a), 0, Math.cos(a)] })), 0.012, BRONZE, onHead);
+    // mail from under the band: it narrows round his neck and spreads over his shoulders, with a ragged hem
+    const hanging = spread(0.75, 2 * Math.PI - 0.75, 17);
+    const girths = [[1.49, 0.199, 0.17, 0.214], [1.4, 0.19, 0.17, 0.204], [1.31, 0.176, 0.168, 0.186], [1.23, 0.196, 0.172, 0.206], [1.165, 0.232, 0.184, 0.24], [1.11, 0.25, 0.19, 0.262]];
+    // folds, deepest at the hem
+    const torn = seededRandom(23);
+    const mail = girths.map(([y, ...girth], r) => hanging.map((a, c) => around(a, y - (r === girths.length - 1 ? 0.034 * torn() : 0), ...girth.map((g) => g + (c % 2 ? 0.0045 : 0) * r))));
+    dwarf.sheet(mail, NECK_MAIL, { both: false, weights: (p) => blendWeights(rigid("chest"), rigid("head"), smoothstep(1.17, 1.34, p[1])) });
 }
 
 /* ---- his crossbow ------------------------------------------------------------------------------- */

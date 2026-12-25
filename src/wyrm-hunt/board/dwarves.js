@@ -80,8 +80,8 @@ export const DIVE_UP = 0.85;
 // behind the middle of his base that he lies on it
 const DIVE_ANGLE = 1.5;
 const DIVE_BACK = 0.5;
-/** How high each dwarf is lying flat, his helmet's crest and the net on his back included (metres, measured). */
-export const FLAT_TOP = [0.65, 0.65, 0.74];
+/** How high each dwarf is lying flat, his helmet and the net on his back included (metres, measured). */
+export const FLAT_TOP = [0.58, 0.65, 0.74];
 // against a bite the Warden's Block starts this far into its clip, past the slow start of its
 // swing, so the shield is up and still within the 0.2 s crossfade; he turns his shield shoulder
 // in by BITE_GUARD_TURN (radians, to his right), so the shield sits square in front of the jaws,
