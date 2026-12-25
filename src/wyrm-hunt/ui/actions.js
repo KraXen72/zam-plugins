@@ -4,13 +4,14 @@ import { ZamGames } from "../zam-games.js";
 import { refreshView, reportFailure, say, showLobbyNote } from "../view/store.js";
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
-import { joinGame, newGame, sendGameEvent } from "./moves.js";
+import { joinGame, newGame } from "./moves.js";
 import { awaited, opened, stopWaiting, waitFor } from "./open-game.js";
 import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
-import { ingest, mergeRematches, seatOf } from "./room.js";
+import { mergeRematches, seatOf } from "./room.js";
+import { maySend, roomErrand } from "./room-errand.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
-import { EVENT_TYPE, games, me } from "./state.js";
+import { games, me } from "./state.js";
 
 /** Starts a game against the computer on this device. */
 export function startPractice(side, level) {
@@ -20,15 +21,23 @@ export function startPractice(side, level) {
 /** Opens the room game that `making` posts (see newGame), if the player still waits for it by then. */
 async function openWhenMade(making) {
     const wish = waitFor();
-    const gid = await making;
-    if (gid) openGame(gid, wish);
+    if ((await making.go()) === "done") openGame(making.eventId, wish);
     // the room did not take it
     else stopWaiting(wish);
 }
 
-/** Challenges the room: posts a new game for anyone to join, and opens it. */
-export function startRoomGame(side) {
-    return openWhenMade(newGame(null, null, side));
+// the challenge to the room that was made last
+let challenge = null;
+
+/** Challenges the room: posts a new game for anyone to join, and opens it. One that is on its way is waited for again. */
+export async function startRoomGame(side) {
+    if (!maySend(null)) return;
+    if (!isChallenging()) challenge = newGame(null, null, side);
+    await openWhenMade(challenge);
+}
+/** Whether a challenge is on its way to the room. */
+export function isChallenging() {
+    return !!challenge?.isRunning;
 }
 
 export async function joinOpenGame() {
@@ -36,11 +45,8 @@ export async function joinOpenGame() {
     if (!g) return;
     // who joins here no longer waits for another game
     stopWaiting(awaited());
-    try {
-        await joinGame(g);
-    } catch (e) {
-        reportFailure(g.gid, "You couldn't join the game. Check your connection and try again.");
-    }
+    // the cards were dealt to somebody else before the room had the message
+    if ((await joinGame(g)) === "idle" && g.state) reportFailure(g.gid, "Another player joined first, so you can only watch this game.");
 }
 
 /**
@@ -73,20 +79,18 @@ export async function resign() {
         refresh();
         return;
     }
-    const other = g.players[1 - seatOf(g, me)];
-    const content = { v: 1, kind: "resign" };
-    addMention(content, other, nameOf(me) + " resigned your Wyrm Hunt game.");
-    // the resignation ends the game: the other player wins
-    ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
+    if (!maySend(g.gid)) return;
+    g.errands.resign ??= roomErrand({
+        prepare() {
+            const other = g.players[1 - seatOf(g, me)];
+            const content = addMention({ v: 1, kind: "resign" }, other, nameOf(me) + " resigned your Wyrm Hunt game.");
+            // the resignation ends the game: the other player wins
+            return ZamGames.link(g.gid, content, { winners: other ? [other] : [] });
+        },
+        onFailed: () => reportFailure(g.gid, "Your resignation wasn't sent. Check your connection and try again."),
+    });
     say("Sending your resignation...", true);
-    try {
-        const r = await sendGameEvent(content);
-        // never older than what was seen already: a slow clock must not turn a resignation into a cancel
-        ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
-        refresh();
-    } catch (e) {
-        reportFailure(g.gid, "Your resignation wasn't sent. Check your connection.");
-    }
+    await g.errands.resign.go();
 }
 
 /**
@@ -109,7 +113,9 @@ export async function rematch(swap) {
         openGame(twin.gid);
         return;
     }
-    await openWhenMade(newGame(other, g.gid, side));
+    if (!maySend(g.gid)) return;
+    if (!g.errands.rematch?.isRunning) g.errands.rematch = newGame(other, g.gid, side);
+    await openWhenMade(g.errands.rematch);
 }
 
 export async function deleteGame() {

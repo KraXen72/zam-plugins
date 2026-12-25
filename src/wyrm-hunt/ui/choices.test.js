@@ -2,7 +2,7 @@ import "./room-stubs.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { say } from "../view/store.js";
+import { reportFailure, say } from "../view/store.js";
 import { cardClick, clickDeck, press, tapHex } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me } from "./state.js";
@@ -12,7 +12,7 @@ vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: () => null
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("../audio.js", () => ({ sound() {}, music() {} }));
 vi.mock("./sound.js", () => ({ playFx() {} }));
-vi.mock("../view/store.js", () => ({ say: vi.fn(), endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
+vi.mock("../view/store.js", () => ({ say: vi.fn(), reportFailure: vi.fn(), endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
 vi.mock("./practice.js", async (original) => ({ ...(await original()), botSoon() {} }));
 
 const cardWith = (side, ...kinds) => CARDS.findIndex((c) => c.side === side && c.opts.map((o) => o.k).join() === kinds.join());
@@ -81,7 +81,7 @@ describe("a move that the game may not send", () => {
         tapHex(2, 0);
         tapHex(1, 0);
 
-        expect(say).toHaveBeenCalledWith("Zam hasn't given this game permission to send moves.", true);
+        expect(reportFailure).toHaveBeenCalledWith(g.gid, "Zam hasn't given this game permission to send moves.");
         expect(g.n).toBe(0);
         expect(turnState()).toBe("ready");
         expect(picks().card).toBe(-1);

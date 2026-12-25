@@ -2,9 +2,10 @@ import "./room-stubs.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalActions, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
+import { sendingNote } from "../view/model.js";
 import { reportFailure } from "../view/store.js";
 import { lastRecorded } from "./early.js";
-import { queueMove, sendingTrouble, sendWaiting } from "./outbox.js";
+import { queueMove, sendWaiting } from "./outbox.js";
 import { ingest, playOwnMove, takeDirectMove } from "./room.js";
 import { EVENT_TYPE, games, me, seenEvents } from "./state.js";
 
@@ -56,11 +57,11 @@ describe("the outbox", () => {
         expect(sentNumbers()).toEqual([2]);
 
         await seconds(3);
-        expect(sendingTrouble(g)).toBe("slow");
+        expect(sendingNote(g)).toMatch(/still being sent/);
         await seconds(3);
         expect(sentNumbers()).toEqual([2, 3]);
         await seconds(5);
-        expect([lastRecorded(g), g.outbox.length, sendingTrouble(g)]).toEqual([3, 0, null]);
+        expect([lastRecorded(g), g.outbox.length, sendingNote(g)]).toEqual([3, 0, ""]);
     });
 
     it("tries a failed send again with the same event", async () => {
@@ -68,12 +69,12 @@ describe("the outbox", () => {
         const g = dealtGame();
         play(g, REDRAW);
         await seconds(0.5);
-        expect(sendingTrouble(g)).toBe("failed");
+        expect(sendingNote(g)).toMatch(/Trying again/);
 
         await seconds(1);
         const [first, second] = ZamWidget.sendEvent.mock.calls;
         expect(second).toEqual(first);
-        expect([lastRecorded(g), sendingTrouble(g)]).toEqual([2, null]);
+        expect([lastRecorded(g), sendingNote(g)]).toEqual([2, ""]);
     });
 
     it("takes the moves back when every try has failed", async () => {

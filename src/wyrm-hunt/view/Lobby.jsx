@@ -2,7 +2,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ZamGames } from "../zam-games.js";
 import { cardSound } from "../audio.js";
-import { startPractice, startRoomGame } from "../ui/actions.js";
+import { isChallenging, startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { movesSince } from "../ui/log.js";
 import { storeGet } from "../ui/dom.js";
@@ -28,7 +28,10 @@ const SIDES = [
 ];
 
 export function Lobby() {
-    const [starting, setStarting] = createSignal(false);
+    const starting = () => {
+        watch();
+        return isChallenging();
+    };
     const [boardOpen, setBoardOpen] = createSignal(false);
     const lists = () => {
         watch();
@@ -73,11 +76,6 @@ export function Lobby() {
         }
         return ZamGames.leaderboard(results);
     });
-    const challenge = async () => {
-        setStarting(true);
-        await startRoomGame(chosenSide());
-        setStarting(false);
-    };
     return (
         <section class="lobby" ref={(el) => (ui.lobbyEl = el)}>
             <header class="paper burnt title-banner" ref={torn("tblr", 6, 3)}>
@@ -113,7 +111,7 @@ export function Lobby() {
                         </For>
                     </span>
                     <Show when={HOSTED}>
-                        <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
+                        <button type="button" class="btn big" disabled={starting()} onClick={() => startRoomGame(chosenSide())}>
                             {starting() ? "Creating the game..." : "Challenge the room"}
                         </button>
                         <label class="check">

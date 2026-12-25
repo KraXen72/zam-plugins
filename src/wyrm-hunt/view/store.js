@@ -68,6 +68,10 @@ export { lobbyNote };
 export function showLobbyNote(text, isError) {
     setLobbyNote(text ? { text, isError: !!isError } : null);
 }
+/** Clears the lobby's line if it still says `text`, which is no longer so; it may go on after that. */
+export function endLobbyNote(text) {
+    if (lobbyNote()?.text.startsWith(text)) setLobbyNote(null);
+}
 
 // until the room's games have been read, an empty list says it is searching
 const [gamesLoaded, setGamesLoaded] = createSignal(false);

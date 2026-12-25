@@ -10,7 +10,7 @@ import { ZamGames } from "../zam-games.js";
 import { joinGame } from "./moves.js";
 import { gameRecord, opened, openSend } from "./open-game.js";
 import { botSoon } from "./practice.js";
-import { isDone, resolveGame, seatOf } from "./room.js";
+import { canJoin, isDone, resolveGame, seatOf } from "./room.js";
 import { readWholeGame } from "./sync.js";
 import { games, me, ui } from "./state.js";
 
@@ -56,10 +56,7 @@ export function openGame(gid, wish) {
     if (g.last) g.last.shown = true;
     g.wasCorrected = false;
     // A seat already held by this player (a rematch) is joined by this device, so the game can start.
-    if (!g.state && seatOf(g, me) !== -1 && g.creator !== me && !g.joinSent) {
-        g.joinSent = true;
-        joinGame(g).catch(() => {});
-    }
+    if (canJoin(g) && seatOf(g, me) !== -1) joinGame(g);
     // a restored practice game may be waiting for the computer
     if (g.local) botSoon(g);
     refresh();
