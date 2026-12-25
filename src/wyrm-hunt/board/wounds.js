@@ -46,23 +46,25 @@ const PATCHES_EACH = STRIPPED[0].length;
  * it is on (1 is the left; the dragon walks on its arms too).
  */
 const HAUNCH = { from: [9, -0.5, 9.5], to: [10.5, -14, 0], across: [0, 0.58, -0.82] };
-/** Two for the player who sees the dragon from behind, with `coarse` lips on both sides, since little else shows there: over the top of the haunch, which goes with the HAUNCH of the other side, and along the back of the arm. */
+/** For the player who sees the dragon from behind, with `coarse` lips on both sides, since little else shows there: over the top of the haunch, which goes with the HAUNCH of the other side, and along the back of the arm, near the elbow and near the shoulder. */
 const RUMP = { from: [4.6, 1.8, 5.5], to: [10.8, -10, 1.5], across: [0.56, -0.03, 0.83], coarse: 1.8 };
-const ARM_BACK = { from: [11, 4, 23.5], to: [23.5, 5, 19.5], across: [0.18, 0.69, 0.7], coarse: 1.4 };
+const BY_ELBOW = { from: [17, 4.5, 21.6], to: [25.5, 5.2, 18.9], across: [0.18, 0.69, 0.7], coarse: 1.4 };
+const BY_SHOULDER = { ...BY_ELBOW, from: [8, 3.8, 24.5], to: [17.5, 4.5, 21.5] };
 const UPPER_ARM = { from: [11, 4.5, 29], to: [23, 8, 21.5], across: [0.53, 0, 0.85] };
 const FOREARM = { from: [29.7, 7.4, 23.8], to: [43.7, 5.2, 30.6], across: [-0.4, -0.7, 0.59] };
 const GASHES = [
     { ...FOREARM, wound: 0, side: 1 },
     { ...HAUNCH, wound: 0, side: 1 },
     { ...RUMP, wound: 0, side: -1 },
-    { ...ARM_BACK, from: [17, 4.5, 21.6], to: [25.5, 5.2, 18.9], wound: 0, side: 1 },
+    { ...BY_ELBOW, wound: 0, side: 1 },
     { ...FOREARM, wound: 1, side: -1 },
     { ...HAUNCH, wound: 1, side: -1 },
     { ...RUMP, wound: 1, side: 1 },
-    { ...ARM_BACK, wound: 1, side: -1 },
+    { ...BY_ELBOW, from: [14.5, 4.3, 22.4], wound: 1, side: -1 },
     { ...UPPER_ARM, wound: 2, side: 1 },
     { ...UPPER_ARM, wound: 2, side: -1 },
-    { ...ARM_BACK, from: [8, 3.8, 24.5], to: [17.5, 4.5, 21.5], wound: 2, side: 1 },
+    { ...BY_SHOULDER, wound: 2, side: 1 },
+    { ...BY_SHOULDER, to: [15.5, 4.4, 22.1], wound: 2, side: -1 },
     { from: [8.5, -14, 6], to: [9.5, -22, 0], across: [0, 0.6, -0.8], wound: 2, side: 1 },
 ];
 
@@ -138,7 +140,7 @@ if ( wounds.y > 0.0 && hScaly > 0.65 ) {
 		vec2 wFrom = vec2( wOut, vWoundPos.z ) - ( wOut < 34.0 ? vec2( 27.0, 21.4 ) : vec2( 62.4, 33.8 ) );
 		float wLong = length( wFrom );
 		vec3 wStreak = vec3( wLong * 0.1 + 1.5 * atan( wFrom.x, - wFrom.y ) + ( vWoundPos.x > 0.0 ? 3.0 : 12.0 ), 1.4 * vHideNormal.y, 1.4 * vHideNormal.z );
-		wShred = 3.0 * ( 0.8 * wNoise( wStreak ) + 0.2 * wNoise( wStreak * 3.0 ) - ( wGone ? 0.42 : 0.62 ) );
+		wShred = 3.0 * ( 0.8 * wNoise( wStreak ) + 0.2 * wNoise( wStreak * 3.0 ) - ( wGone ? 0.42 : 0.66 ) );
 	} else if ( wOut > 10.0 && wOut < 56.0 && vWoundPos.z > 14.0 ) {
 		float wBehind = vWoundPos.z - 21.4 - 0.35 * abs( wOut - 27.0 );
 		float wAlong = wOut + 0.9 * wBehind + ( vWoundPos.x > 0.0 ? 9.0 : 50.0 );
@@ -242,7 +244,7 @@ const CLOTH = 4;
  */
 const BLEEDS = [
     [[-0.15, 0.73, 0.04, 0.085], [0.06, 0.95, 0.09, 0.06]],
-    [[0.18, 0.77, 0.01, 0.08], [-0.05, 1.0, -0.03, 0.085]],
+    [[0.18, 0.77, 0.01, 0.085], [-0.04, 1.0, -0.03, 0.1]],
     [[-0.16, 0.74, 0.0, 0.09], [0.06, 0.91, -0.09, 0.08]],
 ];
 
@@ -282,7 +284,7 @@ vec2 clawed( vec3 p, int k ) {
 	float t = dot( away, CLAWED_ALONG[ k ] );
 	float off = dot( away, CLAWED_ACROSS[ k ] ) + 0.15 * t * t + 0.16 * ( wNoise( p * 45.0 ) - 0.5 );
 	// one deep, one shorter beside it, and on the other side only a scratch: where each lies, how much shorter it is, where its middle is and how wide it is
-	vec4 mark = off < - 0.3 ? vec4( - 0.55 + 0.12 * t, 1.6, 0.45, 0.11 ) : off < 0.22 ? vec4( 0.0, 1.0, 0.0, 0.2 ) : vec4( 0.45 - 0.2 * t, 1.3, - 0.4, 0.06 );
+	vec4 mark = off < - 0.3 ? vec4( - 0.55 + 0.12 * t, 1.25, 0.3, 0.09 ) : off < 0.22 ? vec4( 0.0, 1.0, 0.0, 0.2 ) : vec4( 0.45 - 0.2 * t, 1.3, - 0.4, 0.06 );
 	// each begins wide and runs out thin
 	float along = t * mark.y + mark.z;
 	float wide = mark.w * sqrt( max( 0.0, 1.0 - along * along ) ) * ( 1.0 - 0.5 * along );
@@ -309,7 +311,7 @@ if ( hurt > 0.0 ) {
 		// a horn of the Warden's helmet has broken off, and his coat hangs in burnt shreds
 		float dLeft = 1.0;
 		if ( vDetailPos.x > 0.17 && vDetailPos.x < 0.26 && vDetailPos.y > 0.9 ) dLeft = 1.01 + 0.03 * wNoise( vDetailPos * 50.0 ) - vDetailPos.y;
-		else if ( dKind == ${CLOTH} && vDetailPos.y < 0.34 ) dLeft = vDetailPos.y - 0.12 - 0.15 * wNoise( vec3( vDetailPos.x * 17.0, vDetailPos.z * 4.0, 5.0 ) ) - 0.09 * wNoise( vec3( vDetailPos.x * 60.0, vDetailPos.y * 12.0, 3.0 ) );
+		else if ( dKind == ${CLOTH} && vDetailPos.y < 0.34 ) dLeft = vDetailPos.y - 0.1 - 0.22 * smoothstep( 0.25, 0.75, wNoise( vec3( vDetailPos.x * 30.0, vDetailPos.z > 0.0 ? 8.0 : 3.0, 3.0 ) ) ) - 0.04 * wNoise( vec3( vDetailPos.x * 70.0, vDetailPos.y * 12.0, 3.0 ) );
 		if ( dLeft < 0.0 ) discard;
 		diffuseColor.rgb *= gl_FrontFacing ? mix( 0.25, 1.0, smoothstep( 0.0, 0.035, dLeft ) ) : 0.25;
 	}
@@ -341,7 +343,7 @@ if ( hurt > 0.0 ) {
 	float dSmear = 0.75 * wNoise( vec3( vDetailPos.x * 26.0, vDetailPos.y * 8.0, vDetailPos.z * 26.0 ) + 50.0 ) + 0.25 * wNoise( vDetailPos * 60.0 );
 	dBlood = smoothstep( 0.62, 0.74, dSmear ) * smoothstep( 0.66, 0.74, wNoise( vDetailPos * 6.5 + 31.0 + 9.0 * who ) ) * mix( 0.5, 1.0, vWorn ) * smoothstep( 0.8, 0.76, vDetailPos.y );
 	if ( hurt > 0.9 || who == 1.0 ) {
-		vec4 dSize = vec4( 1.0, 1.0, 1.0, hurt > 0.9 ? 1.0 : 0.8 );
+		vec4 dSize = vec4( 1.0, 1.0, 1.0, hurt > 0.9 ? 1.0 : 0.7 );
 		dBlood = max( dBlood, vWorn * max( bleeding( vDetailPos, dSize * BLEEDS[ int( who ) * 2 ] ), bleeding( vDetailPos, dSize * BLEEDS[ int( who ) * 2 + 1 ] ) ) );
 	}
 	diffuseColor.rgb = mix( diffuseColor.rgb, ${colour("#4e0f0b")} * ( 0.55 + 0.7 * dHeight ), 0.9 * dBlood );
