@@ -2,8 +2,8 @@
 // They come ready-made with the widget, as the flat board's: drawing them held up the start of a phone by
 // more than a second. flat/bake.mjs has them drawn here, from the game's own models. Where one shows larger
 // than it was made, a sharper one is drawn: for the lobby on a large, fine screen, once nothing else goes on, and
-// for a card when it is opened. Not on a phone: there each drawing holds the page up for up to half a second,
-// and a single shader of it for longer than a player should wait.
+// for a card when it is opened. Not on a phone: there it holds the page up for 0.2 s and more, and the first time one
+// shader alone (the dragon's hide, a dwarf) does so for 0.2 to 0.4 s, which no smaller steps would help.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
