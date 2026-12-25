@@ -12,7 +12,7 @@ import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
 import { NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
-import { dragonStates } from "./dragon-states.js";
+import { clipOf, dragonStates } from "./dragon-states.js";
 import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
 import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
@@ -354,16 +354,16 @@ function startViewer() {
     let current = actions.idle;
     current.play();
     const blender = new Blender(current);
-    const states = dragonStates((to, from) => {
-        const next = actions[to];
+    const states = dragonStates((to, from, at) => {
+        const next = actions[clipOf(to)];
         next.reset();
         // a bite from the rear skips its wind-up, and a breath from the inhale its draw, as on the board
-        next.time = CLIP_START_AFTER[from + ">" + to] || 0;
+        next.time = at;
         next.play();
         blender.fadeTo(next, 0.2);
         current = next;
         label.textContent = to;
-    });
+    }, CLIP_START_AFTER);
     mixer.addEventListener("finished", (e) => {
         if (e.action === current) states.send("finished");
     });
@@ -396,8 +396,8 @@ function startViewer() {
         button(text, () => {
             if (event !== "inhale") return states.send(event);
             // as on the board (see dragonInhale), the dragon braces with the breath's opening, then holds the inhale
-            states.send("breathe");
-            setTimeout(() => states.send("inhale"), (BREATHE_FROM_INHALE * 1000) / speed);
+            states.send("inhale");
+            setTimeout(() => states.send("braced"), (BREATHE_FROM_INHALE * 1000) / speed);
         });
     let speed = 1;
     const speedButton = button("speed 1x", () => {

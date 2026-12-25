@@ -5,12 +5,13 @@ import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { openBoard } from "./headless-board.js";
 import { FLAT_REACH } from "./fire.js";
-import { hexCentre } from "./geometry.js";
+import { angleBetween, hexCentre, yawTowards } from "./geometry.js";
 
 /** Bodies lean by up to about 0.3 as they run and brake: anything past this is a dwarf who lies, or is not up yet (radians). */
 const UPRIGHT = 0.5;
 /** A figure that covers less than this in a frame stands still. */
 const STILL = 0.002;
+const FRAME = 1 / 60;
 
 const strike = (by, area) => [{ t: "attack", k: "strike", by: [by], targets: [-1] }, { t: "wound", area }];
 const bite = (target, dmg) => [{ t: "attack", k: "bite", by: [], targets: [target] }, { t: "hit", target, dmg }];
@@ -146,6 +147,88 @@ describe("a move that comes while the last one plays", () => {
         whileMoving(game, dragon.figure, 8, (moved) => (slid += dragon.clip === "hurt" ? moved : 0));
         expect(slid, "how far it went while hurt").toBeLessThan(0.02);
         expect(dragon.figure.position.distanceTo(hexCentre(0, -1))).toBeLessThan(0.01);
+    });
+
+    it("bites the second dwarf too when it bites twice", async () => {
+        const game = await openBoard();
+        const { dragon, dwarves } = game.board;
+        game.make(bite(1, 1));
+        game.make(bite(0, 1));
+        game.until(() => dwarves[1].knock, 5);
+        const strikes = () => game.cues.filter(({ name }) => name === "strike");
+        const head = () => dragon.bones.Head001.getWorldPosition(new Vector3());
+        // the frame in which the second bite takes over from the first
+        const first = dragon.states.act;
+        let before = head();
+        game.until(() => {
+            if (dragon.states.act !== first) return true;
+            before = head();
+            return false;
+        });
+        expect(head().distanceTo(before), "how far its head jumps").toBeLessThan(0.05);
+        game.until(() => strikes().length === 3);
+        expect(Math.abs(angleBetween(dragon.yaw, yawTowards(dragon.figure.position, dwarves[0].figure.position))), "how far it bites past him").toBeLessThan(0.06);
+        // the jaws close on each of them, and let him go
+        game.step(3);
+        expect(strikes().map(({ clip }) => clip)).toEqual(["bite", "bite", "bite", "bite"]);
+    });
+
+    it("stomps its wrists down for the second fire too when it breathes twice", async () => {
+        const game = await openBoard({ dragon: [-2, 0], dwarves: [[-1, 0], [0, 0], [2, -2]] });
+        const { dragon } = game.board;
+        const breathe = [{ t: "fire", dir: 0 }, { t: "attack", k: "fire", by: [], targets: [0, 1] }];
+        game.make([...breathe, { t: "hit", target: 0, dmg: 1 }, { t: "hit", target: 1, dmg: 1 }]);
+        game.step(1);
+        game.make(breathe);
+        game.step(8);
+        const stomps = game.cues.filter(({ name }) => name === "thud");
+        expect(stomps.map(({ clip }) => clip)).toEqual(["breathe", "breathe", "breathe", "breathe"]);
+        expect(dragon.clip).toBe("inhale");
+    });
+
+    it("goes on from its brace when the answer comes at once, in a game that is opened again", async () => {
+        const game = await openBoard({ dragon: [-2, 0], dwarves: [[-1, 0], [0, 0], [2, -2]] });
+        const { dragon } = game.board;
+        game.make([{ t: "fire", dir: 0 }, { t: "attack", k: "fire", by: [], targets: [0, 1] }]);
+        game.step(2);
+        game.refresh({ snap: true });
+        game.cues.length = 0;
+        game.step(0.3);
+        game.make([{ t: "block", target: 0 }, { t: "block", target: 1 }]);
+        game.step(0.05);
+        expect(dragon.states.current).toBe("breathe");
+        expect(dragon.states.act.t).toBeCloseTo(0.35, 1);
+        expect(dragon.actions.breathe.time).toBeCloseTo(dragon.states.act.t, 6);
+        game.step(1);
+        expect(game.cues.filter(({ name }) => name === "thud").map(({ clip }) => clip)).toEqual(["breathe", "breathe"]);
+    });
+
+    it("lies as it fell in a game that is opened again, whatever it turned to before", async () => {
+        const game = await openBoard({ wounds: [4, 2, 2, 2] });
+        const { dragon, dwarves } = game.board;
+        game.make(strike(1, 3));
+        game.step(7);
+        // as if it were still on its way round to somebody
+        dragon.targetYaw = dragon.yaw + 2;
+        game.refresh({ snap: true });
+        game.step(FRAME);
+        const { yaw } = dragon;
+        const nearest = dwarves.map(({ figure }) => figure.position).sort((a, b) => a.distanceTo(dragon.pos) - b.distanceTo(dragon.pos))[0];
+        expect(Math.abs(angleBetween(yaw, yawTowards(dragon.pos, nearest)))).toBeLessThan(0.01);
+        game.step(3);
+        expect(Math.abs(dragon.yaw - yaw), "how far the dead dragon turned").toBeLessThan(0.01);
+    });
+
+    it("lies still once it is dead, however the dwarves run around it", async () => {
+        const game = await openBoard({ wounds: [4, 2, 2, 2] });
+        const { dragon } = game.board;
+        game.make(strike(1, 3));
+        game.until(() => dragon.clip === "fall", 5);
+        game.step(3);
+        const { yaw } = dragon;
+        let turned = 0;
+        game.step(10, () => (turned = Math.max(turned, Math.abs(dragon.yaw - yaw))));
+        expect(turned, "how far the dead dragon turned").toBeLessThan(0.02);
     });
 
     it("lets a dwarf who strikes twice finish his first leap, and lands both blows", async () => {

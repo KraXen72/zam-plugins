@@ -108,7 +108,7 @@ export const playMethods = {
             );
             // the killing blow fells it
             if (after.dragon.left <= 0) this.later(delay, () => this.fellDragon());
-            need(DRAGON, delay + (wounds.length - 1) * WOUNDS_APART + this.dragon.actions.hurt.getClip().duration);
+            need(DRAGON, delay + (wounds.length - 1) * WOUNDS_APART + this.clipLength("hurt"));
         }
         return delay;
     },
@@ -120,7 +120,7 @@ export const playMethods = {
         const raised = Math.max(0, delay - GUARD_COVERED);
         this.dragon.alert = from;
         this.later(raised, () => this.dragonGuard(from));
-        need(DRAGON, raised + this.actLength({ kind: "guard" }) - CROSSFADE);
+        need(DRAGON, raised + this.clipLength("guard") - CROSSFADE);
         this.later(delay, () => {
             this.dragonReels(from, DRAGON_BLOWS.guarded);
             // and the weapons bounce off

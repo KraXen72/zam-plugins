@@ -317,6 +317,28 @@ export const SCENES = {
         length: 7,
         views: { side: SIDE, front: FRONT, game: GAME },
     },
+    // two of the same in a row, with nobody able to block the first: the second begins while the first ends
+    "bite-twice": {
+        reel: false,
+        game: FACE_OFF,
+        moves: [
+            { at: 0.4, fx: [bite(1, 1), { t: "hit", target: 1, dmg: 1 }] },
+            { at: 0.6, fx: [bite(2, 1), { t: "hit", target: 2, dmg: 1 }] },
+        ],
+        length: 6,
+        views: { side: SIDE, front: FRONT, game: GAME },
+    },
+    "fire-twice": {
+        reel: false,
+        game: FACE_OFF,
+        moves: [
+            { at: 0.4, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: [1] }, { t: "hit", target: 1, dmg: 1 }] },
+            { at: 0.6, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: [1] }] },
+            { at: 5.2, fx: [{ t: "block", target: 1 }] },
+        ],
+        length: 9,
+        views: { side: SIDE, front: FRONT, game: GAME },
+    },
     "hurry-dwarves": {
         reel: false,
         game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [0, 1] }, { pos: [0, 0] }, { pos: [2, 0] }] },
