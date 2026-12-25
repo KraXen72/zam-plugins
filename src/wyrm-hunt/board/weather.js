@@ -63,8 +63,8 @@ const shown = (ahead) => THREE.MathUtils.smoothstep(ahead, SHOWS_FROM, SHOWS_ALL
 
 /** How far the game has come when the storm is at its height. */
 const STORM_FULL = 0.9;
-/** Its clouds gather late: half-way through a game they take less than a quarter of the light that they take in the end. If they came evenly, the last third would hardly look darker than the middle. */
-const GATHERS = 2.5;
+/** Its clouds gather late: half-way through a game they take less than a third of the light that they take in the end. If they came evenly, the last third would hardly look darker than the middle. */
+const GATHERS = 2;
 /** How hard the wind blows without a storm, of 1 at its height, and how much faster everything drives before it then. */
 const LIGHT_WIND = 0.65;
 const FASTER = 0.5;
@@ -73,7 +73,7 @@ const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
 
-/** How brightly the cinders glow in the scorched ground: a little while nobody is ahead. Those of the old burns get hardly brighter (see cinderLight in valley-material.js). */
+/** How brightly the cinders glow in the scorched ground: a little while nobody is ahead, and less in the sun. Those of the old burns get less bright (see cinderLight in valley-material.js). */
 const CINDERS = 0.3;
 const CINDERS_BURNING = 1.2;
 
@@ -184,7 +184,7 @@ export const weatherMethods = {
         const gloom = Math.max(storm ** GATHERS * w.darkest, THREE.MathUtils.lerp(CLOUDS_BREAK, 1, storm) * clearing);
         w.uniforms.gloom.value = w.effects.storm ? gloom * (1 - BLAZE_THROUGH * burning) : 0;
         this.animateLightning(dt, w.effects.lightning ? storm : 0, moves);
-        w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
+        w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - 0.5 * clearing) : 0;
         w.uniforms.screenHeight.value = this.height;
         w.dust.visible = w.effects.dust && moves;
         w.embers.visible = w.effects.embers && moves && clearing < 1;

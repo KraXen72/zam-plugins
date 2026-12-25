@@ -80,8 +80,8 @@ void main() {
 	// and it has gaps along its length
 	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
 	// where it is thickest it must not come near the lines of the hexes in brightness
-	dust /= 1.0 + 1.4 * vSmall * dust;
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ) * ( 1.0 + 0.35 * vSmall ), mix( 0.7, 0.9, vSmall ) * dust );
+	dust /= 1.0 + 2.4 * vSmall * dust;
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ) * ( 1.0 + 0.25 * vSmall ), mix( 0.7, 0.9, vSmall ) * dust );
 }`,
         transparent: true,
         depthWrite: false,

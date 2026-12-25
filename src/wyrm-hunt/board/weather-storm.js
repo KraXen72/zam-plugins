@@ -103,7 +103,7 @@ export class Lightning {
 
 /** How far outside the playable hexes the storm begins at the nearest, and how much farther out it has its full strength. */
 const EYE = 0.4;
-const EYE_EDGE = 2.6;
+const EYE_EDGE = 2.1;
 
 /** For shaders, after WIND and LAND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is. */
 export const STORM = /* glsl */ `

@@ -57,7 +57,7 @@ export const SCORCHED = [
 /** How burnt the ground is at (x, z), from 0 to 1. */
 export function scorched(x, z) {
     const ragged = 0.4 * rough(x, z, 1.3, 161);
-    return clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + ragged))) * smoothstep(0.05, 0.4, offBoard(x, z));
+    return clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + ragged))) * smoothstep(0.2, 0.7, offBoard(x, z));
 }
 
 /** The dead trees: which one (see SHAPES in valley-remains.mjs), its place (x, z), and how it is turned and how large it is. */
