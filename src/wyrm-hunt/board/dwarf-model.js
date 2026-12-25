@@ -164,23 +164,13 @@ const perDetail = (key) => `float[](${[...Object.values(DETAILS).map((d) => d[ke
 /** How many bones each dwarf has to himself in the mesh that draws them all (see crew.js): those of his body, and those of what he carries. */
 export const CREW_BONES = 32;
 
-/**
- * The dwarves' material. A class of its own because clone() leaves out onBeforeCompile, and the
- * see-through copies of the dwarves are clones. `hurt.value` says how battered he looks (see
- * wounds.js) and `who.value` which dwarf he is; clones share both.
- */
+/** The dwarves' material. `hurt.value` says how battered he looks (see wounds.js) and `who.value` which dwarf he is. */
 class DwarfMaterial extends THREE.MeshStandardMaterial {
     constructor() {
         super({ vertexColors: true, side: THREE.DoubleSide });
         this.name = "Dwarf";
         this.hurt = { value: 0 };
         this.who = { value: 0 };
-    }
-
-    copy(source) {
-        this.hurt = source.hurt;
-        this.who = source.who;
-        return super.copy(source);
     }
 
     customProgramCacheKey() {
