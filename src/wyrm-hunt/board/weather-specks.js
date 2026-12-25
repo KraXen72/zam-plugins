@@ -17,7 +17,7 @@ const EMBERS = LONE_EMBERS + MORE_EMBERS;
 /**
  * Long, soft strips that lie on the land and drift with the wind, ragged like smoke, and darker and drawn out
  * in the storm. They part around the `figures`, whose ground must stay darker than they are (see look.mjs measure).
- * On a small screen, where the board fills the picture, they lie thicker on it and have less fine a grain, or nobody would see them.
+ * Where the board is small on the screen (phones, small laptops, zoomed out) they lie thicker on the hexes and have less fine a grain, or nobody would see them.
  */
 export function makeDust(uniforms, mistColour, figures) {
     const material = new THREE.ShaderMaterial({

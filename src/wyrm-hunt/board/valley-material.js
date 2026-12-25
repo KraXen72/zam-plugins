@@ -266,11 +266,15 @@ paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ) * ( 0.8 + 0.4 * wide.
 high += 0.05 * stone * fine.g;
 
 // fire has left charcoal, with pale ash round it in flakes
-float charred = smoothstep( 0.0, 0.1, blaze.y );
-float burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
-paint = mix( paint, charcoal( paint, burnt, fine.r ), charred );
-float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * charred;
-paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+float charred = 0.0;
+float burnt = 0.0;
+if ( blaze.y > 0.0 ) {
+	charred = smoothstep( 0.0, 0.1, blaze.y );
+	burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
+	paint = mix( paint, charcoal( paint, burnt, fine.r ), charred );
+	float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * charred;
+	paint = mix( paint, vec3( 0.2, 0.19, 0.18 ) * ( 0.4 + fine.r ), 0.75 * ash );
+}
 // where it burnt long ago
 float ember = 0.0;
 if ( vBurnt > 0.0 ) ember = scorch( paint, high, vBurnt, fine );
@@ -286,7 +290,7 @@ diffuseColor.rgb = paint * open;
 
 const SHINE_GROUND = /* glsl */ `
 if ( charred > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * charred * glowIn( burnt, fine.r );
-totalEmissiveRadiance += ( 1.0 - water ) * cinderLight( ember );
+if ( ember > 0.0 ) totalEmissiveRadiance += ( 1.0 - water ) * cinderLight( ember );
 #ifdef USE_FOG
 	vec3 toEye = normalize( cameraPosition - vAt );
 	float ripple = sin( vAt.x * 5.0 + 2.0 * sin( vAt.z * 3.1 + mist.time * 0.35 ) + mist.time * 0.6 ) * sin( vAt.z * 6.3 - mist.time * 0.45 );
@@ -348,16 +352,16 @@ paint = mix( paint, mix( grassDark, grassLight, fine.b ), grown );
 float stone = level * smoothstep( 0.0, 0.09, fine.g - 1.0 + vColor.b );
 paint = mix( paint, stoneColour * ( 0.45 + 0.75 * fine.g ), stone );
 high += 0.05 * stone * fine.g;
-// the heaps burnt long ago with the ground at their foot
-float ember = 0.0;
-float old = loose > 0.0 ? loose * mapAt( land, vAt.xz ).a : 0.0;
-if ( old > 0.0 ) ember = scorch( paint, high, old, fine );
 float burnt = 0.0;
 if ( blaze.y > 0.0 ) {
 	// the heaps burn like the ground beside them, the bare rock does not
 	burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( texture2D( detailMap, vec2( vAt.z, - vAt.x ) * ${(0.23 / TILE).toFixed(5)} + 0.37 ).r - 0.5 );
 	paint = mix( paint, charcoal( paint, burnt, fine.r ), loose * smoothstep( 0.0, 0.1, blaze.y ) );
 }
+// the heaps burnt long ago with the ground at their foot
+float ember = 0.0;
+float old = loose > 0.0 ? loose * mapAt( land, vAt.xz ).a : 0.0;
+if ( old > 0.0 ) ember = scorch( paint, high, old, fine );
 diffuseColor.rgb = paint * min( open, 1.0 );
 // pale rock in full sun would be the brightest thing on the screen
 sunlit *= mix( 0.4, 1.0, loose );
@@ -365,7 +369,7 @@ sunlit *= mix( 0.4, 1.0, loose );
 
 const SHINE_ROCK = /* glsl */ `
 if ( blaze.y > 0.0 && cinders > 0.0 ) totalEmissiveRadiance += loose * smoothstep( 0.0, 0.1, blaze.y ) * glowIn( burnt, fine.r );
-totalEmissiveRadiance += cinderLight( ember );
+if ( ember > 0.0 ) totalEmissiveRadiance += cinderLight( ember );
 `;
 
 /** Trees, bones, wood and iron: the model has their colours; the detail is a grain along whatever stands upright. */

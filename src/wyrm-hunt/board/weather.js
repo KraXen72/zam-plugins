@@ -17,7 +17,8 @@
 // There are 143 specks, of at most 150: 30 wisps, 52 embers, 47 flames and 14 smokes. Every part is one draw,
 // and none while it shows nothing.
 //
-// Nothing burns, glows, shines or flashes on a playable hex, and dust lies thinner there: nothing may hide a figure or look like a mark.
+// Nothing burns, glows, shines or flashes on a playable hex, and dust lies thinner there, except where the
+// board is small on the screen (see makeDust): nothing may hide a figure or look like a mark.
 
 import * as THREE from "three";
 import { lessMotion } from "../motion.js";
@@ -72,7 +73,7 @@ const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
 
-/** How brightly the cinders glow in the scorched ground: hardly while nobody is ahead. */
+/** How brightly the cinders glow in the scorched ground: a little while nobody is ahead. Those of the old burns get hardly brighter (see cinderLight in valley-material.js). */
 const CINDERS = 0.3;
 const CINDERS_BURNING = 1.2;
 
