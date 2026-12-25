@@ -5,6 +5,13 @@
 // A field is a function of a point that is negative inside the body and positive outside,
 // and grows about as fast as the distance to the surface. Points are [x, y, z] arrays.
 
+/**
+ * How the .glb files are compressed (`level` in gltf-transform's meshopt): "high" rounds the normals
+ * to 8 bits, which turns them by 1.2 degrees at most. "medium", as in versions up to 1.24, keeps 10
+ * bits, and the dragon and the dwarves then take 110 KB more of the widget. After a change, sculpt all four again.
+ */
+export const MESHOPT_LEVEL = "high";
+
 export const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 export const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
