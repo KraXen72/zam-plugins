@@ -66,7 +66,7 @@ export function applyLocal(g, who, act) {
         live: false,
         shown: true,
     };
-    pushLog(g, describeMove(who, act, next.fx));
+    pushLog(g, describeMove(who, act, next));
     g.ts = Date.now();
     keepPractice();
     if (isOpen(g.gid)) playFx(next.fx, next.winner);

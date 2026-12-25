@@ -28,6 +28,8 @@ import {
 } from "./state.js";
 import { reloadRoom } from "./sync.js";
 
+const NETTER = 2;
+
 export function recordEvent(gid, id, sender, kind) {
     if (!id) return;
     let list = gameEvents.get(gid);
@@ -75,9 +77,9 @@ export function pushLog(g, move, watched) {
         ...move,
     });
 }
-/** What a move did, without the mover's name, and the side whose turn it starts if it ends one. */
-export function describeMove(sender, act, fx) {
-    const outcomes = (fx || []).filter((f) => f.t === "hit" || f.t === "wound");
+/** What a move did that led to the state `st` of the rules, without the mover's name, and the side whose turn it starts if it ends one. */
+export function describeMove(sender, act, { fx, dragon, winner }) {
+    const outcomes = fx.filter((f) => f.t === "hit" || f.t === "wound");
     let s;
     if (act.t === "draw") s = "drew two cards";
     else if (act.t === "discard") s = "discarded to the hand limit";
@@ -95,19 +97,20 @@ export function describeMove(sender, act, fx) {
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
     const movers = act.moves?.map(([i]) => DWARVES[i].name);
     const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
-    const wounded = (fx || []).filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
+    const wounded = fx.filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
     // short, as a phone has one line for it
     if (wounded.length) bits.push(wounded.length + (wounded.length > 1 ? " wounds" : " wound") + " on " + [...new Set(wounded)].join(" and "));
-    for (const f of fx || []) {
+    for (const f of fx) {
         if (f.t === "hit")
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
-            bits.push(DWARVES[f.target].name + " dies");
+            // players kill him to be free again
+            bits.push(DWARVES[f.target].name + " dies" + (f.target === NETTER && dragon.netted && winner === -1 ? ", his net stays" : ""));
         else if (f.t === "net") bits.push("the Netter catches the dragon");
     }
     // the blow of an attack lands at once when the other side has no card to block it with. It comes last, as a phone may cut it off
     if (act.t === "play" && outcomes.length) bits.push("no card to block");
-    const turn = (fx || []).find((f) => f.t === "turn");
+    const turn = fx.find((f) => f.t === "turn");
     return {
         sender,
         text: bits.length ? s + ": " + bits.join(", ") + "." : s + ".",
@@ -125,7 +128,7 @@ function applyMove(g, { n, sender, act, ts, live }) {
     g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
     // the player has moved again, or the room has the move after all
     if (sender === me) g.takeBackNews?.();
-    pushLog(g, describeMove(sender, act, st.fx), live && isOpen(g.gid));
+    pushLog(g, describeMove(sender, act, st), live && isOpen(g.gid));
     return true;
 }
 /** Shows the player's own move at once, before the room has it. Returns whether the rules allow it. */

@@ -236,7 +236,7 @@ describe("ingest", () => {
 });
 
 describe("what the log says", () => {
-    const say = (act, fx) => describeMove("@ann:x", act, fx).text;
+    const say = (act, fx, { netted = false, winner = -1 } = {}) => describeMove("@ann:x", act, { fx, dragon: { netted }, winner }).text;
     const wound = (area) => ({ t: "wound", area });
 
     it("counts the wounds, names who moves, and says each thing once", () => {
@@ -248,5 +248,14 @@ describe("what the log says", () => {
         expect(say({ t: "respond", block: [0] }, [{ t: "block" }])).toBe("blocked 1 hit.");
         expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1]] }, [])).toBe(`played ${optName(CARDS[march].opts[0])}: Archer moves.`);
         expect(say({ t: "play", card: march, opt: 0, moves: [[0, 1, 1], [2, 0, 1]] }, [])).toMatch(/: Archer and Netter move\.$/);
+    });
+
+    it("says that the net outlives the Netter, while that matters", () => {
+        const dies = (target) => [{ t: "hit", target, dmg: 2 }, { t: "dead", target }];
+        const hits = { t: "respond", block: [] };
+        expect(say(hits, dies(2), { netted: true })).toBe("took the hits: Netter takes 2, Netter dies, his net stays.");
+        expect(say(hits, dies(2))).toBe("took the hits: Netter takes 2, Netter dies.");
+        expect(say(hits, dies(0), { netted: true })).toBe("took the hits: Archer takes 2, Archer dies.");
+        expect(say(hits, dies(2), { netted: true, winner: 0 })).toBe("took the hits: Netter takes 2, Netter dies.");
     });
 });
