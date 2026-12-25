@@ -44,6 +44,8 @@
 //   PARTS=a,b,c    switches one part of the board off after another (look/speed-parts.js has them; PARTS=all is
 //                  every one) and plays the case without it and, before and after, with the board untouched.
 //                  Prints what each part costs. A cost below the spread of the untouched runs says nothing.
+//                  On a phone, count one only when two runs agree on its sign and it is larger than what
+//                  PARTS=sharp1,sharp1 shows at FIXED=1.0, which changes nothing.
 //                  The part sharp1.5 plays at that resolution, for any number. Implies FIXED=1.0. There a phone
 //                  that keeps up with its screen shows no graphics cost at all: use FIXED=2.0 for that.
 //   GPUTIME=1      times the graphics card's work on each frame, in a browser that has timer queries (the
@@ -169,7 +171,7 @@ async function playCamera(page) {
 /** How long the case `erratic` plays. */
 const ERRATIC_MS = 15_000;
 
-/** Turns and zooms the camera as fast as fingers go, without a pause: flicks let go at full speed, sudden turns back, pinches in and out. */
+/** Turns and zooms the camera as fast as fingers go: flicks let go at full speed, sudden turns back, pinches in and out. On a phone the browser pauses between two of them. */
 async function playErratic(page) {
     const random = sequence(5);
     const { near, far } = await boardPlaces(page, random);
@@ -393,7 +395,7 @@ async function comparePlays(page, name, intervals, scene) {
         try {
             await page.eval(switchOff(part, pinBoard, FIXED));
         } catch (e) {
-            console.log(`  ${part.padEnd(12)} not in this build: ${e.message.split("\n")[0]}`);
+            console.log(`  ${part.padEnd(12)} left out: ${e.message.split("\n")[0]}`);
             continue;
         }
         const without = await play();

@@ -62,7 +62,7 @@ const PARTS = {
         bloom.blendMode.blendFunction = SKIP;
         swap(bloom, "update", nothing);
     },
-    /** The smoothing of edges, which the board does only below a resolution of 1.75. */
+    /** The smoothing of edges, which the board does only below a resolution of 1.75. On a phone measure it at FIXED=1.7. */
     fxaa: ({ fxaa }) => {
         const SKIP = 9;
         if (fxaa.blendMode.blendFunction === SKIP) throw new Error("no smoothing at this resolution");
@@ -96,12 +96,19 @@ const PARTS = {
         for (const { figure } of dwarves) figure.traverse(({ material }) => material?.hurt && materials.add(material));
         neverDiscard([...materials]);
     },
-    /** What the wounds paint. Nobody has any as a game starts: SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))" */
+    /**
+     * What the wounds paint. Nobody has any as a game starts, so with `camera-game` or `erratic-game` use
+     * SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))".
+     * It does not last in `action`, which puts everyone back unhurt before each play.
+     */
     wounds: ({ dragon, dwarves }) => {
-        swap(dragon.wounds, "value", dragon.wounds.value.clone().set(0, 0, 0, 0));
+        const none = dragon.wounds.value.clone().set(0, 0, 0, 0);
+        // the board writes new wounds into it
+        none.setComponent = none.fromArray = () => none;
+        swap(dragon.wounds, "value", none);
         for (const { hurt } of dwarves) swap(hurt, "value", 0);
     },
-    /** The dragon's fire: its flames, not their light. It burns only in the case `action`. */
+    /** The flames of the dragon's fire. Their light stays, but goes out at once when the jet ends. It burns only in the case `action`. */
     fire: ({ fire }) => {
         unseen(fire.mesh);
         swap(fire, "fill", nothing);
