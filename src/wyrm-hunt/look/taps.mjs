@@ -114,7 +114,7 @@ const TAPS = {
         ["hit1", "a dwarf who is not hit", hex(-2, 2)],
         ["tip-turn", "the dragon, with a tip open", hex(0, 0)],
         ["tip-turn", "the timer, with a tip open", element(".fuse")],
-        ["tip-placing", "a hex next to the dragon, with a tip open", hex(1, 0)],
+        ["tip-new-hand", "a hex next to the dragon, with a tip open", hex(1, 0)],
         ["tip-attack", "a card without a Shield, with a tip open", card("rally 1")],
         ["waiting", "an own dwarf", hex(0, 1)],
         ["waiting", "the timer", element(".fuse")],

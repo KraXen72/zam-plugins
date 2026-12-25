@@ -138,6 +138,9 @@ export function tagHeightOn(view, [q, r], dragon, dwarf) {
     return view?.dwarves.some((d) => d.alive && isHere(d.pos)) ? dwarf : 0;
 }
 
+/** The hexes of a board's `view` that glow as picked: where the picked dwarves stand, and where those go whose move is picked. */
+export const pickedPlaces = ({ dwarves, pickedDwarves = [] }) => dwarves.flatMap(({ pos, preview, leaves }, i) => (leaves ? [preview] : pos && pickedDwarves.includes(i) ? [pos] : []));
+
 /** Shows or hides an element, touching the DOM only when that changes. */
 export function setHidden(el, hidden) {
     if (el.hidden !== hidden) el.hidden = hidden;

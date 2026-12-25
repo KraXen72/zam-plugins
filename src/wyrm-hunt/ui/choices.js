@@ -98,7 +98,7 @@ export function pressFury() {
     if (whyNot({ type: "fury" })) press("fury");
     else if (!isFuryAsked()) {
         furyAsked = { st: picks().st, at: now };
-        tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap it again to use it.");
+        tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap again to use it.");
         tookLesson("fury");
         refreshView();
     } else if (now - furyAsked.at >= DOUBLE_CLICK_MS) press("fury");

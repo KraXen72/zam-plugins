@@ -233,7 +233,7 @@ describe("a tap that is refused", () => {
             st.pending = { attacker: 0, defender: 1, k: "bite", by: [], hits: [{ target: 1, dmg: 2 }], alloc: [] };
         });
         cardClick(march);
-        expect([picks().blocks, said()]).toEqual([[0], "The game blocks with the card you need least: Shield."]);
+        expect([picks().blocks, said()]).toEqual([[0], "The block spends a plain Shield, so you keep March 1."]);
         press("cancel");
         say.mockClear();
         cardClick(shield);

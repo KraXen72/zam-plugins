@@ -27,7 +27,7 @@ import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
 import { AIMED_AT, hexMethods, targetRing } from "./board/hexes.js";
-import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
+import { fillLabel, makeLabel, noteNeighbours, pickedPlaces, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { postMethods } from "./board/post.js";
@@ -407,7 +407,7 @@ class Board {
 
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
         const reach = new Set((view.reachHexes || []).map((h) => h[0] + "," + h[1]));
-        const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
+        const pickedHexes = new Set(pickedPlaces(view).map(String));
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
             tile.reach = reach.has(key);

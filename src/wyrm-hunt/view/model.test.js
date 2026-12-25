@@ -40,7 +40,7 @@ const PROMISES = [
     }],
     [/^Your first turn has 1 action:/, () => picks().slot === 0 && !picks().st.dragonFirstDone],
     [/^\d actions? left/, (hint) => parseInt(hint) === picks().st.actionsMax - picks().st.actionsUsed],
-    [/glowing target/, () => pickableHexes().size > 0],
+    [/(glowing|bright) target/, () => pickableHexes().size > 0],
     [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
 ];
 

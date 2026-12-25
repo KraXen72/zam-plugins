@@ -11,9 +11,9 @@
 // Where the rail has no room for both, a lesson takes the prompt's place. So it brings a `cue`: what to do now, which
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
-import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
+import { AREAS, DIRS, HAND_MAX, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
 import { tideOf } from "../board/tide.js";
-import { attackName, placingHint, sendingNote } from "../view/model.js";
+import { attackName, sendingNote } from "../view/model.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
 import { lessonRecord, opened } from "./open-game.js";
@@ -34,12 +34,13 @@ const FIRE = 2;
 const couldBurn = ({ st }) => st.dragon.w[FIRE] < AREAS[FIRE].cap && DIRS.some((_, dir) => rayDwarves(st, dir).length);
 const isMidTurn = (now) => isReady(now) && now.st.actionsUsed === 1;
 const holdsBlock = ({ st, slot }) => st.hands[slot].some((id) => hasDefence(id, slot));
+/** Whether a draw makes the player discard. That shortens the dwarves' time, so it is no moment to say that a draw does not. */
+const drawsTooMany = ({ st, slot }) => st.hands[slot].length + Math.min(2, st.decks[slot].length) > HAND_MAX;
 const hasMouse = () => !window.matchMedia?.("(hover: none)").matches;
 
 /**
  * The lessons, the most urgent first: `when` its moment is, from where the game stands ({ state, st, slot } and the
- * other picks of turn.js); what it says then (`cue` and `text`); and the `page` of the rules that says more. `until`
- * gives a value that changes once the lesson is learned; without it, that is the number of moves.
+ * other picks of turn.js); what it says then (`cue` and `text`); and the `page` of the rules that says more.
  */
 export const LESSONS = [
     {
@@ -54,7 +55,7 @@ export const LESSONS = [
         id: "new-hand",
         page: "Your turn",
         when: ({ state, place, st, slot }) => state === "placing" && place.filter(Boolean).length === 1 && !st.redrawn[slot],
-        cue: ({ place }) => placingHint(place.indexOf(null)),
+        cue: () => "Tap a glowing hex for the Warden.",
         text: () => "New hand swaps your cards once, for free.",
     },
     {
@@ -63,13 +64,6 @@ export const LESSONS = [
         when: ({ state }) => state === "blocking",
         cue: ({ st }) => attackName(st),
         text: ({ slot }) => `Each Block spends a ${KIND_NAME[defenceKind(slot)]}, no action.`,
-    },
-    {
-        id: "wounds",
-        page: "Wounds",
-        when: ({ state }) => state === "wounds",
-        cue: () => "Tap a part for wounds past the armour.",
-        text: () => "The dragon can't use a full part.",
     },
     {
         id: "fire",
@@ -81,12 +75,9 @@ export const LESSONS = [
     {
         id: "goal",
         page: "Goal",
-        // the first thing that each side does on the board
-        when: (now) => (isDragon(now) ? isReady(now) : (now.state === "placing" && !now.place.some(Boolean)) || isMidTurn(now)),
-        // a new hand is a move too, but teaches nothing of this
-        until: ({ st }) => (st.phase === "play" ? st.n : st.phase),
-        cue: ({ state }) => (state === "placing" ? placingHint(0) : ""),
-        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your cards run out."),
+        // the dragon has one action only in its first turn
+        when: (now) => (isDragon(now) ? isReady(now) : isMidTurn(now)),
+        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your cards run out. The bar at the top shows how many are left."),
     },
     {
         id: "line-of-fire",
@@ -149,7 +140,7 @@ export const LESSONS = [
     {
         id: "timer",
         page: "Goal",
-        when: (now) => isMidTurn(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
+        when: (now) => isMidTurn(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE && !drawsTooMany(now),
         text: (now) => (isDragon(now) ? "The bar at the top is the dwarves' time. Cards they play, block with or discard shorten it." : "The bar at the top is your time. Cards you play, block with or discard shorten it. A draw does not."),
     },
     {
@@ -172,8 +163,6 @@ const isKnown = (id) => LESSONS.some((lesson) => lesson.id === id);
 const learned = new Set((storeGet(STORE_KEY) || "").split(",").filter(isKnown));
 const store = () => storeSet(STORE_KEY, [...learned].join(","));
 
-const valueOf = ({ until = ({ st }) => st?.n }, now) => now.st && until(now);
-
 function learn(lesson, { begun }) {
     begun.delete(lesson);
     learned.add(lesson.id);
@@ -191,11 +180,10 @@ export function syncLessons() {
     record.at = time;
     record.isCovered = !!sendingNote(games.get(opened().gid));
     for (const [lesson, progress] of begun) {
-        const value = valueOf(lesson, now);
-        if (progress.value === value) continue;
+        if (progress.n === now.st?.n) continue;
         // a quick move came before the player could have read it
         if (progress.unread <= 0) learn(lesson, record);
-        else progress.value = value;
+        else progress.n = now.st?.n;
     }
 
     const isDue = (lesson) => !learned.has(lesson.id) && lesson.when(now);
@@ -211,7 +199,7 @@ export function syncLessons() {
     const text = lesson.text(now);
     record.shown = { lesson, id: lesson.id, page: lesson.page, cue, text };
     told.add(moment);
-    if (!begun.has(lesson)) begun.set(lesson, { value: valueOf(lesson, now), unread: readingTime(cue + text) });
+    if (!begun.has(lesson)) begun.set(lesson, { n: now.st?.n, unread: readingTime(cue + text) });
 }
 
 /** The lesson that the rail shows now, { id, cue, text, page }, or null. */

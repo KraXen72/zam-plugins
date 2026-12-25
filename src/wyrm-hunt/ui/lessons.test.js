@@ -71,15 +71,6 @@ describe("a lesson", () => {
             tapHex(2, 0);
         },
         blocking: () => inPlay(DRAGON, (st) => Object.assign(st, { turn: DWARVES, pending: { attacker: DWARVES, defender: DRAGON, k: "strike", by: [1], hits: [{ target: -1, dmg: 1 }], alloc: [1] } }) && (st.hands[DRAGON] = [cardWith(DRAGON, "guard")])),
-        wounds() {
-            const strike = CARDS.findIndex(({ side, opts }) => side === DWARVES && opts.length === 1 && opts[0].k === "strike" && opts[0].n === 2);
-            inPlay(DWARVES, (st) => {
-                st.dragon.w = [4, 0, 0, 0];
-                st.hands[DWARVES] = [strike];
-                st.dwarves[1].pos = [st.dragon.pos[0], st.dragon.pos[1] + 1];
-            });
-            cardClick(strike);
-        },
         armour: () => inPlay(DRAGON, halfway),
         fire() {
             const fire = cardWith(DRAGON, "fire");
@@ -219,14 +210,21 @@ describe("a lesson", () => {
         expect(shown()).toBe("goal");
     });
 
-    it("about the dwarves' goal outlasts a new hand", () => {
+    it("about a new hand is gone once the hand is new", () => {
         open(applyAct(initialState(sha256("lessons")), { t: "keep" }), DWARVES);
-        skipLessons("goal");
-        pass(10);
-        press("redraw");
-        expect(shown()).toBe("goal");
+        skipLessons("new-hand");
         tapHex(2, 0);
+        expect(shown()).toBe("new-hand");
+        press("redraw");
         expect(shown()).toBe(null);
+    });
+
+    it("does not say that a draw is free when it makes the player discard", () => {
+        const g = inPlay(DWARVES, (st) => halfway(st) && st.hands[DWARVES].push(...st.decks[DWARVES].splice(0, 2)) && st.hands[DWARVES].pop());
+        skipLessons("timer");
+        expect([g.state.hands[DWARVES].length, shown()]).toEqual([5, null]);
+        goOn(g, (st) => st.hands[DWARVES].pop());
+        expect(shown()).toBe("timer");
     });
 
     it("speaks to the side that plays", () => {
@@ -335,17 +333,17 @@ describe("a first game", () => {
     }
 
     const FOR_BOTH = ["blocking", "armour", "goal", "net", "hand-limit", "actions", "timer", "no-block", "valley", "card-details"];
-    const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["new-hand", "line-of-fire", "wounds", "fury", ...FOR_BOTH] };
+    const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["new-hand", "line-of-fire", "fury", ...FOR_BOTH] };
 
     // in these games everything comes up
-    it.each([["dragon", DRAGON, "first4"], ["dwarves", DWARVES, "first5"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
+    it.each([["dragon", DRAGON, "first4"], ["dwarves", DWARVES, "first8"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
         open(initialState(sha256(seed)), slot);
         repeatLessons();
         closeGame();
         const { lessons } = playThrough(seed, slot);
         const ids = lessons.map(({ id }) => id);
         expect(ids.toSorted()).toEqual(TAUGHT[slot].toSorted());
-        expect(ids[0]).toBe(slot === DRAGON ? "card-details" : "goal");
+        expect(ids[0]).toBe(slot === DRAGON ? "card-details" : "new-hand");
 
         // the next game, and the same one again, teach nothing any more
         for (const other of ["second", seed]) {

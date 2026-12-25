@@ -419,7 +419,10 @@ export function movedBlockText({ st, slot, blocks }) {
 /** What the player is told when a tap on card `id` blocks with another one: the rules pick the card. "" when it is the one. */
 export function otherBlockText({ st, slot, blocks }, id) {
     const spent = blockCards(st.hands[slot], slot, blocks.length);
-    return spent.includes(id) ? "" : `The game blocks with the card you need least: ${nameOf(spent.at(-1))}.`;
+    // what else a card could do is what sets it apart
+    const useOf = (card) => CARDS[card].opts.filter(({ k }) => k !== defenceKind(slot)).map(optName)[0];
+    const [taken, kept] = [useOf(spent.at(-1)), useOf(id)];
+    return spent.includes(id) || taken === kept ? "" : `The block spends ${taken ?? "a plain " + KIND_NAME[defenceKind(slot)]}, so you keep ${kept}.`;
 }
 
 /** Why the player can't do `event` in this state with these picks, or null when they can. See whyNot() in turn.js. */

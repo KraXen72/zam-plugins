@@ -3,6 +3,7 @@
 import { lessMotion } from "../motion.js";
 import { DIRS } from "../rules.js";
 import { hexCentre, smooth, SQRT3 } from "../board/geometry.js";
+import { pickedPlaces } from "../board/labels.js";
 import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
 import { HURT_TIME, newState } from "./figures.js";
 
@@ -123,7 +124,8 @@ export const drawMethods = {
         const isHover = (h) => hovered.some((a) => h[0] === a[0] && h[1] === a[1]);
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
 
-        const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
+        const places = pickedPlaces(view);
+        const isPicked = (h) => places.some((p) => p[0] === h[0] && p[1] === h[1]);
 
         for (const h of view.reachHexes || []) if (!isTarget(h) && !isHover(h) && !isPicked(h)) this.lightHex(c, h, REACH, { line: 0.017, edge: 0.43, depth: 0.32 });
         for (const h of view.targetHexes) {
@@ -132,7 +134,7 @@ export const drawMethods = {
             else this.lightHex(c, h, TARGET, { line: 0.026, edge: 0.95, depth: 0.32 + 0.14 * pulse });
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });
-        for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
+        for (const hex of places) this.lightHex(c, hex, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
         const { hex, glow } = this.tapAnswer;
         if (glow) {
             c.save();

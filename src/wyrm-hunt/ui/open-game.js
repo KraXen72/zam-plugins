@@ -100,8 +100,8 @@ function live(value) {
 }
 
 /**
- * How far the lessons are in this game (see lessons.js): the ones that have begun, each with the `value` of its `until`
- * and the seconds it still has to stand there to be read (`unread`); the moments that had one; the one that shows; when
+ * How far the lessons are in this game (see lessons.js): the ones that have begun, each with the number of the move
+ * it began at (`n`) and the seconds it still has to stand there to be read (`unread`); the moments that had one; the one that shows; when
  * that was last looked at (`at`), and whether news of a slow message has stood in its place since (`isCovered`).
  */
 export const lessonRecord = () => ({ begun: new Map(), told: new Set(), shown: null, at: 0, isCovered: false });

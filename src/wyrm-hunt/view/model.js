@@ -111,7 +111,7 @@ export function hintOf(g) {
         case "ready":
             return readyHint(st, slot);
         case "option":
-            return `Pick a use above the card${hasClearTargets(sel) ? ", or tap a glowing target" : ""}.`;
+            return `Pick a use above the card${WAYS_TO_TAP[clearTargets(sel)]}.`;
         case "target":
             return targetHint(st, sel);
         case "more":
@@ -127,16 +127,17 @@ export function hintOf(g) {
     }
 }
 
-/** Whether each target that glows for the picked card says which of its options is meant. */
-function hasClearTargets(sel) {
+/** What a tap on the board can do while a card waits for its option: nothing, when no target says which one is meant; where only some do, those are brighter. */
+const WAYS_TO_TAP = { none: "", some: ", or tap a bright target", all: ", or tap a glowing target" };
+function clearTargets(sel) {
     const clear = pickableHexes();
     const { hexes, dwarves, dragon } = aimsOf("option", sel);
     const all = [...hexes, ...[...dwarves].map((i) => hk(...sel.st.dwarves[i].pos)), ...(dragon ? [hk(...sel.st.dragon.pos)] : [])];
-    return clear.size > 0 && all.every((key) => clear.has(key));
+    return !clear.size ? "none" : all.every((key) => clear.has(key)) ? "all" : "some";
 }
 
 /** Where dwarf i goes at the start, and what he is good at, which helps to choose. */
-export const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots in straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
+const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots in straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
 
 const actions = (n) => n + (n === 1 ? " action" : " actions");
 const cards = (n) => n + (n === 1 ? " card" : " cards");
