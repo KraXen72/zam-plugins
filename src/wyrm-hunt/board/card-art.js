@@ -27,13 +27,19 @@ const SIDE_SHAPE = 1.25;
 /** Shown this many times as large as it is, a ready-made picture looks soft; and the most pixels across for a sharper one. */
 const LOOKS_SOFT = 1.2;
 const WIDEST = 1200;
+/** How wide a card's picture is drawn: it shows at up to about 330 pixels in the hand. */
+const CARD_WIDTH = 480;
 
 const SIDES = ["side0", "side1"];
 
-/** How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times its own that is. Null while no lobby shows. */
-function sizeInLobby() {
+/**
+ * How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times
+ * its own that is: Infinity in an old browser that cannot read it. Null while no lobby shows.
+ */
+async function sizeInLobby() {
     const picture = document.querySelector(".side-card img");
-    if (!picture?.clientWidth || !picture.naturalWidth) return null;
+    await picture?.decode().catch(() => {});
+    if (!picture?.clientWidth) return null;
     const width = Math.ceil(Math.max(picture.clientWidth, picture.clientHeight / SIDE_SHAPE) * window.devicePixelRatio);
     return { width, times: width / picture.naturalWidth };
 }
@@ -73,24 +79,33 @@ export const cardArtMethods = {
         return this.art[kind] || null;
     },
 
-    /** Draws the lobby's pictures anew where it shows them larger than the ready-made ones are, unless a game opens meanwhile: then the next time. */
+    /**
+     * Draws the lobby's pictures anew where it shows them larger than the ready-made ones are, unless a game opens meanwhile: then the next
+     * time. In a browser that cannot read those, it draws the cards' too, whatever goes on.
+     */
     async sharpenLobby() {
         if (this.artDone || this.isDrawingArt) return;
         this.isDrawingArt = true;
         await this.compiled;
         await idle();
-        const size = this.active ? null : sizeInLobby();
+        const size = this.active ? null : await sizeInLobby();
         if (size?.times > LOOKS_SOFT) {
-            const sharp = {};
-            for await (const [kind, url] of this.drawArt(SIDES, { side: Math.min(WIDEST, size.width) }, () => this.active)) sharp[kind] = url;
-            // both at once: they stand side by side
-            this.artDone = SIDES.every((kind) => sharp[kind]);
-            if (this.artDone) {
-                Object.assign(this.art, sharp);
-                this.options.onArt?.();
-            }
+            const isUnread = size.times === Infinity;
+            // the cards have their icons until then
+            if (isUnread) this.showArt({});
+            const drawn = {};
+            const kinds = isUnread ? Object.keys(CARD_PICTURES) : SIDES;
+            for await (const [kind, url] of this.drawArt(kinds, { side: Math.min(WIDEST, size.width), card: CARD_WIDTH }, () => this.active && !isUnread)) drawn[kind] = url;
+            // all at once: the two sides stand beside each other
+            this.artDone = kinds.every((kind) => drawn[kind]);
+            if (this.artDone) this.showArt({ ...this.art, ...drawn });
         } else this.artDone = !!size;
         this.isDrawingArt = false;
+    },
+
+    showArt(art) {
+        this.art = art;
+        this.options.onArt?.();
     },
 
     /**
