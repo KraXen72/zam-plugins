@@ -191,14 +191,18 @@ export class Resolution {
         this.trial = null;
         // as long as the screen's pace is not known, nothing says that more would fit
         if (!this.interval) return null;
-        if (this.ratio === this.max) this.next = Infinity;
-        else this.next = this.patience === EAGER ? rounded(this.ratio * RISE) : this.ratio;
+        this.handOn(this.patience === EAGER ? rounded(this.ratio * RISE) : this.ratio);
         this.smooth = missed <= SMOOTH_FRAMES ? this.smooth + 1 : Math.max(0, this.smooth - 2);
         if (this.smooth < this.patience || this.ratio >= this.max) return null;
         const from = this.ratio;
         const next = this.change(from * RISE);
         this.trial = { from, isRise: true, batches: 0 };
         return next;
+    }
+
+    /** Has the next time start at `ratio`. While the player has not moved the camera the board cannot rise again, so what slowed it down says nothing for later. */
+    handOn(ratio) {
+        if (this.interval) this.next = ratio >= this.max ? Infinity : ratio;
     }
 
     /** Lowers the resolution of a board whose frames come `delay` refreshes too late on average. */
@@ -211,7 +215,7 @@ export class Resolution {
             if (next) {
                 this.trial = { from: ratio, delay };
                 // a short game may end before it has shown that this one holds
-                this.next = next;
+                this.handOn(next);
             }
             return next;
         }
@@ -220,7 +224,7 @@ export class Resolution {
             trial.isSecond = true;
             // still against the resolution that was the first to be too slow
             this.trial = trial;
-            this.next = this.ratio;
+            this.handOn(this.ratio);
             return next;
         }
         // it has started here and nothing has held: the next time shows whether a low resolution helps at all
@@ -231,7 +235,7 @@ export class Resolution {
         // it is something else: as sharp as before, and no further try soon
         this.givenUp = this.givesUpFor;
         this.givesUpFor *= 2;
-        this.next = trial.from === this.max ? Infinity : trial.from;
+        this.handOn(trial.from);
         return this.change(trial.from);
     }
 

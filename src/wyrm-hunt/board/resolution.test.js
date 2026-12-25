@@ -125,6 +125,13 @@ describe("the board's resolution", () => {
         }
     });
 
+    it("hands nothing on from a game in which the camera has not moved, or it could never get sharp again", () => {
+        const screen = new Screen({ hz: 120, rested: 60, cost: () => 30 }).play(3, false);
+        expect(screen.ratio).toBeLessThan(2);
+        screen.cost = () => 2;
+        expect(screen.play(20, false).res.next).toBe(null);
+    });
+
     it("does not hand on a low resolution that has not helped", () => {
         // every fifth frame waits for the page's own work
         const page = { hz: 120, cost: () => 5, hitch: (n) => (n % 5 ? 0 : 14) };
