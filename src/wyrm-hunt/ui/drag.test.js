@@ -184,6 +184,21 @@ describe("letting a card go", () => {
         expect(picks().chosen.moves).toEqual([[0, 1, 0]]);
     });
 
+    it("lets the last dwarf take a card, and asks what for when he could also strike", () => {
+        const alone = (st) => {
+            besideDragon(st);
+            st.dwarves[1].alive = st.dwarves[2].alive = false;
+        };
+        holding(1, "strike,step", alone);
+        expect(drop([1, 0])).toEqual([]);
+        expect(turnState()).toBe("option");
+
+        holding(1, "step,shield", alone);
+        expect(drop([1, 0])).toEqual([]);
+        expect(turnState()).toBe("target");
+        expect(picks().cur).toBe(0);
+    });
+
     it("leaves the wounds past the armour to the player", () => {
         holding(1, "strike", (st) => {
             besideDragon(st);

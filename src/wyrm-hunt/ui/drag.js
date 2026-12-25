@@ -87,11 +87,15 @@ function waysTo(state, ctx, [q, r]) {
     return waysOf(state, ctx).filter((way) => {
         // its target is clear, and the parts of the dragon are picked after the drop
         if (way.state === "wounds") return isOn(aimsOf(way.state, way.ctx), way.ctx.st, q, r);
+        if (isUp(way.ctx, q, r)) return true;
         const refusal = tapRefusal(way.state, way.ctx, q, r);
         return !refusal || !!refusal.ask;
     });
 }
 const isOn = ({ hexes, dwarves }, st, q, r) => hexes.has(hk(q, r)) || [...dwarves].some((i) => hk(...st.dwarves[i].pos) === hk(q, r));
+
+/** Whether the dwarf who is up stands on hex (q, r): the card is his already, and the game asks for his hex. */
+const isUp = ({ st, cur }, q, r) => cur !== -1 && hk(...st.dwarves[cur].pos) === hk(q, r);
 
 /** Whether the picked card needs no target, as a Net: it goes anywhere on the board. */
 function needsNoTarget(state, ctx) {
@@ -108,7 +112,7 @@ export function takesDrop(state, ctx, hex) {
 /**
  * The picks that letting the picked card go on `hex` ([q, r], or null beside the board) makes, as
  * events for the turn machine. An empty list leaves the card picked, so the game asks for its
- * option or its wounds. Null puts it back.
+ * option, its hex or its wounds. Null puts it back.
  */
 export function picksOfDrop(state, ctx, hex) {
     if (!hex) return null;
@@ -117,7 +121,7 @@ export function picksOfDrop(state, ctx, hex) {
     if (ways.length === 1) {
         const [way] = ways;
         const events = isOpen ? [{ type: "option", oi: way.ctx.opt }] : [];
-        if (way.state !== "wounds") events.push({ type: "tap", q: hex[0], r: hex[1] });
+        if (way.state !== "wounds" && !isUp(way.ctx, ...hex)) events.push({ type: "tap", q: hex[0], r: hex[1] });
         return events;
     }
     if (isOpen) return [];

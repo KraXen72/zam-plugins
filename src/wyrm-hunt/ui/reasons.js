@@ -215,11 +215,13 @@ function buttonRefusal(state, ctx, type) {
     const isPlacing = state === "placing" || state === "placed";
     switch (type) {
         case "keep":
+            if (slot !== SIDE_DRAGON) return because("Dragon only", "Only the dragon chooses whether to keep its hand.");
             return state === "hands" ? null : TOO_LATE;
         case "redraw":
             if (state !== "hands" && !isPlacing) return TOO_LATE;
             return st.redrawn[slot] ? because("Only once", "You have swapped your hand already.") : null;
         case "place":
+            if (slot === SIDE_DRAGON) return because("Dwarves only", "Only the dwarves are placed on the board.");
             if (state === "placing") return because("Not all placed", `First place the ${DWARVES[place.indexOf(null)].name}.`);
             return state === "placed" ? null : TOO_LATE;
         case "respond":

@@ -8,7 +8,7 @@ import { PICKING, pickableHexes, picks, syncTurn, targetsNow, turnSend, turnStat
 const GAMES = 120;
 const PICKS_PER_MOVE = 12;
 const BUTTONS = ["keep", "redraw", "place", "respond", "discard", "draw", "breakfree", "fury", "play", "cancel"];
-const WITH_PLAY = new Set(["more", "confirm", "wounds", "sent"]);
+const WITH_PLAY = new Set(["more", "confirm", "wounds"]);
 
 /** Everything the player could tap or press now, whether it does something or not. */
 function everything(st, slot) {
@@ -39,7 +39,7 @@ function flawOfPicks() {
     const { card, opt, chosen, cur, act, woundOrder, blocks, discard, place, st, slot } = picks();
     if (!["ready", "option", "target", "more", "confirm", "wounds", "sent", "watching", "hands", "placing", "placed", "blocking", "discarding"].includes(state)) return "a state to pass through";
     if ((state === "sent") !== !!act) return "a move to send";
-    if (state !== "sent" && WITH_PLAY.has(state) !== !!chosen) return "a complete play";
+    if ((WITH_PLAY.has(state) || act?.t === "play") !== !!chosen) return "a complete play";
     if (cur !== -1 && state !== "target") return "a dwarf is up";
     if (PICKING.has(state) && state !== "ready" ? card === -1 : state !== "sent" && card !== -1) return "a card";
     if (PICKING.has(state) && (state === "ready" || state === "option") !== (opt === -1)) return "an option";
