@@ -8,7 +8,8 @@ const isSame = (a, b) => a[0] === b[0] && a[1] === b[1];
  * number, or DRAGON), and the `ground` of a hex, or null. A tall figure hides others and the hexes behind it, so
  * what `view` (see update() in board3d.js) shows as a target wins over what stands in front of it. Of two targets the one in front
  * counts, as in a Rally the dragon before a dwarf, but not where the dwarf stands: there is enough of the dragon beside him.
- * Where nothing is a target the figure in front counts.
+ * Then come the hexes that take a tap without a glow, such as that of a dwarf who could be moved instead of the picked one.
+ * Where nothing takes the tap the figure in front counts.
  */
 export function tappedHex(view, figures, ground) {
     const [front] = figures;
@@ -20,5 +21,8 @@ export function tappedHex(view, figures, ground) {
     const standsThere = ({ number, hex }) => number !== DRAGON && !!ground && isSame(hex, ground);
     if (front && isTarget(front)) return figures.find((figure) => standsThere(figure) && isTarget(figure))?.hex ?? front.hex;
     if (ground && isTargetGround()) return ground;
-    return figures.find(isTarget)?.hex ?? front?.hex ?? ground;
+    const isPickable = (hex) => !!view.pickableHexes?.some((pickable) => isSame(pickable, hex));
+    const behind = figures.find(isTarget) ?? figures.find(({ hex }) => isPickable(hex));
+    if (behind) return behind.hex;
+    return ground && isPickable(ground) ? ground : (front?.hex ?? ground);
 }

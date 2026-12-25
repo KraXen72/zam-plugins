@@ -38,6 +38,15 @@ describe("a tap on the dragon in front of a dwarf", () => {
         expect(tappedHex(view({ targetDwarves: [2], dragonRing: "target" }), [DRAGON, NETTER], [0, -1])).toEqual([0, -1]);
     });
 
+    it("means the dwarf who could move instead of the one who is up, though only the hexes for that one glow", () => {
+        const moving = view({ targetHexes: [[2, -1]], pickedDwarves: [0], pickableHexes: [[2, -1], [1, -1], [0, 2], [0, -1]] });
+        expect(tappedHex(moving, [DRAGON, NETTER], [0, -1])).toEqual([0, -1]);
+        expect(tappedHex(moving, [DRAGON], [0, -1])).toEqual([0, -1]);
+        // what glows comes first, also behind the one who is up himself
+        expect(tappedHex(moving, [{ number: 0, hex: [1, -1] }], [2, -1])).toEqual([2, -1]);
+        expect(tappedHex(moving, [DRAGON], [0, 0])).toEqual([0, 0]);
+    });
+
     it("means the glowing hex behind it", () => {
         expect(tappedHex(view({ targetHexes: [[-1, 0]] }), [DRAGON], [-1, 0])).toEqual([-1, 0]);
         // a dwarf in front who is no target hides it no more than the dragon does

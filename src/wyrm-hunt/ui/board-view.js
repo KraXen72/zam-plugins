@@ -259,6 +259,7 @@ export function draw() {
         }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),
         targetDwarves: Array.from(T.dwarves),
+        pickableHexes: ALL_HEXES.filter(([q, r]) => pickable.has(hk(q, r))),
         reachHexes: reach ? ALL_HEXES.filter(([q, r]) => reach.hexes.has(hk(q, r))) : [],
         reachDwarves: reach ? Array.from(reach.dwarves) : [],
         // a fire burns along its whole line, whichever hex of it is picked
