@@ -156,8 +156,10 @@ function tall(w, h) {
     const handTop = h - (cardWidth * CARD_HEIGHT + 10);
     const margin = BOARD_MARGIN * w;
     // on the smallest phones the hexes need every pixel of the height
-    const { head, headBottom } = smallHead(w, h < 700 ? 36 : 44);
-    const railBottom = headBottom + 56;
+    const isLow = h < 700;
+    const { head, headBottom } = smallHead(w, isLow ? 36 : 44);
+    // a line of text and a row of buttons
+    const railBottom = headBottom + (isLow ? 56 : 60);
     const corners = smallCorners(w, handTop, 50);
     return {
         cardWidth,

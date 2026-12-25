@@ -438,6 +438,9 @@ button.lrow.pick[aria-pressed="true"] {
         gap: 4px;
     }
 }
+:where([data-shape="square"]) .rail.attacked .btn {
+    padding: 0 5px;
+}
 /* three rows and the buttons have to fit in the column of the smallest window */
 @media (max-width: 699px) {
     :where([data-shape="square"]) {
@@ -449,54 +452,48 @@ button.lrow.pick[aria-pressed="true"] {
             font-size: 12px;
             line-height: 13px;
         }
-        .rail.attacked :is(.prompt, .notice) {
+        .rail.attacked .words > * {
             padding: 0 2px;
         }
         .rail.attacked .prompt .title {
             font-size: 14px;
             line-height: 13px;
         }
+        .rail:not(:has(.hit:nth-child(3))) .words {
+            min-height: 66px;
+        }
         .hits {
             gap: 2px;
-        }
-        .rail.attacked .btn {
-            padding: 0 5px;
         }
     }
 }
 /* the slips and the buttons share a row as tall as a finger, with a line of text above */
 :where([data-shape="tall"], [data-shape="short"]) {
     .game .rail.attacked {
-        flex-wrap: wrap;
-        align-content: flex-end;
+        display: grid;
+        grid-template-columns: minmax(0, auto) auto;
+        justify-content: center;
+        align-content: end;
         gap: 0 4px;
     }
     /* a sentence of two lines grows upwards, over the edge of the ledgers and not over a hex */
     .rail.attacked .words {
-        flex: 0 0 100%;
-        height: 15px;
-        line-height: 14px;
-    }
-    .rail.attacked .prompt {
-        padding: 0;
-        background: none;
-        box-shadow: none;
-        text-shadow:
-            0 1px 2px #0a0602,
-            0 0 5px #0a0602;
-    }
-    .rail.attacked .notice {
-        padding: 0 8px;
+        grid-column: 1 / -1;
+        height: 14px;
+        min-height: 0;
         font-size: 13px;
         line-height: 14px;
     }
+    .rail.attacked .words > * {
+        padding: 0 8px;
+        border-radius: 5px;
+    }
     .rail.attacked .prompt .title {
-        font-size: 14px;
+        font-size: 13px;
         line-height: 14px;
     }
     .hits {
-        display: flex;
-        justify-content: center;
+        grid-auto-flow: column;
         width: auto;
         min-width: 0;
     }
@@ -504,7 +501,8 @@ button.lrow.pick[aria-pressed="true"] {
         height: 44px;
     }
 }
-@media (max-width: 400px) {
+/* room for three slips beside both buttons */
+@media (max-width: 480px) {
     :where([data-shape="tall"]) {
         .hit {
             column-gap: 7px;
@@ -515,15 +513,18 @@ button.lrow.pick[aria-pressed="true"] {
         }
         .hit .dmg {
             --size: 18px;
-            right: -7px;
+            right: -6px;
         }
-        .hit .name,
-        .hit .call,
-        .hit .stamp {
-            font-size: 12px;
+        .hit .name {
+            font: 700 13px/16px "Almendra", serif;
         }
         .hit .call {
-            padding: 0 5px;
+            padding: 0 4px;
+            font-size: 12px;
+        }
+        .hit .stamp {
+            padding: 0 2px;
+            font-size: 11px;
         }
         .rail.attacked .btn {
             padding: 0 7px;
@@ -533,6 +534,26 @@ button.lrow.pick[aria-pressed="true"] {
         .rail.attacked .btn.block:not(.call) {
             width: min-content;
             white-space: normal;
+        }
+    }
+}
+@media (max-width: 400px) {
+    :where([data-shape="tall"]) {
+        .hits {
+            gap: 3px;
+        }
+        .hit {
+            column-gap: 6px;
+        }
+        .hit .face {
+            --size: 24px;
+        }
+        .hit .name {
+            font-size: 12px;
+        }
+        .rail.attacked .btn {
+            padding: 0 5px;
+            font-size: 13px;
         }
     }
 }

@@ -85,7 +85,7 @@ export async function resign() {
         ingest({ type: EVENT_TYPE, sender: me, content, event_id: r && r.event_id, origin_server_ts: Math.max(Date.now(), g.ts) }, false);
         refresh();
     } catch (e) {
-        reportFailure(g.gid, "Your resignation wasn't sent. Check your connection and try again.");
+        reportFailure(g.gid, "Your resignation wasn't sent. Check your connection.");
     }
 }
 

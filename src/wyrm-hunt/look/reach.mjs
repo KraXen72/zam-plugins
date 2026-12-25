@@ -33,8 +33,11 @@ const covers = ({ by }) =>
         .join(", ");
 
 /** The readouts that need not be there in a moment: before the first turn, and once the game is over. */
-const EVERY_READOUT = ["the timer's number", "the timer's hourglass", "the action orbs", "the hand count", "the deck's count"];
+const EVERY_READOUT = ["the timer's number", "the timer's hourglass", "the action orbs", "the hand count", "the deck's count", "the rows of the ledgers"];
 const ABSENT = { hands: ["the action orbs", "the hand count"], placing: ["the action orbs", "the hand count"], placed: ["the action orbs", "the hand count"], "dragon-wins": EVERY_READOUT, "dwarves-win": EVERY_READOUT };
+
+/** The readouts something lies over on purpose: the sheet for the wound's place. */
+const COVERED_READOUTS = { wound: ["the rows of the ledgers"] };
 
 /** What is wrong in one moment of `side`, as faults (see faults.mjs). */
 function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readouts, words, smallestHex }) {
@@ -65,7 +68,7 @@ function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readout
     for (const { name, free } of readouts) {
         if (free === null) {
             if (!ABSENT[moment]?.includes(name)) isGone(name, "");
-        } else if (free < FREE) fault(`${name} can't be seen`, percent(free), 1 - free);
+        } else if (free < FREE && !COVERED_READOUTS[moment]?.includes(name)) fault(`${name} can't be seen`, percent(free), 1 - free);
     }
     if (words < FREE) fault("the words in the rail can't be read", percent(words), 1 - words);
     return faults;

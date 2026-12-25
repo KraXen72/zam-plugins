@@ -982,8 +982,16 @@
         width: auto;
         min-height: 0;
     }
+    /* a line of the rail lies close under the ledgers */
+    .ledger {
+        padding-bottom: 4px;
+    }
+    .ledger .lrow {
+        min-height: 19px;
+    }
     /* at most three lines have room */
     .rail .notice.long {
+        padding-block: 2px;
         font-size: 12px;
         line-height: 1.15;
     }

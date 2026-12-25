@@ -8,8 +8,8 @@ import { faintTest, gridIn, isBoard, isOnScreen, nameOf, seenAt, seenShare, tapT
 
 const NAMES = ["Archer", "Warden", "Netter"];
 
-/** What the player has to see at any time: the timer's number and its hourglass, the actions left, and the cards in the hand and the deck. */
-const READOUTS = { "the timer's number": ".fuse .count", "the timer's hourglass": ".fuse .end", "the action orbs": ".actions .orb", "the hand count": ".hand-count", "the deck's count": ".deck .count-tag" };
+/** What the player has to see at any time: the timer's number and its hourglass, the actions left, the cards in the hand and the deck, and the wounds. */
+const READOUTS = { "the timer's number": ".fuse .count", "the timer's hourglass": ".fuse .end", "the action orbs": ".actions .orb", "the hand count": ".hand-count", "the deck's count": ".deck .count-tag", "the rows of the ledgers": ".ledger .lrow" };
 /** Every word in the rail: what it says, and what is written on the slips of an attack. */
 const WORDS = ".rail :is(.prompt, .notice, .name, .call, .stamp, .by)";
 

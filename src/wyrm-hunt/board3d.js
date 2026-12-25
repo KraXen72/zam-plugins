@@ -26,7 +26,7 @@ import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
-import { fillLabel, makeLabel, setHidden, tagHeight } from "./board/labels.js";
+import { fillLabel, makeLabel, setHidden, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
@@ -505,9 +505,9 @@ class Board {
 
     placeLabels() {
         this.placeLabel(this.dragon.label, this.dragon.figure.position, 2.3);
-        for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height);
+        for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height, true);
         for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_HEIGHT + 0.25);
-        if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75);
+        if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75, true);
     }
 
     /**
@@ -515,14 +515,15 @@ class Board {
      * `position`), up at `height`. Seen from above at an angle, the point `height` above the
      * base drifts outward from the screen's centre, the more the higher it is.
      */
-    placeLabel(label, position, height) {
+    placeLabel(label, position, height, staysOver = false) {
         if (label.hidden) return;
         const base = LABEL_BASE.copy(position).project(this.camera);
         const at = LABEL_AT.copy(position);
         at.y += height;
         at.project(this.camera);
         const down = (y) => ((1 - y) / 2) * this.height;
-        const transform = `translate(${(((base.x + 1) / 2) * this.width).toFixed(1)}px, ${tagHeight(down(at.y), down(base.y), this.areaTop).toFixed(1)}px) translate(-50%, -100%)`;
+        const x = ((base.x + 1) / 2) * this.width;
+        const transform = tagTransform({ x, y: down(at.y), foot: down(base.y), top: this.areaTop, middle: this.width / 2, staysOver });
         // a still camera and figure leave the label where it is, and the page unstyled
         if (label.placedAt === transform) return;
         label.placedAt = transform;

@@ -202,7 +202,7 @@ function showNews(g) {
         refreshView();
         return;
     }
-    if (g.wasCorrected) say("The last move was not the one the room has, so the board was corrected.", true);
+    if (g.wasCorrected) say("The room has another last move, so the board was corrected.", true);
     g.wasCorrected = false;
     if (g.last && g.last.live && !g.last.shown) {
         g.last.shown = true;
