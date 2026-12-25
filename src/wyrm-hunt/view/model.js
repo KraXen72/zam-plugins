@@ -146,7 +146,7 @@ function readyHint(st, slot) {
     }
     const last = ways.at(-1);
     const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
-    const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : ". None of your cards is of use now";
+    const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : st.hands[slot].length ? ". None of your cards is of use now" : ". You hold no cards";
     return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
 }
 

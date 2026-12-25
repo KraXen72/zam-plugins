@@ -180,7 +180,7 @@ function figureAnswer({ st, slot }, i) {
         return ask("Pick a card", `${can} ${ids.length > 1 ? "Pick one of the raised cards." : "Pick the raised card."}`, { cards: ids, dwarves: i === -1 ? [] : [i] });
     }
     // every card of the dragon's player is for the dragon, and has a tag that says why it is no use
-    if (isOwn && i === -1) return because("No card for it", "None of your cards can be played now. Each one says why.");
+    if (isOwn && i === -1) return because("No card for it", st.hands[slot].length ? "None of your cards can be played now. Each one says why." : "You hold no cards.");
     const held = kinds.filter((k) => st.hands[slot].some((id) => CARDS[id].opts.some((o) => o.k === k)));
     if (!held.length) return isOwn ? because("No card for him", `You hold no card that ${who} can use now.`) : because("No attack card", `You hold no card to attack ${who} with.`);
     const tag = i === -1 && held.length === 1 ? optionReason(st, held[0]).tag : isOwn ? "No card for him" : "Out of reach";

@@ -103,5 +103,6 @@ describe("a figure tapped with nothing picked", () => {
         expect(answerAt([0, 0], 1, [strike, cardWith("rally"), crossbow], [[1, 1], [0, 2], [-1, 2]]).text).toBe("Strike and Rally: none of your dwarves is next to the dragon. Crossbow: your Archer isn't in a straight line with the dragon.");
         // each of the dragon's cards has a tag of its own
         expect(answerAt([0, 0], 0, [bite, fire], [[1, 1], [-1, 2], [-2, 1]]).text).toBe("None of your cards can be played now. Each one says why.");
+        expect(answerAt([0, 0], 0, [], SPREAD).text).toBe("You hold no cards.");
     });
 });

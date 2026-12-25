@@ -118,6 +118,11 @@ describe("the prompt", () => {
         expect(promptOf(g).note).toBe("");
     });
 
+    it("does not speak of cards to a player who holds none", () => {
+        const st = applyAct(applyAct(initialState(sha256("none")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] });
+        expect(promptOf(seat({ ...st, turn: 1, actionsUsed: 0, actionsMax: 2, hands: [st.hands[0], []] }, 1)).text).toBe("2 actions left. You hold no cards: draw two.");
+    });
+
     it("does not offer to break free once an action is used", () => {
         const kept = applyAct(initialState(sha256("net")), { t: "keep" });
         const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
