@@ -206,6 +206,9 @@ function Sentence() {
     );
 }
 
+/** A plain cross: the drawn one of the icons is a blot at this size. */
+const CROSS = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+
 /**
  * What the game teaches now (see lessons.js). It has a place of its own in the rail, and takes the prompt's where there
  * is no room for both. "More" opens the page of the rules it is about.
@@ -230,7 +233,7 @@ function Lesson() {
                         <span>More</span>
                     </button>
                     <button type="button" class="close" title="Close this tip" aria-label="Close this tip" onClick={closeLesson}>
-                        <Icon name="close" />
+                        <span class="icon" aria-hidden="true" innerHTML={CROSS} />
                     </button>
                 </div>
             )}

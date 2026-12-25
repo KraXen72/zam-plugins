@@ -172,7 +172,7 @@ function RulesDialog() {
     const credits = document.getElementById("credits");
     const dialog = useDialog(toggleRules);
     let asked;
-    onMount(() => asked?.scrollIntoView({ block: "center" }));
+    onMount(() => asked?.scrollIntoView());
     return (
         <section class="rules" ref={dialog} role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1">
             <header>

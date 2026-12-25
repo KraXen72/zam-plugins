@@ -53,7 +53,7 @@ export const LESSONS = [
         id: "armour",
         page: "Wounds",
         when: (now) => now.state === "wounds" || (isReady(now) && isDragon(now) && isArmourFull(now)),
-        text: (now) => (isDragon(now) ? "Your armour is full. Wounds now go to Flight, Fire or Move, and you lose the use of a full row." : "Past the armour, you pick the part. Once a part is full, the dragon can't use it any more."),
+        text: (now) => (isDragon(now) ? "Your armour is full. Wounds now go to Flight, Fire or Move, and you lose the use of a full row." : "Past the armour, you pick the part. The dragon can't use a part that is full."),
     },
     {
         id: "fire",
@@ -71,7 +71,7 @@ export const LESSONS = [
         id: "net",
         page: "Dwarf cards",
         when: (now) => isReady(now) && now.st.dragon.netted,
-        text: (now) => (isDragon(now) ? "No Move or Flight until you break free. That takes a whole turn: both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
+        text: (now) => (isDragon(now) ? "No Move or Flight until you break free, which costs both actions." : "The dragon is netted: no Move or Flight until it spends a whole turn to break free."),
     },
     {
         id: "full-row",

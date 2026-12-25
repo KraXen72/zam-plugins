@@ -266,12 +266,18 @@
     /* darker instead of blurred: the board behind changes every frame (see .board3d-label) */
     background: rgba(18, 12, 8, 0.84);
 }
+/* it stays in view: the rules can open at a page further down */
 .rules header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     max-width: 1240px;
-    margin: 0 auto 16px;
+    margin: 0 auto 6px;
+    padding: var(--safe-top) 0 10px;
+    background: linear-gradient(rgba(18, 12, 8, 0.96) 75%, transparent);
 }
 .rules h2 {
     margin: 0;
@@ -305,6 +311,8 @@
 }
 /* the page that the player asked for */
 .rule-page.asked {
+    /* below the header, and it still rises by 30 px as it comes in */
+    scroll-margin-top: calc(100px + var(--safe-top));
     filter: drop-shadow(0 0 2px var(--gilt-hi)) drop-shadow(0 0 12px var(--gilt));
 }
 .rule-page h3 {

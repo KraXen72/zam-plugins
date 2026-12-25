@@ -294,7 +294,7 @@ export function DwarfLedger() {
                 const coming = incoming ? incoming.dwarves[i] : 0;
                 return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp, text: dwarfText(st, i) };
             });
-            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: dwarvesText(st), hasFury: !st.furyUsed && st.dwarves[1].alive };
+            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: dwarvesText(st), hasFury: !st.furyUsed && st.dwarves[1].hp > 1 };
         },
         undefined,
         { equals: false },

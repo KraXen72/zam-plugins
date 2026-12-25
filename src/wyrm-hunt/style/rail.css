@@ -675,8 +675,8 @@
     color: var(--gilt-hi);
 }
 .lesson .close .icon {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
 }
 /* while there is no room for both, it takes the place of the prompt, but never that of a button */
 @media (max-height: 699px) {
@@ -685,26 +685,23 @@
         display: none;
     }
 }
-/* the lesson of an attack goes with the attack. Where it is closed in between hits and buttons it has only its sentence */
-@media (min-height: 800px) {
-    :where([data-shape="wide"], [data-shape="square"]) .rail.attacked:has(.hit:nth-child(3)) {
-        .lesson {
-            padding-bottom: 8px;
-        }
-        .lesson button {
-            display: none;
-        }
-    }
-}
-@media (max-height: 799px) {
+/* the hits of an attack leave no room for both but in a tall window. In a low one there is none for the tip's own
+   buttons either: it goes when the attack is answered */
+@media (max-height: 899px) {
     .rail.attacked.teaches:not(.warned) .words,
-    .rail.attacked.warned .lesson,
-    .rail.attacked .lesson button {
+    .rail.attacked.warned .lesson {
         display: none;
     }
     .rail.attacked .lesson {
         order: 0;
-        padding: 3px 8px;
+    }
+}
+@media (max-height: 699px) {
+    .rail.attacked .lesson {
+        padding-block: 3px;
+        button {
+            display: none;
+        }
     }
 }
 /* why the other use of the picked card is out */
@@ -1155,6 +1152,10 @@
     }
     .lesson .more-word {
         display: inline;
+    }
+    /* the words of the button say enough, and leave more room for the sentence */
+    .rail.teaches:not(.warned) .buttons .icon {
+        display: none;
     }
     .lesson .more {
         position: absolute;

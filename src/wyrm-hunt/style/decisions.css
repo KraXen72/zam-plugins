@@ -216,6 +216,13 @@
     height: 14px;
     color: #ff9a6a;
 }
+/* the words need its room: what with, and by whom */
+.hit .by:has(b) .icon {
+    display: none;
+}
+.hit .by {
+    white-space: nowrap;
+}
 /* the slip itself is the button; this label shows that a tap blocks the hit */
 .hit .call {
     grid-area: 1 / 3 / span 2;
@@ -549,12 +556,13 @@
             gap: 3px;
         }
         .rail.attacked:has(.hit:nth-child(3)) {
-            .words {
+            :is(.words, .lesson) {
                 min-height: 39px;
                 font-size: 12px;
                 line-height: 13px;
             }
-            .words > * {
+            .words > *,
+            .lesson {
                 padding: 0 2px;
             }
             .prompt .title {
