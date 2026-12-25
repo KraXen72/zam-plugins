@@ -5,6 +5,7 @@ import { CARD_HEIGHT } from "../board/areas.js";
 import { areasNow } from "../board/areas-page.js";
 import { opened } from "../ui/open-game.js";
 import { draggedCard } from "../ui/press.js";
+import { RAISED_SIZE, WHEEL_STEP, arcPlaces, needsWheel, stepOf } from "./handArc.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
@@ -12,11 +13,9 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 // view, `from` is where it was when a finger began to turn it (null while none does), and `home`
 // is where it was before a dragged card turned to the middle. `asked` are the raised cards it has turned to.
 export const wheel = { offset: 0, from: null, centred: -1, home: null, asked: "" };
-const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const MARKED_LIFT = 0.03; // card widths a card rises that is marked: to be thrown away, to block, or as one with a use for the figure just tapped. More would cover a hex or the deck
 const UNASKED_SINK = 0.13; // so the others sink below the ones with a use for that figure
 const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
-const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
 const isMarked = (card, ...names) => names.some((name) => card.classList.contains(name));
 /** Whether the player has chosen a card: to play it, throw it away or block with it. */
@@ -160,7 +159,7 @@ export function clearHand(leaving) {
 
 /** Whether the hand should be a wheel: on a tall screen, when the cards do not fit side by side. */
 function wheelMode(n) {
-    return size.isTall && n * size.card * WHEEL_STEP > size.hand;
+    return size.isTall && needsWheel(n, size.card, size.hand);
 }
 
 /** Whether a sideways swipe turns the hand. */
@@ -179,25 +178,20 @@ export function layoutHand(hand, hoverId) {
     const n = cards.length;
     if (!n) return;
     const w = size.card;
-    const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : w;
+    const step = stepOf(n, w, size.hand, window.innerWidth);
     // on small cards the texts then do without their seals (style/cards.css)
     hand.classList.toggle("crowded", !wheelMode(n) && step < w * 0.8);
     if (wheelMode(n)) return layoutWheel(cards, w, size.hand);
     wheel.offset = 0;
-    const radius = w * 30; // a shallow arc keeps the outer cards on screen
-    const isUp = (c) => Number(c.dataset.id) === hoverId || c.classList.contains("sel");
-    // how far the others move away from a card, in card widths
-    const roomFor = (c) => (isUp(c) ? 0.2 : c.classList.contains("spend") ? 0.1 : 0);
+    const looks = cards.map((c) => {
+        const isUp = Number(c.dataset.id) === hoverId || isMarked(c, "sel");
+        return { isUp, isSpent: isMarked(c, "spend"), lift: w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : isUp ? 0.22 : markedLift(c)) };
+    });
+    const places = arcPlaces(looks, w, step);
     cards.forEach((c, i) => {
-        let x = (i - (n - 1) / 2) * step;
-        const raised = isUp(c);
-        // the others make room for a raised card, the nearest ones most
-        cards.forEach((other, j) => {
-            if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
-        });
-        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : raised ? 0.22 : markedLift(c));
-        c.classList.toggle("raised", raised);
-        moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(c, lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
+        const { isUp, lift } = looks[i];
+        c.classList.toggle("raised", isUp);
+        moveCard(c, { ...places[i], height: heightOf(c, lift, w), flip: 0, show: 1 }, { order: i + 1, isRaised: isUp, isPicked: isMarked(c, "sel"), isTaken: isTaken(c) });
     });
 }
 
@@ -206,12 +200,6 @@ const markedLift = (card) => (isMarked(card, "asked", "discard", "spend") ? MARK
 
 /** How high above the table a card with this lift is, from 0 to 1: one that sinks below its options is picked up all the same. */
 const heightOf = (card, lift, w) => (lift < 0 && !isMarked(card, "sel") ? 0 : Math.min(1, Math.abs(lift) / (w * 0.2)));
-
-/** A card's place at distance x along the arc, lifted outward by `lift`. */
-function arcPlace(x, lift, radius, size, height) {
-    const turn = x / radius;
-    return { x: x + Math.sin(turn) * lift, y: radius * (1 - Math.cos(turn)) - Math.cos(turn) * lift, turn, size, height, flip: 0, show: 1 };
-}
 
 /**
  * How many cards show in full (with room for the tilt of the outer ones), and the furthest
