@@ -37,6 +37,14 @@ const EMPTY_HEIGHT = 0.12;
 /** What a guard stops: so far to either side of its middle, and so high above the ground (metres). The rest of the jet flies past him. */
 const GUARD_WIDE = 0.36;
 const GUARD_HIGH = 1.2;
+/** Before a guard further away than this, the share `OUTER` of the flames flies wide enough to pass him on either side: so far from his middle at least and at most (metres). */
+const FAR_GUARD = 1.1;
+const OUTER = 0.2;
+const PASSES = [0.42, 0.66];
+/** How long those live, as a share of the flames' life: long enough to get well past him. */
+const PASSING_LIFE = 1.3;
+/** They are aimed this much higher (radians), or they would be on the ground behind him at once. */
+const PASSING_CLIMB = 0.05;
 /** This near the ground a flame spreads out along it. */
 const SKIM = 0.1;
 
@@ -59,7 +67,7 @@ const [FLAME, SMOKE, EMBER] = [0, 1, 2];
 const KINDS = [
     { count: 30, form: SMOKE, spread: 1, speed: [0.75, 1], drag: 1.5, life: [1.3, 1.6], rise: 0.035, wide: [0.08, 0.42], long: [0.1, 0.46] },
     { count: 226, form: FLAME, spread: 1, speed: [0.86, 1], drag: 0.6, life: [0.8, 1.12], rise: 0.06, wide: [0.05, 0.22], long: [0.16, 0.5] },
-    { count: 44, form: EMBER, spread: 1.7, speed: [0.7, 1.05], drag: 0.9, life: [0.8, 1.4], rise: 0.025, wide: [0.014, 0.007], long: [0.05, 0.02] },
+    { count: 44, form: EMBER, spread: 1.7, speed: [0.7, 1.05], drag: 0.9, life: [0.8, 1.4], rise: 0.025, wide: [0.011, 0.007], long: [0.035, 0.015] },
 ];
 const DRAG = KINDS[1].drag;
 export const COUNT = KINDS.reduce((sum, { count }) => sum + count, 0);
@@ -206,9 +214,18 @@ export class FireJet {
         const bursts = kind.form === FLAME && this.births[i] < BURST.time;
         const spread = kind.spread * (bursts ? BURST.spread : 1);
         // most fly near the middle
-        const wide = (lots[l] + lots[l + 1] - 1) * SPREAD.side * spread;
+        let wide = (lots[l] + lots[l + 1] - 1) * SPREAD.side * spread;
         const high = lots[l + 2] + lots[l + 3] - 1;
-        const climb = slope + high * (high < 0 ? Math.min(SPREAD.down * spread, slope - least) : Math.min(SPREAD.up * spread, 2 * (slope - least) + 0.04));
+        let climb = slope + high * (high < 0 ? Math.min(SPREAD.down * spread, slope - least) : Math.min(SPREAD.up * spread, 2 * (slope - least) + 0.04));
+        let lasts = within(kind.life, lots[l + 5]);
+        if (guard && lots[l + 5] < OUTER) {
+            const distance = MIDDLE.copy(guard.strike).sub(from).dot(ahead);
+            if (distance > FAR_GUARD) {
+                wide = Math.sign(wide) * Math.atan(within(PASSES, lots[l + 4]) / distance);
+                climb += PASSING_CLIMB;
+                lasts = PASSING_LIFE;
+            }
+        }
         const flat = 1 / Math.hypot(1, climb);
         const on = Math.cos(wide) * flat;
         const off = Math.sin(wide) * flat;
@@ -225,14 +242,14 @@ export class FireJet {
             const beside = off * face - ((strike.x - from.x) * side.x + (strike.z - from.z) * side.z);
             if (face > 0 && face < stop && Math.abs(beside) < GUARD_WIDE && from.y + climb * flat * face < GUARD_HIGH) {
                 stop = face;
-                turn = Math.sign(beside || 1) * mix(1, 1.3, lots[l + 5]);
+                turn = Math.sign(beside || 1) * mix(1, 1.35, lots[l + 5]);
                 up = mix(0.08, 0.75, lots[l + 1] * lots[l + 1]);
-                keeps = 0.45;
+                keeps = mix(0.28, 0.62, lots[l + 2]);
             }
         }
         const left = 1 - (stop * kind.drag) / speed;
         const at = left > 0 ? -Math.log(left) / kind.drag : Infinity;
-        const life = Math.min(this.life * within(kind.life, lots[l + 5]), at + this.life * mix(0.45, 0.75, lots[l + 4]));
+        const life = Math.min(this.life * lasts, at + this.life * mix(0.45, 0.75, lots[l + 4]));
         const o = i * OWN;
         own[o] = from.x;
         own[o + 1] = from.y;
@@ -278,12 +295,13 @@ export class FireJet {
                 data[d + k] = start + way * tail;
                 data[d + 4 + k] = start + way * head;
             }
-            data[d + 3] = within(kind.wide, grown);
+            // splashed off, it is thinner (and burns out sooner, see below); the last to leave are thin too, so that the stream runs out
+            data[d + 3] = within(kind.wide, grown) * (struck ? 0.72 : 1) * (1 - 0.55 * smooth(births[i], 0.6 * POUR_TIME, POUR_TIME));
             data[d + 7] = kind.form;
-            data[d + 8] = u;
+            data[d + 8] = struck ? 1 - (1 - u) * (1 - 0.4 * Math.min(1, 6 * (age - own[o + 8]))) : u;
             // the middle of the jet is the hottest
             data[d + 9] = 1 - 1.4 * Math.abs(this.lots[i * LOTS] + this.lots[i * LOTS + 1] - 1) * u;
-            data[d + 10] = struck ? 0.8 : 1;
+            data[d + 10] = 1;
             data[d + 11] = this.lots[i * LOTS + 4];
         }
         this.mesh.visible = n > 0;
@@ -382,20 +400,20 @@ void main() {
 	vec4 colour;
 	if ( vForm == ${EMBER}.0 ) {
 		float core = max( 0.0, 1.0 - dot( vOn, vOn ) );
-		colour = vec4( mix( vec3( 6.0, 2.6, 0.7 ), vec3( 2.4, 0.4, 0.05 ), age ) * core * smoothstep( 1.0, 0.7, age ), 0.0 );
+		colour = vec4( mix( vec3( 5.0, 1.7, 0.35 ), vec3( 2.4, 0.4, 0.05 ), min( 1.0, 2.0 * age ) ) * core * smoothstep( 1.0, 0.7, age ), 0.0 );
 	} else {
 		vec2 torn = texture2D( rough, vPlace ).rg;
 		// a tongue is broad at its head and thin at its tail
 		float across = vOn.y / ( vForm == ${FLAME}.0 ? 0.62 + 0.38 * smoothstep( - 1.0, 0.3, vOn.x ) : 1.0 );
 		float body = 1.0 - vOn.x * vOn.x - across * across;
-		float tears = 0.6 * torn.r + 0.4 * torn.g - 0.5;
+		float tears = 0.55 * torn.r + 0.45 * torn.g - 0.5;
 		// the ground would cut it off along a straight line
 		float ground = smoothstep( 0.0, 0.16, vHigh );
 		if ( vForm == ${FLAME}.0 ) {
-			float solid = smoothstep( 0.0, 0.35, body * 0.9 - 0.12 - 0.3 * age * age + tears * ( 2.0 + 2.6 * age ) ) * smoothstep( 0.0, 0.3, body );
-			float hot = heat * ( 1.15 - 1.35 * age ) * ( 0.5 + 0.5 * body + 2.2 * tears );
-			vec3 burn = mix( vec3( 0.3, 0.025, 0.004 ), vec3( 1.25, 0.26, 0.02 ), smoothstep( 0.0, 0.32, hot ) );
-			burn = mix( burn, vec3( 1.7, 0.78, 0.12 ), smoothstep( 0.3, 0.72, hot ) );
+			float solid = smoothstep( 0.0, 0.3 + 0.45 * age, body * 0.9 - 0.14 - 0.5 * age * age + tears * ( 2.4 + 3.4 * age ) ) * smoothstep( 0.0, 0.3, body );
+			float hot = heat * ( 1.15 - 1.55 * age ) * ( 0.5 + 0.5 * body + 2.6 * tears ) + 0.35 * age * tears;
+			vec3 burn = mix( vec3( 0.2, 0.018, 0.004 ), vec3( 1.3, 0.36, 0.03 ), smoothstep( - 0.05, 0.34, hot ) );
+			burn = mix( burn, vec3( 1.7, 0.82, 0.15 ), smoothstep( 0.32, 0.78, hot ) );
 			burn = mix( burn, vec3( 2.2, 1.7, 0.95 ), smoothstep( 0.75, 1.1, hot ) );
 			solid *= vState.z * smoothstep( 1.0, 0.7, age );
 			colour = vec4( burn * solid, mix( 0.7, 0.45, age ) * solid );

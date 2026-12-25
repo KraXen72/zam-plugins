@@ -251,11 +251,14 @@ export const drawMethods = {
         c.restore();
     },
 
-    /** The dragon's fire: flames that shoot along its line of hexes, white-hot at first and red as they burn out. */
-    drawFire(c, { dir }, t) {
+    /**
+     * The dragon's fire: flames that shoot along its line of hexes, white-hot at first and red as they burn out.
+     * They start with a burst and thin out at the end. Off a guard, `guard` hexes away, they splash to both sides.
+     */
+    drawFire(c, { dir, guard }, t) {
         const from = this.dragon.at;
         const step = hexCentre(...DIRS[dir]);
-        const along = this.alongFire(dir, 1.6);
+        const along = this.alongFire(dir, Math.min(1.6, guard - 0.3));
         c.save();
         c.globalCompositeOperation = "lighter";
         // the light it throws on the ground
@@ -264,13 +267,20 @@ export const drawMethods = {
         this.drawGlow(c, lit, 2.6 * lit.unit, 0.75, `rgba(255, 120, 30, ${0.4 * strength})`, "rgba(255, 80, 0, 0)");
         const flames = 70;
         for (let i = 0; i < flames; i++) {
-            // each flame leaves the mouth at its own moment and lives for a third of the burst
-            const age = (t - (i / flames) * 0.64) / 0.36;
+            // each flame leaves the mouth at its own moment, the first few together, and lives for a third of the burst
+            const share = i / flames;
+            const age = (t - Math.max(0, share - 0.1) * 0.71) / 0.36;
             if (age <= 0 || age >= 1) continue;
-            const spread = scatter(i) * 0.95 * age;
-            const reach = 0.55 + (2.1 + 0.5 * scatter(i + 500)) * age;
-            const at = this.toScreen(from.x + step.x * reach - step.z * spread, 0.85 - 0.45 * age, from.z + step.z * reach + step.x * spread);
-            const radius = (0.13 + 0.4 * age) * at.unit;
+            let spread = scatter(i) * (share < 0.1 ? 1.4 : 0.95) * age;
+            let reach = 0.55 + (2.1 + 0.5 * scatter(i + 500)) * age;
+            const past = Math.max(0, reach - (guard - 0.25));
+            // how far the splash has carried it out, from 0 to 1, and which way this one goes
+            const off = 1 - Math.exp(-1.6 * past);
+            const way = scatter(i + 900) + 0.5;
+            reach += 0.15 * off * way - past;
+            spread += Math.sign(spread) * off * (0.12 + 0.36 * way);
+            const at = this.toScreen(from.x + step.x * reach - step.z * spread, 0.85 - 0.45 * age + 0.9 * off * (1 - way), from.z + step.z * reach + step.x * spread);
+            const radius = (0.13 + 0.4 * age) * (1 - 0.45 * share ** 4) * (1 - 0.3 * off) * at.unit;
             const fade = 0.85 * (1 - age * age);
             this.drawGlow(c, at, radius, 1, `rgba(255, ${Math.round(225 - 135 * age)}, ${Math.round(140 - 120 * age)}, ${fade})`, "rgba(210, 40, 0, 0)");
         }

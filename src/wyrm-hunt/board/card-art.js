@@ -89,8 +89,8 @@ export const cardArtMethods = {
         /** The game's jet of fire from the mouth at `from`, forward (+Z) and down towards the ground, short enough for the dragon to stay large in the picture. */
         const flames = (from) => {
             const jet = new FireJet();
-            jet.start({ mouth: (out) => out.copy(from), end: new THREE.Vector3(from.x, 0, from.z + 2.1), speed: 4.6, life: 0.5 });
-            for (let frame = 0; frame < 42; frame++) jet.tick(1 / 60);
+            jet.start({ mouth: (out) => out.copy(from), end: new THREE.Vector3(from.x, 0, from.z + 2.1), speed: 3.9, life: 0.42 });
+            for (let frame = 0; frame < 40; frame++) jet.tick(1 / 60);
             // the flames light the ground under them and the dragon behind them
             glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
             glow.intensity = 14;

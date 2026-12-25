@@ -6,8 +6,8 @@
 // the effects of each move, and hexAt() to turn a click into a hex.
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
-// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
-// texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
+// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (the
+// jet of fire), palette.js (the shared colours), and the Board methods by topic in camera.js,
 // light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
 // wounds.js, how the hurt ones look) and effects.js.
 
