@@ -172,6 +172,8 @@ class FlatBoard {
         if (isMorning === this.isMorning) return;
         this.isMorning = isMorning;
         if (isMorning) this.drawMorning();
+        // its pixels are not needed in the next game
+        else if (atOnce) this.morning.width = this.morning.height = 0;
         this.morning.className = "board3d morning" + (isMorning ? " shows" : "") + (atOnce ? " at-once" : "");
     }
 

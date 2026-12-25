@@ -34,7 +34,7 @@ void main() {
 	vec3 at = place.xyz * vec3( 1.0 - 0.06 * dawn, 1.0, 1.0 - 0.12 * dawn ) + along * ( 6.0 * up - 0.35 );
 	vBright = max( mix( 0.35, 0.9, dawn ) * clearing, smoothstep( 0.0, 0.7, sunAt( place.xz ) ) );
 	// from above one looks along it through less of the lit haze
-	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.2 * gloom ) * ( 1.0 + 0.45 * dawn );
+	vBright *= mix( 1.0, 0.8, abs( normalize( cameraPosition - at ).y ) ) * ( 1.0 - 0.2 * gloom ) * ( 1.0 + 0.2 * dawn );
 	vec4 seen = viewMatrix * vec4( at, 1.0 );
 	vec2 across = ( viewMatrix * vec4( along, 0.0 ) ).xy;
 	across = normalize( vec2( across.y, - across.x ) + 0.0001 );
@@ -60,8 +60,8 @@ void main() {
 	float rays = 0.24 + 1.4 * smoothstep( 0.24, 0.98, 0.5 * broad + 0.5 * fine );
 	rays *= 0.7 + 0.6 * noise( vec2( vOn.x * 1.7 - vSeed, vOn.y * 3.5 - windTime * 0.12 ) );
 	// each ray fades out in the haze over the ground at its own height, so that no shaft has an edge at its foot
-	float foot = 0.02 + 0.2 * broad;
-	float light = across * across * across * rays * smoothstep( foot, foot + mix( 0.5, 0.3, dawn ), vOn.y ) * smoothstep( 1.0, 0.3, vOn.y );
+	float foot = 0.02 + mix( 0.12 * ( 1.0 - broad ), 0.2 * broad, dawn );
+	float light = across * across * across * rays * smoothstep( foot, foot + mix( 0.24, 0.3, dawn ), vOn.y ) * smoothstep( 1.0, mix( 0.2, 0.3, dawn ), vOn.y );
 	gl_FragColor = vec4( mix( sunbeam * vec3( 0.7, 0.63, 0.5 ), 0.75 * sunrise, dawn ) * light * vBright * clearOfHexes( vPlace ), 1.0 );
 }`,
         transparent: true,

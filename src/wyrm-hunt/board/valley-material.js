@@ -324,7 +324,7 @@ float glance = 0.0;
 		glance = pow( 1.0 - clamp( toEye.y + 0.05 * ripple, 0.0, 1.0 ), 3.0 );
 		// the sky lies on it in broken streaks, and gleams in the wet mud
 		streak = smoothstep( 0.4, 0.62, wide.r + 0.16 * ripple + 0.12 * ( fine.r - 0.5 ) );
-		totalEmissiveRadiance += mix( fogColor, 1.6 * CLEAR_SKY, dawn * water ) * open * ( water * ( 0.03 + 0.13 * streak + 0.6 * glance ) + ( 1.0 - water ) * damp * 0.12 * smoothstep( 0.5, 0.75, fine.r ) );
+		totalEmissiveRadiance += mix( fogColor, CLEAR_SKY, dawn * water ) * open * ( water * ( 0.03 + 0.13 * streak + 0.6 * glance ) + ( 1.0 - water ) * damp * 0.12 * smoothstep( 0.5, 0.75, fine.r ) );
 	}
 #endif
 `;
@@ -491,7 +491,7 @@ const GLOW = /* glsl */ `
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
-const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("MORNING", SUNRISE, 0.95) + constant("CLEAR_SKY", MORNING_SKY, 1) + constant("FLASHLIGHT", LIGHTNING, 3);
+const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("MORNING", SUNRISE, 0.95) + constant("CLEAR_SKY", MORNING_SKY, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `

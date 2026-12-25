@@ -439,8 +439,9 @@
         }
     }
 }
-/* the morning after the dwarves' victory is brighter than anything the latest moves lie on during a game */
-.game:has(.ending) > .log:has(.line) {
+/* the morning after the dwarves' victory is brighter than anything the latest moves lie on during a game: here they
+   get a dark ground, after the dragon's victory too, so that both ends look alike. On other screens they always have one */
+:where([data-shape="wide"], [data-shape="square"]) .game:has(.ending) > .log:has(.line) {
     border-radius: 6px;
     background: rgba(16, 12, 9, 0.5);
     box-shadow: 0 0 8px 6px rgba(16, 12, 9, 0.5);
