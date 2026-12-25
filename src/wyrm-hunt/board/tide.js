@@ -6,6 +6,12 @@ import { DWARVES, SIDE_DRAGON, SIDE_DWARVES, WOUNDS, cardIds, totalWounds } from
 const ALL_HEALTH = DWARVES.reduce((sum, dwarf) => sum + dwarf.hp, 0);
 const ALL_CARDS = cardIds(SIDE_DWARVES).length;
 
+/** Whether the dwarves have won, for a game that stands at `tide` and `progress`: only then does a morning come. */
+export const isDawn = ({ tide, progress }) => tide === -1 && progress === 1;
+
+/** Whether the dragon has won. A game can stand as far on his side before it is `over`: the dwarves' last card is played, and its attack still waits for an answer. */
+export const isBlaze = ({ tide, over }) => tide === 1 && over;
+
 /**
  * How game `st` stands. `tide` runs from -1 (the dwarves win) over 0 (nobody is ahead) to 1 (the dragon
  * wins), and `progress` from 0 (a new game) to 1 (its end).

@@ -41,6 +41,7 @@ export function compareWithRoom(g, { n, sender, act }) {
     if (early.sender === sender && isSame(early.act, act)) {
         early.isRecorded = true;
         while (g.early.length && g.early[0].isRecorded) g.early.shift();
+        g.outbox.find((move) => move.n === n)?.errand.arrived();
         g.outbox = g.outbox.filter((move) => move.n !== n);
         return "recorded";
     }
@@ -57,6 +58,7 @@ export function takeBack(g, n) {
     if (!early) return;
     Object.assign(g, early.before);
     g.early = g.early.filter((move) => move.n < n);
+    for (const move of g.outbox) if (move.n >= n) move.errand.drop();
     g.outbox = g.outbox.filter((move) => move.n < n);
 }
 

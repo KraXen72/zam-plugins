@@ -6,18 +6,18 @@
 // (dragon-states.js), so clips change and crossfade as they do in the game.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Bases } from "../board/bases.js";
 import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
 import { Blender, LateBones } from "./blend.js";
 import { checkClip } from "./check.js";
 import { NECK_LATE } from "../board/dragon.js";
 import { BITE_CONTACT, BREATHE_FROM_INHALE, CLIP_START_AFTER, DRAGON_CLIPS } from "./dragon-clips.js";
-import { dragonStates } from "./dragon-states.js";
+import { clipOf, dragonStates } from "./dragon-states.js";
 import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
 import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
-import { FALL_RANGE } from "./dwarf-clips.js";
-import { pack, readClip, recordClip } from "./recording.js";
+import { DWARF_SLACK, SLACK, readClip, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
 import { boltStops, strikeReaches } from "./landings.js";
@@ -44,6 +44,9 @@ scene.add(hexRing);
 const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 1, 16), new THREE.MeshStandardMaterial({ color: "#3e6e8c", transparent: true, opacity: 0.6 }));
 post.position.set(0, 0.5, Math.sqrt(3));
 scene.add(post);
+
+const bases = new Bases();
+scene.add(bases);
 
 const models = await loadModels();
 const dragon = buildDragon(models);
@@ -142,7 +145,7 @@ function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260,
 const dwarves = [];
 function dwarf(i) {
     if (!dwarves[i]) {
-        const built = buildDwarfFigure(models, i, "#b08a3f");
+        const built = buildDwarfFigure(models, i, "#b08a3f", bases);
         const rest = Object.values(built.bones).map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
         dwarves[i] = { ...built, rest, mixer: new THREE.AnimationMixer(built.root) };
         scene.add(built.figure);
@@ -185,7 +188,7 @@ function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], 
 }
 
 /**
- * Makes dwarf i's death (see falls.js). Returns its recording, packed for dwarf-falls.json, and a
+ * Makes dwarf i's death (see falls.js). Returns its recording for dwarf-falls.json, and a
  * contact sheet of it from the side, the front and above; `lowest` is how far below the ground
  * any vertex sank, and `reach` how far from the middle of his hex he and his things came to lie.
  */
@@ -242,12 +245,13 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     const { reach } = lowestAndReach();
     dragon.model.visible = true;
 
-    const packed = {};
-    for (const [name, { q, p, s }] of Object.entries(bones)) {
-        const still = q.every((value) => value.every((x, c) => Math.abs(x - q[0][c]) < 1e-5));
-        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }), ...(s && { s: pack(s.flat(), 1) }) };
-    }
-    return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
+    const tracks = Object.entries(bones).flatMap(([name, { q, p, s }]) => [
+        new THREE.QuaternionKeyframeTrack(name + ".quaternion", times, q.flat()),
+        ...(p ? [new THREE.VectorKeyframeTrack(name + ".position", times, p.flat())] : []),
+        ...(s ? [new THREE.VectorKeyframeTrack(name + ".scale", times, s.flat())] : []),
+    ]);
+    const recording = { lands: +lands.toFixed(2), ...recordClip(new THREE.AnimationClip("Fall", times[times.length - 1], tracks), DWARF_SLACK) };
+    return { sheet: out.toDataURL("image/png"), recording, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
 }
 
 /**
@@ -319,7 +323,9 @@ function record() {
     for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);
     archer.mixer.uncacheRoot(archer.root);
     const idle = find(DWARF_IDLE[0]);
-    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]));
+    // the dragon's own unit is a fortieth of the board's
+    const slack = { ...SLACK, value: SLACK.value / dragon.root.scale.x };
+    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip, slack)]));
     // a recording strays a little from its clip, which at the end of the neck adds up to centimetres: the blows are tried on what the game plays
     for (const [name, recording] of Object.entries(dragonClips)) clips[name] = readClip(name, recording);
     const struck = { dragon, pose, dwarves: [0, 1, 2].map(dwarf), clipNamed: find };
@@ -354,16 +360,16 @@ function startViewer() {
     let current = actions.idle;
     current.play();
     const blender = new Blender(current);
-    const states = dragonStates((to, from) => {
-        const next = actions[to];
+    const states = dragonStates((to, from, at) => {
+        const next = actions[clipOf(to)];
         next.reset();
         // a bite from the rear skips its wind-up, and a breath from the inhale its draw, as on the board
-        next.time = CLIP_START_AFTER[from + ">" + to] || 0;
+        next.time = at;
         next.play();
         blender.fadeTo(next, 0.2);
         current = next;
         label.textContent = to;
-    });
+    }, CLIP_START_AFTER);
     mixer.addEventListener("finished", (e) => {
         if (e.action === current) states.send("finished");
     });
@@ -396,8 +402,8 @@ function startViewer() {
         button(text, () => {
             if (event !== "inhale") return states.send(event);
             // as on the board (see dragonInhale), the dragon braces with the breath's opening, then holds the inhale
-            states.send("breathe");
-            setTimeout(() => states.send("inhale"), (BREATHE_FROM_INHALE * 1000) / speed);
+            states.send("inhale");
+            setTimeout(() => states.send("braced"), (BREATHE_FROM_INHALE * 1000) / speed);
         });
     let speed = 1;
     const speedButton = button("speed 1x", () => {

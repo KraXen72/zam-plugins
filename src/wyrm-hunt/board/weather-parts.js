@@ -2,7 +2,7 @@
 // of the valley and the weather need to know of the fires and the sunlight that show who is winning.
 
 import * as THREE from "three";
-import { LEEWARD, chance, cliffAt, groundHeight, offBoard } from "../models/valley-land.mjs";
+import { LEEWARD, chance, cliffAt, groundHeight, offBoard, scorched } from "../models/valley-land.mjs";
 
 /** Which way the wind blows along the ground, as [x, z]. */
 const DOWNWIND = new THREE.Vector2(LEEWARD[0], LEEWARD[2]).normalize();
@@ -46,9 +46,9 @@ export function groundMap(valuesAt) {
 
 /**
  * The land as the weather needs it: how high it is (red), how far a place lies outside the playable
- * hexes (green, negative on them), and how far behind the foot of the cliffs (blue).
+ * hexes (green, negative on them), how far behind the foot of the cliffs (blue), and how far the dragon burnt it long ago (alpha).
  */
-export const landMap = () => groundMap((x, z) => [groundHeight(x, z), offBoard(x, z), cliffAt(x, z).behind, 1]);
+export const landMap = () => groundMap((x, z) => [groundHeight(x, z), offBoard(x, z), cliffAt(x, z).behind, scorched(x, z)]);
 
 /** For shaders: `landAt(at)` reads the land map, and `mapAt(map, at)` any other map of the ground. */
 export const LAND = /* glsl */ `
@@ -61,12 +61,15 @@ vec3 landAt( vec2 at ) { return mapAt( land, at ).rgb; }
  * For shaders, after WIND and LAND: how the world shows who is winning at the place `at`, by the weather's
  * uniforms `burning` and `clearing`, of which one is always 0, and how bright the `cinders` glow. `firesAt` is how strongly fire lights the
  * place, how far the ground there is burnt, and how much of what stands there is in flames. `sunAt` is how
- * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex.
- * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`).
+ * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex. It is `openAt`, how much
+ * would fall there without clouds, times `gapAt`, how much they let through.
+ * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`). `dawn` is how far the morning has come
+ * after the dwarves' victory: then only thin clouds are left.
  */
 export const TIDE = /* glsl */ `
 uniform float burning;
 uniform float clearing;
+uniform float dawn;
 uniform float cinders;
 uniform sampler2D fires;
 vec3 firesAt( vec2 at ) {
@@ -76,16 +79,20 @@ vec3 firesAt( vec2 at ) {
 	float flicker = 0.86 + 0.14 * sin( windTime * 7.3 + at.x * 2.1 ) * sin( windTime * 4.7 + at.y * 2.7 );
 	return vec3( fire.r * flicker, fire.b, fire.a ) * caught;
 }
-float sunAt( vec2 at ) {
-	if ( clearing == 0.0 ) return 0.0;
+float openAt( vec2 at ) { return clearing == 0.0 ? 0.0 : clearing * smoothstep( 0.4 - 0.05 * dawn, 1.3 - 0.4 * dawn, landAt( at ).g ); }
+float gapAt( vec2 at ) {
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );
-	return clearing * ( 0.22 + 0.78 * smoothstep( - 0.05, 0.7, gaps ) ) * smoothstep( 0.4, 1.3, landAt( at ).g );
+	return mix( 0.22, 0.45, dawn ) + mix( 0.78, 0.55, dawn ) * smoothstep( - 0.05, 0.7, gaps );
+}
+float sunAt( vec2 at ) {
+	float open = openAt( at );
+	return open > 0.0 ? open * gapAt( at ) : 0.0;
 }
 `;
 
-/** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read. */
-export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning });
+/** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read, and that of NOISE. */
+export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, dawn, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, dawn, cinders, fires, gloom, lightning, noiseMap });
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 
@@ -97,6 +104,13 @@ float clearOfHexes( vec3 place ) {
 	return smoothstep( 0.12, 0.6, landAt( behind ).g );
 }
 `;
+
+/**
+ * For fragment shaders, right before main(): colours and shares do with numbers of half the length, which a phone's graphics card
+ * works out two at a time. Whatever is a place, goes into a texture as one, or is measured for its slope, has to be highp there.
+ * So do uniforms that the vertex shader has too, or Firefox does not link the two.
+ */
+export const SHORT_NUMBERS = "precision mediump float;\n";
 
 /** What the vertex shaders of the weather's own meshes share. */
 export const PARS = /* glsl */ `
@@ -119,14 +133,28 @@ gl_Position = projectionMatrix * seen;
 vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - ${by.toFixed(1)} / length( seen.xyz ) ), 1.0 );
 gl_Position.z = nearer.z / nearer.w * gl_Position.w;`;
 
-/** For shaders: `noise(p)`, smooth and from 0 to 1. */
+/** After how many bumps `noise` repeats, each way. */
+const NOISE_BUMPS = 128;
+
+/** Chance for `noise`, a number for each corner between its bumps: one look at it is much cheaper than working out four of them for every pixel. */
+function noiseTexture() {
+    const data = Uint8Array.from({ length: NOISE_BUMPS * NOISE_BUMPS }, (_, n) => 256 * chance(n, 0, 977));
+    const texture = new THREE.DataTexture(data, NOISE_BUMPS, NOISE_BUMPS, THREE.RedFormat);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+}
+/** The uniform that NOISE reads. */
+export const noiseMap = { value: noiseTexture() };
+
+/** For shaders: `noise(p)`, smooth and from 0 to 1. It needs `noiseMap` among the uniforms. */
 export const NOISE = /* glsl */ `
-float lattice( vec2 i ) { return fract( sin( dot( mod( i, 289.0 ), vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+uniform sampler2D noiseMap;
 float noise( vec2 p ) {
 	vec2 i = floor( p );
 	vec2 f = p - i;
-	f = f * f * ( 3.0 - 2.0 * f );
-	return mix( mix( lattice( i ), lattice( i + vec2( 1, 0 ) ), f.x ), mix( lattice( i + vec2( 0, 1 ) ), lattice( i + vec2( 1, 1 ) ), f.x ), f.y );
+	return textureLod( noiseMap, ( i + f * f * ( 3.0 - 2.0 * f ) + 0.5 ) / ${NOISE_BUMPS}.0, 0.0 ).r;
 }
 `;
 

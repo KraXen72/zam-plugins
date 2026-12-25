@@ -41,6 +41,8 @@ export async function writePage(entry, file) {
         write: false,
         format: "esm",
         target: "es2022",
+        // the ready-made pictures of the cards
+        loader: { ".avif": "dataurl" },
         plugins: [
             {
                 name: "wyrm-assets",
@@ -48,7 +50,7 @@ export async function writePage(entry, file) {
                     // the film page (film-page.js) takes its board from film.mjs, or, in another page, this checkout's
                     b.onResolve({ filter: /^wyrm-board$/ }, () => ({ path: join(here, "..", "board3d.js") }));
                     b.onResolve({ filter: /^wyrm-assets$/ }, () => ({ path: "wyrm-assets", namespace: "wyrm-assets" }));
-                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js" }));
+                    b.onLoad({ filter: /.*/, namespace: "wyrm-assets" }, () => ({ contents: inlineModelSource(models), loader: "js", resolveDir: join(here, "..") }));
                 },
             },
         ],

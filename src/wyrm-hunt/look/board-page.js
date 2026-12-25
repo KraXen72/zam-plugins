@@ -22,8 +22,9 @@ function settle(board) {
     board.resize();
     board.useFxaa();
 
-    board.timers.length = 0;
-    board.time = MOMENT;
+    // builds up to 1.24 keep what is still to come here; later ones end it with the scenes that play out below
+    if (board.timers) board.timers.length = 0;
+    board.time = board.pulseTime = MOMENT;
     // games from before the weather have none; lightning would strike in some pictures and not in others
     if (board.weather) Object.assign(board.weather, { time: MOMENT, flash: board.weather.flash ?? 0 });
     for (const { mixer } of [dragon, ...dwarves]) mixer.setTime(0);
@@ -118,7 +119,7 @@ function readPixels(canvas) {
 
 /** Which figure shows at each pixel of the canvas (see GROUND and BASE). Leaves the board's picture replaced. */
 function figureMask(board) {
-    const { scene, renderer, camera, canvas, dragon, dwarves } = board;
+    const { scene, renderer, camera, canvas, dragon, dwarves, bases } = board;
     const Material = dragon.figure.getObjectByName("pick").material.constructor;
     const undo = [];
     const set = (object, key, value) => {
@@ -136,18 +137,27 @@ function figureMask(board) {
     const figures = [...dwarves, dragon];
     const colours = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0]].map(paint);
     const baseColour = paint([1, 1, 1]);
-    const shown = new Set(figures.map(({ figure }) => figure));
+    const shown = new Set([bases, ...figures.map(({ figure }) => figure)]);
     for (const object of scene.children) if (!shown.has(object)) set(object, "visible", false);
     figures.forEach(({ figure, root, model }, i) => {
         const body = new Set();
         (root || model).traverse((o) => body.add(o));
         figure.traverse((o) => {
+            // each dwarf's own meshes, which the board leaves to one that draws them all (see crew.js)
+            if (body.has(o) && o !== board.dwarves[2].wornNet) set(o, "visible", true);
             if (!o.isMesh) return;
-            // its shadow and the marks round its base lie on the ground
-            if (o.name === "pick" || o.name === "contact-shadow" || (o.material.transparent && o.parent === figure)) set(o, "visible", false);
-            else set(o, "material", body.has(o) ? colours[i] : baseColour);
+            // the marks round its base lie on the ground
+            if (body.has(o)) set(o, "material", colours[i]);
+            else if (o.name === "pick" || o.material.transparent) set(o, "visible", false);
+            else set(o, "material", baseColour);
         });
     });
+    // an older build has them in the figures
+    if (bases) {
+        // not the mesh, which the bases show and hide themselves
+        set(bases.shadows.material, "visible", false);
+        set(bases.stones, "material", baseColour);
+    }
     set(scene, "background", null);
     renderer.setRenderTarget(null);
     renderer.setClearColor(0x000000, 1);
@@ -222,6 +232,98 @@ function widen(set, width, height, reach) {
     return along(rows, width, height, width, 1);
 }
 
+/* ---- how clearly wounds show --------------------------------------------------------------------- */
+
+/** A pixel has changed when its luma differs by this much (of 100), or its hue by this many degrees. */
+const CHANGED = { luma: 12, hue: 20 };
+/** A colour this near to grey has no hue that anyone sees (the range of its red, green and blue, of 100). */
+const GREYISH = 5;
+/** Which side of a figure the player sees, and how far it is turned from facing the camera. */
+const SIDES = { front: 0, side: Math.PI / 2, "other side": -Math.PI / 2, back: Math.PI };
+
+/** The luma (0 to 100) and the hue (degrees, or null) of the pixel at `p` in RGBA bytes. */
+function toneOf(picture, p) {
+    const [r, g, b] = [picture[p] / 2.55, picture[p + 1] / 2.55, picture[p + 2] / 2.55];
+    const most = Math.max(r, g, b);
+    const range = most - Math.min(r, g, b);
+    const sixth = most === r ? (g - b) / range : most === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+    return { luma: 0.2126 * r + 0.7152 * g + 0.0722 * b, hue: range < GREYISH ? null : (sixth * 60 + 360) % 360 };
+}
+
+/**
+ * The figure `name` as the game's camera sees it from each of the SIDES, in each of `states`: the dragon's
+ * wounds by area, or a dwarf's health; the first is unhurt. `sides` has, for every state after it, how many percent of
+ * the figure's pixels differ from `unhurt`, and how many from the state `before`; `picture` has a row per side.
+ */
+function woundRows(board, name, states) {
+    const { canvas, camera, dragon, dwarves, composer } = board;
+    const isDragon = name === "Dragon";
+    const number = isDragon ? DWARVES.length : DWARVES.indexOf(name);
+    const being = isDragon ? dragon : dwarves[number];
+    const { figure } = being;
+    const turning = isDragon ? being.model : being.root;
+    const undo = { yaw: turning.rotation.y, view: board.view };
+    // the board itself knows how a dwarf with so much health looks
+    const show = (state) => {
+        if (isDragon) return being.wounds.value.fromArray(state);
+        board.view = { ...board.view, dwarves: board.view.dwarves.map((d, i) => (i === number ? { ...d, hp: state } : d)) };
+        board.showHurt(number, state);
+    };
+    const [, foot] = onCanvas(board, figure, 0);
+    const [, crown] = onCanvas(board, figure, 1);
+    // what a figure takes up with all that sticks out of it
+    const size = Math.round((foot - crown) * (isDragon ? 5.4 : 2.7));
+    const zoom = Math.max(1, Math.round(420 / size));
+    const picture = newCanvas(size * zoom * states.length, size * zoom * Object.keys(SIDES).length);
+    const g = picture.getContext("2d");
+    g.imageSmoothingEnabled = false;
+
+    const share = (from, to, mine) => {
+        let [all, changed] = [0, 0];
+        for (let p = 0; p < mine.length; p++) {
+            if (!mine[p]) continue;
+            all++;
+            const [a, b] = [toneOf(from, p * 4), toneOf(to, p * 4)];
+            const turn = a.hue === null || b.hue === null ? 0 : Math.abs(a.hue - b.hue);
+            if (Math.abs(a.luma - b.luma) >= CHANGED.luma || Math.min(turn, 360 - turn) >= CHANGED.hue) changed++;
+        }
+        return +((100 * changed) / all).toFixed(1);
+    };
+    const sides = {};
+    Object.entries(SIDES).forEach(([side, turn], row) => {
+        const { x, z } = figure.position;
+        turning.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z) - turn;
+        figure.resting = false;
+        turning.updateMatrixWorld(true);
+        const mine = figurePixels(figureMask(board), number + 1);
+        const [left, top] = onCanvas(board, figure, 0.45).map((at) => Math.round(at - size / 2));
+        const seen = states.map((state, k) => {
+            show(state);
+            composer.render(0);
+            g.drawImage(canvas, left, top, size, size, k * size * zoom, row * size * zoom, size * zoom, size * zoom);
+            return readPixels(canvas);
+        });
+        sides[side] = { unhurt: seen.slice(1).map((to) => share(seen[0], to, mine)), before: seen.slice(1).map((to, k) => share(seen[k], to, mine)) };
+    });
+    turning.rotation.y = undo.yaw;
+    board.view = undo.view;
+    if (isDragon) being.wounds.value.fromArray(board.view.dragon.wounds);
+    else board.showHurt(number, board.view.dwarves[number].hp);
+    figure.updateMatrixWorld(true);
+    return { picture: picture.toDataURL("image/png"), sides };
+}
+
+/** How each dwarf stands out from the ground (see luma) while all of them have `hp` health left. */
+function hurtLuma(board, hp) {
+    const { view, dwarves } = board;
+    board.view = { ...view, dwarves: view.dwarves.map((d) => ({ ...d, hp })) };
+    dwarves.forEach((_, i) => board.showHurt(i, hp));
+    const { Dragon, ...seen } = luma(board);
+    board.view = view;
+    dwarves.forEach((_, i) => board.showHurt(i, view.dwarves[i].hp));
+    return seen;
+}
+
 /* ---- what the hexes show ------------------------------------------------------------------------- */
 
 /** Everything a hex can show, as the marks of its tile (see update in board3d.js). */
@@ -232,6 +334,7 @@ const HEX_STATES = {
     target: { target: true },
     "target under the pointer": { target: true, hover: true },
     picked: { picked: true },
+    wrong: { wrong: true },
 };
 /** The hexes of the picture with every state at once; the others are at rest. The Archer and the Warden stand on the picked ones. */
 const SHOWN_STATES = {
@@ -240,16 +343,23 @@ const SHOWN_STATES = {
     target: ["1,-1", "1,0", "0,2"],
     "target under the pointer": ["2,-1"],
     picked: ["-2,2", "0,1"],
+    wrong: ["1,1"],
 };
+/** How long a target takes to pulse once, in seconds of the board's clock. */
+const PULSE = (2 * Math.PI) / 4;
 /** Where the glow is: this near the edge of a hex. */
 const GLOW_WIDTH = 0.2;
 
 /** Marks the hexes as `stateOf(key)` says and draws the board with the pulse at its lowest (0), its middle or its highest (1). */
 function markHexes(board, stateOf, pulse) {
-    for (const [key, tile] of board.tiles) Object.assign(tile, { reach: false, hover: false, target: false, picked: false }, HEX_STATES[stateOf(key)]);
-    board.time = (Math.round((MOMENT * 4) / (2 * Math.PI)) * 2 * Math.PI + Math.asin(2 * pulse - 1)) / 4;
-    // long enough for every glow to have come up
-    board.animateHexes(10);
+    for (const [key, tile] of board.tiles) Object.assign(tile, { reach: false, hover: false, target: false, picked: false, wrong: false }, HEX_STATES[stateOf(key)]);
+    // the answer to a tap is no mark of the tile: it shows as it stands after the flash (GLOW in board/tap-answer.js). Builds up to 1.24 have none
+    const wrongs = board.hexes.material.uniforms.wrongs?.value;
+    for (const { number, wrong } of board.tiles.values()) if (wrongs) wrongs[number] = wrong ? 0.6 : 0;
+    // builds up to 1.24 pulse by the board's own clock
+    board.pulseTime = board.time = (Math.round((MOMENT * 4) / (2 * Math.PI)) * 2 * Math.PI + Math.asin(2 * pulse - 1)) / 4;
+    // long enough for every glow to have come up, and a whole number of pulses
+    board.animateHexes(PULSE * 8);
     board.composer.render(0);
 }
 
@@ -286,6 +396,7 @@ function hexColours(board) {
         ["target, bright", "target", 1],
         ["target under the pointer", "target under the pointer", 0],
         ["picked", "picked", 0],
+        ...(board.hexes.material.uniforms.wrongs ? [["wrong", "wrong", 0]] : []),
     ]) {
         markHexes(board, () => state, pulse);
         const picture = readPixels(canvas);
@@ -313,4 +424,4 @@ function hexColours(board) {
     return colours;
 }
 
-window.look = { settle, world, turns, frameCost, luma, showHexStates, hexColours };
+window.look = { settle, world, turns, frameCost, luma, woundRows, hurtLuma, showHexStates, hexColours };

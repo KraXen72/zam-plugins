@@ -5,7 +5,7 @@
 //   pnpm build:wyrm-hunt --web   (the web build in _artifacts/wyrm-hunt-web/; see writeWeb)
 //
 // Zam runs a widget as one self-contained HTML file, so the build inlines everything:
-// index.html is the page, style.css its styles, and game.js the entry of a script bundle
+// index.html is the page, style/ its styles (see STYLES), and game.js the entry of a script bundle
 // (rules, computer player, 3D board, three.js). SVG files import as text.
 //
 // The models of the dragon and the dwarves are in models/, whose scripts also make the valley here.
@@ -13,10 +13,11 @@
 // They become recordings (see anim/recording.js), because their own format needs more room to
 // describe them than they take. Models and clips are cached in node_modules/.cache.
 //
+// What the game never uses of three.js and the other libraries is left out (see trim.mjs).
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
-// markup and styles go into the script. The script, the models and the clips are compressed
-// together. The pictures and sounds, already compressed formats, go next to them as they are, and
-// a small loader unpacks it all (see packScript).
+// markup and styles go into the script. The script is compressed. The models (see
+// models/pack-model.mjs), the clips (see anim/pack-recording.js), pictures and sounds, which nothing
+// makes smaller, go next to it as they are, and a small loader unpacks it all (see packScript).
 // NOMINIFY=1 keeps the script, styles and page readable and unpacked, for debugging.
 
 import { build, context } from "esbuild";
@@ -30,15 +31,18 @@ import { gunzipSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
 import { resample } from "@gltf-transform/functions";
 import { minify as swcMinify } from "@swc/core";
-import { transform as transformCss } from "lightningcss";
+import { Features, transform as transformCss } from "lightningcss";
 import { optimize as optimizeSvg } from "svgo";
-import { PropertyBinding } from "three";
+import { AnimationClip, PropertyBinding, QuaternionKeyframeTrack, VectorKeyframeTrack } from "three";
 import { packRecording } from "./anim/pack-recording.js";
-import { FPS, pack } from "./anim/recording.js";
+import { DWARF_SLACK, FPS, recordClip } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
 import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
+import { packModel, readGlb } from "./models/pack-model.mjs";
+import { splitModel } from "./models/packed-model.js";
 import { valleyModel } from "./models/valley.mjs";
+import { toolNames, trimBundle, trimPlugin } from "./trim.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -51,9 +55,9 @@ const webAssets = join(webDir, "assets");
 const cache = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt");
 mkdirSync(cache, { recursive: true });
 
-// made by models/sculpt.mjs, already compressed
+// made by models/sculpt.mjs
 const DRAGON = "models/dragon.glb";
-// made by models/dwarf-body-sculpt.mjs, compressed too
+// made by models/dwarf-body-sculpt.mjs
 const DWARVES = dwarfModelFiles(here);
 
 /** The character whose clips all three dwarves play: they are built on its skeleton. */
@@ -96,27 +100,17 @@ async function download(url) {
 /** What three.js calls the part of a bone that a glTF channel moves. */
 const TRACK_NAMES = { translation: "position", rotation: "quaternion", scale: "scale" };
 
-/** A glTF channel as a recording's track (see recordClip in anim/recording.js), with all its keys. */
-function recordChannel(channel) {
+/** A glTF channel as a track of three.js. */
+function trackOf(channel) {
     const part = channel.getTargetPath();
     const sampler = channel.getSampler();
     if (sampler.getInterpolation() !== "LINEAR") throw new Error("only linear clips can be recorded");
-    const times = sampler.getInput().getArray();
+    const times = Array.from(sampler.getInput().getArray());
+    if (times.some((t) => Math.abs(Math.round(t * FPS) / FPS - t) > 1e-4)) throw new Error(`a key lies between two frames at ${FPS} a second`);
     const output = sampler.getOutput();
     const values = Array.from({ length: output.getCount() }, (_, k) => output.getElement(k, [])).flat();
-
-    const isRotation = part === "rotation";
-    const range = isRotation ? 1 : Math.max(1e-6, ...values.map(Math.abs));
-    const frames = Array.from(times, (t) => Math.round(t * FPS));
-    if (frames.some((frame, k) => Math.abs(frame / FPS - times[k]) > 1e-4)) throw new Error(`a key lies between two frames at ${FPS} a second`);
-    return {
-        name: `${PropertyBinding.sanitizeNodeName(channel.getTargetNode().getName())}.${TRACK_NAMES[part]}`,
-        type: isRotation ? "quaternion" : "vector",
-        ...(!isRotation && { range }),
-        // whole numbers below 32767 come through this range unchanged
-        frames: pack(frames, 32767),
-        values: pack(values, range),
-    };
+    const Track = part === "rotation" ? QuaternionKeyframeTrack : VectorKeyframeTrack;
+    return new Track(`${PropertyBinding.sanitizeNodeName(channel.getTargetNode().getName())}.${TRACK_NAMES[part]}`, times, values);
 }
 
 /** The dwarves' clips by name, as recordings. */
@@ -127,20 +121,23 @@ async function recordDwarfClips() {
     const record = (clip) => {
         const duration = Math.max(...clip.listSamplers().flatMap((sampler) => [...sampler.getInput().getArray()]));
         const channels = clip.listChannels().filter((channel) => !HELPER_BONES.test(channel.getTargetNode().getName()));
-        return [clip.getName(), { duration, tracks: channels.map(recordChannel) }];
+        return [clip.getName(), recordClip(new AnimationClip(clip.getName(), duration, channels.map(trackOf)), DWARF_SLACK)];
     };
     const clips = doc.getRoot().listAnimations().filter((clip) => DWARF_CLIPS.includes(clip.getName()));
     return Object.fromEntries(clips.map(record));
 }
 
-/** The compressed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script of the valley changes (see modelCacheName). */
+/** The packed models and the dwarves' clips, gzipped, as a JS module of base64 strings, cached until this file, a model in models/ or a script that makes or packs one changes (see modelCacheName). */
 async function assetModule() {
     const path = join(cache, modelCacheName(here));
     if (existsSync(path)) return readFileSync(path, "utf8");
-    const assets = {
+    const models = {
         dragon: readFileSync(join(here, DRAGON)),
         ...Object.fromEntries(Object.entries(DWARVES).map(([name, file]) => [name, readFileSync(file)])),
         valley: await valleyModel(),
+    };
+    const assets = {
+        ...Object.fromEntries(await Promise.all(Object.entries(models).map(async ([name, bytes]) => [name, packModel(await readGlb(bytes))]))),
         dwarfRecording: Buffer.from(JSON.stringify(await recordDwarfClips())),
     };
     const packed = {};
@@ -163,18 +160,24 @@ const modelFiles = WEB ? writeModelFiles(models) : null;
 const MEDIA_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".avif": "image/avif", ".mp3": "audio/mpeg", ".webm": "audio/webm" };
 
 /** The files for the widget's loader to unpack (see packScript), by name; a build adds those the script imports. */
-const packedFiles = { compressed: PACKED ? unpackedModels() : {}, stored: {} };
+const packedFiles = { compressed: {}, stored: {} };
+if (PACKED) addModels();
 
 /** `files` sorted by name. esbuild reads them in another order each time, and the same sources should always give the same widget. */
 const sorted = (files) => Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-function unpackedModels() {
-    const files = {};
+/** Adds the models and the dwarves' clips. A model's numbers are as small as they get; the text that says what it is made of is not. */
+function addModels() {
     for (const [name, bytes] of Object.entries(cachedModelBytes(models))) {
-        const contents = gunzipSync(bytes);
-        files["models/" + name] = name === "dwarfRecording" ? packRecording(JSON.parse(contents)) : contents;
+        const contents = new Uint8Array(gunzipSync(bytes));
+        if (name === "dwarfRecording") {
+            packedFiles.stored["models/" + name] = packRecording(JSON.parse(Buffer.from(contents)));
+            continue;
+        }
+        const { text, numbers } = splitModel(contents);
+        packedFiles.compressed[`models/${name}.json`] = text;
+        packedFiles.stored["models/" + name] = numbers;
     }
-    return files;
 }
 
 /** Has the script find its pictures, sounds and recorded clips among the packed files. */
@@ -188,7 +191,7 @@ const packFilesPlugin = {
         });
         b.onLoad({ filter: /[\\/]anim[\\/][\w-]+\.json$/ }, ({ path }) => {
             const name = relative(here, path);
-            packedFiles.compressed[name] = packRecording(JSON.parse(readFileSync(path, "utf8")));
+            packedFiles.stored[name] = packRecording(JSON.parse(readFileSync(path, "utf8")));
             const source = `import { fileBytes } from "./packed-files.js"; import { unpackRecording } from "./anim/pack-recording.js"; export default unpackRecording(fileBytes(${JSON.stringify(name)}));`;
             return { contents: source, resolveDir: here };
         });
@@ -217,6 +220,7 @@ const options = {
     loader: Object.fromEntries(Object.keys(MEDIA_TYPES).map((ext) => [ext, WEB ? "file" : "dataurl"])),
     ...(WEB ? { outdir: webAssets, entryNames: "game", assetNames: "[name]-[hash]", publicPath: "assets" } : {}),
     plugins: [
+        trimPlugin(here),
         ...(PACKED ? [packFilesPlugin] : []),
         {
             // the UI is written in SolidJS: its JSX compiles to plain DOM code with babel-preset-solid
@@ -279,23 +283,26 @@ function writeModelFiles(cached) {
     return files;
 }
 
+/** The styles, by feature. A later file may change what an earlier one says, so the order counts: the page gets them as one sheet. */
+const STYLES = ["base", "cards", "rail", "decisions", "lobby", "less-motion"].map((name) => `style/${name}.css`);
+
 /**
  * The styles with their fonts, and the page with its credits and its loading screen, whose
  * styles go into the page itself; writes CREDITS.md.
- * `fontUrl(path)` gives the address of a font file from node_modules as style.css needs it,
+ * `fontUrl(path)` gives the address of a font file from node_modules as STYLES need it,
  * and `pageFontUrl(path)` as the page's own styles need it.
  */
 function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
     const fonts = [];
-    const readStyles = (filename, addressOf) => {
-        const source = readFileSync(join(here, filename), "utf8").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
+    const readStyles = (filenames, addressOf) => {
+        const source = filenames.map((name) => readFileSync(join(here, name), "utf8")).join("\n").replace(/url\("font:([^"]+)"\)/g, (_, path) => {
             fonts.push(path);
             return `url("${addressOf(path)}")`;
         });
-        return transformCss({ code: Buffer.from(source), filename, minify: true }).code.toString();
+        return transformCss({ code: Buffer.from(source), filename: filenames[0], minify: true, include: Features.Nesting }).code.toString();
     };
-    const css = readStyles("style.css", fontUrl);
-    const loadingCss = readStyles("loading.css", pageFontUrl);
+    const css = readStyles(STYLES, fontUrl);
+    const loadingCss = readStyles(["loading.css"], pageFontUrl);
 
     const files = inputs.filter((path) => !path.startsWith("wyrm-assets:"));
     const credits = collectCredits({
@@ -336,7 +343,7 @@ async function writeWidget(bundle, inputs) {
         const addPage =
             `document.body.insertAdjacentHTML("afterbegin",${JSON.stringify(markup)});` +
             `document.head.appendChild(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(css)}}));`;
-        const script = packScript(await minifyScript(addPage + bundle), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
+        const script = packScript(await minifyScript(addPage + trimBundle(bundle, toolNames(here))), { compressed: sorted(packedFiles.compressed), stored: sorted(packedFiles.stored) });
         html = page.replace("<!-- build:style -->", "").replace("<!-- build:page -->", "").replace(markup, "").replace("<!-- build:script -->", () => script);
     }
 
@@ -372,7 +379,7 @@ async function writeWeb(outputs, inputs) {
     for (const file of outputs) {
         const name = basename(file.path);
         if (name !== "game.js") write(name, file.contents);
-        else scriptFile = hashed("game", "js", process.env.NOMINIFY ? file.text : await minifyScript(file.text));
+        else scriptFile = hashed("game", "js", process.env.NOMINIFY ? file.text : await minifyScript(trimBundle(file.text, toolNames(here))));
     }
 
     // files of earlier builds go; the models stay, writeModelFiles wrote them for this one

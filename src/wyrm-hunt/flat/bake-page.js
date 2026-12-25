@@ -212,10 +212,10 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, setPose 
         const [clip, seconds] = poses[name];
         FACINGS.forEach((angle, column) => {
             setPose(name, clip, Array.isArray(seconds) ? seconds[column] : seconds, angle);
-            for (const object of board.scene.children) object.visible = object === figure || lights.includes(object);
-            figure.traverse((object) => {
-                if (object.name === "contact-shadow") object.visible = false;
-            });
+            for (const object of board.scene.children) object.visible = object === figure || object === board.bases || object === board.crew || lights.includes(object);
+            // by their material, since the bases show and hide their meshes themselves; an older build has the shadows in the figures
+            if (board.bases) board.bases.shadows.material.visible = false;
+            else figure.traverse((o) => o.name === "contact-shadow" && (o.visible = false));
             turning.rotation.y = angle;
 
             renderer.render(board.scene, camera);
@@ -269,16 +269,22 @@ function previewOf(sheet, cell, names) {
 
 /* ---- the card pictures ------------------------------------------------------------------------ */
 
-/** The card pictures, as the board baked them, scaled down. */
+/** How many pixels wide the board draws the pictures, and how much of that a card's keeps: 480 pixels, since phones show an opened card with it (see sharpenCard in ../board/card-art.js). */
+const ART_WIDTHS = { card: 960, side: 720 };
+const CARD_SCALE = 0.5;
+
+/** The card pictures, as the board draws them, the cards' scaled down. */
 async function bakeCards(board, { pictures }) {
-    for (const [kind, url] of Object.entries(board.art)) {
+    // cinders glow in their valley, unlike in the flat board's
+    board.weather.effects.embers = true;
+    for await (const [kind, url] of board.drawArt(Object.keys(board.art), ART_WIDTHS)) {
         const image = new Image();
         image.src = url;
         await image.decode();
-        const widest = kind.startsWith("side") ? 720 : 360;
-        const scale = Math.min(1, widest / image.width);
+        const scale = kind.startsWith("side") ? 1 : CARD_SCALE;
         const canvas = newCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
         drawSmooth(image, canvas);
         pictures["card-" + kind] = canvas.toDataURL("image/png");
     }
+    board.weather.effects.embers = false;
 }

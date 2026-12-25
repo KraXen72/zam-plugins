@@ -171,3 +171,33 @@ describe("the board's lightning", () => {
         expect(thunders).toBe(0);
     });
 });
+
+describe("the morning after the dwarves' victory", () => {
+    /** The board's weather `seconds` after the game `before` has come to stand at `now`. */
+    function after(before, now, seconds) {
+        motion.isLess = false;
+        const board = { ...weatherMethods, cue: () => {} };
+        board.addWind();
+        for (const part of ["dust", "embers", "flames", "smoke", "shafts"]) board.weather[part] = {};
+        board.followGame(...before, true);
+        board.followGame(...now);
+        for (let i = 0; i < seconds * 60; i++) board.animateWeather(1 / 60);
+        const { dawn, gloom, lightning } = board.weather.uniforms;
+        return { dawn: dawn.value, gloom: gloom.value, flash: lightning.value.z };
+    }
+
+    it("comes only once they have won, and clears the storm", () => {
+        const { dawn, gloom, flash } = after([-0.7, 0.95], [-1, 1], 10);
+        expect(dawn).toBeGreaterThan(0.99);
+        expect(gloom).toBeLessThan(0.2);
+        expect(flash).toBeLessThan(0.01);
+    });
+
+    it.each([
+        ["however far ahead they are during the game", [0, 0], [-1, 0.95]],
+        ["when the dragon wins", [-0.7, 0.95], [1, 1]],
+        ["over the next game", [-1, 1], [0, 0]],
+    ])("does not come, or goes, %s", (_, before, now) => {
+        expect(after(before, now, 10).dawn).toBeLessThan(0.01);
+    });
+});

@@ -1,6 +1,9 @@
 import { Bone, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
-import { HANGING, Pendulum } from "./sway.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HANGING, Pendulum, Sway } from "./sway.js";
+
+const motion = vi.hoisted(() => ({ isLess: false }));
+vi.mock("../motion.js", () => ({ lessMotion: () => motion.isLess }));
 
 const NAMES = Object.keys(HANGING);
 
@@ -131,5 +134,58 @@ describe("Pendulum", () => {
 
         expect(highest).toBeGreaterThan(lean);
         expect(highest).toBeLessThan(1);
+    });
+});
+
+describe("Sway, for less motion", () => {
+    afterEach(() => (motion.isLess = false));
+
+    /** The bones that Sway asks for, and a net on his back. */
+    function dwarf() {
+        const bones = Object.fromEntries(["hips", "chest", "beard", "skirt", "lowerarml", "lowerarmr", "handslotl", "handslotr"].map((name) => [name, new Bone()]));
+        bones.hips.add(bones.chest, bones.skirt);
+        bones.chest.add(bones.beard, bones.lowerarml, bones.lowerarmr);
+        bones.lowerarml.add(bones.handslotl);
+        bones.lowerarmr.add(bones.handslotr);
+        bones.hips.position.y = 0.5;
+        bones.chest.position.y = 0.3;
+        bones.lowerarml.position.x = 0.4;
+        bones.lowerarmr.position.x = -0.4;
+        return { bones, net: { visible: true, morphTargetInfluences: [0, 0, 0] } };
+    }
+
+    /** Runs him sideways and stops him, and returns how far his beard, skirt and net swing at most; `isLess(t)` says whether he asks for less motion then. */
+    function run(isLess, from = 0) {
+        const { bones, net } = dwarf();
+        const sway = new Sway(bones, net);
+        let most = 0;
+        for (let f = 0; f < 90; f++) {
+            const t = f / 60;
+            motion.isLess = isLess(t);
+            bones.hips.position.x = 2 * Math.min(0.6, Math.max(0, t - 0.2));
+            bones.hips.updateMatrixWorld(true);
+            sway.swing(1 / 60);
+            if (t >= from) for (const { forward, aside } of sway.all) most = Math.max(most, Math.abs(forward), Math.abs(aside));
+        }
+        return { most, net, isSwinging: sway.isSwinging };
+    }
+
+    it("nothing swings, however he moves", () => {
+        expect(run(() => false).most).toBeGreaterThan(0.1);
+        expect(run(() => true)).toMatchObject({ most: 0, isSwinging: false });
+    });
+
+    it("what swings hangs still as soon as he asks for it", () => expect(run((t) => t >= 0.4, 0.4).most).toBe(0));
+
+    it("the net still stays off his base when he crouches", () => {
+        const { bones, net } = dwarf();
+        const sway = new Sway(bones, net);
+        motion.isLess = true;
+        bones.hips.position.y = 0.2;
+        bones.hips.updateMatrixWorld(true);
+
+        sway.swing(1 / 60);
+
+        expect(net.morphTargetInfluences[2]).toBeGreaterThan(0.05);
     });
 });

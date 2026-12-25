@@ -1,18 +1,16 @@
-// Model loading and preparation: glTF parsing, the dwarves' figures,
-// dragon posing and the small mesh helpers (shadows, miniature bases, textures).
+// Model loading and preparation: the dwarves' figures,
+// dragon posing and the small mesh helpers (nets, textures).
 
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { dwarfClips, modelBytes } from "wyrm-assets";
+import { dwarfClips, loadModel } from "wyrm-assets";
 import recorded from "../anim/clips.json";
 import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf, dressToBeHurt } from "./dwarf-model.js";
+import { modelScene } from "./model-scene.js";
 import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
-import { SUN_AT } from "./palette.js";
 import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
 import { dragonWoundShader, noWounds } from "./wounds.js";
 
@@ -22,10 +20,9 @@ import { dragonWoundShader, noWounds } from "./wounds.js";
  */
 export async function loadModels(onModel) {
     const names = ["dragon", "valley", ...DWARF_MODELS];
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let loaded = 0;
     const load = async (name) => {
-        const model = await loader.parseAsync(await modelBytes(name), "");
+        const model = modelScene(await loadModel(name));
         loaded++;
         onModel?.(loaded, names.length);
         return [name, model];
@@ -34,7 +31,7 @@ export async function loadModels(onModel) {
     // the build keeps the clips apart from the model they came in, because they take less room that way
     const clips = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
     for (const clip of clips) if (recorded.grip[clip.name]) withGrip(clip, recorded.grip[clip.name]);
-    return { dragon, dwarves: DWARF_MODELS.map((name) => prepareDwarf(dwarves[name].scene)), clips, valley: valley.scene };
+    return { dragon, dwarves: DWARF_MODELS.map((name) => prepareDwarf(dwarves[name])), clips, valley };
 }
 
 /** Makes a dwarf's loaded model ready to be copied: the shared materials, his skin in his own units, and a bone that moves him as a whole. */
@@ -82,15 +79,15 @@ export function buildDwarf(m, i) {
     return { root, bones };
 }
 
-/** Dwarf `i` as the board shows him, standing on his miniature base. `hurt.value` says how battered he looks (see hurtOf in wounds.js). */
-export function buildDwarfFigure(m, i, colour) {
+/** Dwarf `i` as the board shows him, standing on his miniature base, which `bases` draws. `hurt.value` says how battered he looks (see hurtOf in wounds.js). */
+export function buildDwarfFigure(m, i, colour, bases) {
     const { root, bones } = buildDwarf(m, i);
     const hurt = dressToBeHurt(root, i);
     // a tip forward or back (rotation.x) is about the dwarf's own sideways axis
     root.rotation.order = "YXZ";
     root.position.y = 0.09;
     const figure = new THREE.Group();
-    const base = miniBase(0.4, colour);
+    const base = bases.stand(0.4, colour);
     figure.add(base);
     figure.add(root);
     return { figure, root, bones, base, hurt };
@@ -435,10 +432,14 @@ let hideTexture = null;
 /** A tiling picture of pebbly scales: bright bumps of uneven brightness with dark grooves between them. */
 function scalesTexture() {
     const size = 256;
-    const random = (x, y, n) => {
-        const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453;
-        return v - Math.floor(v);
-    };
+    // where the middle of each scale lies in its place, and its tone. Worked out once each, and in plain steps
+    // below: this holds up the start of the board
+    const chance = (n) =>
+        Float64Array.from({ length: HIDE_SCALES ** 2 }, (_, place) => {
+            const v = Math.sin((place % HIDE_SCALES) * 127.1 + Math.floor(place / HIDE_SCALES) * 311.7 + n * 74.7) * 43758.5453;
+            return v - Math.floor(v);
+        });
+    const [across, down, tones] = [chance(1), chance(2), chance(3)];
     const data = new Uint8Array(size * size * 4);
     for (let j = 0; j < size; j++)
         for (let i = 0; i < size; i++) {
@@ -450,24 +451,28 @@ function scalesTexture() {
             let tone = 0;
             for (let b = Math.floor(y) - 1; b <= Math.floor(y) + 1; b++)
                 for (let a = Math.floor(x) - 1; a <= Math.floor(x) + 1; a++) {
-                    const [u, v] = [(a + HIDE_SCALES) % HIDE_SCALES, (b + HIDE_SCALES) % HIDE_SCALES];
-                    const d = Math.hypot(x - a - 0.5 - 0.7 * (random(u, v, 1) - 0.5), y - b - 0.5 - 0.7 * (random(u, v, 2) - 0.5));
+                    const place = ((b + HIDE_SCALES) % HIDE_SCALES) * HIDE_SCALES + ((a + HIDE_SCALES) % HIDE_SCALES);
+                    const dx = x - a - 0.5 - 0.7 * (across[place] - 0.5);
+                    const dy = y - b - 0.5 - 0.7 * (down[place] - 0.5);
+                    const d = dx * dx + dy * dy;
                     if (d < near) {
                         next = near;
                         near = d;
-                        tone = random(u, v, 3);
+                        tone = tones[place];
                     } else if (d < next) next = d;
                 }
-            const bump = THREE.MathUtils.smoothstep(next - near, 0, 0.35);
-            data.fill(255 * bump * (0.5 + 0.3 * tone + 0.2 * (1 - near)), (j * size + i) * 4, (j * size + i) * 4 + 3);
-            data[(j * size + i) * 4 + 3] = 255;
+            near = Math.sqrt(near);
+            const bump = THREE.MathUtils.smoothstep(Math.sqrt(next) - near, 0, 0.35);
+            const at = (j * size + i) * 4;
+            data[at] = data[at + 1] = data[at + 2] = 255 * bump * (0.5 + 0.3 * tone + 0.2 * (1 - near));
+            data[at + 3] = 255;
         }
     const texture = new THREE.DataTexture(data, size, size);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.generateMipmaps = true;
-    texture.anisotropy = 4;
+    texture.anisotropy = 2;
     texture.needsUpdate = true;
     return texture;
 }
@@ -502,14 +507,15 @@ export const BASE_HEIGHT = 0.09;
 const UPPER_JAW_TIP = new THREE.Vector3(0, 18.83, 5.58);
 const LOWER_JAW_TIP = new THREE.Vector3(0, 14.26, 0.49);
 
+const LOWER = new THREE.Vector3();
+
 /** The tip of the dragon's upper jaw, in world space. */
-export const snoutTip = (bones) => bones.Head001.localToWorld(UPPER_JAW_TIP.clone());
+export const snoutTip = (bones, out = new THREE.Vector3()) => bones.Head001.localToWorld(out.copy(UPPER_JAW_TIP));
 
 /** Where fire leaves the dragon: between the tips of its jaws, in world space, as the jaws are posed now. */
 export function mouthTip(bones, out = new THREE.Vector3()) {
-    const upper = snoutTip(bones);
-    const lower = bones.Jaw002.localToWorld(LOWER_JAW_TIP.clone());
-    return out.copy(upper).add(lower).multiplyScalar(0.5);
+    snoutTip(bones, out);
+    return out.add(bones.Jaw002.localToWorld(LOWER.copy(LOWER_JAW_TIP))).multiplyScalar(0.5);
 }
 
 /**
@@ -519,7 +525,7 @@ export function mouthTip(bones, out = new THREE.Vector3()) {
  * `wounds.value` has the number of wounds it shows on its armour, wings, throat and legs.
  */
 export function buildDragon(m) {
-    const root = cloneSkinned(m.dragon.scene);
+    const root = cloneSkinned(m.dragon);
     const bones = {};
     root.traverse((o) => {
         if (o.isBone) bones[o.name] = o;
@@ -547,10 +553,13 @@ export function buildDragon(m) {
 }
 
 /** A copy of a geometry's attribute with numbers of its own, in an array of the kind `Numbers`. */
-function plainAttribute(attribute, Numbers) {
-    const { count, itemSize } = attribute;
+function plainAttribute({ count, itemSize, normalized, array, data, offset = 0 }, Numbers) {
+    const step = data ? data.stride : itemSize;
     const out = new Numbers(count * itemSize);
-    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attribute.getComponent(i, c);
+    // read here and not with getComponent(), which asks for the kind of the numbers at each of them
+    const whole = normalized ? THREE.MathUtils.normalize(1, array) : 1;
+    const least = normalized ? -1 : -Infinity;
+    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = Math.max(least, array[offset + i * step + c] / whole);
     return new THREE.BufferAttribute(out, itemSize);
 }
 
@@ -580,72 +589,6 @@ export function boundsOf(group) {
         else if ((o.isMesh && !o.isSkinnedMesh) || o.isPoints || o.isLineSegments) box.expandByObject(o);
     });
     return box;
-}
-
-/** How much longer than wide a figure's shadow is, in the low sun. */
-const SHADOW_STRETCH = 1.35;
-
-/** A soft dark patch that grounds a figure, drawn out away from the sun; it stands in for a cast shadow. */
-function contactShadow(radius) {
-    if (!blobTexture) {
-        const c = document.createElement("canvas");
-        c.width = c.height = 64;
-        const g = c.getContext("2d");
-        const grad = g.createRadialGradient(32, 32, 8, 32, 32, 32);
-        grad.addColorStop(0, "rgba(0,0,0,0.6)");
-        grad.addColorStop(1, "rgba(0,0,0,0)");
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 64, 64);
-        blobTexture = new THREE.CanvasTexture(c);
-    }
-    // across the ground, away from the sun; the plane's own up points away from the camera, along -Z
-    const away = new THREE.Vector2(-SUN_AT[0], SUN_AT[2]).normalize().multiplyScalar(radius * (SHADOW_STRETCH - 1));
-    const blob = new THREE.Mesh(
-        new THREE.PlaneGeometry(radius * 2 * SHADOW_STRETCH, radius * 2).rotateZ(away.angle()).translate(away.x, away.y, 0),
-        new THREE.MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false }),
-    );
-    blob.name = "contact-shadow";
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = 0.006;
-    blob.renderOrder = 1;
-    return blob;
-}
-
-let blobTexture = null;
-
-/** A round miniature base with a coloured rim. */
-export function miniBase(radius, rim) {
-    const group = new THREE.Group();
-    const stone = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius, radius * 1.06, 0.09, 40),
-        new THREE.MeshStandardMaterial({
-            color: "#26221f",
-            roughness: 0.85,
-            metalness: 0.2,
-        }),
-    );
-    stone.position.y = 0.045;
-    stone.receiveShadow = true;
-    group.add(contactShadow(radius * 1.7));
-    const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(
-            radius * 1.065,
-            radius * 1.075,
-            0.035,
-            40,
-            1,
-            true,
-        ),
-        new THREE.MeshStandardMaterial({
-            color: rim,
-            roughness: 0.4,
-            emissive: rim,
-            emissiveIntensity: 0.25,
-        }),
-    );
-    band.position.y = 0.06;
-    group.add(stone, band);
-    return group;
 }
 
 /**

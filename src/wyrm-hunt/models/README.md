@@ -37,7 +37,7 @@ Two things belong to one dwarf but lie in `../board/models.js`:
 | `dwarf-body-tools.mjs` | The tools it is made with (`Sculpture`): skin, plates, cloth, tubes, hair, braids, fur, rivets, and the baked shadows. |
 | `dwarf-skirt.mjs` | How the skirts of the Warden and the Netter follow their legs. |
 | `dwarf-body-sculpt.mjs` | The command `pnpm sculpt-dwarf:wyrm-hunt <name>`. |
-| `dwarf-archer.mjs` | The Archer: open helmet with a bristle crest, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
+| `dwarf-archer.mjs` | The Archer: open bronze helmet in an iron frame with a low ridge, mail down to his shoulders, bronze scales over leather and mail, a quiver at his left hip, and his crossbow. Only the front of his head is there, and no body under the coat. |
 | `dwarf-warden.mjs` | The Warden: closed helmet with two horns, plate over mail, plated skirt, and his axe and shield. No head under the helmet and no chest under the plate, so nothing can come through them. |
 | `dwarf-netter.mjs` | The Netter: pointed hood, furs and rags, a long grey beard in braids, a red sash, and his two axes. Only the front of his head is there, and no body under the coat. |
 | `dwarf-body-plain.mjs` | A dwarf in plain clothes that uses every tool once: the example to start from. It is not in the game. |

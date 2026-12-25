@@ -2,7 +2,7 @@
 // where the cliffs stand and how high. valley.mjs makes the ground and the rock from it, valley-remains.mjs
 // puts trees and the remains of old fights on it, and in the game board/weather.js blows dust over it and sets it on fire. The units are the board's (see valley.mjs).
 
-import { lerp, smoothstep } from "./field.mjs";
+import { clamp, lerp, smoothstep } from "./field.mjs";
 
 const SQRT3 = Math.sqrt(3);
 
@@ -46,13 +46,19 @@ export function offBoard(x, z) {
     return least;
 }
 
-/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes and before the rubble. */
+/** Where the dragon's fire has burnt the ground: x, z and how far. All of them lie outside the playable hexes; some reach up the heaps at the foot of the cliffs. */
 export const SCORCHED = [
     [5.05, -0.2, 0.95],
     [-2.5, 5.0, 1.15],
     [-3.8, -4.05, 1.1],
     [2.4, -4.6, 0.85],
 ];
+
+/** How burnt the ground is at (x, z), from 0 to 1. */
+export function scorched(x, z) {
+    const ragged = 0.4 * rough(x, z, 1.3, 161);
+    return clamp(Math.max(...SCORCHED.map(([cx, cz, r]) => 1.25 - Math.hypot(x - cx, z - cz) / r + ragged))) * smoothstep(0.2, 0.7, offBoard(x, z));
+}
 
 /** The dead trees: which one (see SHAPES in valley-remains.mjs), its place (x, z), and how it is turned and how large it is. */
 export const TREES = [

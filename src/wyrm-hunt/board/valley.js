@@ -6,17 +6,17 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { MeshBVH } from "three-mesh-bvh";
 import { floatGeometry } from "./models.js";
-import { valleyMaterials } from "./valley-material.js";
+import { SHADOW_END, valleyMaterials } from "./valley-material.js";
 
-/** How far from the middle of the board the shadow of the cliffs ends: all of the board has the same light. */
-const SHADOW_END = 4.7;
 /** How much a shadow is longer than what throws it is high, under the low sun. */
 const SHADOW_LENGTH = 1.85;
 
 export const valleyMethods = {
     /** Puts the valley in the scene. The camera keeps clear of its cliffs and trees. */
     addValley(m) {
-        const materials = valleyMaterials(this.renderer, this.weather.uniforms);
+        const { materials, paint } = valleyMaterials(this.renderer, this.weather.uniforms);
+        // paints the textures of the ground and the rock. Before the first frame, and as late as can be: it waits for the graphics card
+        this.paintValley = paint;
         m.valley.updateMatrixWorld(true);
         const meshOf = (name) => {
             // the trees and remains are many meshes, some of them in several places
@@ -28,6 +28,8 @@ export const valleyMethods = {
         };
         const ground = meshOf("ground");
         ground.geometry.computeVertexNormals();
+        // for addWeather, which asks how high the land lies in many places; it leaves the triangles in their order
+        ground.geometry.boundsTree = new MeshBVH(ground.geometry, { indirect: true });
         const [cliffs, remains] = ["cliffs", "remains"].map((name) => {
             const mesh = meshOf(name);
             mesh.castShadow = true;
@@ -37,6 +39,8 @@ export const valleyMethods = {
             return mesh;
         });
         this.land = { ground, cliffs, remains, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
+        // it is modelled where it lies, and never moves
+        for (const part of Object.values(this.land)) part.matrixAutoUpdate = false;
         this.scene.add(...Object.values(this.land));
         // the ground fills most of the screen, so it comes last of all solid things, and the cliffs just
         // before it: no pixel is painted that something else hides
@@ -44,14 +48,16 @@ export const valleyMethods = {
         ground.renderOrder = 0.5;
     },
 
-    /** A copy of the valley for the scene of a card picture (see artBackdrop): the shapes and materials are shared. */
-    copyValley() {
-        const { ground, cliffs, remains, grass } = this.land;
+    /** A copy of the valley for the scene of a card picture (see artBackdrop), which `renderer` draws: the shapes are shared, the materials are its own. */
+    copyValley(renderer) {
+        const { grass, ...rest } = this.land;
+        const { materials, paint } = valleyMaterials(renderer, this.weather.uniforms);
+        paint();
         const copy = new THREE.Group();
-        const tufts = new THREE.InstancedMesh(grass.geometry, grass.material, grass.count);
+        const tufts = new THREE.InstancedMesh(grass.geometry, materials.grass, grass.count);
         tufts.instanceMatrix = grass.instanceMatrix;
         tufts.instanceColor = grass.instanceColor;
-        return copy.add(...[ground, cliffs, remains].map(({ geometry, material }) => new THREE.Mesh(geometry, material)), tufts);
+        return copy.add(...Object.entries(rest).map(([name, { geometry }]) => new THREE.Mesh(geometry, materials[name])), tufts);
     },
 };
 

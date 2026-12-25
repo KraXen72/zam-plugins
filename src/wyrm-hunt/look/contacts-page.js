@@ -3,10 +3,10 @@
 // hold of something, this says how far the two are from each other, and draws the moment from two sides.
 import * as THREE from "three";
 import { SCENES } from "../anim/film-scenes.js";
-import { isHeld, measure, meshesIn, surface } from "../anim/contact.js";
+import { depthIn, gapBetween, isHeld, measure, meshesIn, surface } from "../anim/contact.js";
 import { advance } from "../anim/film-page.js";
 import { GRIP_APART, RELOAD_HOLDS, STIRRUP, quiverBolt } from "../anim/reload.js";
-import { BOLT_LENGTH, BOWSTRING, DWARF_SHIELD, LOADED_BOLT, STRING_DRAW, STRING_MIDDLE, WORN_NET } from "../board/models.js";
+import { BOLT_LENGTH, BOWSTRING, DWARF_SHIELD, LOADED_BOLT, STRING_DRAW, STRING_MIDDLE } from "../board/models.js";
 
 const { board } = window;
 const NAMES = ["Archer", "Warden", "Netter"];
@@ -20,7 +20,7 @@ function posed(meshes, ofBone) {
 
 /** What dwarf `i` holds, and his body without it and without the net on his back. */
 const weapons = (i, name = /./) => posed(meshesIn(board.dwarves[i].root, (o) => isHeld(o) && name.test(o.name)));
-const body = (i, ofBone) => posed(meshesIn(board.dwarves[i].root, (o) => o.isSkinnedMesh && o.name !== WORN_NET), ofBone);
+const body = (i, ofBone) => posed(meshesIn(board.dwarves[i].root, (o) => o.isSkinnedMesh), ofBone);
 const hide = (ofBone) => posed(meshesIn(board.dragon.model), ofBone);
 const JAWS = /^(Head|Jaw|Cheek|SkullControl)/;
 
@@ -107,7 +107,7 @@ function situations({ sides, waits }) {
         const sparks = () => sparkAt.fire;
         const spot = (what) => () => ({ gap: what().boundsTree.closestPointToPoint(sparkAt.fire ?? board.fireStrikePoint(i, false), {}).distance, deep: 0, back: 0 });
         list.push({ kind: "fire", label: `fire on the ${NAMES[i]}'s guard`, i, game: near, moves: fire([{ t: "block", target: i }]), lands: sparks, measure: spot(() => weapons(i, guard)) });
-        list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].knock, measure: spot(() => body(i)) });
+        list.push({ kind: "fire", label: `fire on the ${NAMES[i]}`, i, game: near, moves: fire([{ t: "hit", target: i, dmg: 1 }]), lands: () => board.dwarves[i].states.current === "thrown", measure: spot(() => body(i)) });
     }
     for (const [side, netted, far] of [0, 60, -60, 120, -120, 180].flatMap((side) => [false, true].flatMap((netted) => [1, 2, 3].map((far) => [side, netted, far])))) {
         const game = { dragon: { pos: [0, 0], netted }, dwarves: [{ pos: ROUND[side].map((x) => x * far) }, { pos: side ? ROUND[0] : [2, -1] }, { pos: [-1, -1] }] };
@@ -158,7 +158,7 @@ function situations({ sides, waits }) {
             i: 0,
             game: SCENES.crossbow.game,
             moves: SCENES.crossbow.moves,
-            lands: () => archer.current === archer.actions.Reload && archer.current.time >= RELOAD_HOLDS[hold],
+            lands: () => archer.clip === "Reload" && archer.actions.Reload.time >= RELOAD_HOLDS[hold],
             measure: () => (archer.figure.updateMatrixWorld(true), { gap: distance(), deep: 0, back: 0 }),
         });
     // where they stand when the dragon falls: next to each other, in a row away from it, and (two) with it between them
@@ -278,18 +278,57 @@ window.dive = (i, wantsPictures) => {
     const d = board.dwarves[i];
     for (let step = 0; step < 8 * 60; step++) {
         advance(false);
-        if (!d.duck) {
+        const { current, doing } = d.states;
+        if (current !== "duck") {
             if (heights.length) break;
             continue;
         }
         if (step % 3) continue;
         const geometry = body(i);
         geometry.computeBoundingBox();
-        heights.push({ t: d.duck.t, height: geometry.boundingBox.min.y - 0.09 });
+        heights.push({ t: doing.t, height: geometry.boundingBox.min.y - 0.09 });
         if (wantsPictures && heights.length % 5 === 0) shots.push(pictures(d.figure.position.clone().setY(0.4), new THREE.Vector3(1, 0, 0)).toDataURL("image/jpeg", 0.9));
     }
     const by = heights.toSorted((a, b) => a.height - b.height);
     return { low: round(by[0].height), lowAt: round(by[0].t), high: round(by.at(-1).height), highAt: round(by.at(-1).t), pictures: shots };
+};
+
+/** Two crossings with less than this between them are one, in seconds: a thin haft slips in and out. */
+const SAME_CROSSING = 0.04;
+
+/**
+ * Dwarf `i` dies next to the dragon of a bite, or of its fire. For everything he holds: when it is in the
+ * dragon, from the moment the jaws close on him or the fire kills him until he lies still, as { from, to, deep }
+ * in seconds after the killing blow (so less than 0 while the jaws hold him).
+ */
+window.death = (i, how, wantsPictures) => {
+    const fx = [{ t: "hit", target: i, dmg: 3 }, { t: "dead", target: i }];
+    const attacks = how === "fire" ? [FIRE, attack("fire", [], [i])] : [attack("bite", [], [i])];
+    SCENES.contact = { game: standing(i, 0), moves: [{ at: 0.4, fx: attacks }, { at: how === "fire" ? 2.4 : 2, fx }], length: 8, views: { side: { eye: [4, 2, 4], at: [0, 0.6, 0.8] } } };
+    window.openScene("contact", ...SIZE);
+    const d = board.dwarves[i];
+    const things = [d.bones.handslotr, d.bones.handslotl].flatMap((slot) => slot.children.filter((o) => o.isMesh)).map((mesh) => ({ mesh, name: mesh.name, crossings: [] }));
+    const shots = [];
+    for (let step = 0; step < 8 * 60; step++) {
+        advance(false);
+        const { current, doing } = d.states;
+        const isDead = current === "fall";
+        if (!isDead && current !== "bitten") continue;
+        const dragon = hide();
+        const t = round(isDead ? doing.t : doing.t - doing.length);
+        for (const { mesh, crossings } of things) {
+            const thing = posed(meshesIn(mesh));
+            if (gapBetween(thing, dragon)) continue;
+            let crossing = crossings.at(-1);
+            if (!crossing || t - crossing.to > SAME_CROSSING) crossings.push((crossing = { from: t, deep: 0 }));
+            crossing.to = t;
+            crossing.deep = Math.max(crossing.deep, round(depthIn(thing, dragon)), round(depthIn(dragon, thing)));
+        }
+        if (wantsPictures && step % 5 === 0 && t < 0.8) shots.push(pictures(d.figure.position.clone().multiplyScalar(0.8).setY(0.6), new THREE.Vector3(1, 0, 0)).toDataURL("image/jpeg", 0.9));
+        if (isDead && doing.t >= doing.length) break;
+    }
+    if (d.states.current !== "fall") throw new Error(`the ${NAMES[i]} does not die of the ${how}`);
+    return { things: things.map(({ mesh, ...thing }) => thing), pictures: shots };
 };
 
 /** How fast each dwarf's feet pass over the ground in the clip `name` at its own pace, in units a second: the soles and toes that are on it, which are the lowest they get. */

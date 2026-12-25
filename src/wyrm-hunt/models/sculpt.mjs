@@ -17,7 +17,7 @@ import { dedup, meshopt, prune, quantize, weld } from "@gltf-transform/functions
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import * as THREE from "three";
 import { MeshBVH } from "three-mesh-bvh";
-import { add, blend, clamp, cone, cross, dot, ellipsoid, gradient, length, lerp, loft, mix, normalize, polygonize, scale, smoothstep, spline, sub } from "./field.mjs";
+import { add, blend, clamp, cone, cross, dot, ellipsoid, gradient, length, lerp, loft, MESHOPT_LEVEL, mix, normalize, polygonize, scale, smoothstep, spline, sub } from "./field.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bones = JSON.parse(readFileSync(join(here, "skeleton.json"), "utf8"));
@@ -1275,7 +1275,7 @@ const hide = doc.createMaterial("Hide").setRoughnessFactor(0.78).setMetallicFact
 const glow = doc.createMaterial("Eyes").setRoughnessFactor(0.4).setMetallicFactor(0);
 const model = doc.createMesh("Dragon").addPrimitive(primitive(doc, buffer, mesh, hide)).addPrimitive(primitive(doc, buffer, eyes(), glow));
 doc.createScene("Dragon").addChild(root).addChild(doc.createNode("DragonMesh").setMesh(model).setSkin(skin));
-await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+await doc.transform(prune({ keepAttributes: true }), dedup(), weld(), quantize({ quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: MESHOPT_LEVEL }));
 const io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder });
 const bytes = await io.writeBinary(doc);
 writeFileSync(join(here, "dragon.glb"), bytes);

@@ -2,9 +2,16 @@
 // encode.mjs turns these into the audio files next to this one.
 //
 // `inputs` are paths in the folder of original recordings (WYRM_AUDIO_SOURCES, by default
-// ~/sand/wyrm-assets/audio): the Kenney audio packs and RandomMind's WAVs. `filter`, when
+// ~/sand/wyrm-assets/audio): the Kenney audio packs and RandomMind's WAVs, which are
+// Loop_The_Bards_Tale.wav (here bards.wav) from https://opengameart.org/content/medieval-the-bards-tale and
+// battle_1.wav (here battle.wav) from https://opengameart.org/content/medieval-battle. `filter`, when
 // present, is an ffmpeg filter graph that cuts the input or mixes several into one. `codec` is a key of
 // CODECS and `kbps` its bitrate, one of the codec's levels.
+
+import { LEAD, LOOPS } from "./loops.js";
+
+/** The music's bitrates. Versions up to 1.24 had { menu: 40, game: 48 }, which takes 220 KB more of the widget. */
+const MUSIC_KBPS = { menu: 32, game: 32 };
 
 /**
  * One recording of a step of a card (see CARD_STEPS in audio.js): the part of a Kenney
@@ -15,6 +22,14 @@ function cut(path, from, to, gain) {
     const length = to - from;
     const filter = `[0]atrim=${from}:${to},asetpts=PTS-STARTPTS,volume=${gain}dB,afade=t=in:d=0.004,afade=t=out:st=${(length - 0.05).toFixed(3)}:d=0.05`;
     return { inputs: [path], filter, codec: "mp3", kbps: 64 };
+}
+
+/** The music `name` (one of LOOPS): its loop, with the loop's end before it and its start after it. */
+function loop(path, name) {
+    const { from, to } = LOOPS[name];
+    const part = (start, end) => `atrim=${start}:${end},asetpts=PTS-STARTPTS`;
+    const filter = `[0]asplit=3[a][b][c];[a]${part(to - LEAD, to)}[end];[b]${part(from, to)}[loop];[c]${part(from, from + LEAD)}[start];[end][loop][start]concat=n=3:v=0:a=1`;
+    return { inputs: [path], filter, codec: "opus", kbps: MUSIC_KBPS[name] };
 }
 
 /** @type {Record<string, { inputs: string[], filter?: string, codec: keyof typeof CODECS, kbps: number }>} */
@@ -46,8 +61,8 @@ export const SOUNDS = {
     "book-open": { inputs: ["rpg-audio/Audio/bookOpen.ogg"], codec: "mp3", kbps: 64 },
     "book-close": { inputs: ["rpg-audio/Audio/bookClose.ogg"], codec: "mp3", kbps: 64 },
     page: { inputs: ["rpg-audio/Audio/bookFlip1.ogg"], codec: "mp3", kbps: 64 },
-    "music-menu": { inputs: ["bards.wav"], codec: "opus", kbps: 40 },
-    "music-game": { inputs: ["battle.wav"], codec: "opus", kbps: 48 },
+    "music-menu": loop("bards.wav", "menu"),
+    "music-game": loop("battle.wav", "game"),
 };
 
 /**

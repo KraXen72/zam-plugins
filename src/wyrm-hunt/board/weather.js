@@ -2,7 +2,7 @@
 // and the grass, wisps of dust along the ground, a few embers, and what shows how the game stands (see
 // tide.js). When the dragon is ahead the edges of the valley burn; when the dwarves are ahead the clouds
 // break and sunlight falls through. The two never show together, and near a draw neither does. As the game
-// goes on, a storm gathers around the valley, whoever is ahead.
+// goes on, a storm gathers around the valley, whoever is ahead. Once the dwarves have won it is over: a clear, warm morning comes.
 //
 // Its parts: weather-parts.js (wind, maps of the ground, what the valley's materials need to know),
 // weather-specks.js (dust and embers), weather-fires.js (flames and smoke), weather-shafts.js (shafts of light),
@@ -17,10 +17,12 @@
 // There are 143 specks, of at most 150: 30 wisps, 52 embers, 47 flames and 14 smokes. Every part is one draw,
 // and none while it shows nothing.
 //
-// Nothing burns, glows, shines or flashes on a playable hex, and dust lies thinner there: nothing may hide a figure or look like a mark.
+// Nothing burns, glows, shines or flashes on a playable hex, and dust lies thinner there, except where the
+// board is small on the screen (see makeDust): nothing may hide a figure or look like a mark.
 
 import * as THREE from "three";
 import { lessMotion } from "../motion.js";
+import { isDawn } from "./tide.js";
 import { fireMap, makeFlames, makeSmoke } from "./weather-fires.js";
 import { landMap, worldUniforms } from "./weather-parts.js";
 import { makeShafts } from "./weather-shafts.js";
@@ -62,6 +64,8 @@ const shown = (ahead) => THREE.MathUtils.smoothstep(ahead, SHOWS_FROM, SHOWS_ALL
 
 /** How far the game has come when the storm is at its height. */
 const STORM_FULL = 0.9;
+/** Its clouds gather late: half-way through a game they take less than a third of the light that they take in the end. If they came evenly, the last third would hardly look darker than the middle. */
+const GATHERS = 2;
 /** How hard the wind blows without a storm, of 1 at its height, and how much faster everything drives before it then. */
 const LIGHT_WIND = 0.65;
 const FASTER = 0.5;
@@ -70,7 +74,12 @@ const CLOUDS_BREAK = 0.8;
 /** How much of the storm's gloom the burning valley shines through. */
 const BLAZE_THROUGH = 0.5;
 
-/** How brightly the cinders glow in the scorched ground: hardly while nobody is ahead. */
+/** How many seconds the morning takes to come once the dwarves have won: about as long as the dragon's fall. */
+const DAWN_TAKES = 4;
+/** What is left of the storm's gloom then: a little shade under the last clouds. */
+const DAWN_GLOOM = 0.12;
+
+/** How brightly the cinders glow in the scorched ground: a little while nobody is ahead, and less in the sun. Those of the old burns get less bright (see cinderLight in valley-material.js). */
 const CINDERS = 0.3;
 const CINDERS_BURNING = 1.2;
 
@@ -89,6 +98,10 @@ export const weatherMethods = {
                 // how far the world burns, and how far the clouds have broken: one of them is always 0
                 burning: { value: 0 },
                 clearing: { value: 0 },
+                // how far the morning has come after the dwarves' victory: always 0 during a game
+                dawn: { value: 0 },
+                // how high the board is on the screen, in CSS pixels
+                screenHeight: { value: 0 },
                 // how dark the storm is, and its lightning: where from (x, z) and how bright
                 gloom: { value: 0 },
                 lightning: { value: new THREE.Vector3(0, -1, 0) },
@@ -105,6 +118,7 @@ export const weatherMethods = {
             game: { tide: 0, progress: 0 },
             tide: 0,
             progress: 0,
+            dawn: 0,
             forced: null,
         };
     },
@@ -118,7 +132,7 @@ export const weatherMethods = {
             this.raycaster.set(new THREE.Vector3(x, 9, z), down);
             return this.raycaster.intersectObjects([this.land.ground, this.land.cliffs], false)[0].point.y;
         };
-        w.dust = makeDust(uniforms, this.scene.fog.color, [this.dragon, ...this.dwarves].map(({ figure }) => figure));
+        w.dust = makeDust({ ...uniforms, screenHeight: w.uniforms.screenHeight }, this.scene.fog.color, [this.dragon, ...this.dwarves].map(({ figure }) => figure));
         w.embers = makeEmbers(uniforms);
         w.flames = makeFlames(uniforms, heightAt, this.land.remains.geometry.attributes.position);
         w.smoke = makeSmoke(uniforms, heightAt);
@@ -147,15 +161,15 @@ export const weatherMethods = {
     reachWorld() {
         const { forced, game } = this.weather;
         const { tide, progress } = forced || game;
-        Object.assign(this.weather, { tide, progress });
+        Object.assign(this.weather, { tide, progress, dawn: isDawn({ tide, progress }) ? 1 : 0 });
         // that was in another game
         this.weather.lightning.hush();
     },
 
     /** Lets nothing of how the game stands show in what is drawn before the next animateWeather(): the card pictures are taken in the same valley. */
     calmWorld() {
-        const { burning, clearing, cinders, gloom, lightning } = this.weather.uniforms;
-        burning.value = clearing.value = gloom.value = lightning.value.z = 0;
+        const { burning, clearing, dawn, cinders, gloom, lightning } = this.weather.uniforms;
+        burning.value = clearing.value = dawn.value = gloom.value = lightning.value.z = 0;
         cinders.value = this.weather.effects.embers ? CINDERS : 0;
     },
 
@@ -166,8 +180,10 @@ export const weatherMethods = {
         const share = 1 - Math.exp(-dt * FOLLOW);
         w.tide += THREE.MathUtils.clamp((goal.tide - w.tide) * share, -FASTEST * dt, FASTEST * dt);
         w.progress += (goal.progress - w.progress) * share;
+        w.dawn = THREE.MathUtils.clamp(w.dawn + (isDawn(goal) ? dt : -dt) / DAWN_TAKES, 0, 1);
+        const risen = THREE.MathUtils.smoothstep(w.dawn, 0, 1);
 
-        const storm = w.effects.storm ? Math.min(1, w.progress / STORM_FULL) : 0;
+        const storm = w.effects.storm ? Math.min(1, w.progress / STORM_FULL) * (1 - risen) : 0;
         const moves = !lessMotion();
         if (moves) w.time += dt * (1 + FASTER * storm);
         w.uniforms.windTime.value = w.time;
@@ -176,10 +192,13 @@ export const weatherMethods = {
         const clearing = w.effects.clearing ? shown(-w.tide) : 0;
         w.uniforms.burning.value = burning;
         w.uniforms.clearing.value = clearing;
-        const gloom = Math.max(storm * w.darkest, THREE.MathUtils.lerp(CLOUDS_BREAK, 1, storm) * clearing);
+        const dawn = Math.min(risen, clearing);
+        w.uniforms.dawn.value = dawn;
+        const gloom = THREE.MathUtils.lerp(Math.max(storm ** GATHERS * w.darkest, THREE.MathUtils.lerp(CLOUDS_BREAK, 1, storm) * clearing), DAWN_GLOOM, dawn);
         w.uniforms.gloom.value = w.effects.storm ? gloom * (1 - BLAZE_THROUGH * burning) : 0;
         this.animateLightning(dt, w.effects.lightning ? storm : 0, moves);
-        w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - clearing) : 0;
+        w.uniforms.cinders.value = w.effects.embers ? THREE.MathUtils.lerp(CINDERS, CINDERS_BURNING, burning) * (1 - 0.5 * clearing) * (1 - dawn) : 0;
+        w.uniforms.screenHeight.value = this.height;
         w.dust.visible = w.effects.dust && moves;
         w.embers.visible = w.effects.embers && moves && clearing < 1;
         w.flames.visible = burning > 0;

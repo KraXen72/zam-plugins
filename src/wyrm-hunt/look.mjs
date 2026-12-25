@@ -8,23 +8,36 @@
 //   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json); fails when two are too alike
 //   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game,
 //                                          and how the storm grows from the start to the end of a game, without and with a flash of lightning
-//   node src/wyrm-hunt/look.mjs wounds     how the dragon and the dwarves show their wounds: every state close up, and in the game on a desktop and a phone
+//   node src/wyrm-hunt/look.mjs wounds     how the dragon and the dwarves show their wounds: every state close up, and in the game on a desktop and a phone;
+//                                          and which share of a figure's pixels each wound changes from the game's camera, and how hurt dwarves stand out
+//                                          from the ground (wounds.json); fails when either is too little
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone, and the invite card
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
 //   node src/wyrm-hunt/look.mjs contacts   how far weapon, jaws or hands are from what they touch when a blow, bite, guard, dive or high five lands, or as the Archer reloads
-//                                          (contacts.json, and a picture of each in contacts.html); env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,run
+//                                          (contacts.json, and a picture of each in contacts.html), and how long the weapons of a dying dwarf are in the dragon that kills
+//                                          him; fails when that is too long; env KINDS=strike,guard,rally,netted,bite,parry,fire,bolt,reload,dive,death,run
 //                                          and "high five" picks some, SIDES=0,60 (degrees to the dragon's left) where dwarves strike from,
 //                                          WAITS=0,1.5 how many seconds later into the dragon's idle
-//   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards; fails on any error (see look/smoke.mjs)
+//   node src/wyrm-hunt/look.mjs screens    every moment of a game in which the player has something to look for or to tap, at every size the game serves,
+//                                          for both sides and on both boards (see look/screens.mjs); env SIZES=600x600,360x640, MOMENTS=option,hits2,
+//                                          BOARD_KIND=flat and THEME=light pick some, for `reach` and `taps` too
+//   node src/wyrm-hunt/look.mjs reach      what covers the hexes, figures and buttons in those moments, and how large they are (reach.json, see look/reach.mjs);
+//                                          fails when something is covered or too small
+//   node src/wyrm-hunt/look.mjs taps       the taps a player makes by mistake, and what the game says to each (taps.json, see look/taps.mjs); fails when it says nothing
+//   node src/wyrm-hunt/look.mjs smoke      plays the built widget once through on both boards, and in a browser without WebGL; fails on any error (see look/smoke.mjs)
+//   node src/wyrm-hunt/look.mjs play <n>              plays n whole games by random taps on each board, and holds the screen against the game after every move
+//                                          (play.json, see look/play.mjs); fails on anything that is wrong
 //   node src/wyrm-hunt/look.mjs counts [part ...]     the speed and the faults of the build (counts.json, see look/counts.mjs)
 //   node src/wyrm-hunt/look.mjs compare <A> <B>       the pictures of two folders side by side
 //
-// Several of the first twelve can run at once: look.mjs dwarves game measure.
+// All but the last three can run several at once: look.mjs dwarves game measure.
 //
 // env OUT=<name or path>  where the files go: a name is a folder in _artifacts/look/ (default "now",
 //                         for compare "compare"); so are the folders that compare takes,
-//     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win,
+//     BASE=<name or path> for `reach` and `taps`: the folder of an earlier run, of the branch before a change. Only what was not
+//                         wrong there fails,
+//     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win, PROGRESS=<0 to 1> after so much of the game,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
 //     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, `contacts`, the
 //                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
@@ -38,8 +51,13 @@ import { launchBrowser } from "./browser.mjs";
 import { DRAGON, DRAGON_HAND, openScene, root, saveArtSheet, serveWidget, stageScene } from "./jig.mjs";
 import { compare } from "./look/compare.mjs";
 import { COUNTS, counts } from "./look/counts.mjs";
+import { play } from "./look/play.mjs";
+import { reach } from "./look/reach.mjs";
+import { screens } from "./look/screens.mjs";
 import { smoke } from "./look/smoke.mjs";
 import { DEVICES, eachStill } from "./look/still.mjs";
+import { taps } from "./look/taps.mjs";
+import { woundShares } from "./look/wound-shares.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const looks = join(root, "_artifacts", "look");
@@ -203,13 +221,16 @@ async function wounds(browser, out) {
     // with both its wings lost it no longer flies, but for its leaving a valley it has won
     for (const state of LOST.flight) savePicture(out, `dragon-flying-${state.join("")}.png`, await page.evaluate((w) => window.woundedDragonSheet(w, true), state));
     for (const [i, name] of DWARVES.entries()) for (const hp of [3, 2, 1]) savePicture(out, `${name}-${hp}-left.png`, await page.evaluate(([i, hp]) => window.hurtDwarfSheet(i, hp), [i, hp]));
+    const shares = {};
     await eachStill(browser, async (page, device, theme) => {
+        shares[`${device} ${theme}`] = await woundShares(page, out, `${device} ${theme}`);
         for (const [name, [lost, health]] of Object.entries(HURT_GAMES)) {
             await stageScene(page, { side: DRAGON, hand: DRAGON_HAND, wounds: lost, health });
             await page.evaluate(() => window.look.settle(window.wyrmBoard));
             await screenshot(page, out, `game-${device}-${theme}-${name}.png`);
         }
     });
+    saveJson(out, "wounds.json", shares);
 }
 
 /** Opens the lobby on `device` and calls `visit(page)`. */
@@ -240,7 +261,12 @@ async function lobby(browser, out) {
 
 async function cards(browser, out) {
     await inLobby(browser, "desktop", async (page) => {
-        const art = await page.evaluate(() => ({ ...window.wyrmBoard.art }));
+        // drawn now, as for the bake: the game shows the ones that the last bake left in flat/
+        const art = await page.evaluate(async () => {
+            const board = window.wyrmBoard;
+            for await (const [kind, url] of board.drawArt(Object.keys(board.art), { card: 480, side: 720 })) board.art[kind] = url;
+            return board.art;
+        });
         for (const [kind, picture] of Object.entries(art)) savePicture(out, `card-${kind}.jpg`, picture);
         await saveArtSheet(page, join(out, "cards.png"));
         console.log(join(out, "cards.png"));
@@ -258,7 +284,7 @@ async function measure(browser, out) {
     await eachStill(browser, async (page, device, theme) => {
         board[device] ??= await page.evaluate(() => window.look.frameCost(window.wyrmBoard));
         luma[`${device} ${theme}`] = await page.evaluate(() => window.look.luma(window.wyrmBoard));
-    });
+    }, undefined, [...Object.keys(DEVICES), "laptop"]);
 
     for (const [name, d] of Object.entries(figures.dwarves))
         console.log(
@@ -269,7 +295,9 @@ async function measure(browser, out) {
     console.log(`Dragon: ${figures.dragon.triangles} triangles, ${figures.dragon.draws} draws`);
     for (const [device, cost] of Object.entries(board)) console.log(`the board standing still, ${device}: ${cost.triangles} triangles, ${cost.draws} draws`);
     for (const [screen, all] of Object.entries(luma)) {
-        const needed = (name) => (name === "Dragon" ? CLEAR_DRAGON[screen.split(" ")[1]] : CLEAR_DIFFERENCE);
+        const [device, theme] = screen.split(" ");
+        // the dragon stays as dark as he is, also where that is less clear
+        const needed = (name) => (name !== "Dragon" ? CLEAR_DIFFERENCE : device === "laptop" ? 0 : CLEAR_DRAGON[theme]);
         const parts = Object.entries(all).map(([name, l]) => `${name} ${l.figure} on ${l.ground} (${l.difference > 0 ? "+" : ""}${l.difference}${Math.abs(l.difference) < needed(name) ? ", UNCLEAR" : ""})`);
         console.log(`luma, ${screen}: ${parts.join(", ")}`);
     }
@@ -280,6 +308,8 @@ async function measure(browser, out) {
 
 /** At a contact the gap, or how far the one is in the other, is at most this. */
 const CLOSE = 0.04;
+/** What a dying dwarf holds, or drops, is never in the dragon for longer than this many seconds at a time. */
+const CROSSED = 0.05;
 /** As he reloads, the Archer has time to take hold properly. */
 const CLOSE_HOLD = 0.03;
 /**
@@ -308,6 +338,20 @@ async function contacts(browser, out) {
             dives[name] = await page.evaluate((i) => window.dive(i, true), i);
             console.log(`${name} dives: his lowest point is between ${dives[name].low} (${dives[name].lowAt} s) and ${dives[name].high} (${dives[name].highAt} s) above his base`);
         }
+    const deaths = {};
+    if (wants("death"))
+        for (const [i, name] of DWARVES.entries())
+            for (const how of ["bite", "fire"]) {
+                const death = await page.evaluate(([i, how]) => window.death(i, how, true), [i, how]);
+                deaths[`${name}, ${how}`] = death;
+                for (const { name: thing, crossings } of death.things) {
+                    // each frame it is in there counts whole
+                    const times = crossings.map(({ from, to, deep }) => ({ from, deep, seconds: to - from + 1 / 60 }));
+                    const isLong = times.some(({ seconds }) => seconds > CROSSED + 0.002);
+                    if (isLong) process.exitCode = 1;
+                    console.log(`${name} dies of the ${how}: his ${thing} is ${times.length ? "" : "never "}in the dragon${times.map(({ from, deep, seconds }) => `, for ${seconds.toFixed(2)} s from ${from} s after the blow, ${deep} deep`).join("")}${isLong ? "  OFF" : ""}`);
+                }
+            }
     const paces = {};
     if (wants("run"))
         for (const clip of ["Running_A", "Walking_A"]) {
@@ -317,21 +361,23 @@ async function contacts(browser, out) {
     await page.close();
 
     const cell = (text, pictures) => `<figure>${pictures.map((src) => `<img src="${src}">`).join("")}<figcaption>${text}</figcaption></figure>`;
-    const cells = [...found.map((c) => cell(line(c), c.picture ? [c.picture] : [])), ...Object.entries(dives).map(([name, d]) => cell(`${name} dives`, d.pictures))];
+    const cells = [...found.map((c) => cell(line(c), c.picture ? [c.picture] : [])), ...Object.entries(dives).map(([name, d]) => cell(`${name} dives`, d.pictures)), ...Object.entries(deaths).map(([name, d]) => cell(`${name}: dies`, d.pictures))];
     save(out, "contacts.html", `<!doctype html><meta charset="utf-8"><style>body{background:#222;color:#eee;font:15px sans-serif}figure{display:inline-block;margin:4px}</style>${cells.join("\n")}\n`);
-    saveJson(out, "contacts.json", { contacts: found.map(({ picture, ...rest }) => rest), dives: Object.fromEntries(Object.entries(dives).map(([name, { pictures, ...rest }]) => [name, rest])), paces });
+    saveJson(out, "contacts.json", { contacts: found.map(({ picture, ...rest }) => rest), dives: Object.fromEntries(Object.entries(dives).map(([name, { pictures, ...rest }]) => [name, rest])), deaths: Object.fromEntries(Object.entries(deaths).map(([name, { things }]) => [name, things])), paces });
 }
 
 /* ---- the command line --------------------------------------------------------------------------------- */
 
-const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, smoke };
+const COMMANDS = { dwarves, dragon, outlines, contacts, game, hexes, world, wounds, cards, lobby, measure, screens, reach, taps, smoke };
 const [first, ...rest] = process.argv.slice(2);
-const known = [...Object.keys(COMMANDS), "counts", "compare"];
-const wanted = first === "counts" || first === "compare" ? [first] : process.argv.slice(2);
+const ALONE = ["play", "counts", "compare"];
+const known = [...Object.keys(COMMANDS), ...ALONE];
+const wanted = ALONE.includes(first) ? [first] : process.argv.slice(2);
 const unknown = wanted.filter((name) => !known.includes(name));
 if (!wanted.length || unknown.length) throw new Error(`${unknown.length ? "no command " + unknown.join(", ") : "name a command"}; there are ${known.join(", ")}`);
 
 const out = folderOf(process.env.OUT || (first === "compare" ? "compare" : "now"));
+const base = process.env.BASE && folderOf(process.env.BASE);
 mkdirSync(out, { recursive: true });
 if (first === "compare") {
     if (rest.length !== 2) throw new Error("compare takes two folders");
@@ -341,9 +387,12 @@ if (first === "compare") {
     if (missing.length) throw new Error(`no part ${missing.join(", ")}; there are ${COUNTS.join(", ")}`);
     await counts(out, rest.length ? rest : COUNTS);
 } else {
+    const games = Number(rest[0]);
+    if (first === "play" && !(games > 0)) throw new Error("play takes the number of games");
     const browser = await launchBrowser();
     try {
-        for (const name of wanted) await COMMANDS[name](browser, out);
+        if (first === "play") await play(browser, out, games);
+        else for (const name of wanted) await COMMANDS[name](browser, out, base);
     } finally {
         await browser.close();
     }

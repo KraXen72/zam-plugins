@@ -35,6 +35,7 @@ import bookClose from "./sounds/book-close.mp3";
 import page from "./sounds/page.mp3";
 import menuMusic from "./sounds/music-menu.webm";
 import gameMusic from "./sounds/music-game.webm";
+import { LEAD, LOOPS } from "./sounds/loops.js";
 
 /**
  * What a card can do, and the paper sounds of it: `takes` are recordings of the same step, and
@@ -58,6 +59,7 @@ const SOUNDS = { lock, click, tick, stamp, bookOpen, bookClose, page };
 const MUSIC = { menu: menuMusic, game: gameMusic };
 const MUSIC_KEY = "zam.wyrm-hunt.music";
 const MUSIC_VOLUME = 0.32;
+const JOIN = 0.05; // seconds in which the end of a loop turns into what comes before its start
 
 let ac = null;
 let sfxBus = null;
@@ -85,6 +87,10 @@ async function load(url) {
 async function decode(name, url) {
     const bytes = await load(url);
     const buffer = await ac.decodeAudioData(bytes);
+    if (LOOPS[name]) {
+        const { start, end } = loopIn(name, buffer.sampleRate);
+        joinLoop(buffer.getChannelData(0), start, end, Math.round(JOIN * buffer.sampleRate));
+    }
     buffers.set(name, buffer);
     return buffer;
 }
@@ -182,18 +188,19 @@ export function cardSound(step, speed = 0) {
     cardVoices.push({ ...start(buffer, volume * loud, rate, wait), end: now + wait + buffer.duration / rate });
 }
 
+/** Where the loop of the music `name` starts and ends in its file, in samples. */
+function loopIn(name, sampleRate) {
+    const { from, to } = LOOPS[name];
+    const start = Math.round(LEAD * sampleRate);
+    return { start, end: start + Math.round((to - from) * sampleRate) };
+}
+
 /**
- * The part of a decoded loop between its first and last audible sample. Encoders pad the
- * start and end with silence, which would leave a gap at every repeat.
+ * Turns the last `fade` samples before `end` into those before `start`, bit by bit. The coding gives
+ * the same moment another shape in both places, and a loop that jumped from one to the other would click.
  */
-function audibleRange(buffer) {
-    const data = buffer.getChannelData(0);
-    const quiet = 0.002;
-    let start = 0;
-    while (start < data.length && Math.abs(data[start]) < quiet) start++;
-    let end = data.length - 1;
-    while (end > start && Math.abs(data[end]) < quiet) end--;
-    return [start / buffer.sampleRate, (end + 1) / buffer.sampleRate];
+export function joinLoop(samples, start, end, fade) {
+    for (let i = 1; i <= fade; i++) samples[end - i] += (samples[start - i] - samples[end - i]) * (1 - (i - 1) / fade);
 }
 
 /** Chooses the music loop for the current screen; it cross-fades once audio can play. */
@@ -232,7 +239,8 @@ async function syncMusic() {
     const source = ac.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    [source.loopStart, source.loopEnd] = audibleRange(buffer);
+    const { start, end } = loopIn(target, buffer.sampleRate);
+    [source.loopStart, source.loopEnd] = [start / buffer.sampleRate, end / buffer.sampleRate];
     const gain = ac.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, ac.currentTime, 0.6);

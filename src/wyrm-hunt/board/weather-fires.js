@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { THORNS, TREES, chance, cliffAt, offBoard } from "../models/valley-land.mjs";
 import { FIRE } from "./palette.js";
-import { IN_PLACE, NOISE, PARS, SET_PLACE, copies, drawOver, groundMap, weatherMesh } from "./weather-parts.js";
+import { IN_PLACE, NOISE, PARS, SET_PLACE, SHORT_NUMBERS, copies, drawOver, groundMap, weatherMesh } from "./weather-parts.js";
 
 /** How high the trees are that burn (see SHAPES in valley-remains.mjs). The fallen ones lie too wet. */
 const HEIGHTS = { crooked: 2.8, swept: 2.9, young: 2.0, burnt: 2.2, snapped: 1.6 };
@@ -99,10 +99,10 @@ uniform vec3 fire;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vHeat;
-${IN_PLACE}${NOISE}
+${IN_PLACE}${NOISE}${SHORT_NUMBERS}
 void main() {
 	float y = vOn.y;
-	vec2 at = vec2( vOn.x * 2.1, y * 2.6 - windTime * 1.9 ) + vSeed;
+	highp vec2 at = vec2( vOn.x * 2.1, y * 2.6 - windTime * 1.9 ) + vSeed;
 	float licks = 0.6 * noise( at * 1.4 ) + 0.4 * noise( at * vec2( 3.3, 2.7 ) + 5.0 );
 	// the tongues sway more the higher they reach
 	float x = vOn.x + ( noise( vec2( y * 1.6 - windTime * 1.3, vSeed.x ) ) - 0.5 ) * 1.1 * y;
@@ -170,7 +170,7 @@ uniform vec3 fire;
 varying vec2 vOn;
 varying vec2 vSeed;
 varying float vThick;
-${IN_PLACE}${NOISE}
+${IN_PLACE}${NOISE}${SHORT_NUMBERS}
 void main() {
 	float y = vOn.y;
 	float body = ( 1.0 - vOn.x * vOn.x ) * smoothstep( 0.0, 0.14, y ) * smoothstep( 1.0, 0.45, y );
@@ -178,7 +178,7 @@ void main() {
 	if ( shows > 0.0 ) shows *= clearOfHexes( vPlace );
 	// no smoke yet, or a playable hex behind it: nothing more is worked out there
 	if ( shows == 0.0 ) discard;
-	vec2 at = vec2( vOn.x * ( 0.7 + 0.7 * y ), y * 2.6 - windTime * 0.42 ) + vSeed;
+	highp vec2 at = vec2( vOn.x * ( 0.7 + 0.7 * y ), y * 2.6 - windTime * 0.42 ) + vSeed;
 	float rolls = 0.55 * noise( at * 1.7 ) + 0.3 * noise( at * 3.9 + 3.0 ) + 0.15 * noise( at * 8.3 + 9.0 );
 	float smoke = smoothstep( 0.05, 0.6, rolls - 0.62 + 0.75 * body ) * shows;
 	vec3 colour = mix( vec3( 0.016, 0.011, 0.008 ), vec3( 0.1, 0.055, 0.03 ), smoothstep( 0.35, 0.75, rolls ) );
