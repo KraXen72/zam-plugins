@@ -109,7 +109,7 @@ describe("a tap that is refused", () => {
 
         tapHex(0, 0);
 
-        expect(flash).toHaveBeenCalledWith("Tap the dwarf that should strike.");
+        expect(flash).toHaveBeenCalledWith("Tap the dwarf who should strike.");
         expect(turnState()).toBe("target");
     });
 

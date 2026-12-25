@@ -226,18 +226,19 @@ export function targetsIn(state, ctx) {
         }
     }
     if (cands[0].moves && cur === -1) t.dwarves = moversOf(ctx);
-    if (cands[0].k === "rally" && allStrikers(ctx)) t.hexes.add(keyAt(st.dragon.pos));
     return t;
 }
 
 /**
- * Every hex that takes a tap, as hk keys: the targets, the hexes the target dwarves stand on, and,
- * while a dwarf is up, his own hex, which puts him down, and those of the others who could move instead.
+ * Every hex that takes a tap, as hk keys: the targets, the hexes the target dwarves stand on, the
+ * dragon's while it is clear who strikes it in a Rally, and, while a dwarf is up, his own hex, which
+ * puts him down, and those of the others who could move instead.
  */
 export function pickableIn(state, ctx) {
     const { hexes, dwarves } = targetsIn(state, ctx);
-    const { st, cur, seq } = ctx;
+    const { st, cands, cur, seq } = ctx;
     for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
+    if ((state === "target" || state === "more") && cands[0].k === "rally" && allStrikers(ctx)) hexes.add(keyAt(st.dragon.pos));
     if (cur === -1) return hexes;
     const movers = moversOf(ctx);
     for (const i of movers) if (i !== cur || movers.size > 1 || seq.length) hexes.add(keyAt(st.dwarves[i].pos));

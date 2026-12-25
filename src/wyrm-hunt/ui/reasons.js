@@ -115,7 +115,7 @@ export function tapRefusal(state, ctx, q, r) {
         case "placing":
             return because("Too close", "Your dwarves start at least two hexes away from the dragon.");
         case "placed":
-            return because("All placed", "All your dwarves are placed. Tap one to pick it up again, or confirm the placement.");
+            return because("All placed", "All your dwarves are placed. Tap one to pick him up again, or confirm the placement.");
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);
@@ -148,13 +148,13 @@ function targetRefusal(ctx, q, r) {
             if (name) return because("Not next to the dragon", `The ${name} is not next to your dragon, so it can't bite there.`);
             return because(isDragon ? "Your dragon" : "No dwarf there", "Your dragon bites a dwarf next to it. Tap a glowing one.");
         case "fire":
-            if (isDragon) return because("Your dragon", "Tap a glowing hex to breathe fire that way.");
+            if (isDragon) return because("Your dragon", "Tap a glowing line to breathe fire along it.");
             return DIRS.some((_, dir) => fireLine(st, dir).some((hex) => hex[0] === q && hex[1] === r))
                 ? because("Nobody in line", "No dwarf stands in that direction, so the fire would hit nobody.")
                 : because("Not in line", "Fire goes in a straight line from your dragon, and that hex is not on one.");
         case "strike":
         case "rally":
-            if (isDragon) return { ...because("Who strikes?", k === "rally" ? "Tap the dwarves that should strike." : "Tap the dwarf that should strike."), ask: [...new Set(cands.flatMap((c) => c.dwarves))] };
+            if (isDragon) return { ...because("Who strikes?", k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike."), ask: [...new Set(cands.flatMap((c) => c.dwarves))] };
             return name ? because("Not next to the dragon", `The ${name} is not next to the dragon, so he can't strike it.`) : because("No dwarf there", "Tap a glowing dwarf to strike with him.");
         default:
             return moveRefusal(ctx, q, r, i);
@@ -169,7 +169,7 @@ function moveRefusal({ st, cands, seq, cur }, q, r, i) {
     const arriving = seq.find((m) => m[1] === q && m[2] === r);
     if (arriving) return because("Taken", `The ${DWARVES[arriving[0]].name} is going there.`);
     if (cur === -1) {
-        if (i === -1) return because("Pick a dwarf", "First tap the dwarf that should move.");
+        if (i === -1) return because("Pick a dwarf", "First tap the dwarf who should move.");
         if (hasMoved(i)) return because("Has moved", `The ${DWARVES[i].name} is moving already. Tap another dwarf.`);
         return because("No way out", `The ${DWARVES[i].name} has no free hex to go to.`);
     }

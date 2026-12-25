@@ -20,7 +20,7 @@ function seat(state, slot) {
 
 /** What a prompt says the player can do, and whether they can. */
 const PROMISES = [
-    [/Break free/, () => !whyNot({ type: "breakfree" })],
+    [/break free/i, () => !whyNot({ type: "breakfree" })],
     [/draw two/, () => !whyNot({ type: "draw" })],
     [/swap them all/, () => !whyNot({ type: "redraw" }) && !whyNot({ type: "keep" })],
     [/Confirm the placement/, () => !whyNot({ type: "place" })],
@@ -29,10 +29,10 @@ const PROMISES = [
     [/press Play|place one wound/, () => !whyNot({ type: "play" })],
     [/place one wound/, () => playLabel() === "Place wound"],
     [/press Play/, () => playLabel() === "Play"],
-    [/tap (a|the|another)( glowing)? (hex|dwarf|dragon)/i, () => pickableHexes().size > 0],
+    [/tap (a|the|another)( glowing)? (hex|line|dwarf|dwarves|dragon)/i, () => pickableHexes().size > 0],
     [/another dwarf/, () => turnState() === "more"],
     [/Tap the card again/, () => !whyNot({ type: "card", id: picks().card })],
-    [/play a card/, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
+    [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
 ];
 
 describe("the prompt", () => {
@@ -74,8 +74,8 @@ describe("the prompt", () => {
         st.hands[0] = [CARDS.findIndex(({ opts }) => opts[0].k === "fire")];
         st.dragon.netted = true;
         Object.assign(st, { actionsUsed: 0, actionsMax: 2 });
-        expect(promptOf(seat(st, 0)).text).toBe("Your dragon is caught in a net. Break free, or play a card.");
+        expect(promptOf(seat(st, 0)).text).toBe("Your dragon is caught in a net. Break free, play a card or draw two.");
 
-        expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("");
+        expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("Your dragon is caught in a net. Play a card or draw two.");
     });
 });
