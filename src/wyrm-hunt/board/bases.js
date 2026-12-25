@@ -77,7 +77,11 @@ export class Bases extends THREE.Object3D {
             this.place(count++, stand);
             if (stand.fade < 1) isWhole = false;
         }
-        for (const mesh of this.children) mesh.count = count;
+        for (const mesh of this.children) {
+            mesh.count = count;
+            // nothing to draw needs no shader yet either
+            mesh.visible = count > 0;
+        }
         // One that has faded shows what lies under it, its shadow too, so it comes after that. Whole ones
         // come before the ground, which then need not be painted under them.
         this.stones.material.transparent = !isWhole;

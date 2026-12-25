@@ -119,6 +119,17 @@ patch(
 // materials too; without it the valley, which has only those, stays as dark as its weather, and costs less.
 ShaderLib.lambert.fragmentShader = "#undef USE_ENVMAP\n" + ShaderLib.lambert.fragmentShader;
 
+/**
+ * In the place of the figures' own light until lightFigures(). Nothing reads it: the valley's shaders leave the environment out.
+ * But three.js tells shaders apart by its size, and would make them anew if a real one took the place of none.
+ */
+const ENVIRONMENT_SIZE = 256;
+const NO_ENVIRONMENT = Object.assign(new THREE.CubeTexture(), {
+    isPMREMTexture: true,
+    // as the generator in lightFigures() makes them
+    mipmaps: [1, 2, 4, 8, 16, 32].map((part) => ({ width: ENVIRONMENT_SIZE / part, height: ENVIRONMENT_SIZE / part })),
+});
+
 export const lightMethods = {
     addLights() {
         this.hemi = new THREE.HemisphereLight();
@@ -144,14 +155,14 @@ export const lightMethods = {
         this.fireLight = new THREE.PointLight(FIRE, 0, FIRE_REACH);
         this.scene.add(this.hemi, sun, this.fill, this.fireLight);
         this.mist = mist;
-        this.lightFigures();
+        this.scene.environment = NO_ENVIRONMENT;
     },
 
     /**
      * A light on the figures alone, from the front and above, where the player looks from: the sun
      * stands behind them, and without it their faces are dark. The pale light behind them draws
      * their outline. They take it from the scene's environment, which Lambert materials do not see:
-     * whatever belongs to the valley has one of those.
+     * whatever belongs to the valley has one of those. It holds up the page for a moment, so it comes after the first frame.
      */
     lightFigures() {
         const sky = new THREE.Mesh(
@@ -176,7 +187,7 @@ void main() {
         const room = new THREE.Scene();
         room.add(sky);
         const generator = new THREE.PMREMGenerator(this.renderer);
-        this.scene.environment = generator.fromScene(room).texture;
+        this.scene.environment = generator.fromScene(room, 0, 0.1, 100, { size: ENVIRONMENT_SIZE }).texture;
         generator.dispose();
         sky.geometry.dispose();
         sky.material.dispose();

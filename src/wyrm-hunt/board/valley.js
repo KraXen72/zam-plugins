@@ -14,7 +14,9 @@ const SHADOW_LENGTH = 1.85;
 export const valleyMethods = {
     /** Puts the valley in the scene. The camera keeps clear of its cliffs and trees. */
     addValley(m) {
-        const materials = valleyMaterials(this.renderer, this.weather.uniforms);
+        const { materials, paint } = valleyMaterials(this.renderer, this.weather.uniforms);
+        // paints the textures of the ground and the rock. Before the first frame, and as late as can be: it waits for the graphics card
+        this.paintValley = paint;
         m.valley.updateMatrixWorld(true);
         const meshOf = (name) => {
             // the trees and remains are many meshes, some of them in several places
@@ -49,7 +51,8 @@ export const valleyMethods = {
     /** A copy of the valley for the scene of a card picture (see artBackdrop), which `renderer` draws: the shapes are shared, the materials are its own. */
     copyValley(renderer) {
         const { grass, ...rest } = this.land;
-        const materials = valleyMaterials(renderer, this.weather.uniforms);
+        const { materials, paint } = valleyMaterials(renderer, this.weather.uniforms);
+        paint();
         const copy = new THREE.Group();
         const tufts = new THREE.InstancedMesh(grass.geometry, materials.grass, grass.count);
         tufts.instanceMatrix = grass.instanceMatrix;

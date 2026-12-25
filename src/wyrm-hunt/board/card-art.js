@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { FireJet } from "./fire.js";
+import { idle } from "./pacing.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 import { noWounds } from "./wounds.js";
 import { CARD_PICTURES } from "../flat/pictures.js";
@@ -36,9 +37,6 @@ function sizeInLobby() {
     const width = Math.ceil(Math.max(picture.clientWidth, picture.clientHeight / SIDE_SHAPE) * window.devicePixelRatio);
     return { width, times: width / picture.naturalWidth };
 }
-
-/** Resolves when the page has nothing else to do. */
-const idle = () => new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2000 }) : setTimeout(resolve, 100)));
 
 /** The picture on `canvas` as a JPEG's data: URL. The browser packs it beside the page's work. */
 async function jpegOf(canvas) {

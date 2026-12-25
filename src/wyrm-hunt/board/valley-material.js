@@ -187,8 +187,11 @@ void main() {
 	gl_FragColor = vec4( second - first, own, 0.5 + 0.5 * side );
 }`;
 
-/** A tiling texture of `size` pixels with four values, drawn with `shader` by `renderer`, the only one that can use it: the page never waits for its pixels. */
-function drawTexture(renderer, shader, size) {
+/**
+ * A tiling texture of `size` pixels with four values, which `shader` paints on the graphics card of `renderer`, the only one that
+ * can use it. The shader is asked for at once; the texture is empty until paint(), which waits for it.
+ */
+function paintedTexture(renderer, shader, size) {
     const target = new THREE.WebGLRenderTarget(size, size, {
         depthBuffer: false,
         wrapS: THREE.RepeatWrapping,
@@ -207,13 +210,20 @@ function drawTexture(renderer, shader, size) {
         }),
     );
     plane.frustumCulled = false;
-    const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.render(plane, new THREE.Camera());
-    renderer.setRenderTarget(before);
-    plane.geometry.dispose();
-    plane.material.dispose();
-    return target.texture;
+    const camera = new THREE.Camera();
+    const onTarget = (act) => {
+        const before = renderer.getRenderTarget();
+        renderer.setRenderTarget(target);
+        act();
+        renderer.setRenderTarget(before);
+    };
+    onTarget(() => renderer.compile(plane, camera));
+    const paint = () => {
+        onTarget(() => renderer.render(plane, camera));
+        plane.geometry.dispose();
+        plane.material.dispose();
+    };
+    return { texture: target.texture, paint };
 }
 
 /** What the painting of all but the grass starts with. */
@@ -568,11 +578,15 @@ function grassMaterial(weather) {
  * The rock and the remains are drawn with flat faces, so their models need no normals.
  */
 export function valleyMaterials(renderer, weather) {
-    const textures = { detailMap: { value: drawTexture(renderer, DETAIL_SHADER, DETAIL_SIZE) }, crustMap: { value: drawTexture(renderer, CRUST_SHADER, CRUST_SIZE) } };
-    return {
+    const detail = paintedTexture(renderer, DETAIL_SHADER, DETAIL_SIZE);
+    const crust = paintedTexture(renderer, CRUST_SHADER, CRUST_SIZE);
+    const textures = { detailMap: { value: detail.texture }, crustMap: { value: crust.texture } };
+    const materials = {
         grass: grassMaterial(weather),
         ground: paintedMaterial(textures, weather, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burnt: "uv.x" }),
         cliffs: paintedMaterial(textures, weather, { paint: PAINT_ROCK, shine: SHINE_ROCK, burnt: "mapAt( land, position.xz ).a", isCoarse: true }, { flatShading: true }),
         remains: paintedMaterial(textures, weather, { paint: PAINT_REMAINS, shine: SHINE_REMAINS, sways: true }, { flatShading: true }),
     };
+    const paint = () => [detail, crust].forEach((texture) => texture.paint());
+    return { materials, paint };
 }

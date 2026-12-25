@@ -16,6 +16,9 @@ export function frameDivisor(interval) {
     return Math.max(1, Math.floor(1000 / interval / 60 + 0.05));
 }
 
+/** Resolves when the page has nothing else to do, or soon anyway. */
+export const idle = () => new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 200 }) : setTimeout(resolve, 50)));
+
 export class Pacer {
     constructor() {
         this.gaps = new Float64Array(BATCH);

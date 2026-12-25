@@ -16,7 +16,7 @@
 import * as THREE from "three";
 import { acceleratedRaycast } from "three-mesh-bvh";
 import { Resolution } from "./board/resolution.js";
-import { Pacer, figureStep } from "./board/pacing.js";
+import { Pacer, figureStep, idle } from "./board/pacing.js";
 import { Bases } from "./board/bases.js";
 import { hexCentre } from "./board/geometry.js";
 import { loadModels, DWARF_HEIGHT } from "./board/models.js";
@@ -168,17 +168,19 @@ class Board {
         this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
         this.raycaster = new THREE.Raycaster();
         this.obstacles = [];
+        this.addPostprocessing();
         markStart("renderer");
         this.addControls();
         this.addLights();
         this.addWind();
         this.addSky();
         markStart("light and sky");
+        // what the first frame shows asks for its shaders as soon as it stands: the graphics card makes them meanwhile.
+        // Until paintValley() nothing may ask the card a question, whose answer would wait for all of them
         this.addValley(m);
         this.addBoardHexes();
-        this.addPostprocessing();
-        this.requestEffectShaders();
         this.requestShaders();
+        this.requestEffectShaders();
         markStart("valley and hexes");
         this.bases = new Bases();
         this.addDragon(m);
@@ -187,7 +189,6 @@ class Board {
         this.dragon.figure.add(this.dragon.ring);
         this.addDwarves(m);
         this.scene.add(this.bases);
-        this.requestShaders();
         markStart("figures");
         this.addWeather();
         this.fire = new FireJet();
@@ -195,10 +196,11 @@ class Board {
         this.bolts = [];
         this.addEffects();
         this.setTheme(true);
+        for (const part of [this.weather.dust, this.weather.embers]) this.requestShaders(part);
         markStart("weather and effects");
         this.addCardArt(m);
-        this.compiled = this.precompile();
-        markStart("shaders requested");
+        this.paintValley();
+        markStart("ground painted");
         // only the valley casts sun shadows, and it never moves: draw the shadow map once.
         // The figures stand on their own contact shadows instead.
         this.renderer.shadowMap.autoUpdate = false;
@@ -208,7 +210,10 @@ class Board {
         this.loop = this.loop.bind(this);
         this.setActive(true);
         // asked for after the loop's own, so it comes when that has drawn
-        requestAnimationFrame(() => markStart("first frame"));
+        const firstFrame = new Promise(requestAnimationFrame);
+        firstFrame.then(() => markStart("first frame"));
+        this.figureSteps = this.prepareFigures();
+        this.compiled = firstFrame.then(() => this.finishShaders());
     }
 
     /**
@@ -237,11 +242,7 @@ class Board {
         this.renderer.setAnimationLoop(this.loop);
     }
 
-    /**
-     * Asks the graphics card for the shaders of everything in the scene so far, hidden things included (a target
-     * ring, a see-through dwarf, the net, sparks and dust). It makes them while the page builds the rest of the
-     * board, so each part of the scene asks as soon as it stands.
-     */
+    /** Asks the graphics card for the shaders of `what`, a part of the scene, with all that is hidden in it. The page does not wait for them. */
     requestShaders(what = this.scene) {
         // the scene renders into the composer's buffer, which picks the shader variants
         const target = this.renderer.getRenderTarget();
@@ -251,28 +252,56 @@ class Board {
         return compiled;
     }
 
-    /** Asks for the last of the shaders and resolves once all are there. Otherwise each would stall the frame it first appears in. */
-    async precompile() {
+    /**
+     * What only a game shows is left out of the board's start, since the lobby comes first: the figures' own light, and the shaders of
+     * the figures and of everything that is hidden so far (a target ring, a see-through dwarf, the net, sparks). A
+     * generator, so that the page can go on between its steps (see finishShaders), or a game that opens first can take them all at once (see mark).
+     */
+    *prepareFigures() {
+        this.lightFigures();
+        yield;
+        this.requestShaders(this.dragon.figure);
+        yield;
+        this.requestShaders(this.crew);
+        yield;
+        this.requestShaders();
+    }
+
+    /** Has the rest of the shaders made while nobody waits for them. Otherwise each would stall the frame it first appears in. */
+    async finishShaders() {
+        await idle();
+        while (!this.figureSteps.next().done) await idle();
         // A shader's first use asks the GPU for its inputs and waits for the answer, behind
-        // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
-        const askForInputs = () => {
-            for (const program of this.renderer.info.programs) {
+        // everything it still has to do. Asked later, one by one, the wait delays no frame of play.
+        const askForInputs = async () => {
+            for (const program of [...this.renderer.info.programs]) {
                 program.getUniforms();
                 program.getAttributes();
+                await idle();
             }
         };
-        await this.requestShaders();
-        askForInputs();
+        await this.graphicsDone();
         this.isCompiled = true;
         markStart("shaders compiled");
+        await askForInputs();
         // late in a game the Warden may need another one, with holes in it
         const { crew } = this;
         const { material } = crew;
         crew.material = crew.materials.tattered;
-        const last = this.requestShaders(crew);
+        this.requestShaders(crew);
         crew.material = material;
-        await last;
-        askForInputs();
+        await this.graphicsDone();
+        await askForInputs();
+    }
+
+    /** Resolves once the graphics card has done all that was asked of it so far. */
+    async graphicsDone() {
+        const gl = this.renderer.getContext();
+        const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        // a lost context has no fences
+        while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((resolve) => setTimeout(resolve, 10));
+        gl.deleteSync(fence);
     }
 
     /** An invisible column that makes a figure easy to click. */
@@ -388,7 +417,11 @@ class Board {
         const hover = new Set([view.hover, ...(view.aimedHexes || [])].map(String));
         this.view = view;
         const D = this.dragon;
-        if (view.dragon) fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
+        if (view.dragon) {
+            // a game that opens right away does not wait for idle moments
+            while (!this.figureSteps.next().done);
+            fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
+        }
         setHidden(D.label, !view.dragon);
         D.ring.visible = !!view.dragonRing;
         D.ringFaint = view.dragonRing === "still";
