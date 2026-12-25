@@ -78,7 +78,7 @@ class Renderer {
     setAnimationLoop() {}
     async compileAsync() {}
     getContext() {
-        return { fenceSync: () => null, deleteSync() {} };
+        return { fenceSync: () => null, flush() {}, deleteSync() {} };
     }
 }
 

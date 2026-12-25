@@ -50,7 +50,7 @@ export function startBoard() {
         letter: DWARF_LETTER[i],
         colour: DWARF_COLOUR[i],
     }));
-    // a large screen gets sharper pictures for the lobby after a while
+    // some pictures get sharper after a while
     const onArt = refreshView;
     const onModel = (loaded, total) => showProgress(0.4 + 0.4 * (loaded / total), "Waking the dragon");
     // building the board blocks the page for a moment: show the step before it starts

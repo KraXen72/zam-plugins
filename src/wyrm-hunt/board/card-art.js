@@ -1,7 +1,8 @@
 // Board methods for the pictures on the cards and in the lobby (mixed into Board.prototype by board3d.js).
 // They come ready-made with the widget, as the flat board's: drawing them held up the start of a phone by
-// more than a second. flat/bake.mjs has them drawn here, from the game's own models. A large, fine screen
-// shows the lobby's two larger than they were made: it gets sharper ones, drawn once nothing else goes on.
+// more than a second. flat/bake.mjs has them drawn here, from the game's own models. Where one shows larger
+// than it was made, a sharper one is drawn: for the lobby on a large, fine screen, once nothing else goes on, and
+// for a card when it is opened.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -32,17 +33,20 @@ const CARD_WIDTH = 480;
 
 const SIDES = ["side0", "side1"];
 
-/**
- * How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times
- * its own that is: Infinity in an old browser that cannot read it. Null while no lobby shows.
- */
+/** How many pixels of the screen the lobby has for the width of a side's picture, which fills its place and is cut to that, and how many times its own that is. Null while no lobby shows. */
 async function sizeInLobby() {
     const picture = document.querySelector(".side-card img");
-    await picture?.decode().catch(() => {});
     if (!picture?.clientWidth) return null;
+    await picture.decode();
     const width = Math.ceil(Math.max(picture.clientWidth, picture.clientHeight / SIDE_SHAPE) * window.devicePixelRatio);
     return { width, times: width / picture.naturalWidth };
 }
+
+/** Whether this browser can read the picture at `url`: old ones know no AVIF. */
+const canRead = (url) => Object.assign(new Image(), { src: url }).decode().then(
+    () => true,
+    () => false,
+);
 
 /** The picture on `canvas` as a JPEG's data: URL. The browser packs it beside the page's work. */
 async function jpegOf(canvas) {
@@ -69,7 +73,7 @@ export const cardArtMethods = {
     addCardArt(m) {
         this.models = m;
         this.art = { ...CARD_PICTURES };
-        // whether this screen has the pictures it needs
+        // whether the lobby has the pictures it needs
         this.artDone = false;
         this.isDrawingArt = false;
     },
@@ -84,23 +88,50 @@ export const cardArtMethods = {
      * time. In a browser that cannot read those, it draws the cards' too, whatever goes on.
      */
     async sharpenLobby() {
-        if (this.artDone || this.isDrawingArt) return;
+        if (this.artDone) return;
+        await this.whileDrawing(async () => {
+            await this.compiled;
+            await idle();
+            if (!(await canRead(CARD_PICTURES.side0))) {
+                // the cards have their icons until then
+                this.showArt({});
+                this.artDone = await this.redraw(Object.keys(CARD_PICTURES), { side: WIDEST, card: CARD_WIDTH });
+                return;
+            }
+            const size = this.active ? null : await sizeInLobby();
+            if (!size) return;
+            this.artDone = size.times <= LOOKS_SOFT || (await this.redraw(SIDES, { side: Math.min(WIDEST, size.width) }, () => this.active));
+        });
+    },
+
+    /** Draws the picture of a card anew, for a place `width` pixels of the screen wide, if the one it has would look soft there. */
+    async sharpenCard(kind, width) {
+        if (!this.art[kind]) return;
+        const picture = Object.assign(new Image(), { src: this.art[kind] });
+        await this.whileDrawing(async () => {
+            await picture.decode();
+            if (width > picture.naturalWidth * LOOKS_SOFT) await this.redraw([kind], { card: Math.min(WIDEST, width) });
+        });
+    },
+
+    /** Runs `draw` unless pictures are being drawn already: a renderer is a lot for a phone, so there is one at a time. */
+    async whileDrawing(draw) {
+        if (this.isDrawingArt) return;
         this.isDrawingArt = true;
-        await this.compiled;
-        await idle();
-        const size = this.active ? null : await sizeInLobby();
-        if (size?.times > LOOKS_SOFT) {
-            const isUnread = size.times === Infinity;
-            // the cards have their icons until then
-            if (isUnread) this.showArt({});
-            const drawn = {};
-            const kinds = isUnread ? Object.keys(CARD_PICTURES) : SIDES;
-            for await (const [kind, url] of this.drawArt(kinds, { side: Math.min(WIDEST, size.width), card: CARD_WIDTH }, () => this.active && !isUnread)) drawn[kind] = url;
-            // all at once: the two sides stand beside each other
-            this.artDone = kinds.every((kind) => drawn[kind]);
-            if (this.artDone) this.showArt({ ...this.art, ...drawn });
-        } else this.artDone = !!size;
-        this.isDrawingArt = false;
+        try {
+            await draw();
+        } finally {
+            this.isDrawingArt = false;
+        }
+    },
+
+    /** Draws `kinds` (see drawArt) and shows them all at once, since the lobby's two stand side by side. Returns whether it came to that. */
+    async redraw(kinds, widths, isStopped) {
+        const drawn = {};
+        for await (const [kind, url] of this.drawArt(kinds, widths, isStopped)) drawn[kind] = url;
+        if (!kinds.every((kind) => drawn[kind])) return false;
+        this.showArt({ ...this.art, ...drawn });
+        return true;
     },
 
     showArt(art) {

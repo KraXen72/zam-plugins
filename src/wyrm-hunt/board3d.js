@@ -102,7 +102,7 @@ function usablePowerPreference(allowEmulated) {
  * @param {HTMLElement} stage element to fill; the board adds a canvas and a label layer to it
  * @param {object} options
  * @param {{name: string, letter: string, colour: string}[]} options.dwarves
- * @param {() => void} [options.onArt] called when the lobby's pictures are there in a sharper version (see board/card-art.js)
+ * @param {() => void} [options.onArt] called when some of the pictures have changed, to sharper ones (see board/card-art.js)
  * @param {(name: string, volume: number) => void} [options.onCue] called when a sound should play: a blow landing, a roar, a stomp
  * @param {() => void} [options.onResult] called when the last scene of a game is over, or the board shows a game that is over already
  * @param {(panned: boolean) => void} [options.onPan] called when the player slides the view off the board's centre, and when it is back
@@ -214,6 +214,14 @@ class Board {
         firstFrame.then(() => markStart("first frame"));
         this.figureSteps = this.prepareFigures();
         this.compiled = firstFrame.then(() => this.finishShaders());
+        this.sharpenLobby();
+        // what the graphics card had drawn for itself is gone with a context that was lost
+        this.canvas.addEventListener("webglcontextrestored", () => {
+            this.paintValley();
+            this.lightFigures();
+            this.renderer.shadowMap.needsUpdate = true;
+            this.cameraChanged = true;
+        });
     }
 
     /**
@@ -272,25 +280,23 @@ class Board {
         await idle();
         while (!this.figureSteps.next().done) await idle();
         // A shader's first use asks the GPU for its inputs and waits for the answer, behind
-        // everything it still has to do. Asked later, one by one, the wait delays no frame of play.
+        // everything it still has to do. Asked now, one by one while it has nothing to do, that delays no frame of play.
         const askForInputs = async () => {
             for (const program of [...this.renderer.info.programs]) {
+                await this.graphicsDone();
                 program.getUniforms();
                 program.getAttributes();
-                await idle();
             }
         };
-        await this.graphicsDone();
+        await askForInputs();
         this.isCompiled = true;
         markStart("shaders compiled");
-        await askForInputs();
         // late in a game the Warden may need another one, with holes in it
         const { crew } = this;
         const { material } = crew;
         crew.material = crew.materials.tattered;
         this.requestShaders(crew);
         crew.material = material;
-        await this.graphicsDone();
         await askForInputs();
     }
 
@@ -298,8 +304,10 @@ class Board {
     async graphicsDone() {
         const gl = this.renderer.getContext();
         const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
         // It only looks: with no time to wait the page is not held up. Firefox never answers getSyncParameter() here. A lost context has no fences
-        while (fence && gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0) === gl.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve, 10));
+        do await new Promise((resolve) => setTimeout(resolve, 5));
+        while (fence && gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0) === gl.TIMEOUT_EXPIRED);
         gl.deleteSync(fence);
     }
 
