@@ -1,6 +1,8 @@
-// Where the cards of the hand sit. On a wide screen they lie on a shallow arc; on a phone, a
+// Where the cards of the hand sit. They lie on a shallow arc; on a tall screen, a
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
+import { CARD_HEIGHT } from "../board/areas.js";
+import { areasNow } from "../board/areas-page.js";
 import { meaningOf } from "../ui/drag.js";
 import { opened } from "../ui/open-game.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
@@ -9,8 +11,9 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full
 // view, and `home` is where it was before a dragged card turned to the middle.
 export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
-const CARD_HEIGHT = 1.4; // of its width, as in style.css
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
+const MARKED_LIFT = 0.03; // card widths a card rises that is marked to be thrown away or to block: more would cover a hex or the deck
+const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
 /** Whether the player has chosen a card: to play it, throw it away or block with it. */
@@ -18,23 +21,21 @@ const isTaken = (card) => ["sel", "discard", "spend"].some((name) => card.classL
 
 const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
-// The sizes the layout works from. Reading one makes the browser lay out the page first,
-// which on every hover or swipe step costs whole frames, so they are read only when the cards
-// change or the window resizes (see measureHand). `deck` is the place of a card that lies on the
-// deck, and `middle` and `bottom` say where on the screen the hand stands when it is not lowered.
-const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, phone: false, deck: null };
+// The sizes the layout works from, read again only when the cards change or the window resizes (see
+// measureHand). `deck` is the place of a card that lies on the deck, and `middle` and `bottom` say where on
+// the screen the hand stands when it is not lowered.
+const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
 
 /** Reads the sizes again. */
-function measureHand(hand) {
-    const card = hand.querySelector(":scope > .card");
-    size.card = card ? card.offsetWidth : 0;
-    size.hand = hand.clientWidth;
-    const box = hand.getBoundingClientRect();
-    size.middle = box.left + box.width / 2;
-    size.bottom = box.bottom - sunk;
+function measureHand() {
     size.screen = window.innerHeight;
-    size.phone = window.matchMedia("(max-width: 640px)").matches;
+    const { shape, cardWidth, areas } = areasNow(window.innerWidth, size.screen);
+    size.card = cardWidth;
+    size.hand = areas.hand.right - areas.hand.left;
+    size.middle = (areas.hand.left + areas.hand.right) / 2;
+    size.bottom = areas.hand.bottom;
+    size.isTall = shape === "tall";
     size.deck = deckPlace();
 }
 
@@ -61,7 +62,7 @@ export function cardTop(card) {
 }
 
 /**
- * While the player aims at the board, style.css lowers the hand's box at once. The cards stay
+ * While the player aims at the board, style/cards.css lowers the hand's box at once. The cards stay
  * where they are and then follow it on their springs, like any other move.
  */
 function followSink(hand) {
@@ -74,7 +75,7 @@ function followSink(hand) {
 /** Lays the hand out again after the window changed. */
 export function resizeHand(hand) {
     followSink(hand);
-    measureHand(hand);
+    measureHand();
     layoutHand(hand, opened().handHover);
 }
 
@@ -97,7 +98,7 @@ export function dealHand(hand, leaving, wayOut) {
     gone.forEach((card, i) => sendOff(card, leaving, wayOut(Number(card.dataset.id)), i));
     followSink(hand);
     if (came.length) {
-        measureHand(hand);
+        measureHand();
         came.forEach((card, i) => {
             // a move taken back: the card turns round on its way out
             const old = leaving.querySelector(`[data-gone="${card.dataset.id}"]`);
@@ -143,9 +144,9 @@ export function clearHand(leaving) {
     Object.assign(wheel, { offset: 0, centred: -1, home: null });
 }
 
-/** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
+/** Whether the hand should be a wheel: on a tall screen, when the cards do not fit side by side. */
 function wheelMode(n) {
-    return size.phone && n * size.card * WHEEL_STEP > size.hand;
+    return size.isTall && n * size.card * WHEEL_STEP > size.hand;
 }
 
 /** Whether a sideways swipe turns the hand. */
@@ -158,6 +159,12 @@ export function releaseWheel() {
     followFinger(false);
 }
 
+/**
+ * How far a picked card rises, in card widths: by `lift` at its size `scale`, but with its options above it, it sinks
+ * until they end where the hand does, off the board.
+ */
+const pickedLift = (card, lift, scale) => (card.querySelector(":scope > .choices") ? CARD_HEIGHT - (CARD_HEIGHT + OPTIONS) * scale : lift);
+
 /** Lays the cards out on a shallow arc. The hovered card rises outward and nudges its neighbours aside. */
 export function layoutHand(hand, hoverId) {
     opened().handHover = hoverId;
@@ -165,9 +172,11 @@ export function layoutHand(hand, hoverId) {
     const n = cards.length;
     if (!n) return;
     const w = size.card;
+    const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : w;
+    // on small cards the texts then do without their seals (style/cards.css)
+    hand.classList.toggle("crowded", !wheelMode(n) && step < w * 0.8);
     if (wheelMode(n)) return layoutWheel(cards, w, size.hand);
     wheel.offset = 0;
-    const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : 0;
     const radius = w * 30; // a shallow arc keeps the outer cards on screen
     const isUp = (c) => Number(c.dataset.id) === hoverId || c.classList.contains("sel");
     // how far the others move away from a card, in card widths
@@ -180,15 +189,15 @@ export function layoutHand(hand, hoverId) {
             if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
         let lift = raised ? w * 0.22 : 0;
-        if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
-        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * 0.14);
+        if (c.classList.contains("sel")) lift = w * pickedLift(c, 0.26, RAISED_SIZE);
+        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * MARKED_LIFT);
         c.classList.toggle("raised", raised);
         moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
 }
 
-/** How high above the table a card with this lift is, from 0 to 1. */
-const heightOf = (lift, w) => Math.min(1, lift / (w * 0.2));
+/** How high above the table a card with this lift is, from 0 to 1: one that sinks below its options is picked up all the same. */
+const heightOf = (lift, w) => Math.min(1, Math.abs(lift) / (w * 0.2));
 
 /** A card's place at distance x along the arc, lifted outward by `lift`. */
 function arcPlace(x, lift, radius, size, height) {
@@ -227,8 +236,8 @@ function layoutWheel(cards, w, handWidth) {
         const x = (i - centre) * step;
         const angle = x / radius;
         let lift = 0;
-        if (c.classList.contains("sel")) lift = w * 0.2;
-        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = w * 0.12;
+        if (c.classList.contains("sel")) lift = w * pickedLift(c, 0.2, 1);
+        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = w * MARKED_LIFT;
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
         const across = radius * Math.sin(angle);
