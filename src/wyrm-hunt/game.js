@@ -114,12 +114,12 @@ const stage = document.getElementById("stage");
 keepAreas(document.getElementById("app"));
 stage.addEventListener("pointermove", (e) => {
     const g = curGame();
-    const h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
+    let h = g && g.state && ON_BOARD.has(turnState()) ? worldHex(e.clientX, e.clientY) : null;
+    // during an attack the board takes taps only on whoever is hit
+    if (h && turnState() === "blocking" && !pickableHexes().has(hk(h[0], h[1]))) h = null;
     hoverHex(h);
-    // during an attack most of the board takes no tap
-    const isIdle = !h || (turnState() === "blocking" && !pickableHexes().has(hk(h[0], h[1])));
     // a style write, even of the same value, can restyle the page; this runs on every pointer move
-    const cursor = isIdle ? "default" : "pointer";
+    const cursor = h ? "pointer" : "default";
     if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
 });
 stage.addEventListener("pointerleave", () => {

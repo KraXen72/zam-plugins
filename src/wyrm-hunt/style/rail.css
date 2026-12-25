@@ -1012,8 +1012,8 @@
         width: fit-content;
         max-width: 100%;
         margin: 0 auto;
-        /* a finger's height around one line */
-        padding: 11px 0;
+        /* a finger's height around one line, which stands clear of the words below it */
+        padding: 3px 0 19px;
     }
     .rail:is(.asks, :has(.lesson)) ~ .log {
         visibility: hidden;

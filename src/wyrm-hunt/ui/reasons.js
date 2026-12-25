@@ -115,7 +115,7 @@ export function tapRefusal(state, ctx, q, r) {
         case "placing":
             return because("Too close", "Your dwarves start at least two hexes away from the dragon.");
         case "placed":
-            return because("All placed", "All your dwarves are placed. Tap one to pick him up again, or confirm the placement.");
+            return because("All placed", "All your dwarves are placed. Confirm, or tap one to pick him up.");
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);

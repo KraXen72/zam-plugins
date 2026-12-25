@@ -26,7 +26,7 @@ const PARTS = [
     [".turn-band", "turn band"],
 ];
 /** Boxes that only hold others, as long as they have no background. */
-const BOXES = "#app, .game, .rail, .words, .ledgers, .hand, .pile, .leaving, .hits, .buttons, .choices, .ending, .topbar, .tools, .tool-list, .players";
+const BOXES = "#app, .game, .rail, .words, .ledgers, .hand, .pile, .leaving, .hits, .buttons, .choices, .ending, .topbar, .tools, .tool-list, .players, .log";
 
 /** Below this opacity a part does not hide what is under it, and can't be read. */
 const FAINT = 0.15;
