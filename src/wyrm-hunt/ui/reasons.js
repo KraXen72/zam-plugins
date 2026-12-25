@@ -178,7 +178,8 @@ function figureAnswer({ st, slot }, i) {
     }
     const held = kinds.filter((k) => st.hands[slot].some((id) => CARDS[id].opts.some((o) => o.k === k)));
     if (!held.length) return isOwn ? because("No card for it", `You hold no card that ${who} can use now.`) : because("No attack card", `You hold no card to attack ${who} with.`);
-    return because(isOwn ? "No card for it" : "Out of reach", [...new Set(held.map((k) => figureReason(st, slot, i, k)))].join(" "));
+    const tag = i === -1 && held.length === 1 ? optionReason(st, held[0]).tag : isOwn ? "No card for it" : "Out of reach";
+    return because(tag, [...new Set(held.map((k) => figureReason(st, slot, i, k)))].join(" "));
 }
 
 /**

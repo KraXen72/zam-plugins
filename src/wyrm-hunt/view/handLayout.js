@@ -13,13 +13,14 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 // is where it was before a dragged card turned to the middle. `asked` are the raised cards it has turned to.
 export const wheel = { offset: 0, from: null, centred: -1, home: null, asked: "" };
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
-const MARKED_LIFT = 0.03; // card widths a card rises that is marked to be thrown away or to block: more would cover a hex or the deck
-const ASKED_LIFT = 0.08; // and one that has a use for the figure the player has just tapped
+const MARKED_LIFT = 0.03; // card widths a card rises that is marked: to be thrown away, to block, or as one with a use for the figure just tapped. More would cover a hex or the deck
+const UNASKED_SINK = 0.08; // so the others sink below the ones with a use for that figure
 const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
+const isMarked = (card, ...names) => names.some((name) => card.classList.contains(name));
 /** Whether the player has chosen a card: to play it, throw it away or block with it. */
-const isTaken = (card) => ["sel", "discard", "spend"].some((name) => card.classList.contains(name));
+const isTaken = (card) => isMarked(card, "sel", "discard", "spend");
 
 const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
@@ -185,20 +186,20 @@ export function layoutHand(hand, hoverId) {
         cards.forEach((other, j) => {
             if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
-        let lift = raised ? w * 0.22 : 0;
-        if (c.classList.contains("sel")) lift = w * pickedLift(c, 0.26, RAISED_SIZE);
-        // a picked card can lie lower than the others, below its options
-        if (markedLift(c)) lift = Math.max(lift, w * markedLift(c));
+        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.26, RAISED_SIZE) : raised ? 0.22 : markedLift(c, cards));
         c.classList.toggle("raised", raised);
-        moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
+        moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(c, lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
 }
 
-/** How far a card rises for what it is marked with, in card widths. */
-const markedLift = (card) => (card.classList.contains("asked") ? ASKED_LIFT : card.classList.contains("discard") || card.classList.contains("spend") ? MARKED_LIFT : 0);
+/** How far one of the `cards` rises for what it is marked with, or sinks when others are, in card widths. */
+function markedLift(card, cards) {
+    if (isMarked(card, "asked", "discard", "spend")) return MARKED_LIFT;
+    return cards.some((c) => isMarked(c, "asked")) ? -UNASKED_SINK : 0;
+}
 
 /** How high above the table a card with this lift is, from 0 to 1: one that sinks below its options is picked up all the same. */
-const heightOf = (lift, w) => Math.min(1, Math.abs(lift) / (w * 0.2));
+const heightOf = (card, lift, w) => (lift < 0 && !isMarked(card, "sel") ? 0 : Math.min(1, Math.abs(lift) / (w * 0.2)));
 
 /** A card's place at distance x along the arc, lifted outward by `lift`. */
 function arcPlace(x, lift, radius, size, height) {
@@ -237,11 +238,11 @@ function layoutWheel(cards, w, handWidth) {
     cards.forEach((c, i) => {
         const x = (i - centre) * step;
         const angle = x / radius;
-        const lift = w * (markedLift(c) || (c.classList.contains("sel") ? pickedLift(c, 0.2, 1) : 0));
+        const lift = w * (isMarked(c, "sel") ? pickedLift(c, 0.2, 1) : markedLift(c, cards));
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
         const across = radius * Math.sin(angle);
-        const place = { x: across, y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(lift, w), flip: 0, show: showAt(across) };
+        const place = { x: across, y: radius * (1 - Math.cos(angle)) - lift, turn: angle, size: 1, height: heightOf(c, lift, w), flip: 0, show: showAt(across) };
         moveCard(c, place, { order: 20 - Math.round(Math.abs(x) / w), isRaised: isPicked, isPicked, isTaken: isTaken(c), showAt });
     });
 }
