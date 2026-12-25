@@ -2,9 +2,10 @@
 // screen has two to three device pixels per CSS pixel: the board goes down from what the
 // screen has (up to 2 device pixels per CSS pixel) while frames miss the screen's refreshes.
 //
-// It starts where it held the last time. A phone that has no last time starts lower than its screen (see
-// firstRatio): most cannot hold it, and would show that in the first turns of the camera. From such a start
-// it soon rises, until a step was too much.
+// It starts where it held the last time, or a step above that if no step was too much then: otherwise short
+// games would never get past one that something else had slowed down. A phone that has no last time starts lower than its
+// screen (see firstRatio): most cannot hold it, and would show that in the first turns of the camera. From
+// such a start it soon rises, until a step was too much.
 //
 // A 120 Hz screen leaves a frame 8.3 ms, a 60 Hz one 16.7 ms. Which of them this is cannot be told from
 // slow frames: a phone that needs 14 ms for each shows it at every second refresh, just as a 60 Hz screen would.
@@ -65,9 +66,11 @@ const SETTLES = 4;
 const PAUSE_MS = 120;
 
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
+/** `ratio` to the next twentieth. */
+const rounded = (ratio) => Math.round(ratio * 20) / 20;
 
-/** The resolution to start at: what `held` the last time on this device (0: nobody knows), or else what most phones hold, or the screen's own. */
-export const firstRatio = (held, isPhone) => held || (isPhone ? PHONE : Infinity);
+/** The resolution to start at: what the last time on this device left as `next` (see Resolution; 0: nobody knows), or else what most phones hold, or the screen's own. */
+export const firstRatio = (next, isPhone) => next || (isPhone ? PHONE : Infinity);
 
 export class Resolution {
     /** It starts at `first` (see firstRatio), without it as sharp as the screen. */
@@ -75,8 +78,11 @@ export class Resolution {
         this.max = Math.min(devicePixelRatio || 1, 2);
         this.min = Math.min(1, this.max);
         this.ratio = Math.max(this.min, Math.min(this.max, first));
-        /** The last resolution that kept up with the screen while the player moved the camera, 0 until there is one. */
-        this.held = 0;
+        /**
+         * Where to start the next time on this device: Infinity is as sharp as whatever screen that is, 0 says that this
+         * time was no guide. Null until something has shown.
+         */
+        this.next = null;
         /** Whether the board draws at half the screen's pace or less, so that a change is worth holding up a turn of the camera. */
         this.isUrgent = false;
         // the screen's refresh interval in ms while the player moves the camera, 0 until it is known
@@ -185,7 +191,8 @@ export class Resolution {
         this.trial = null;
         // as long as the screen's pace is not known, nothing says that more would fit
         if (!this.interval) return null;
-        this.held = this.ratio;
+        if (this.ratio === this.max) this.next = Infinity;
+        else this.next = this.patience === EAGER ? rounded(this.ratio * RISE) : this.ratio;
         this.smooth = missed <= SMOOTH_FRAMES ? this.smooth + 1 : Math.max(0, this.smooth - 2);
         if (this.smooth < this.patience || this.ratio >= this.max) return null;
         const from = this.ratio;
@@ -199,7 +206,7 @@ export class Resolution {
         const { trial, ratio } = this;
         this.patience = Math.max(PATIENCE, this.patience);
         const hasHelped = !trial || delay < trial.delay * HELPED;
-        if (hasHelped) {
+        if (hasHelped && (trial || ratio > this.min)) {
             const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));
             if (next) this.trial = { from: ratio, delay };
             return next;
@@ -211,6 +218,11 @@ export class Resolution {
             this.trial = trial;
             return next;
         }
+        // it has started here and nothing has held: the next time shows whether a low resolution helps at all
+        if (!trial) {
+            this.next ??= 0;
+            return null;
+        }
         // it is something else: as sharp as before, and no further try soon
         this.givenUp = this.givesUpFor;
         this.givesUpFor *= 2;
@@ -218,7 +230,7 @@ export class Resolution {
     }
 
     change(ratio) {
-        const next = Math.round(Math.max(this.min, Math.min(this.max, ratio)) * 20) / 20;
+        const next = rounded(Math.max(this.min, Math.min(this.max, ratio)));
         this.trial = null;
         this.slow = this.smooth = 0;
         this.moved = [];

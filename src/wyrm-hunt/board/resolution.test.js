@@ -68,7 +68,7 @@ describe("the board's resolution", () => {
     });
 
     it("starts where it held the last time, or a phone lower than its screen", () => {
-        const first = (held, isPhone) => new Resolution(2.34, firstRatio(held, isPhone)).ratio;
+        const first = (next, isPhone) => new Resolution(2.34, firstRatio(next, isPhone)).ratio;
 
         expect(first(1.15, true)).toBe(1.15);
         expect(first(0, true)).toBe(1.3);
@@ -81,7 +81,7 @@ describe("the board's resolution", () => {
 
     it("misses hardly a frame of a slow phone from its first turn on, whether or not it knows what held", () => {
         for (const cost of [EVEN, LATE]) {
-            const known = new Screen({ hz: 120, rested: 60, cost }).play(20).res.held;
+            const known = new Screen({ hz: 120, rested: 60, cost }).play(20).res.next;
             for (const first of [known, firstRatio(0, true)]) {
                 const phone = new Screen({ hz: 120, rested: 60, cost, first }).play(10);
                 expect(phone.share).toBeGreaterThan(0.93);
@@ -97,7 +97,35 @@ describe("the board's resolution", () => {
         phone.play(60, false);
         expect(phone.changes).toEqual([]);
         phone.play(20);
-        expect([phone.ratio, phone.share, phone.res.held]).toEqual([2, 1, 2]);
+        expect([phone.ratio, phone.share, phone.res.next]).toEqual([2, 1, Infinity]);
+    });
+
+    it("gets sharp again over a few short games after one that something else had slowed down", () => {
+        // two seconds of turning in each
+        const play = (screen, next, isPhone) => new Screen({ rested: 60, ...screen, first: firstRatio(next, isPhone) }).play(2).res;
+        for (const [screen, isPhone] of [[{ hz: 120, cost: () => 2 }, true], [{ hz: 165, cost: () => 2 }, false], [{ hz: 60, cost: () => 5 }, true]]) {
+            let next = 1;
+            for (let game = 0; game < 6; game++) next = play(screen, next, isPhone).next;
+            expect(next).toBe(Infinity);
+        }
+    });
+
+    it("keeps to what a slow phone holds over many short games", () => {
+        let next = 0;
+        for (let game = 0; game < 12; game++) {
+            const phone = new Screen({ hz: 120, rested: 60, cost: EVEN, first: firstRatio(next, true) }).play(5);
+            ({ next } = phone.res);
+            expect(phone.changes.length).toBeLessThanOrEqual(3);
+            expect(phone.share).toBeGreaterThan(0.9);
+        }
+        expect(next).toBeLessThan(1.5);
+    });
+
+    it("does not hand on a low resolution that has not helped", () => {
+        // every fifth frame waits for the page's own work
+        const page = { hz: 120, cost: () => 5, hitch: (n) => (n % 5 ? 0 : 14) };
+        expect(new Screen({ ...page, first: 1 }).play(10).res.next).toBe(0);
+        expect(new Screen({ ...page, first: firstRatio(0, false) }).play(20).ratio).toBe(2);
     });
 
     it("finds what holds 120 Hz on a slow phone within three seconds and three changes", () => {

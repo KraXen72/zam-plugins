@@ -74,8 +74,8 @@ const DWARF_TAG_HEIGHT = DWARF_HEIGHT + 0.25;
 /** The way over the ground that goes right on the screen. */
 const TO_THE_RIGHT = { x: 1, z: 0 };
 
-/** Where the resolution that held on this device is kept. In the Zam app a widget can keep nothing, and starts anew each time. */
-const HELD_KEY = "wyrmhunt.sharpness";
+/** Where the resolution to start at the next time is kept. In the Zam app a widget can keep nothing, and starts anew each time. */
+const SHARPNESS_KEY = "wyrmhunt.sharpness";
 
 /** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
@@ -154,8 +154,8 @@ class Board {
         // asking each shader whether it has errors makes the page wait for the graphics card
         this.renderer.debug.checkShaderErrors = !!options.allowEmulated;
         const isPhone = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
-        this.heldRatio = Number(storeGet(HELD_KEY)) || 0;
-        this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.heldRatio, isPhone));
+        this.nextStart = Number(storeGet(SHARPNESS_KEY)) || 0;
+        this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.nextStart, isPhone));
         this.renderer.setPixelRatio(this.resolution.ratio);
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
@@ -340,10 +340,10 @@ class Board {
     adjustResolution(ms, isMoved, isCapped) {
         // frames are judged at the resolution they were drawn at
         if (!this.nextRatio) this.nextRatio = this.resolution.sample(ms, isMoved, isCapped);
-        const { held } = this.resolution;
-        if (held && held !== this.heldRatio) {
-            this.heldRatio = held;
-            storeSet(HELD_KEY, String(held));
+        const { next } = this.resolution;
+        if (next !== null && next !== this.nextStart) {
+            this.nextStart = next;
+            storeSet(SHARPNESS_KEY, String(next));
         }
         // a change remakes the post-processing buffers, which holds up a frame: unless the board is far too
         // slow it waits until the player stops turning or zooming the camera
