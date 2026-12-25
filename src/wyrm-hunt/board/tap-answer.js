@@ -31,18 +31,18 @@ export function redness(t, isCalm) {
 
 /* ---- where the tag stands ------------------------------------------------------------------------ */
 
-/** The places for the tag, the best first: over the hex or under it, and how far aside, as a share of its width. */
-const SPOTS = [false, true].flatMap((isUnder) => [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7].map((aside) => ({ isUnder, aside })));
+/** How far aside the tag may stand over its hex, as a share of its width, the best first. */
+const ASIDES = [0, 0.25, -0.25, 0.5, -0.5, 0.7, -0.7];
 
 /**
- * The box of a tag of `width` px in a spot, in px of the screen. `anchor` is the hex: its middle is at (`x`, `foot`), the
+ * The box of a tag of `width` px, so far `aside`, in px of the screen. `anchor` is the hex: its middle is at (`x`, `foot`), the
  * tag over it `rise` further up, and the tag of the figure on it `tagRise` (0 for an empty hex).
  */
-export function boxIn({ isUnder, aside }, width, { x, foot, rise, tagRise }, { board }) {
+export function boxAt(aside, width, { x, foot, rise, tagRise }, { board }) {
     const left = Math.max(board.left, Math.min(board.right - width, x - width / 2 + aside * width));
     // on a figure's own tag, or on the largest screens under that of the dragon
     const onTag = tagRise + OWN_TAG <= FARTHEST ? tagRise + OWN_TAG : tagRise - HEIGHT;
-    const bottom = isUnder ? foot + Math.min(FARTHEST, rise) + HEIGHT : Math.max(board.top + HEIGHT, foot - Math.min(FARTHEST, tagRise ? onTag : rise));
+    const bottom = Math.max(board.top + HEIGHT, foot - Math.min(FARTHEST, tagRise ? onTag : rise));
     return { left, top: bottom - HEIGHT, right: left + width, bottom };
 }
 /** How many times worse it is to hide a pixel of a figure's own tag, with his health, than one of the hex that the answer is about. */
@@ -50,17 +50,17 @@ const TAG_COUNTS = 4;
 /** How many px two boxes share. */
 const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 
-/** The spot in which a tag covers least of the hex it is about and of the boxes `labels`, the figures' own tags, and slides under no part of the interface. */
-export function spotFor(width, anchor, areas, labels) {
+/** How far aside a tag covers least of the hex it is about and of the boxes `labels`, the figures' own tags, and slides under no part of the interface. */
+export function asideFor(width, anchor, areas, labels) {
     const { x, foot, rise } = anchor;
     const hex = { left: x - rise, top: foot - rise, right: x + rise, bottom: foot + rise };
-    const isInTheWay = (box) => box.bottom > areas.board.bottom || [areas.actions, areas.handCount, areas.deck].some((corner) => overlap(box, corner));
-    let best = SPOTS[0];
+    const isHidden = (box) => [areas.actions, areas.handCount, areas.deck].some((corner) => overlap(box, corner));
+    let best = 0;
     let least = Infinity;
-    for (const spot of SPOTS) {
-        const box = boxIn(spot, width, anchor, areas);
-        const covered = isInTheWay(box) ? Infinity : labels.reduce((sum, label) => sum + TAG_COUNTS * overlap(box, label), overlap(box, hex));
-        if (covered < least) [best, least] = [spot, covered];
+    for (const aside of ASIDES) {
+        const box = boxAt(aside, width, anchor, areas);
+        const covered = isHidden(box) ? Infinity : labels.reduce((sum, label) => sum + TAG_COUNTS * overlap(box, label), overlap(box, hex));
+        if (covered < least) [best, least] = [aside, covered];
     }
     return best;
 }
@@ -79,8 +79,8 @@ export class TapAnswer {
         this.tagHeight = 0;
         this.t = 0;
         this.width = 0;
-        /** Where the tag stands (see spotFor), which it keeps while the camera turns. */
-        this.spot = null;
+        /** How far aside the tag stands (see asideFor), which it keeps while the camera turns. */
+        this.aside = null;
     }
 
     /**
@@ -105,7 +105,7 @@ export class TapAnswer {
         }
         el.append(tag);
         this.parent.append(el);
-        Object.assign(this, { el, hex, at, isWrong, tagHeight, t: 0, width: el.offsetWidth, spot: null });
+        Object.assign(this, { el, hex, at, isWrong, tagHeight, t: 0, width: el.offsetWidth, aside: null });
     }
 
     clear() {
@@ -124,10 +124,10 @@ export class TapAnswer {
         return this.el && this.isWrong ? redness(this.t, lessMotion()) : 0;
     }
 
-    /** Holds the tag at its hex, `anchor` (see boxIn), clear of what stands around: the areas of the screen (areas.js) and the figures' own tags. */
+    /** Holds the tag at its hex, `anchor` (see boxAt), clear of what stands around: the areas of the screen (areas.js) and the figures' own tags. */
     place(anchor, areas) {
-        this.spot ??= spotFor(this.width, anchor, areas, [...this.parent.querySelectorAll(".board3d-label:not([hidden])")].map((label) => label.getBoundingClientRect()));
-        const { left, bottom } = boxIn(this.spot, this.width, anchor, areas);
+        this.aside ??= asideFor(this.width, anchor, areas, [...this.parent.querySelectorAll(".board3d-label:not([hidden])")].map((label) => label.getBoundingClientRect()));
+        const { left, bottom } = boxAt(this.aside, this.width, anchor, areas);
         const transform = `translate(${left.toFixed(1)}px, ${bottom.toFixed(1)}px) translateY(-100%)`;
         if (this.el.placedAt === transform) return;
         this.el.placedAt = transform;
