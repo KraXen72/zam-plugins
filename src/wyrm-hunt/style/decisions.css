@@ -438,7 +438,9 @@ button.lrow.pick[aria-pressed="true"] {
         font: 700 13px/16px "Almendra", serif;
         letter-spacing: 0;
     }
+    /* only as wide as its word: a wider one, tilted, sticks out of the slip */
     .hit .stamp {
+        justify-self: start;
         min-height: 20px;
         border-width: 1.5px;
         background: none;
