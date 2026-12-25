@@ -125,8 +125,45 @@ describe("the board's resolution", () => {
         }
     });
 
+    it("does not take the dealing of the cards for a slow board, at whatever sharpness it opens", () => {
+        for (const first of [1.15, 1.3, 2]) {
+            // two seconds in which the page's own work holds up most frames, as on the CMF Phone 1
+            const phone = new Screen({ hz: 120, rested: 60, cost: () => 5, first, hitch: (n) => (n < 80 && n % 3 ? 30 : 0) });
+            phone.play(4, false);
+            expect(phone.missed).toBeGreaterThan(30);
+            expect([phone.changes, phone.res.next]).toEqual([[], null]);
+            // and it rises from there as soon as ever
+            phone.hitch = () => 0;
+            phone.play(7);
+            expect(phone.ratio).toBeGreaterThan(Math.min(1.9, first));
+        }
+    });
+
+    it("stays sharp when the page is busy for a moment between smooth turns, again and again", () => {
+        for (const hz of [60, 120, 165]) {
+            const screen = new Screen({ hz, rested: 60, cost: () => 3 });
+            for (let i = 0; i < 12; i++) {
+                screen.hitch = () => 0;
+                screen.play(3);
+                screen.hitch = (n) => (n % 3 ? 30 : 0);
+                screen.play(1.3, false);
+            }
+            expect([screen.changes, screen.res.next]).toEqual([[], Infinity]);
+        }
+    });
+
+    it("goes on down when the camera turns on a phone that was slow at rest already", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(8, 10), first: Infinity }).play(25, false);
+        const { ratio } = phone;
+        phone.play(20);
+
+        expect(ratio).toBeLessThan(1.6);
+        expect(phone.ratio).toBeLessThan(ratio);
+        expect(phone.res.next).toBeLessThan(1.4);
+    });
+
     it("hands nothing on from a game in which the camera has not moved, or it could never get sharp again", () => {
-        const screen = new Screen({ hz: 120, rested: 60, cost: () => 30 }).play(3, false);
+        const screen = new Screen({ hz: 120, rested: 60, cost: () => 30 }).play(8, false);
         expect(screen.ratio).toBeLessThan(2);
         screen.cost = () => 2;
         expect(screen.play(20, false).res.next).toBe(null);
