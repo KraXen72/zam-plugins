@@ -135,6 +135,7 @@ const machine = createMachine(
             keep("discarding"),
             sync,
             transition("card", "discarding", reduce(toggleDiscard)),
+            transition("cancel", "discarding", reduce((ctx) => ({ ...ctx, discard: [] }))),
             transition("discard", "sent", reduce((ctx) => ({ ...ctx, act: { t: "discard", cards: ctx.discard } }))),
         ),
         ready: state(keep("ready"), sync, ...picking),

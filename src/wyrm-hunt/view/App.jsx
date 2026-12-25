@@ -4,6 +4,7 @@ import { syncBoardKeys } from "../ui/board-view.js";
 import { cancelPick } from "../ui/choices.js";
 import { $ } from "../ui/dom.js";
 import { opened } from "../ui/open-game.js";
+import { draggedCard } from "../ui/press.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
@@ -60,7 +61,7 @@ function Game() {
                 // the board turns grey once the game is over, unless the player asked to look at it
                 ended: finished && opened().result !== "away",
                 canRematch: finished && slot !== -1 && !!g.players[0] && !!g.players[1],
-                isDragging: opened().dragged !== -1,
+                isDragging: draggedCard() !== -1,
             };
         },
         undefined,

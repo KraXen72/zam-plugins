@@ -8,6 +8,7 @@ import { picksOfDrop } from "./drag.js";
 import { flash } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
+import { draggedCard } from "./press.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
 import { ON_BOARD, PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
@@ -33,7 +34,7 @@ function explain(event) {
 export function press(type) {
     return pick({ type });
 }
-/** Puts back the picked card and its targets, or the picked blocks. */
+/** Puts back the picked card and its targets, or whatever else is picked: blocks, or cards to discard. */
 export function cancelPick() {
     if (turnSend("cancel")) refresh();
 }
@@ -54,23 +55,19 @@ export function cardClick(id) {
     // while answering an attack, a Guard or Shield blocks the next open hit
     if (pick({ type: "card", id }) && turnState() === "blocking") sound("lock", { v: 0.7 });
 }
-/** Picks card `id` up to drag it to its target. Returns whether it can be played; if not, the player is told why, as after a tap. */
+/** Picks card `id`, whose drag begins. Returns whether it can be played; if not, the player is told why, as after a tap. */
 export function takeCard(id) {
     if (!PICKING.has(turnState())) return false;
     // a card that is picked already starts over
     if (picks().card === id) turnSend("cancel");
-    // set first: the redraw after the pick shows where the card can go
-    opened().dragged = id;
-    if (!pick({ type: "card", id })) opened().dragged = -1;
-    return opened().dragged === id;
+    return pick({ type: "card", id }) && draggedCard() === id;
 }
 /**
- * Lets the dragged card go on board hex `hex` ([q, r]), or beside the board (null), where it is
+ * Lets the card that was dragged go on board hex `hex` ([q, r]), or beside the board (null), where it is
  * put back. The game asks for what the drop leaves open, as it does after taps.
  */
 export function dropCard(hex) {
     const events = picksOfDrop(turnState(), picks(), hex);
-    opened().dragged = -1;
     opened().hover = -1;
     if (!events) return cancelPick();
     // each pick redraws; a card that only waits for its option has to be redrawn too
@@ -83,7 +80,7 @@ export function setOpt(oi) {
 /** The options of the picked card the player still has to choose between, as indices into its options; empty when there is no choice to make. */
 export function cardOptions() {
     // a dragged card asks once it is let go
-    if (turnState() !== "option" || opened().dragged !== -1) return [];
+    if (turnState() !== "option" || draggedCard() !== -1) return [];
     return [...new Set(picks().all.map((o) => o.opt))];
 }
 /** A tap on hit i of the attack: blocks it, or answers the attack when it is blocked already. */

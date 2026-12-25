@@ -96,6 +96,10 @@ describe("random games", () => {
                         for (const id of st.hands[slot]) expect([where() + id, !whyNot({ type: "card", id })]).toEqual([where() + id, playOptions(st, slot, id).length > 0]);
                     }
 
+                    // whatever is picked can be put back
+                    const { card, blocks, discard } = picks();
+                    if ((card !== -1 || blocks.length || discard.length) && whyNot({ type: "cancel" })) expect.fail(where() + "Cancel is refused");
+
                     // one event at random: mostly one that is allowed, picks before buttons
                     const helpful = allowed.filter(({ type }) => type !== "cancel" && type !== "draw" && type !== "fury");
                     const event = random() % 4 && helpful.length ? oneOf(helpful) : oneOf(random() % 2 ? allowed : all);
@@ -107,7 +111,7 @@ describe("random games", () => {
                     if (isAllowed === (written() === before)) expect.fail(where() + JSON.stringify(event) + (isAllowed ? " does nothing" : " changes the picks"));
                     if (!isAllowed) expect(picks()).toBe(picked);
                     if (flawOfPicks()) expect.fail(where() + flawOfPicks() + " after " + JSON.stringify(event));
-                    if (event.type === "cancel" && isAllowed) expect(turnState()).toBe(state === "blocking" ? "blocking" : "ready");
+                    if (event.type === "cancel" && isAllowed) expect(turnState()).toBe(PICKING.has(state) ? "ready" : state);
                     if (event.type === "play" && isAllowed) expect(["wounds", "sent"]).toContain(turnState());
 
                     if (turnState() !== "sent") continue;

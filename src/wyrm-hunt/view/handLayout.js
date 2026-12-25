@@ -3,14 +3,15 @@
 // per change and only says where each card belongs; handMotion.js moves it there.
 import { CARD_HEIGHT } from "../board/areas.js";
 import { areasNow } from "../board/areas-page.js";
-import { meaningOf } from "../ui/drag.js";
 import { opened } from "../ui/open-game.js";
+import { draggedCard } from "../ui/press.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full
-// view, and `home` is where it was before a dragged card turned to the middle.
-export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
+// view, `from` is where it was when a finger began to turn it (null while none does), and `home`
+// is where it was before a dragged card turned to the middle.
+export const wheel = { offset: 0, from: null, centred: -1, home: null };
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const MARKED_LIFT = 0.03; // card widths a card rises that is marked to be thrown away or to block: more would cover a hex or the deck
 const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
@@ -141,7 +142,9 @@ export function clearHand(leaving) {
     for (const card of [...held, ...leaving.children]) forget(card);
     held = [];
     sunk = 0;
-    Object.assign(wheel, { offset: 0, centred: -1, home: null });
+    followFinger(false);
+    layoutNextFrame(null);
+    Object.assign(wheel, { offset: 0, from: null, centred: -1, home: null });
 }
 
 /** Whether the hand should be a wheel: on a tall screen, when the cards do not fit side by side. */
@@ -151,13 +154,6 @@ function wheelMode(n) {
 
 /** Whether a sideways swipe turns the hand. */
 export const isWheel = (hand) => wheelMode(cardsOf(hand).length);
-
-/** Lets go of the wheel where it is: the pointer that would turn it drags a card instead. */
-export function releaseWheel() {
-    wheel.drag = null;
-    wheel.dragged = false;
-    followFinger(false);
-}
 
 /**
  * How far a picked card rises, in card widths: by `lift` at its size `scale`, but with its options above it, it sinks
@@ -220,7 +216,7 @@ function layoutWheel(cards, w, handWidth) {
     const { visible, max } = wheelRange(handWidth, w, n);
     centreSelected(cards, visible, max);
     // the hand may have lost cards
-    if (!wheel.drag && wheel.centred === -1) wheel.offset = Math.min(max, wheel.offset);
+    if (wheel.from === null && wheel.centred === -1) wheel.offset = Math.min(max, wheel.offset);
     // past either end the wheel gives a little, then springs back on release
     const offset = wheel.centred === -1 ? Math.min(max + 0.3, Math.max(-0.3, wheel.offset)) : wheel.offset;
     const centre = offset + (visible - 1) / 2;
@@ -258,7 +254,7 @@ function centreSelected(cards, visible, max) {
     const isPutBack = cards.some((c) => Number(c.dataset.id) === wheel.centred);
     wheel.centred = id;
     if (index !== -1) {
-        wheel.home = id === opened().dragged ? wheel.offset : null;
+        wheel.home = id === draggedCard() ? wheel.offset : null;
         wheel.offset = index - (visible - 1) / 2;
         return;
     }
@@ -267,60 +263,28 @@ function centreSelected(cards, visible, max) {
     wheel.offset = Math.min(max, Math.max(0, Math.round(rest)));
 }
 
-/**
- * A swipe across the hand turns the wheel; on release it settles on a whole card. The wheel
- * is laid out once per frame however many pointer moves arrive in it. Returns a cleanup.
- */
-export function setupWheelSwipe(hand) {
-    const turn = () => layoutHand(hand, -1);
-    const down = (e) => {
-        const n = cardsOf(hand).length;
-        if (!n || !wheelMode(n)) return;
-        wheel.drag = { x: e.clientX, y: e.clientY, offset: wheel.offset, step: size.card * WHEEL_STEP };
-        wheel.dragged = false;
-    };
-    const move = (e) => {
-        const d = wheel.drag;
-        if (!d) return;
-        const dx = e.clientX - d.x;
-        if (!wheel.dragged && meaningOf(dx, e.clientY - d.y, true) !== "turn") return;
-        followFinger(true);
-        wheel.dragged = true;
-        wheel.home = null;
-        wheel.offset = d.offset - dx / d.step;
-        layoutNextFrame(turn);
-    };
-    const up = () => {
-        if (!wheel.drag) return;
-        const { step } = wheel.drag;
-        wheel.drag = null;
-        followFinger(false);
-        const cards = cardsOf(hand);
-        if (cards.length) {
-            const { max } = wheelRange(size.hand, size.card, cards.length);
-            // the whole card nearest to where the swipe's speed carries the wheel
-            const coast = wheel.dragged ? speedOf(cards[Math.floor(cards.length / 2)]) / SETTLE_RATE / step : 0;
-            wheel.offset = Math.min(max, Math.max(0, Math.round(wheel.offset - coast)));
-        }
-        turn();
-    };
-    // a swipe is not a tap: the card under the finger stays unpicked
-    const click = (e) => {
-        if (!wheel.dragged) return;
-        wheel.dragged = false;
-        e.stopPropagation();
-    };
-    hand.addEventListener("pointerdown", down);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    hand.addEventListener("click", click, true);
-    return () => {
-        hand.removeEventListener("pointerdown", down);
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-        hand.removeEventListener("click", click, true);
-        wheel.drag = null;
-        followFinger(false);
-        layoutNextFrame(null);
-    };
+/* ---- a finger that turns the wheel (see ui/press.js) ---- */
+
+/** The wheel follows a finger from now on. */
+export function takeWheel() {
+    followFinger(true);
+    wheel.from = wheel.offset;
+    wheel.home = null;
+}
+/** The finger is `dx` px from where it began. The wheel is laid out once per frame, however many moves of the finger arrive in it. */
+export function turnWheel(hand, dx) {
+    wheel.offset = wheel.from - dx / (size.card * WHEEL_STEP);
+    layoutNextFrame(() => layoutHand(hand, -1));
+}
+/** The finger is off the wheel: it settles on a whole card. When it `isThrown`, that is the one nearest to where its speed carries it. */
+export function letGoOfWheel(hand, isThrown) {
+    wheel.from = null;
+    followFinger(false);
+    const cards = cardsOf(hand);
+    if (cards.length) {
+        const { max } = wheelRange(size.hand, size.card, cards.length);
+        const coast = isThrown ? speedOf(cards[Math.floor(cards.length / 2)]) / SETTLE_RATE / (size.card * WHEEL_STEP) : 0;
+        wheel.offset = Math.min(max, Math.max(0, Math.round(wheel.offset - coast)));
+    }
+    layoutHand(hand, -1);
 }
