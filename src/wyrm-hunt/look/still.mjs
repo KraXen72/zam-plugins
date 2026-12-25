@@ -8,7 +8,7 @@ import { DESKTOP, DRAGON, DRAGON_HAND, PHONE, openScene, serveWidget } from "../
 const here = dirname(fileURLToPath(import.meta.url));
 export const DEVICES = { desktop: DESKTOP, phone: PHONE };
 /** A small screen with few pixels, on which a figure stands out less than on the others: `measure` looks at it too. */
-export const LAPTOP = { viewport: { width: 1366, height: 650 }, deviceScaleFactor: 1 };
+const LAPTOP = { viewport: { width: 1366, height: 650 }, deviceScaleFactor: 1 };
 const THEMES = ["dark", "light"];
 
 /** Opens the game's usual scene and stops it at a fixed moment (see board-page.js); returns its page. */

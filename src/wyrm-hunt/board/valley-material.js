@@ -292,7 +292,8 @@ high += 0.05 * stone * fine.g;
 float charred = 0.0;
 float burnt = 0.0;
 if ( blaze.y > 0.0 ) {
-	charred = smoothstep( 0.0, 0.1, blaze.y );
+	// from corner to corner a little of it reaches onto the outer hexes, where nothing chars
+	charred = smoothstep( 0.1, 0.22, blaze.y );
 	burnt = blaze.y + 0.8 * ( fine.r - 0.5 ) + 0.7 * ( wide.r - 0.5 );
 	paint = mix( paint, charcoal( paint, burnt, fine.r ), charred );
 	float ash = smoothstep( 0.05, 0.35, burnt ) * smoothstep( 0.42, 0.75, fine.b * 0.5 + 0.5 * wide.b + 0.35 * ( fine.r - 0.5 ) ) * charred;
@@ -347,7 +348,8 @@ gl_FragColor.rgb = mix( gl_FragColor.rgb, clear, 0.45 );
 
 /** Rock with layers on its faces, and earth, dry grass and stones where it lies flat or in heaps. */
 const PAINT_ROCK = /* glsl */ `
-vec3 facing = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) );
+highp vec3 upright = cross( dFdx( vAt ), dFdy( vAt ) );
+vec3 facing = normalize( upright );
 // a face is painted from the side that it looks to, and from both where it looks between them
 float sideways = smoothstep( 0.4, 0.6, abs( facing.x ) / ( abs( facing.x ) + abs( facing.z ) + 0.001 ) );
 // the beds of the rock dip, all the same way

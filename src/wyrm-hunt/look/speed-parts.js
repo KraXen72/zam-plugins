@@ -48,7 +48,7 @@ function neverDiscard(materials) {
 
 /** Each part switches itself off on `board`, and leaves in `undo` how to switch it on again. */
 const PARTS = {
-    /** All effects after the scene, and the half-float buffer it is drawn into: the scene goes straight to the screen. */
+    /** All effects after the scene, and the buffer it is drawn into: the scene goes straight to the screen. */
     post: ({ composer }) => {
         swap(composer.passes[1], "enabled", false);
         swap(composer.passes[0], "renderToScreen", true);
