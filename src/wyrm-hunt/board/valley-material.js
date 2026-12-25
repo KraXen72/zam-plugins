@@ -1,6 +1,6 @@
 // What the valley is made of: mud, dry grass, small stones, layered rock and dark water. The models
 // (models/valley.mjs) say what lies at each corner; the materials here paint it, with fine detail from
-// one tiling texture that the graphics card draws while the board loads. Only the trees and the remains
+// two tiling textures that the graphics card draws while the board loads. Only the trees and the remains
 // bring colours of their own.
 //
 // They are Lambert materials, which do not take the light that is meant for the figures (see lightFigures
@@ -20,6 +20,10 @@ const TILE = 6;
 /** The same on the faces of the rock. */
 const FACE_TILE = 4.2;
 const DETAIL_SIZE = 1024;
+/** The plates of baked earth: how many there are to one repeat of their texture and to a world unit, and the pixels of the texture. */
+const PLATES = 16;
+const PLATES_PER_UNIT = 3.7;
+const CRUST_SIZE = 512;
 
 /**
  * Draws the detail texture. Every channel is a height from 0 to 1 that also says how light the place is:
@@ -158,14 +162,39 @@ void main() {
 	gl_FragColor = vec4( mud, pebbles, grass, face );
 }`;
 
-/** The detail texture, drawn by `renderer` but usable by every other one. */
-function drawDetail(renderer) {
-    const target = new THREE.WebGLRenderTarget(DETAIL_SIZE, DETAIL_SIZE, { depthBuffer: false });
+/**
+ * Baked earth, cracked into plates: red is how far a place lies from the nearest crack, 0 in it, green and blue are two chances of the plate,
+ * and alpha is which side of the plate it is on.
+ */
+const CRUST_SHADER = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+void main() {
+	vec2 p = vUv * ${PLATES}.0;
+	vec2 i = floor( p );
+	float first = 9.0;
+	float second = 9.0;
+	vec2 own = vec2( 0.0 );
+	float side = 0.0;
+	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
+		vec2 cell = i + vec2( x, y );
+		vec2 same = mod( cell, ${PLATES}.0 );
+		vec2 lot = fract( sin( vec2( dot( same, vec2( 127.1, 311.7 ) ), dot( same, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+		vec2 to = p - cell - 0.1 - 0.8 * lot;
+		float d = length( to );
+		if ( d < first ) { second = first; first = d; own = lot; side = to.x / max( d, 0.001 ); } else second = min( second, d );
+	}
+	gl_FragColor = vec4( second - first, own, 0.5 + 0.5 * side );
+}`;
+
+/** A tiling texture of `size` pixels with four values, drawn with `shader` by `renderer` but usable by every other one. */
+function drawTexture(renderer, shader, size) {
+    const target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false });
     const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
         new THREE.ShaderMaterial({
             vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }",
-            fragmentShader: DETAIL_SHADER,
+            fragmentShader: shader,
             blending: THREE.NoBlending,
             depthTest: false,
         }),
@@ -174,14 +203,14 @@ function drawDetail(renderer) {
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.render(plane, new THREE.Camera());
-    const pixels = new Uint8Array(DETAIL_SIZE * DETAIL_SIZE * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, DETAIL_SIZE, DETAIL_SIZE, pixels);
+    const pixels = new Uint8Array(size * size * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
     renderer.setRenderTarget(before);
     target.dispose();
     plane.geometry.dispose();
     plane.material.dispose();
 
-    const texture = new THREE.DataTexture(pixels, DETAIL_SIZE, DETAIL_SIZE);
+    const texture = new THREE.DataTexture(pixels, size, size);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -194,6 +223,7 @@ function drawDetail(renderer) {
 /** What the painting of all but the grass starts with. */
 const PARS = /* glsl */ `
 uniform sampler2D detailMap;
+uniform sampler2D crustMap;
 /** Tilts the normal \`n\` of the surface at \`at\` by the slope of \`height\`, which lies on it in world units (after Mikkelsen). */
 vec3 roughen( vec3 at, vec3 n, float height ) {
 	vec3 across = dFdx( at );
@@ -211,26 +241,8 @@ vec3 glowIn( float burnt, float fine ) {
 	bed *= 0.55 + 0.3 * vGust;
 	return cinders * bed * mix( vec3( 0.6, 0.07, 0.01 ), vec3( 1.5, 0.34, 0.04 ), bed );
 }
-/**
- * How far at lies from the nearest crack in baked earth, 0 in it, two numbers from 0 to 1 of the plate between the cracks,
- * and which side of the plate it is on, from -1 to 1.
- */
-vec4 crust( vec2 at ) {
-	vec2 p = at * 3.7;
-	vec2 i = floor( p );
-	float first = 9.0;
-	float second = 9.0;
-	vec2 own = vec2( 0.0 );
-	float side = 0.0;
-	for ( int y = -1; y <= 1; y ++ ) for ( int x = -1; x <= 1; x ++ ) {
-		vec2 cell = i + vec2( x, y );
-		vec2 lot = fract( sin( vec2( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
-		vec2 to = p - cell - 0.1 - 0.8 * lot;
-		float d = length( to );
-		if ( d < first ) { second = first; first = d; own = lot; side = to.x / max( d, 0.001 ); } else second = min( second, d );
-	}
-	return vec4( second - first, own, side );
-}
+/** The crust of baked earth at a place (see CRUST_SHADER), its side from -1 to 1. A little sharper than the card would take it, or its cracks fill up from afar. */
+vec4 crust( vec2 at ) { return texture2D( crustMap, at * ${(PLATES_PER_UNIT / PLATES).toFixed(5)}, - 1.0 ) * vec4( 1.0, 1.0, 1.0, 2.0 ) - vec4( 0.0, 0.0, 0.0, 1.0 ); }
 /**
  * Ground that the dragon burnt long ago, by how far (burnt): singed earth at the edge, then charcoal, and grey ash in the
  * middle. The earth under it has baked and cracked. Under dark clouds the ash is dull, or it would be the brightest thing
@@ -479,11 +491,11 @@ transformed.xz += downwind * ( windStrength * 0.15 + gust * ( 1.1 + 0.33 * tremb
  * burnt the place long ago, and `isCoarse` that the mesh has long edges. `weather` has the
  * uniforms of the weather (see weather.js).
  */
-function paintedMaterial(detail, weather, { paint, shine = "", fog = "#include <fog_fragment>", sways = false, burnt = null, isCoarse = false }, parameters) {
+function paintedMaterial(textures, weather, { paint, shine = "", fog = "#include <fog_fragment>", sways = false, burnt = null, isCoarse = false }, parameters) {
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, ...parameters });
     const colours = Object.fromEntries(Object.entries(VALLEY).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
     material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, colours, { detailMap: { value: detail } }, worldUniforms(weather));
+        Object.assign(shader.uniforms, colours, textures, worldUniforms(weather));
         const varyings = WORLD + WORLD_VARYINGS + (burnt ? "varying float vBurnt;\n" : "");
         shader.vertexShader = shader.vertexShader
             .replace("#include <common>", "#include <common>\n" + varyings)
@@ -541,11 +553,11 @@ function grassMaterial(weather) {
  * The rock and the remains are drawn with flat faces, so their models need no normals.
  */
 export function valleyMaterials(renderer, weather) {
-    const detail = drawDetail(renderer);
+    const textures = { detailMap: { value: drawTexture(renderer, DETAIL_SHADER, DETAIL_SIZE) }, crustMap: { value: drawTexture(renderer, CRUST_SHADER, CRUST_SIZE) } };
     return {
         grass: grassMaterial(weather),
-        ground: paintedMaterial(detail, weather, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burnt: "uv.x" }),
-        cliffs: paintedMaterial(detail, weather, { paint: PAINT_ROCK, shine: SHINE_ROCK, burnt: "mapAt( land, position.xz ).a", isCoarse: true }, { flatShading: true }),
-        remains: paintedMaterial(detail, weather, { paint: PAINT_REMAINS, shine: SHINE_REMAINS, sways: true }, { flatShading: true }),
+        ground: paintedMaterial(textures, weather, { paint: PAINT_GROUND, shine: SHINE_GROUND, fog: FOG_GROUND, burnt: "uv.x" }),
+        cliffs: paintedMaterial(textures, weather, { paint: PAINT_ROCK, shine: SHINE_ROCK, burnt: "mapAt( land, position.xz ).a", isCoarse: true }, { flatShading: true }),
+        remains: paintedMaterial(textures, weather, { paint: PAINT_REMAINS, shine: SHINE_REMAINS, sways: true }, { flatShading: true }),
     };
 }
