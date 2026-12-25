@@ -25,7 +25,7 @@
     .player-tag.active::after,
     .fuse.low .end,
     .slot.ghost,
-    .preselected .lrow[aria-pressed="true"]::after {
+    .preselected .wound-row[aria-pressed="true"]::after {
         animation: none;
     }
     .orb.next {
@@ -42,7 +42,7 @@
     .slot.ghost {
         opacity: 0.5;
     }
-    .preselected .lrow[aria-pressed="true"]::after {
+    .preselected .wound-row[aria-pressed="true"]::after {
         opacity: 1;
     }
     .rail .notice {

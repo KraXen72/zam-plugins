@@ -353,13 +353,14 @@
         opacity: 1;
     }
 }
-/* a wound an attack would deal: a see-through drop that pulses */
+/* a wound an attack would deal: a see-through drop that pulses, and never looks like one that is there */
 .slot.ghost {
+    opacity: 0.65;
     animation: ghost 1.1s ease-in-out infinite;
 }
 @keyframes ghost {
     50% {
-        opacity: 0.3;
+        opacity: 0.2;
     }
 }
 .lrow.losing > .icon,
@@ -685,11 +686,6 @@
 }
 .btn.fury .orb {
     --size: 18px;
-}
-
-/* the wound choice lies over the moves */
-.rail.wounding ~ .log {
-    visibility: hidden;
 }
 
 /* ==== Small and narrow screens ======================================================================= */

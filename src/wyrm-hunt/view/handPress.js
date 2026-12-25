@@ -65,6 +65,7 @@ function aimArrow() {
 export function setupHandPress(hand) {
     const arrow = aimArrow();
     let letGo = null; // gives back the pointer of the dragged card
+    let isFirstOnCard = false; // whether the click with which a double click began was on a card
     const cardOf = (id) => hand.querySelector(`:scope > .card[data-id="${id}"]`);
 
     /** Puts away what a drag shows; the card goes where the game sends it. */
@@ -136,9 +137,13 @@ export function setupHandPress(hand) {
             e.preventDefault();
             if (wish === "details") showCardDetail(Number(card.dataset.id));
         },
-        // the click at the end of a drag, a swipe or a hold is no tap on the card
         click(e) {
-            if (cardAt(e) && !press.isTap(e)) e.stopPropagation();
+            const isOnCard = !!cardAt(e);
+            if (e.detail < 2) isFirstOnCard = isOnCard;
+            // the card made way at the first click (see WoundChoice.jsx): the second is not for what lay under it
+            else if (isFirstOnCard && !isOnCard) return swallow(e);
+            // the click at the end of a drag, a swipe or a hold is no tap on the card
+            if (isOnCard && !press.isTap(e)) e.stopPropagation();
         },
         // the browser's own drag of the card's picture would take the pointer away
         dragstart(e) {

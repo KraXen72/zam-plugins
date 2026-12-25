@@ -4,7 +4,7 @@ import { ALL_HEXES, CARDS, actorOf, applyAct, initialState, legalActions, rng, s
 import { me } from "../ui/state.js";
 import { game } from "../ui/turn-fixture.js";
 import { picks, pickableHexes, syncTurn, turnSend, turnState, whyNot } from "../ui/turn.js";
-import { hintOf, playLabel, promptOf } from "./model.js";
+import { hintOf, playLabel, promptOf, woundParts } from "./model.js";
 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("./store.js", () => ({ say() {}, refreshView() {} }));
@@ -35,6 +35,31 @@ const PROMISES = [
     [/Tap the card again/, () => !whyNot({ type: "card", id: picks().card })],
     [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
 ];
+
+describe("the wound choice", () => {
+    /** The Warden strikes for two a dragon with the wounds `w`. */
+    function strikes(w) {
+        const kept = applyAct(initialState(sha256("wounds")), { t: "keep" });
+        const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        const id = CARDS.findIndex(({ opts }) => opts.length === 1 && opts[0].k === "strike" && opts[0].n === 2);
+        Object.assign(st, { turn: 1, actionsUsed: 0, actionsMax: 2 });
+        st.hands[1] = [id];
+        st.dragon.w = w;
+        const [q, r] = st.dragon.pos;
+        st.dwarves[1].pos = [q, r + 1];
+        seat(st, 1);
+        turnSend({ type: "card", id });
+        expect(turnState()).toBe("wounds");
+        return woundParts(st).map(({ coming, left, isPicked, isLocked }) => [coming, left, isPicked, isLocked]);
+    }
+
+    it("shuts the armour and the full parts, and never the part that takes the wound", () => {
+        // [coming, left, isPicked, isLocked]: one wound fills the armour, the other one goes on
+        expect(strikes([3, 0, 2, 0])).toEqual([[1, 0, false, true], [1, 1, true, false], [0, 0, false, true], [0, 3, false, false]]);
+        // with one space in each, both take a wound: there is nothing to shut
+        expect(strikes([4, 1, 1, 2])).toEqual([[0, 0, false, true], [1, 0, true, false], [1, 0, true, false], [0, 1, false, false]]);
+    });
+});
 
 describe("the prompt", () => {
     it("names only what the player can do, in random games", () => {

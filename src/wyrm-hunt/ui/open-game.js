@@ -116,7 +116,7 @@ export function gameRecord(gid, seen = -1, since = null) {
         armTimer: 0,
 
         // how far the end of the game is (see ending.js): null while it goes on, "due" while the closing
-        // scene plays, "shown", or "away" when the player has put it away to look at the board
+        // scene plays, then "shown"
         result: null,
 
         sentence: live(null), // what the rail says for a few seconds, { text, isNews }

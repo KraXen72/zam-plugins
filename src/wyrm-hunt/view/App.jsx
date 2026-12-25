@@ -15,6 +15,7 @@ import { Lobby } from "./Lobby.jsx";
 import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
 import { Rail } from "./Rail.jsx";
+import { WoundChoice } from "./WoundChoice.jsx";
 import { watch } from "./store.js";
 
 export function App() {
@@ -42,7 +43,7 @@ export function App() {
 function cancelOnEscape(e) {
     if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[aria-modal=true]")) return;
     const card = picks().card;
-    const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .rail");
+    const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .rail, .wound-choice");
     cancelPick();
     // the focus goes back to the card that was put back
     if (inPlay && card !== -1) document.querySelector(`.hand .card[data-id="${card}"] .card-press`)?.focus();
@@ -54,13 +55,9 @@ function Game() {
         () => {
             watch();
             const g = curGame();
-            if (!g) return { ended: false, canRematch: false, isDragging: false };
-            const finished = isDone(g) && !g.cancelled;
-            const slot = seatOf(g, me);
+            if (!g) return { canRematch: false, isDragging: false };
             return {
-                // the board turns grey once the game is over, unless the player asked to look at it
-                ended: finished && opened().result !== "away",
-                canRematch: finished && slot !== -1 && !!g.players[0] && !!g.players[1],
+                canRematch: isDone(g) && !g.cancelled && seatOf(g, me) !== -1 && !!g.players[0] && !!g.players[1],
                 isDragging: draggedCard() !== -1,
             };
         },
@@ -72,7 +69,7 @@ function Game() {
         onCleanup(() => document.removeEventListener("keydown", cancelOnEscape));
     });
     return (
-        <section class="game" ref={(el) => (ui.gameEl = el)} classList={{ ended: model().ended, dragging: model().isDragging }}>
+        <section class="game" ref={(el) => (ui.gameEl = el)} classList={{ dragging: model().isDragging }}>
             <TopBar />
             <HuntTimer />
             <div class="ledgers">
@@ -83,6 +80,7 @@ function Game() {
             {/* before the moves and the hand: both make way for what it asks (its classes) */}
             <Rail />
             <MoveLog />
+            <WoundChoice />
             <Hand />
             <HandCount />
             <div class="pile">

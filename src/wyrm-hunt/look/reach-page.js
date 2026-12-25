@@ -116,7 +116,7 @@ function coverOf(points, coverAt) {
 const kindOf = (el) => {
     if (el.matches(".card-press")) return "card";
     if (el.matches(".token-btn")) return "round button";
-    if (el.matches(".lrow")) return "wound row";
+    if (el.matches(".wound-row")) return "wound row";
     if (el.matches(".btn")) return el.matches(".fury") ? "Fury button" : "button";
     return nameOf(el);
 };

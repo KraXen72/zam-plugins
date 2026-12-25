@@ -1,87 +1,130 @@
 /* ==== The wound choice ========================================================================== */
 
-/* Bring the same sheet out over the board. Keep it above the hand until it has glided all the way back. */
-.game {
-    --wound-zoom: 1.55;
-    --wound-space: 112px; /* half the taller, netted sheet, before scaling */
-}
-.ledger.dragon {
-    z-index: 0;
-    transition:
-        transform 0.25s var(--ease-paper),
-        z-index 0s 0.25s;
-}
-.ledger.dragon.choosing {
-    z-index: 6;
-    transform: translate(calc(50vw - var(--ledger-left) - 50%), calc(50vh - var(--ledger-top) - 50%)) scale(var(--wound-zoom));
-    transition: transform 0.4s var(--ease-glide);
-}
-.ledgers::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 5;
-    pointer-events: none;
-    background: rgba(18, 12, 8, 0.52);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-.ledgers:has(.dragon.choosing)::before {
-    pointer-events: auto;
-    opacity: 1;
-}
-/* Use the existing prompt and Play/Cancel actions, one on either side of the sheet. */
-#app .game .rail.wounding {
-    --offset: min(var(--wound-space) * var(--wound-zoom) + 12px, 50vh - 48px);
-    inset: 50% 0 auto;
-    pointer-events: none;
-    z-index: 6;
-}
-.game .rail.wounding .words,
-.game .rail.wounding .buttons {
+/* a sheet in the place of the hand, which sinks (style/cards.css): the armour, and below it the three parts to choose from side by side */
+.game .wound-choice {
     position: absolute;
-    animation: wound-in 0.2s var(--ease-paper);
+    inset: var(--hand);
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    width: 560px;
+    max-width: calc(100vw - 16px - 2 * max(var(--safe-left), var(--safe-right)));
+    height: fit-content;
+    margin: auto auto 0;
+    padding: 7px 7px 6px;
+    animation: slip-in 0.3s var(--ease-paper);
 }
-.game .rail.wounding .words {
-    bottom: var(--offset);
-    justify-self: center;
-    width: 100%;
-    font-size: 18px;
-}
-.game .rail.wounding .buttons {
-    top: var(--offset);
-}
-@keyframes wound-in {
-    from {
-        opacity: 0;
-    }
-}
-
-/* Only the ink changes when a wound moves. Keep a steady outline under the initial flash. */
-button.lrow {
-    cursor: default;
-    transition: background-color 0.15s;
-}
-button.lrow:disabled {
-    color: var(--ink);
-}
-button.lrow.pick {
-    cursor: pointer;
+/* only the ink changes when a wound moves, under a steady outline */
+.wound-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    /* the names of the three stand in one line, however long the texts below them are */
+    align-content: start;
+    align-items: center;
+    gap: 2px 5px;
+    min-height: 54px;
+    padding: 5px 8px 3px;
+    border: 0;
     border-radius: 6px;
     background: rgba(214, 166, 70, 0.2);
     box-shadow: inset 0 0 0 1.5px rgba(140, 100, 32, 0.6);
+    color: var(--ink);
+    text-align: left;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+.wound-row > .icon {
+    width: 16px;
+    height: 16px;
+}
+.wound-row .name {
+    font-size: 17px;
+    font-weight: 700;
+}
+.wound-row .effect {
+    grid-area: 2 / 1 / auto / -1;
+    font-size: 15px;
+    text-wrap: balance;
+}
+.wound-row .slots {
+    grid-area: 1 / -2;
+    display: flex;
+    gap: 4px;
+    padding-top: 2px;
+}
+/* the armour, in one line behind the dragon's seal */
+.wound-row:first-child {
+    grid-column: 1 / -1;
+    grid-template-columns: 30px auto auto 1fr auto;
+    align-content: center;
+    min-height: 44px;
+    padding-block: 3px;
+}
+.wound-row .wax {
+    --size: 28px;
+}
+.wound-row:first-child .effect {
+    grid-area: 1 / 4;
 }
 @media (hover: hover) and (pointer: fine) {
-    button.lrow.pick:hover {
+    .wound-row:not([aria-disabled="true"]):hover {
         background: rgba(214, 166, 70, 0.4);
     }
 }
-button.lrow.pick[aria-pressed="true"] {
-    position: relative;
+.wound-row[aria-pressed="true"] {
     background: rgba(158, 42, 30, 0.12);
     box-shadow: inset 0 0 0 2px var(--crimson);
 }
-.preselected .lrow[aria-pressed="true"]::after {
+.wound-row[aria-pressed="true"] .effect {
+    color: var(--crimson-deep);
+}
+/* as in the ledger: about to be lost */
+.wound-row.losing .name {
+    color: var(--crimson-deep);
+    text-decoration: line-through dashed 1.5px var(--crimson);
+}
+/* it takes no wound; a tap says why */
+.wound-row[aria-disabled="true"] {
+    background: rgba(91, 68, 41, 0.12);
+    box-shadow: none;
+    color: color-mix(in srgb, var(--ink), var(--ink-2));
+    cursor: not-allowed;
+}
+.wound-row[aria-disabled="true"]:not(:first-child) .name {
+    text-decoration: line-through 1.5px var(--crimson);
+}
+/* where the hand is tall enough the four parts are rows, one below the other */
+@media (min-height: 760px) {
+    :where([data-shape="wide"]) {
+        .game .wound-choice {
+            grid-template-columns: 1fr;
+            gap: 4px;
+            width: 470px;
+        }
+        /* the three stand in behind the dragon's seal */
+        .wound-choice .wound-row {
+            grid-template-columns: 34px 24px 5em 1fr auto;
+            align-content: center;
+            min-height: 46px;
+            padding: 0 12px;
+        }
+        .wound-row > .icon {
+            grid-area: 1 / 2;
+            width: 22px;
+            height: 22px;
+        }
+        .wound-row .name {
+            grid-area: 1 / 3;
+        }
+        .wound-choice .wound-row .effect {
+            grid-area: 1 / 4;
+        }
+    }
+}
+.preselected .wound-row[aria-pressed="true"]::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -293,7 +336,7 @@ button.lrow.pick[aria-pressed="true"] {
         opacity: 1;
     }
 }
-/* the result: big words on a dark band in the hand's place, the next steps below. The board stays free */
+/* the result: big words on a dark band in the hand's place, the next steps below. The board stays free and in colour */
 .ending {
     position: absolute;
     left: 0;
@@ -309,7 +352,10 @@ button.lrow.pick[aria-pressed="true"] {
     width: 100%;
     padding: 4px 16px 8px;
     text-align: center;
-    background: linear-gradient(90deg, transparent, rgba(8, 5, 3, 0.85) 20%, rgba(8, 5, 3, 0.85) 80%, transparent);
+    /* between two thin lines of light, as whose turn it is */
+    --line: linear-gradient(90deg, transparent, rgba(244, 216, 138, 0.45) 25%, rgba(244, 216, 138, 0.45) 75%, transparent) no-repeat;
+    --dark: linear-gradient(90deg, transparent, rgba(8, 5, 3, 0.88) 20%, rgba(8, 5, 3, 0.88) 80%, transparent);
+    background: var(--line) top / 100% 1px, var(--line) bottom / 100% 1px, var(--dark);
     animation: band-open 0.9s var(--ease-paper) both;
 }
 .ending h2 {
@@ -320,19 +366,28 @@ button.lrow.pick[aria-pressed="true"] {
     animation: band-text 1.2s var(--ease-paper) 0.2s both;
 }
 .ending.won h2 {
-    background: linear-gradient(#f9e29a, var(--gilt) 55%, #9a6a1f);
+    background: linear-gradient(#f9e29a, var(--gilt) 55%, #b98634);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
 }
 .ending.lost h2 {
-    color: #d23a2a;
+    color: #ee5a45;
     text-shadow: 0 0 30px rgba(200, 40, 20, 0.35);
 }
 .ending .sub {
     margin: 0;
     font-size: 20px;
     color: var(--paper-1);
+}
+/* a name that is too long is cut, so that the band stays as tall as the hand */
+.ending .who {
+    display: inline-block;
+    max-width: 10em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
 }
 .ending .buttons {
     display: flex;
@@ -341,14 +396,19 @@ button.lrow.pick[aria-pressed="true"] {
     gap: 12px;
     animation: slip-in 0.5s var(--ease-paper) 0.6s both;
 }
-/* nothing else of the game screen takes taps while the result shows. The rail only says what went wrong, such as a rematch that could not be posted */
-.game:has(.ending) > :not(.ending, .topbar, .sheet-backdrop, .rail.warned) {
+/* what belongs to playing makes way for it; the ledgers, the timer and the moves stay and tell how it came to that. The rail only says what went wrong, such as a rematch that could not be posted */
+.game:has(.ending) > :is(.rail:not(.warned), .hand, .leaving, .hand-count, .pile, .turn-band) {
     visibility: hidden;
 }
 
 :where([data-shape="tall"], [data-shape="square"]) {
     .ending {
         gap: 6px;
+    }
+    /* its words reach nearly to the edges, so the band is dark up to there */
+    .ending .band {
+        --dark: linear-gradient(rgba(8, 5, 3, 0.88) 0 0);
+        padding-inline: 6px;
     }
     .ending .sub {
         font-size: 16px;
@@ -361,27 +421,38 @@ button.lrow.pick[aria-pressed="true"] {
         padding: 0 9px;
         font-size: 15px;
     }
-    .game {
-        --wound-zoom: 2;
-        --wound-space: 52px;
+}
+@media (max-width: 699px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .wound-row {
+            column-gap: 4px;
+            padding: 3px 6px 2px;
+        }
+        .wound-row .name {
+            font-size: 15px;
+        }
+        .wound-row .effect {
+            font-size: 13px;
+        }
+        .wound-row .slots {
+            gap: 3px;
+        }
     }
-    /* In the two-column ledger give the selectable areas their names back in place of
-       the icons. Leave room for the drops even on a narrow phone. */
-    .dragon.choosing .lrow.pick {
-        grid-template-columns: 1fr auto;
-        gap: 2px;
-        padding: 0 4px;
+}
+/* the hand's place reaches over the orbs and the latest move there */
+:where([data-shape="short"]) {
+    .game .wound-choice {
+        width: 440px;
     }
-    .dragon.choosing .pick > .icon {
-        display: none;
+    .rail.wounding ~ .log,
+    .game:has(.ending) > .log {
+        visibility: hidden;
     }
-    .dragon.choosing .pick .name {
-        display: block;
-        font-size: 10px;
-    }
-    /* a row is as tall as a finger again when the sheet has grown */
-    .dragon.choosing .lrow {
-        min-height: 22px;
+}
+/* the longest reason in one line */
+@media (max-width: 400px) {
+    .ending .sub {
+        font-size: 15px;
     }
 }
 
@@ -628,21 +699,6 @@ button.lrow.pick[aria-pressed="true"] {
             min-height: 0;
             padding: 0 4px;
             font: 700 12px/17px "Almendra", serif;
-        }
-    }
-}
-
-:where([data-shape="short"]) {
-    /* Leave the confirmation buttons on screen in a short window or landscape phone. */
-    .game {
-        --wound-zoom: 1.15;
-    }
-}
-
-@media (max-height: 360px) {
-    :where([data-shape="short"]) {
-        .game {
-            --wound-zoom: 1.02;
         }
     }
 }

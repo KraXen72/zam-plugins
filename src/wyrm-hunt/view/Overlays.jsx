@@ -1,8 +1,8 @@
-// What lies over the board for a moment or on request: the turn band, the result of a game,
+// What lies over the game screen for a moment or on request: the turn band, the result of a game,
 // and the rules.
 import { createEffect, createMemo, For, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
-import { viewBoard } from "../ui/actions.js";
+import { rematch } from "../ui/actions.js";
 import { shownResult } from "../ui/ending.js";
 import { closeGame } from "../ui/screens.js";
 import { CARDS, KIND_NAME } from "../rules.js";
@@ -10,7 +10,7 @@ import { ui } from "../ui/state.js";
 import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
-import { PlayAgain } from "./Rail.jsx";
+import { isOnItsWay } from "./Rail.jsx";
 import { detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */
@@ -32,7 +32,7 @@ export function TurnBand() {
     );
 }
 
-/** The result of a finished game, on a band in the hand's place, with the next steps below. */
+/** The result of a finished game, on a band in the hand's place, with the next steps below: the board and the ledgers stay free. */
 export function Ending(props) {
     const shown = createMemo(shownResult);
     return (
@@ -41,15 +41,17 @@ export function Ending(props) {
                 <div class={"ending " + (result().won ? "won" : "lost")}>
                     <div class="band">
                         <h2>{result().title}</h2>
-                        <p class="sub">{result().reason}</p>
+                        <p class="sub">
+                            <Show when={result().who}>
+                                <span class="who">{result().who}</span>{" "}
+                            </Show>
+                            {result().reason}
+                        </p>
                     </div>
                     <div class="buttons">
                         <Show when={props.canRematch}>
-                            <PlayAgain big />
+                            <PlayAgain />
                         </Show>
-                        <button type="button" class="btn big" onClick={viewBoard}>
-                            View board
-                        </button>
                         <button type="button" class="btn big" onClick={closeGame}>
                             Exit
                         </button>
@@ -57,6 +59,20 @@ export function Ending(props) {
                 </div>
             )}
         </Show>
+    );
+}
+
+/** Another game with the same players, on the same sides or swapped. */
+function PlayAgain() {
+    return (
+        <>
+            <button type="button" class="btn primary big" disabled={isOnItsWay("rematch")} onClick={() => rematch(false)}>
+                Play again
+            </button>
+            <button type="button" class="btn big" disabled={isOnItsWay("rematch")} onClick={() => rematch(true)}>
+                Swap sides
+            </button>
+        </>
     );
 }
 

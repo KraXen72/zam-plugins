@@ -3,16 +3,16 @@
 // machine says what is allowed (whyNot in ui/turn.js); a button that does nothing now is greyed and says why.
 import { createEffect, createMemo, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
-import { joinOpenGame, rematch } from "../ui/actions.js";
+import { joinOpenGame } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
 import { revealDue } from "../ui/moves.js";
-import { opened } from "../ui/open-game.js";
 import { canJoin, isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
-import { Icon, Orb, Wax, torn } from "./parts.jsx";
+import { Icon, Numbers, Orb, Wax, torn } from "./parts.jsx";
+import { asksForPlace } from "./WoundChoice.jsx";
 import { endAnswer, endSentence, sentence, watch } from "./store.js";
 
 /** What the rail offers now, from the game and the turn machine. */
@@ -23,13 +23,10 @@ function railModel() {
     const slot = seatOf(g, me);
     const state = turnState();
     const sel = picks();
-    const finished = isDone(g);
     const m = { state, st, sel, slot };
     m.join = canJoin(g);
     // the message that deals the cards did not reach the room
-    m.deal = !st && !finished && g.errands.start?.state === "failed";
-    // while the result shows, it has these buttons
-    m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
+    m.deal = !st && !isDone(g) && g.errands.start?.state === "failed";
     m.placing = state === "placing" || state === "placed";
     m.isPicked = sel.card !== -1;
     // a card is picked, and the player picks its target on the board, or has just picked it
@@ -42,7 +39,7 @@ function railModel() {
     if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
     m.isWarned = !!sentence();
     // while the other side plays, the prompt only says so
-    m.asks = m.isWarned || m.join || m.deal || m.rematch || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
+    m.asks = m.isWarned || m.join || m.deal || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
     return m;
 }
 
@@ -65,10 +62,10 @@ function hitsOf(st, blocks) {
 /** `props.children` is an extra sentence under the prompt, such as a lesson. */
 export function Rail(props) {
     const model = createMemo(railModel, undefined, { equals: false });
-    // what stands around the rail makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
+    // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
-        const { aiming, state, isWarned, asks, hits } = model();
-        return { aiming, wounding: state === "wounds", attacked: !!hits, warned: isWarned, asks: !!asks };
+        const { aiming, isWarned, asks, hits } = model();
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
@@ -175,11 +172,6 @@ export function Rail(props) {
                     </button>
                 </div>
             </Show>
-            <Show when={model().rematch}>
-                <div class="buttons">
-                    <PlayAgain />
-                </div>
-            </Show>
         </div>
     );
 }
@@ -230,7 +222,9 @@ function Prompt() {
         <Show when={prompt().title || prompt().text}>
             <div class="prompt" aria-live="polite">
                 <Show when={prompt().title}>
-                    <div class="title">{prompt().title}</div>
+                    <div class="title">
+                        <Numbers text={prompt().title} />
+                    </div>
                 </Show>
                 <Show when={prompt().text}>
                     <div class="text">{prompt().text}</div>
@@ -250,7 +244,7 @@ function RedrawButton() {
 }
 
 /** Whether the player's message `name` about the open game (see room-errand.js) is on its way to the room. */
-function isOnItsWay(name) {
+export function isOnItsWay(name) {
     watch();
     return !!curGame()?.errands?.[name]?.isRunning;
 }
@@ -261,20 +255,6 @@ function JoinButton() {
         <button type="button" class="btn primary" disabled={isOnItsWay("join")} onClick={joinOpenGame}>
             {isOnItsWay("join") ? "Joining..." : "Join this game"}
         </button>
-    );
-}
-
-/** Another game with the same players, on the same sides or swapped. */
-export function PlayAgain(props) {
-    return (
-        <>
-            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={isOnItsWay("rematch")} onClick={() => rematch(false)}>
-                Play again
-            </button>
-            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={isOnItsWay("rematch")} onClick={() => rematch(true)}>
-                Swap sides
-            </button>
-        </>
     );
 }
 

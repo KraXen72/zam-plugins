@@ -414,6 +414,17 @@
 .game .rail.aiming ~ .hand {
     translate: 0 var(--sink);
 }
+/* the wound choice takes the hand's place (style/decisions.css): the cards glide off the screen until it is made */
+.game .rail.wounding ~ .hand {
+    translate: 0 calc(var(--cw) * 1.7);
+    visibility: hidden;
+    transition: visibility 0s 0.4s;
+}
+/* a second click must not put back the card on its way out */
+.game .rail.wounding ~ .hand .card,
+.game .rail.wounding ~ .hand .card::before {
+    pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
     .card .choices,
     .card.discard::after {

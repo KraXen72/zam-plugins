@@ -143,9 +143,3 @@ export async function deleteGame() {
     }
     showLobbyNote(failed ? "Part of the game couldn't be deleted, so the other player may still see it." : "Game deleted.", !!failed);
 }
-
-/** Hides the result of a finished game, so the player can look at the board in colour. */
-export function viewBoard() {
-    opened().result = "away";
-    refresh();
-}

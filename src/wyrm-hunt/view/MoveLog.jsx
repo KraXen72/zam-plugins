@@ -8,10 +8,10 @@ import { opened } from "../ui/open-game.js";
 import { curGame } from "../ui/screens.js";
 import { me } from "../ui/state.js";
 import { useDialog } from "./dialog.js";
-import { Token, Wax, torn } from "./parts.jsx";
+import { Numbers, Token, Wax, torn } from "./parts.jsx";
 import { refreshView, watch } from "./store.js";
 
-/** What one move did. Its numbers are set in the figures' font: the text's own draws a 1 like an i. */
+/** What one move did. */
 function MoveText(props) {
     const who = () => {
         watch();
@@ -20,7 +20,7 @@ function MoveText(props) {
     return (
         <>
             <span class="mover">{who()}</span>{" "}
-            <For each={props.move.text.split(/(\d+)/)}>{(part, i) => (i() % 2 ? <span class="num">{part}</span> : part)}</For>
+            <Numbers text={props.move.text} />
         </>
     );
 }

@@ -24,7 +24,7 @@ const biteOnWarden = { attacker: DRAGON, defender: DWARVES, k: "bite", by: [], h
 
 /**
  * The moves of each side. `hand` is what the player holds; the first card is played, with its
- * option number `option` if it has two to choose from, on the hexes `taps`. `press` clicks
+ * option number `option` if it has two to choose from, on the hexes `taps`, or dragged to the hex `drag`. `press` clicks
  * buttons, or hexes, instead, one after another, for the move `act` of the rules, and `pending` is the attack
  * a move answers. `foeHand` is a hand for the computer with a Shield or Guard in it: it has to be
  * asked whether to block. A move that `wins` ends the game.
@@ -47,6 +47,8 @@ const MOVES = {
         step: { hand: ["step 1/shield"], taps: [[0, 1], [1, 1]] },
         march: { hand: ["march 1"], taps: [[0, 1], [1, 1], [-2, 2], [-2, 1]] },
         strike: { hand: ["strike 2"], taps: [[0, 1]] },
+        // the game asks for the wounds' place, but not before the card is let go
+        "strike by a drag, armour full": { hand: ["strike 1"], drag: [0, 0], wounds: [4, 0, 0, 0] },
         "strike with an answer": { hand: ["strike 1/step 1"], option: 0, taps: [[0, 1]], foeHand: ["guard", "flight"] },
         rally: { hand: ["rally 1"], pieces: FLANKED, taps: [[0, 1], [1, 0]] },
         crossbow: { hand: ["crossbow 1"], taps: [[0, 0]] },
@@ -68,6 +70,16 @@ const click = (page, selector) => page.click(selector, { timeout: CLICK_WITHIN }
 async function clickHex(page, [q, r]) {
     const [x, y] = await page.evaluate(([q, r]) => window.wyrmBoard.screenOf(q, r), [q, r]);
     await page.mouse.click(x, y);
+}
+
+/** Drags the card at `selector` onto the middle of hex (q, r). */
+async function dragToHex(page, selector, [q, r]) {
+    // like a click, it waits until the card has come from the deck and lies still
+    await page.hover(selector, { timeout: CLICK_WITHIN });
+    await page.mouse.down();
+    const at = await page.evaluate(([q, r]) => window.wyrmBoard.screenOf(q, r), [q, r]);
+    await page.mouse.move(...at, { steps: 8 });
+    await page.mouse.up();
 }
 
 /**
@@ -123,7 +135,7 @@ async function playOpening(page, side) {
     await page.waitForFunction(() => window.wyrm.curGame().state.phase === "play", null, { timeout: PLAYS_OUT_WITHIN });
 }
 
-async function playMove(page, side, { hand, option, taps, press, act, foeHand, wins, pieces = NEAR, ...situation }) {
+async function playMove(page, side, { hand, option, taps = [], drag, press, act, foeHand, wins, pieces = NEAR, ...situation }) {
     await stageScene(page, { side, hand, foeHand: foeHand || FOE_HAND[side], pieces, ...situation });
     // an attack that waits for its answer never plays out
     if (!situation.pending) await playedOut(page);
@@ -131,7 +143,8 @@ async function playMove(page, side, { hand, option, taps, press, act, foeHand, w
 
     if (press) for (const what of press) await (Array.isArray(what) ? clickHex(page, what) : click(page, what));
     else {
-        await click(page, `.hand .card[data-id="${cardIds(hand)[0]}"] .card-press`);
+        const card = `.hand .card[data-id="${cardIds(hand)[0]}"] .card-press`;
+        await (drag ? dragToHex(page, card, drag) : click(page, card));
         if (option !== undefined) await click(page, `.card.sel .choice >> nth=${option}`);
         for (const hex of taps) await clickHex(page, hex);
         // a play that leaves a choice waits for the Play button

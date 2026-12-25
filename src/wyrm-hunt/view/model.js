@@ -1,6 +1,6 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { AREAS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, SIDE_DRAGON, woundPlan } from "../rules.js";
+import { AREAS, CARDS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, optName, SIDE_DRAGON, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
 import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
@@ -55,15 +55,16 @@ const isResigning = (g) => !!g.errands?.resign?.isRunning;
 
 /**
  * The prompt above the player's buttons: an optional title for something that needs an
- * answer (an attack, a hand over six), and one line on what to do now. A plain "whose move"
- * status is left out.
+ * answer (an attack, a hand over six, the wounds of the card that they lie over), and one line
+ * on what to do now. A plain "whose move" status is left out.
  */
 export function promptOf(g) {
     // until the room has it the game goes on, but the player is done with it
     if (isResigning(g)) return { title: "", text: sendingNote(g) };
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
-    const title = kind === "warn" ? status : "";
+    const { card, opt } = picks();
+    const title = kind === "warn" ? status : turnState() === "wounds" ? optName(CARDS[card].opts[opt]) : "";
     const text = hint || sendingNote(g) || (kind === "turn" || kind === "warn" ? "" : status);
     return { title, text };
 }
@@ -136,8 +137,11 @@ function readyHint(st, slot) {
 function woundHint(st, sel) {
     const wounds = sel.alloc.slice(woundPlan(st, sel.chosen).armorLeft);
     const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
-    if (wounds.length === 1) return "The wound goes to " + parts[0] + ". Tap another part to move it.";
-    return "The wounds go to " + parts.join(" and ") + ". Tap a part to move one there.";
+    const open = AREAS.filter((_, a) => !whyNot({ type: "area", a })).map((area) => area.name);
+    const [only] = open.length === 1 ? open : [];
+    // one of the parts is called Move, so nothing is "moved" there
+    if (wounds.length === 1) return `The wound goes to ${parts[0]}. Tap ${only || "another part"} to put it there.`;
+    return `The wounds go to ${parts.join(" and ")}. Tap ${only || "a part"} to put one ${parts.includes(only) ? "more " : ""}there.`;
 }
 
 /** How to confirm a play the card tap alone completed; a Net has no target on the board. */
@@ -175,6 +179,24 @@ export function incomingWounds(st) {
     if (st.pending) return hitPreview(st, st.pending.hits, state === "blocking" ? sel.blocks : [], st.pending.alloc);
     if (sel.chosen?.hits) return hitPreview(st, sel.chosen.hits, [], sel.alloc);
     return null;
+}
+
+/** What the dragon can't do any more once a part is full of wounds, by the number of the part. Its armour costs it nothing. */
+export const AREA_LOSS = ["", "can't fly", "can't breathe fire", "can't move"];
+
+/**
+ * The parts of the dragon as the player picks where wounds go: the wounds each has, those that are `coming`, and how
+ * many more there is room for after them (`left`); whether it `isPicked` or can take none (`isLocked`); and what the
+ * dragon can't do once it is full (`loss`).
+ */
+export function woundParts(st) {
+    const { areas } = incomingWounds(st);
+    return AREAS.map(({ name, cap }, a) => {
+        const wounds = st.dragon.w[a];
+        // the armour takes its wounds without being asked
+        const isPicked = !!a && areas[a] > 0;
+        return { name, cap, wounds, coming: areas[a], left: cap - wounds - areas[a], isPicked, isLocked: !isPicked && !!whyNot({ type: "area", a }), loss: AREA_LOSS[a] };
+    });
 }
 
 /** Whether `g` is a game the player sits in. */

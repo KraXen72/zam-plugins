@@ -95,8 +95,9 @@ export function syncBoardKeys() {
     }
     if (!stage.hasAttribute("tabindex")) return;
     if (document.activeElement === stage) {
-        // the pick is over: on to Play, or back to the hand
+        // the pick is over: on to the wounds, to Play, or back to the hand
         const next =
+            document.querySelector(".wound-row[aria-pressed=true]") ||
             (picks().chosen && document.querySelector(".rail .btn.primary")) ||
             document.querySelector(".hand .card-press[aria-pressed=true]") ||
             document.querySelector(".hand .card-press");

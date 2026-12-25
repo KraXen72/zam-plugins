@@ -573,7 +573,6 @@ input {
     inset: 0;
     display: block;
     touch-action: none;
-    transition: filter 2.6s ease-in;
 }
 /* the board under keyboard control: a frame just inside the screen's edge */
 #stage:focus {
@@ -594,10 +593,6 @@ input {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-}
-/* a finished game: the board turns grey while the closing scene plays */
-body:has(.game.ended) #stage canvas.board3d {
-    filter: grayscale(1) brightness(0.65);
 }
 #stage.no-board::after {
     content: "The board could not load. Close the game and open it again.";

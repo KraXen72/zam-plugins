@@ -6,6 +6,7 @@ const PARTS = [
     [".ending .band", "result band"],
     [".ending", "result"],
     [".choice", "option square"],
+    [".wound-choice", "wound choice"],
     [".notice", "notice"],
     [".prompt", "prompt"],
     [".hit", "attack slip"],
@@ -14,7 +15,6 @@ const PARTS = [
     [".card", "hand card"],
     [".ledger.dragon", "dragon ledger"],
     [".ledger.dwarves", "dwarf ledger"],
-    [".ledgers", "wound backdrop"],
     [".fuse", "hunt timer"],
     [".player-tag", "name tag"],
     [".token-btn", "round button"],
@@ -72,7 +72,7 @@ export function faintTest() {
     return (el) => opacityOf(el) < FAINT;
 }
 
-/** Whether a box only holds others: neither it nor what CSS draws before or after its content (such as the dark sheet behind the wound area) has a background. */
+/** Whether a box only holds others: neither it nor what CSS draws before or after its content has a background. */
 function isEmptyBox(el) {
     if (!el.matches(BOXES)) return false;
     return ["", "::before", "::after"].every((part) => {

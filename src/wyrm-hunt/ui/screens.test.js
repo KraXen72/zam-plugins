@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalActions, rng, sha256, wireAct } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { costHovered, detailCard, lobbyNote, say, sentence, showCardDetail, showCost, turnBand } from "../view/store.js";
-import { joinOpenGame, rematch, resign, startPractice, startRoomGame, viewBoard } from "./actions.js";
+import { joinOpenGame, rematch, resign, startPractice, startRoomGame } from "./actions.js";
 import { showResult, shownResult } from "./ending.js";
 import { launch, openLaunched } from "./launch.js";
 import { sendAct } from "./moves.js";
@@ -166,16 +166,15 @@ describe("nothing of a game shows in the next one", () => {
 });
 
 describe("the result of a game", () => {
-    it("shows once the closing scene has played, and stays away when the player looks at the board", async () => {
+    it("shows once the closing scene has played, and stays", async () => {
         openGame(dealt(GID).gid);
         win(curGame());
         await seconds(4);
         expect(shownResult()).toBe(null);
         await seconds(2);
         expect(shownResult().title).toBe("Victory");
-        viewBoard();
         await seconds(10);
-        expect(shownResult()).toBe(null);
+        expect(shownResult().title).toBe("Victory");
     });
 
     it("shows again when a win is taken back and the game is won again (S3)", async () => {

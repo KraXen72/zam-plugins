@@ -6,14 +6,14 @@ import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } f
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { pickArea, press } from "../ui/choices.js";
+import { press } from "../ui/choices.js";
 import { nameOf } from "../ui/members.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
-import { incomingWounds, sendingNote } from "./model.js";
+import { AREA_LOSS, incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
 
@@ -182,15 +182,13 @@ export function HuntTimer() {
     );
 }
 
-const AREA_ICON = ["armor", "flight", "fire", "move"];
-/** What a full wound area takes from the dragon. */
-const AREA_LOSS = ["", "the dragon can't fly", "the dragon can't breathe fire", "the dragon can't move"];
+export const AREA_ICON = ["armor", "flight", "fire", "move"];
 
 /**
  * A row of blood-drop spaces. Wounds fill them; the `coming` wounds of an attack being picked
  * or answered pulse after them. Wounds added since the last redraw fall in one after another.
  */
-function Drops(props) {
+export function Drops(props) {
     let seen = props.wounds;
     // the wounds before this change: the ones after them fall in, one after another
     const fresh = createMemo(() => {
@@ -218,12 +216,9 @@ export function DragonLedger() {
             const g = game();
             const st = g.state;
             const incoming = st ? incomingWounds(st) : null;
-            const choosing = turnState() === "wounds";
             return {
                 left: st ? WOUNDS - totalWounds(st) : WOUNDS,
                 netted: !!st && st.dragon.netted,
-                choosing,
-                preselected: choosing && !picks().woundOrder.length,
                 rows: AREAS.map((A, a) => {
                     const w = st ? st.dragon.w[a] : 0;
                     const coming = incoming ? incoming.areas[a] : 0;
@@ -234,9 +229,8 @@ export function DragonLedger() {
                         w,
                         coming,
                         lost: a > 0 && w >= A.cap,
-                        losing: coming > 0 && w < A.cap && w + coming >= A.cap,
-                        pick: choosing && a > 0 && w < A.cap,
-                        title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, " + AREA_LOSS[a] + ".",
+                        losing: a > 0 && coming > 0 && w < A.cap && w + coming >= A.cap,
+                        title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, the dragon " + AREA_LOSS[a] + ".",
                     };
                 }),
             };
@@ -245,7 +239,7 @@ export function DragonLedger() {
         { equals: false },
     );
     return (
-        <aside class="paper ledger dragon" classList={{ choosing: model().choosing, preselected: model().preselected }} ref={torn("b", 4, 21)} aria-label="Dragon wounds">
+        <aside class="paper ledger dragon" ref={torn("b", 4, 21)} aria-label="Dragon wounds">
             <div class="ledger-head">
                 <Wax icon="dragon" />
                 <h3 class="ledger-title">Dragon</h3>
@@ -257,19 +251,11 @@ export function DragonLedger() {
             <div class="ruled" />
             <Index each={model().rows}>
                 {(row) => (
-                    <button
-                        type="button"
-                        class="lrow"
-                        classList={{ lost: row().lost, losing: row().losing, pick: row().pick }}
-                        disabled={!row().pick}
-                        aria-pressed={row().pick ? row().coming > 0 : undefined}
-                        title={row().title}
-                        onClick={() => pickArea(row().a)}
-                    >
+                    <div class="lrow" classList={{ lost: row().lost, losing: row().losing }} title={row().title}>
                         <Icon name={AREA_ICON[row().a]} />
                         <span class="name">{row().name}</span>
                         <Drops wounds={row().w} total={row().cap} coming={row().coming} />
-                    </button>
+                    </div>
                 )}
             </Index>
             <Show when={model().netted}>
