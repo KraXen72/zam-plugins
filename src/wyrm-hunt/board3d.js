@@ -298,9 +298,8 @@ class Board {
     async graphicsDone() {
         const gl = this.renderer.getContext();
         const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.flush();
-        // a lost context has no fences
-        while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((resolve) => setTimeout(resolve, 10));
+        // It only looks: with no time to wait the page is not held up. Firefox never answers getSyncParameter() here. A lost context has no fences
+        while (fence && gl.clientWaitSync(fence, gl.SYNC_FLUSH_COMMANDS_BIT, 0) === gl.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve, 10));
         gl.deleteSync(fence);
     }
 
