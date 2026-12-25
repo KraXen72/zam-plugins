@@ -12,6 +12,7 @@
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
 import { AREAS, DIRS, DWARVES, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
+import { tideOf } from "../board/tide.js";
 import { attackName } from "../view/model.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
@@ -149,6 +150,13 @@ export const LESSONS = [
         page: "Goal",
         when: (now) => isMidTurn(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
         text: (now) => (isDragon(now) ? "The bar at the top is the dwarves' time. Cards they play, block with or discard shorten it." : "The bar at the top is your time. Cards you play, block with or discard shorten it. A draw does not."),
+    },
+    {
+        id: "valley",
+        page: "Goal",
+        // by then it burns or clears for all to see
+        when: (now) => isMidTurn(now) && Math.abs(tideOf(now.st).tide) > 0.4,
+        text: () => "The valley shows who is ahead: it burns for the dragon, and the sun breaks through for the dwarves.",
     },
     {
         id: "fury",

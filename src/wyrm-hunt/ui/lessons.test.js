@@ -93,6 +93,7 @@ describe("a lesson", () => {
         "no-block": () => inPlay(DWARVES, (st) => halfway(st) && (st.hands[DWARVES] = [cardWith(DWARVES, "march")])),
         timer: () => inPlay(DWARVES, (st) => halfway(st) && st.hands[DWARVES].pop()),
         "line-of-fire": () => inPlay(DWARVES, halfway),
+        valley: () => inPlay(DWARVES, (st) => halfway(st) && st.dwarves.forEach((d) => (d.hp = 1))),
         fury: () => inPlay(DWARVES, halfway),
         "card-details": () => open(initialState(sha256("lessons")), DRAGON),
         swipe() {
@@ -303,7 +304,7 @@ describe("a first game", () => {
         return { lessons, states };
     }
 
-    const FOR_BOTH = ["blocking", "armour", "goal", "net", "hand-limit", "actions", "timer", "no-block", "card-details"];
+    const FOR_BOTH = ["blocking", "armour", "goal", "net", "hand-limit", "actions", "timer", "no-block", "valley", "card-details"];
     const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["new-hand", "line-of-fire", "wounds", "fury", ...FOR_BOTH] };
 
     // in these games everything comes up
