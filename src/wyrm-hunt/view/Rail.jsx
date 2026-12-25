@@ -82,7 +82,7 @@ export function Rail() {
     createEffect(() => {
         model();
         if (!isByKeyboard || document.activeElement !== document.body) return;
-        (rail.querySelector("button") || document.querySelector(".hand .card-press"))?.focus();
+        (rail.querySelector("button:not(.lesson button)") || document.querySelector(".hand .card-press"))?.focus();
     });
     return (
         <div
@@ -220,13 +220,18 @@ function Lesson() {
             return shownLesson();
         },
         undefined,
-        { equals: (a, b) => a?.id === b?.id && a?.text === b?.text },
+        { equals: (a, b) => a?.id === b?.id && a?.cue === b?.cue && a?.text === b?.text },
     );
     return (
         <Show when={lesson()} keyed>
-            {({ text, page }) => (
+            {({ cue, text, page }) => (
                 <div class="lesson" role="status">
                     <p>
+                        <Show when={cue}>
+                            <span class="cue">
+                                <Numbers text={cue} />
+                            </span>{" "}
+                        </Show>
                         {text} <span class="more-word" aria-hidden="true">More</span>
                     </p>
                     <button type="button" class="more" title={`The rules: ${page}`} onClick={() => openRules(page)}>

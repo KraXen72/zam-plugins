@@ -500,18 +500,21 @@
     }
     .hit.blockable .by .icon,
     .hit.blockable:not(.struck) .by,
-    .hit.blockable.struck .name,
+    .hit.struck .name,
     .hit :is(.call, .stamp) .icon,
     .rail.attacked .btn.block .icon {
         display: none;
     }
     /* two hits on the dragon differ only in who strikes, and his seal says who is hit */
+    .hit.struck .by {
+        grid-area: 1 / 2 / span 2;
+        align-self: center;
+        font-weight: 700;
+        line-height: 15px;
+    }
     .hit.blockable.struck .by {
         grid-area: 1 / 2;
         align-self: end;
-        font-weight: 700;
-        line-height: 15px;
-        white-space: nowrap;
     }
     /* there is room for who strikes, or for the only one of them also for what with */
     .hit.struck:not(:only-child) .kind {
@@ -561,9 +564,16 @@
                 font-size: 12px;
                 line-height: 13px;
             }
-            .words > *,
+            .words > * {
+                padding: 0 2px;
+            }
+            /* like the prompt it stands for: a frame would take room from the words */
             .lesson {
                 padding: 0 2px;
+                box-shadow: none;
+            }
+            .lesson p {
+                padding: 0;
             }
             .prompt .title {
                 font-size: 14px;

@@ -675,14 +675,29 @@
     color: var(--gilt-hi);
 }
 .lesson .close .icon {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
+}
+/* what the prompt says, for where the lesson takes its place (see below) */
+.lesson .cue {
+    display: none;
+}
+.rail.attacked .lesson .cue {
+    /* as the title of the prompt */
+    font-family: "Almendra SC", serif;
+    color: #ff9a6a;
 }
 /* while there is no room for both, it takes the place of the prompt, but never that of a button */
 @media (max-height: 699px) {
     .rail.teaches:has(.buttons):not(.warned) .words,
     .rail.teaches.warned .lesson {
         display: none;
+    }
+    .rail.teaches:has(.buttons) .lesson {
+        order: 0;
+    }
+    .rail:has(.buttons) .lesson .cue {
+        display: inline;
     }
 }
 /* the hits of an attack leave no room for both but in a tall window. In a low one there is none for the tip's own
@@ -694,6 +709,9 @@
     }
     .rail.attacked .lesson {
         order: 0;
+    }
+    .rail.attacked .lesson .cue {
+        display: inline;
     }
 }
 @media (max-height: 699px) {
@@ -1134,10 +1152,14 @@
         gap: 0;
         .words {
             display: grid;
+            margin-bottom: 4px;
         }
         .prompt {
             padding-block: 0;
         }
+    }
+    .rail.asks .lesson .cue {
+        display: inline;
     }
     .rail .lesson {
         order: 0;
@@ -1164,9 +1186,14 @@
             visibility: hidden;
         }
     }
-    /* two lines of text are lower than a finger: the buttons reach up over the prompt, which takes no taps */
-    .rail.teaches:not(.asks) .lesson :is(.more, .close) {
-        margin-top: -9px;
+    /* two lines of text are lower than a finger: the buttons reach over their edges, where nothing takes taps */
+    .rail.teaches:not(.asks) .lesson {
+        .close {
+            margin-block: -5px;
+        }
+        .more {
+            inset-block: -5px;
+        }
     }
     .rail.attacked .lesson {
         grid-column: 1 / -1;
@@ -1186,6 +1213,29 @@
     }
 }
 :where([data-shape="short"]) {
+    /* the rail lies over the board here: one box is enough, and it lets taps through to the hexes. Its buttons stand at
+       its right end, beside them */
+    .rail.teaches:not(.asks, .warned) .words {
+        display: none;
+    }
+    .game .rail .lesson {
+        width: 440px;
+        grid-template-columns: 1fr 44px 44px;
+        pointer-events: none;
+    }
+    .lesson button {
+        pointer-events: auto;
+    }
+    .lesson .more-word {
+        display: none;
+    }
+    .rail.teaches .lesson .more {
+        position: static;
+        margin-block: -5px;
+        span {
+            visibility: visible;
+        }
+    }
     /* the board begins right under the timer's bar */
     #app > section.game > .fuse {
         pointer-events: none;

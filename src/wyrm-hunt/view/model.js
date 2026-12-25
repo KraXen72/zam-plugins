@@ -2,7 +2,7 @@
 // Plain functions of the current state: the components call them after watch().
 import { AREAS, CARDS, DWARVES, HAND_MAX, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, optName, SIDE_DRAGON, WOUNDS, totalWounds, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
-import { AREA_LOSS, otherOptionReason } from "../ui/reasons.js";
+import { otherOptionReason } from "../ui/reasons.js";
 import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
 import { asksForWounds } from "../ui/turn-plays.js";
@@ -236,6 +236,9 @@ export function incomingWounds(st) {
     if (sel.chosen?.hits) return hitPreview(st, sel.chosen.hits, [], sel.alloc);
     return null;
 }
+
+/** What the dragon can't do any more once a part is full of wounds, by the number of the part. Its armour costs it nothing. */
+export const AREA_LOSS = ["", "can't fly", "can't breathe fire", "can't move"];
 
 /**
  * The parts of the dragon as the player picks where wounds go: the wounds each has, those that are `coming`, and how

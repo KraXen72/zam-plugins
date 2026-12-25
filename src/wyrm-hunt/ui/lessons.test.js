@@ -80,7 +80,9 @@ describe("a lesson", () => {
         MOMENTS[id]();
         skipLessons(id);
         expect(shown()).toBe(id);
-        expect(shownLesson().text).toMatch(/^[A-Z].{40,112}\.$/);
+        const { cue, text } = shownLesson();
+        // as much as a phone's rail has room for, together
+        expect(`${cue} ${text}`.trim()).toMatch(id === "blocking" ? /^[A-Z].{30,60}\.$/ : /^[A-Z].{30,106}\.$/);
 
         closeLesson();
         expect(shown()).toBe(null);
@@ -141,6 +143,17 @@ describe("a lesson", () => {
         });
         expect(texts[0]).toMatch(/^Kill all three dwarves/);
         expect(texts[1]).toMatch(/^Kill the dragon/);
+    });
+
+    it("does not say that a dragon without Move is stuck, nor speak of two actions beside three", () => {
+        const g = inPlay(DWARVES, (st) => (st.dragon.w = [4, 0, 0, 3]));
+        skipLessons("full-row");
+        expect(shownLesson().text).toBe("Move is full of wounds: the dragon can't use Move for the rest of the game.");
+        skipLessons("actions");
+        expect(shown()).toBe("actions");
+        skipLessons("actions");
+        goOn(g, (st) => Object.assign(st, { actionsMax: 3, furyUsed: true }));
+        expect(shown()).toBe(null);
     });
 
     it("is not for somebody who only watches", () => {
