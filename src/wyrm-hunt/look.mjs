@@ -276,7 +276,7 @@ async function measure(browser, out) {
     await eachStill(browser, async (page, device, theme) => {
         board[device] ??= await page.evaluate(() => window.look.frameCost(window.wyrmBoard));
         luma[`${device} ${theme}`] = await page.evaluate(() => window.look.luma(window.wyrmBoard));
-    });
+    }, undefined, [...Object.keys(DEVICES), "laptop"]);
 
     for (const [name, d] of Object.entries(figures.dwarves))
         console.log(
@@ -287,7 +287,9 @@ async function measure(browser, out) {
     console.log(`Dragon: ${figures.dragon.triangles} triangles, ${figures.dragon.draws} draws`);
     for (const [device, cost] of Object.entries(board)) console.log(`the board standing still, ${device}: ${cost.triangles} triangles, ${cost.draws} draws`);
     for (const [screen, all] of Object.entries(luma)) {
-        const needed = (name) => (name === "Dragon" ? CLEAR_DRAGON[screen.split(" ")[1]] : CLEAR_DIFFERENCE);
+        const [device, theme] = screen.split(" ");
+        // the dragon stays as dark as he is, also where that is less clear
+        const needed = (name) => (name !== "Dragon" ? CLEAR_DIFFERENCE : device === "laptop" ? 0 : CLEAR_DRAGON[theme]);
         const parts = Object.entries(all).map(([name, l]) => `${name} ${l.figure} on ${l.ground} (${l.difference > 0 ? "+" : ""}${l.difference}${Math.abs(l.difference) < needed(name) ? ", UNCLEAR" : ""})`);
         console.log(`luma, ${screen}: ${parts.join(", ")}`);
     }

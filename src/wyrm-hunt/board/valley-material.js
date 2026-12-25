@@ -245,8 +245,8 @@ vec3 glowIn( float burnt, float fine ) {
 vec4 crust( vec2 at ) { return texture2D( crustMap, at * ${(PLATES_PER_UNIT / PLATES).toFixed(5)}, - 1.0 ) * vec4( 1.0, 1.0, 1.0, 2.0 ) - vec4( 0.0, 0.0, 0.0, 1.0 ); }
 /**
  * Ground that the dragon burnt long ago, by how far (burnt): singed earth at the edge, then charcoal, and grey ash in the
- * middle. The earth under it has baked and cracked. Under dark clouds the ash is dull, or it would be the brightest thing
- * around the board. Returns how much of a cinder still lies in the cracks there.
+ * middle. The earth under it has baked and cracked. The ash is dull, and more so under dark clouds, or it would be
+ * the brightest thing around the board. Returns how much of a cinder still lies in the cracks there.
  */
 float scorch( inout vec3 paint, inout float high, inout float sunlit, float burnt, vec4 fine ) {
 	// the same texture out of focus: broad, soft unevenness
@@ -258,7 +258,7 @@ float scorch( inout vec3 paint, inout float high, inout float sunlit, float burn
 	float ashen = smoothstep( 0.45, 0.95, burnt + 1.8 * drift.r + 1.5 * ( lumps - 0.45 ) + 0.4 * ( fine.r - 0.5 ) + 0.25 * ( plate.y - 0.5 ) );
 	// ash has drifted into the cracks, and lies over them in soft heaps
 	float crack = 1.0 - smoothstep( 0.02, ( 0.05 + 0.13 * plate.z ) * ( 1.0 - 0.45 * ashen ), plate.x );
-	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.36, 0.33, 0.295 ) * ( 0.1 + 0.55 * fine.r + 1.1 * lumps ) * ( 1.0 - 0.55 * gloom ), ashen );
+	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.36, 0.33, 0.295 ) * ( 0.1 + 0.55 * fine.r + 1.1 * lumps ) * ( 0.62 - 0.17 * gloom ), ashen );
 	paint = mix( paint, left * ( 1.0 - mix( 0.9, 0.6, ashen ) * crack ), black );
 	sunlit *= 1.0 - 0.66 * ashen * black;
 	high += ( 0.02 * smoothstep( 0.0, 0.2, plate.x ) * ( 1.0 - ashen ) + 0.05 * lumps * ashen ) * black;
