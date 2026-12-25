@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalActions, rng, sha256, wireAct } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { costHovered, detailCard, flash, flashed, lobbyNote, showCardDetail, showCost, turnBand } from "../view/store.js";
-import { rematch, resign, startPractice, startRoomGame, viewBoard } from "./actions.js";
+import { joinOpenGame, rematch, resign, startPractice, startRoomGame, viewBoard } from "./actions.js";
 import { shownResult } from "./ending.js";
 import { launch, openLaunched } from "./launch.js";
 import { sendAct } from "./moves.js";
@@ -12,7 +12,7 @@ import { ingestRedaction } from "./redact.js";
 import { ingest, isDone } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
 import { playFx } from "./sound.js";
-import { deleted, EVENT_TYPE, games, me, seenEvents, ui } from "./state.js";
+import { deleted, EVENT_TYPE, gameEvents, games, me, newEventGame, seenEvents, ui } from "./state.js";
 import { turnState } from "./turn.js";
 
 vi.hoisted(() => {
@@ -63,12 +63,16 @@ function win(g) {
     refresh();
 }
 
+/** Back to a lobby without games. */
+function startOver() {
+    closeGame();
+    for (const kept of [games, deleted, seenEvents, gameEvents, newEventGame]) kept.clear();
+    eventCount = 0;
+}
+
 beforeEach(() => {
     vi.useFakeTimers();
-    closeGame();
-    games.clear();
-    deleted.clear();
-    seenEvents.clear();
+    startOver();
     ZamWidget.hasCapability = () => true;
     ZamWidget.sendEvent = vi.fn(async () => ({ event_id: "$sent" + ++eventCount }));
     ui.board3d = { play: (fx, winner, reason, onStart) => onStart(true), dragonWaiting: () => false, hasPlayedOut: () => true, resetEnding() {}, setActive() {} };
@@ -220,6 +224,24 @@ describe("only a game the player still waits for opens", () => {
         expect(curGame().gid).toBe(GID);
     });
 
+    it("stops waiting once the player joins the open game", async () => {
+        invite(GID);
+        openGame(GID);
+        launch(OTHER);
+        const joined = joinOpenGame();
+        invite(OTHER);
+        await joined;
+        expect(curGame().gid).toBe(GID);
+    });
+
+    it("says over the open game that the awaited one was deleted", () => {
+        openGame(dealt(GID).gid);
+        launch(OTHER);
+        deleteByFoe(OTHER);
+        expect([openState(), curGame().gid]).toEqual(["game", GID]);
+        expect(flashed().text).toBe(FOE + " deleted that game.");
+    });
+
     it("stops waiting for a game that is deleted, and says so", () => {
         launch(GID);
         deleteByFoe(GID);
@@ -237,6 +259,9 @@ describe("a random visit", () => {
      */
     async function visit(seed, steps) {
         const random = rng(sha256(seed).slice(0, 32));
+        // the deals are the same every run too
+        const deals = rng(sha256(seed + "deals").slice(0, 32));
+        window.crypto = { getRandomValues: (bytes) => bytes.forEach((_, i) => (bytes[i] = deals() & 255)) };
         const pick = (list) => list[random() % list.length];
         const gids = Array.from({ length: 12 }, (_, i) => sha256(seed + i).slice(0, 16));
         ZamWidget.sendEvent = vi.fn(
@@ -249,6 +274,7 @@ describe("a random visit", () => {
         let screen = null; // the record of the open game
         let wanted = null; // { gid } or { made: true }: what the player waits for
         let since; // when the game opened, whether it was over then, when it was won last, and what can have shown in it
+        const sentIn = new Set(); // the games the player has sent something in: a failed send may be reported there later
         const seen = { opened: 0, cameByItself: 0, results: 0 };
         const at = () => performance.now();
         /** The player did something of their own: the screen may change to what it changed to. */
@@ -286,6 +312,7 @@ describe("a random visit", () => {
                 if (!g?.state || turnState() === "watching") return;
                 wanted = null;
                 since.played = true;
+                sentIn.add(g.gid);
                 const act = pick(legalActions(g.state));
                 sendAct(act.t === "play" ? wireAct(act) : act);
             },
@@ -311,6 +338,7 @@ describe("a random visit", () => {
                 showCost(true);
                 flash("Hello");
                 opened().hover = opened().handHover = 1;
+                sentIn.add(opened().gid);
                 if (random() % 2) resign();
             },
             deleted() {
@@ -352,7 +380,7 @@ describe("a random visit", () => {
             if (!since.looked) expect([detailCard(), costHovered(), open.hover, open.handHover, open.armed], say("something of another game")).toEqual([-1, false, -1, -1, null]);
             // the computer plays on in practice games
             if (!since.played && !g.local && turnBand()) throw new Error(say("the turn band of another game"));
-            if (!since.played && !since.looked && !since.warned && flashed()) throw new Error(say(`"${flashed().text}" from another game`));
+            if (!since.played && !since.looked && !since.warned && !sentIn.has(open.gid) && flashed()) throw new Error(say(`"${flashed().text}" from another game`));
             if (shown) seen.results++;
             if (shown && (!isDone(g) || g.cancelled)) throw new Error(say("a result while the game goes on"));
             if (shown && since.wonAt && at() < since.wonAt + 5000) throw new Error(say("the result came before the end of its scene"));
@@ -372,10 +400,7 @@ describe("a random visit", () => {
     it("opens only games the player waits for, and shows nothing of the last game in the next", { timeout: 60_000 }, async () => {
         const total = { opened: 0, cameByItself: 0, results: 0 };
         for (let i = 0; i < 40; i++) {
-            closeGame();
-            games.clear();
-            deleted.clear();
-            seenEvents.clear();
+            startOver();
             const seen = await visit("visit" + i, 120);
             for (const key in total) total[key] += seen[key];
         }

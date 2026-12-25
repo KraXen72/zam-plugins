@@ -5,7 +5,7 @@ import { flash, refreshView, reportFailure, showLobbyNote } from "../view/store.
 import { addMention } from "./host.js";
 import { nameOf } from "./members.js";
 import { joinGame, newGame, sendGameEvent } from "./moves.js";
-import { opened, stopWaiting, waitFor } from "./open-game.js";
+import { awaited, opened, stopWaiting, waitFor } from "./open-game.js";
 import { keepPractice, newPractice } from "./practice.js";
 import { deleteGroup, dropGame, redactMine } from "./redact.js";
 import { ingest, mergeRematches, seatOf } from "./room.js";
@@ -34,6 +34,8 @@ export function startRoomGame(side) {
 export async function joinOpenGame() {
     const g = curGame();
     if (!g) return;
+    // who joins here no longer waits for another game
+    stopWaiting(awaited());
     try {
         await joinGame(g);
     } catch (e) {
