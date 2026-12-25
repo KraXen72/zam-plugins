@@ -8,6 +8,7 @@ import { cardSound, sound } from "../audio.js";
 import { sendAct } from "../ui/moves.js";
 import { lostReason, unplayableReason } from "../ui/reasons.js";
 import { seatOf } from "../ui/room.js";
+import { opened } from "../ui/open-game.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState } from "../ui/turn.js";
@@ -72,9 +73,9 @@ export function Hand() {
     // after every redraw the cards move to their new places
     createEffect(() => {
         model();
-        const wasHovered = ui.handHover !== -1;
+        const wasHovered = opened().handHover !== -1;
         dealHand(hand, leaving, wayOut);
-        if (wasHovered && ui.handHover === -1) showCost(false);
+        if (wasHovered && opened().handHover === -1) showCost(false);
         drag?.check();
     });
     onCardStep(cardSound);
@@ -91,7 +92,7 @@ export function Hand() {
     const hover = (e, id, costly) => {
         const speed = pointerSpeed(e);
         // a finger does not hover: its tap has a sound of its own
-        if (ui.handHover !== id && e.pointerType !== "touch") cardSound("hover", speed);
+        if (opened().handHover !== id && e.pointerType !== "touch") cardSound("hover", speed);
         layoutHand(hand, id);
         showCost(costly);
         draw();
@@ -251,6 +252,8 @@ function holdToShow(id) {
         window.removeEventListener("pointerup", cancel);
         window.removeEventListener("pointercancel", cancel);
     };
+    // a card that goes away takes its hold along
+    onCleanup(cancel);
     return {
         down(e) {
             held = false;

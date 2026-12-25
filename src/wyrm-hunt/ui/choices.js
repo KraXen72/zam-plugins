@@ -7,9 +7,10 @@ import { worldHex } from "./board-view.js";
 import { picksOfDrop } from "./drag.js";
 import { flash } from "../view/store.js";
 import { sendAct } from "./moves.js";
+import { opened } from "./open-game.js";
 import { curGame, refresh } from "./screens.js";
 import { seatOf } from "./room.js";
-import { me, ui, view } from "./state.js";
+import { me, ui } from "./state.js";
 import { PICKING, picks, turnSend, turnState } from "./turn.js";
 
 /** Sends `event` to the turn machine, then shows its message and sends a finished play. */
@@ -49,9 +50,9 @@ export function takeCard(id) {
     if (!PICKING.has(turnState())) return false;
     // a card that is picked already starts over
     if (picks().card === id) turnSend("cancel");
-    ui.dragged = id;
+    opened().dragged = id;
     pick({ type: "card", id });
-    return ui.dragged === id;
+    return opened().dragged === id;
 }
 /**
  * Lets the dragged card go on board hex `hex` ([q, r]), or beside the board (null), where it is
@@ -60,8 +61,8 @@ export function takeCard(id) {
 export function dropCard(hex) {
     const { card } = picks();
     const events = picksOfDrop(picks(), hex);
-    ui.dragged = -1;
-    view.hover = -1;
+    opened().dragged = -1;
+    opened().hover = -1;
     if (!events) return cancelPick();
     if (!events.length) return refresh();
     // the option may complete the play already: then the card is gone
@@ -74,7 +75,7 @@ export function setOpt(oi) {
 /** The options of the picked card the player still has to choose between, as indices into its options; empty when there is no choice to make. */
 export function cardOptions() {
     // a dragged card asks once it is let go
-    if (turnState() !== "option" || ui.dragged !== -1) return [];
+    if (turnState() !== "option" || opened().dragged !== -1) return [];
     const options = [];
     for (const o of picks().all) if (!options.includes(o.opt)) options.push(o.opt);
     return options.length > 1 ? options : [];

@@ -6,13 +6,14 @@ import { DWARVES, KIND_NAME, defenceKind, hasDefence } from "../rules.js";
 import { joinOpenGame, rematch } from "../ui/actions.js";
 import { answerAttack, cancelPick, cardOptions, dropBlocks, sendChosen, tapHit } from "../ui/choices.js";
 import { sendAct } from "../ui/moves.js";
+import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { picks, turnState } from "../ui/turn.js";
 import { promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
-import { endFlash, ending, flashed, watch } from "./store.js";
+import { endFlash, flashed, watch } from "./store.js";
 
 // the states in which the player picks hexes or figures on the board
 const AIMING = new Set(["placing", "target", "confirm"]);
@@ -28,7 +29,8 @@ function trayModel() {
     const finished = isDone(g);
     const m = { state, st, sel, slot };
     m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
-    m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled;
+    // while the result shows, it has these buttons
+    m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
     m.breakFree = state === "ready" && slot === 0 && st.dragon.netted && st.actionsUsed === 0 && st.actionsMax === 2;
     m.canRedraw = !!st && slot !== -1 && !st.redrawn[slot];
     m.choosing = cardOptions().length > 0;
@@ -134,7 +136,7 @@ export function Tray() {
                     <JoinButton />
                 </div>
             </Show>
-            <Show when={model().rematch && !ending()}>
+            <Show when={model().rematch}>
                 <div class="buttons">
                     <PlayAgain />
                 </div>

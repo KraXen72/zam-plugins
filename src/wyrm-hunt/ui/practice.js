@@ -3,10 +3,11 @@ import { AREAS, CARDS, DWARVES, actorOf, applyAct, hk, initialState, legalAction
 import { LEVELS, thinkMove } from "../ai.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
+import { isOpen } from "./open-game.js";
 import { describeMove, isDone, pushLog } from "./room.js";
 import { refresh } from "./screens.js";
 import { playFx } from "./sound.js";
-import { games, me, ui, view } from "./state.js";
+import { games, me, ui } from "./state.js";
 
 // A practice game lives only on this device: no room events. The computer plays the other
 // side (ai.js). The latest unfinished one is kept in local storage, so a reload can go on.
@@ -68,12 +69,12 @@ export function applyLocal(g, who, act) {
     pushLog(g, describeMove(who, act, next.fx));
     g.ts = Date.now();
     keepPractice();
-    if (view.gid === g.gid) playFx(next.fx, next.winner);
+    if (isOpen(g.gid)) playFx(next.fx, next.winner);
     return true;
 }
 /** Resolves once the board has played out the moves of game `g`, or at `deadline` (performance.now()). A game that is not on screen has nothing to wait for. */
 async function boardPlayedOut(g, deadline) {
-    while (view.gid === g.gid && ui.board3d && !ui.board3d.hasPlayedOut() && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 60));
+    while (isOpen(g.gid) && ui.board3d && !ui.board3d.hasPlayedOut() && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 60));
 }
 
 /** Lets the computer move after a pause, for as long as it is its turn. */
@@ -91,7 +92,7 @@ export function botSoon(g) {
         // resigned, deleted or moved on while the computer was thinking: drop its answer
         if (games.get(g.gid) !== g || g.state !== state || isDone(g)) return;
         if (act) applyLocal(g, BOT, act);
-        if (view.gid === g.gid) refresh();
+        if (isOpen(g.gid)) refresh();
         else refreshView();
         if (act) botSoon(g);
     }, BOT_THINK_AFTER_MS);

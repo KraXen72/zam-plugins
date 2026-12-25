@@ -13,6 +13,7 @@ import {
 import { ZamGames } from "../zam-games.js";
 import { compareWithRoom, playEarly } from "./early.js";
 import { nameOf } from "./members.js";
+import { isOpen } from "./open-game.js";
 import {
     deleted,
     EVENT_TYPE,
@@ -24,7 +25,6 @@ import {
     newEventGame,
     seenEvents,
     SIDE_NAME,
-    view,
 } from "./state.js";
 import { loadRoom } from "./sync.js";
 
@@ -119,7 +119,7 @@ function applyMove(g, { n, sender, act, ts, live }) {
     g.n = n;
     g.ts = Math.max(g.ts, ts);
     g.last = { n, sender, act, fx: st.fx, live: !!live, shown: !live };
-    pushLog(g, describeMove(sender, act, st.fx), live && view.gid === g.gid);
+    pushLog(g, describeMove(sender, act, st.fx), live && isOpen(g.gid));
     return true;
 }
 /** Shows the player's own move at once, before the room has it. Returns whether the rules allow it. */

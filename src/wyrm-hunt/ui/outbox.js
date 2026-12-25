@@ -6,8 +6,9 @@
 import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { Sfx } from "../sfx.js";
-import { flash, refreshView } from "../view/store.js";
+import { refreshView, reportFailure } from "../view/store.js";
 import { lastRecorded, takeBack } from "./early.js";
+import { isOpen } from "./open-game.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
 import { EVENT_TYPE, me } from "./state.js";
@@ -86,8 +87,11 @@ async function sendUntilTaken(g, move) {
 /** The room never took the move: the game goes back to before it. */
 function giveUp(g, move) {
     takeBack(g, move.n);
-    Sfx.cancel();
-    Sfx.play("error");
-    flash("Your move couldn't be sent, so it was taken back. Check your connection and try again.");
+    // another game may be open by now: it goes on undisturbed
+    if (isOpen(g.gid)) {
+        Sfx.cancel();
+        Sfx.play("error");
+    }
+    reportFailure(g.gid, "Your move couldn't be sent, so it was taken back. Check your connection and try again.");
     refresh();
 }

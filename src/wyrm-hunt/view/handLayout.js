@@ -2,7 +2,7 @@
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
 import { meaningOf } from "../ui/drag.js";
-import { ui } from "../ui/state.js";
+import { opened } from "../ui/open-game.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
 
 // On a narrow screen a whole number of cards show in full (three on most phones), with a part
@@ -75,7 +75,7 @@ function followSink(hand) {
 export function resizeHand(hand) {
     followSink(hand);
     measureHand(hand);
-    layoutHand(hand, ui.handHover);
+    layoutHand(hand, opened().handHover);
 }
 
 let held = []; // the cards of the hand at the last deal, as elements
@@ -110,7 +110,8 @@ export function dealHand(hand, leaving, wayOut) {
         if (isJoining && wheelMode(cards.length)) wheel.offset = Math.max(0, cards.indexOf(came.at(-1)) + 1 - wheelRange(size.hand, size.card, cards.length).visible);
     }
     // a card that left from under the pointer gets no pointerleave
-    layoutHand(hand, gone.some((card) => Number(card.dataset.gone) === ui.handHover) ? -1 : ui.handHover);
+    const { handHover } = opened();
+    layoutHand(hand, gone.some((card) => Number(card.dataset.gone) === handHover) ? -1 : handHover);
 }
 
 /** Moves a card that left the hand to the layer `leaving` and sends it out. */
@@ -139,6 +140,7 @@ export function clearHand(leaving) {
     for (const card of [...held, ...leaving.children]) forget(card);
     held = [];
     sunk = 0;
+    Object.assign(wheel, { offset: 0, centred: -1, home: null });
 }
 
 /** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
@@ -158,7 +160,7 @@ export function releaseWheel() {
 
 /** Lays the cards out on a shallow arc. The hovered card rises outward and nudges its neighbours aside. */
 export function layoutHand(hand, hoverId) {
-    ui.handHover = hoverId;
+    opened().handHover = hoverId;
     const cards = cardsOf(hand);
     const n = cards.length;
     if (!n) return;
@@ -247,7 +249,7 @@ function centreSelected(cards, visible, max) {
     const isPutBack = cards.some((c) => Number(c.dataset.id) === wheel.centred);
     wheel.centred = id;
     if (index !== -1) {
-        wheel.home = id === ui.dragged ? wheel.offset : null;
+        wheel.home = id === opened().dragged ? wheel.offset : null;
         wheel.offset = index - (visible - 1) / 2;
         return;
     }

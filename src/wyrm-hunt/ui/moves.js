@@ -9,13 +9,14 @@ import { addMention, seal, unseal } from "./host.js";
 import { postInvite } from "./invite.js";
 import { flash, refreshView, showLobbyNote, wantInvite } from "../view/store.js";
 import { nameOf } from "./members.js";
+import { awaited, isOpen, stopWaiting } from "./open-game.js";
 import { applyLocal, botSoon } from "./practice.js";
 import { sendDirect } from "./direct.js";
 import { queueMove } from "./outbox.js";
 import { ingest, playOwnMove, seatOf } from "./room.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, view } from "./state.js";
+import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds } from "./state.js";
 
 export function sendGameEvent(content) {
     return ZamWidget.sendEvent(EVENT_TYPE, content);
@@ -51,6 +52,8 @@ export function sendAct(act) {
         return;
     }
 
+    // who plays on here no longer waits for another game
+    stopWaiting(awaited());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
     turnSend("send");
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
@@ -168,7 +171,7 @@ export function revealDue() {
                     false,
                 );
                 refreshView();
-                if (view.gid === g.gid) refresh();
+                if (isOpen(g.gid)) refresh();
             })
             .catch(() => {
                 g.revealing = false;
