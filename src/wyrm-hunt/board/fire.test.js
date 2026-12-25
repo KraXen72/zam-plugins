@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { CARDS, applyAct, initialState, legalActions, sha256 } from "../rules.js";
 import * as THREE from "three";
 import { COUNT, FLAT_CLEAR, FireJet, POUR_TIME, fireReactions, jetSpeed } from "./fire.js";
@@ -72,9 +72,9 @@ describe("fire through a line of dwarves", () => {
 const HEX = Math.sqrt(3);
 /** Metres a second at which a blow of fire runs down its line (see resolveFire). */
 const FRONT = 8.73;
-/** The size of a dwarf lying flat, about the middle of his hex: half his length, half his width, his height. */
+/** The size of a dwarf lying flat, about the middle of his hex: half his length, half his width, and the height of the highest of the three. */
 const FLAT = { long: 0.6, wide: 0.35, top: 0.74 };
-/** Where a guard's face is before the dwarf, and the chest of one who has none, with their heights. */
+/** How far before the dwarf his guard's face is, or the chest of one who has none, and their heights. */
 const FACE = { deflect: [0.4, 0.75], hit: [0.18, 0.66] };
 
 /** Every way that one to three dwarves can stand in the line and block: how each meets the fire, and how many hexes away he is. */
@@ -91,140 +91,125 @@ function lineUps() {
     return found;
 }
 
-const played = new Map();
-/** The jet down that line, played once for all tests. */
-function burst(lineUp, turns = false) {
-    const key = lineUp.name + turns;
-    if (!played.has(key)) played.set(key, play(lineUp, turns));
-    return played.get(key);
-}
+/** The angle between the directions a and b, in degrees. */
+const degrees = (a, b) => {
+    const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    return (Math.acos(Math.min(1, dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b)))) * 180) / Math.PI;
+};
 
-/** Plays the jet down the line of +Z at 60 frames a second. Returns the line and, for every frame, the flames by a number of their own. With `turns` the head swings about as it breathes. */
-function play({ how, hexes }, turns) {
+/**
+ * Plays the jet down the line of +Z at 60 frames a second, with the head still or swinging about as it breathes, and
+ * measures it. Until a flame strikes a guard or the ground: how far its way turns from one frame to the next
+ * (`perFrame`) and in all (`inAll`). The `lowest` that one is over a dwarf who lies flat; for each who stands the middle
+ * height and the number of the flames that strike him, and how many go through his guard (`through`); the widest `gap` in the stream while it pours; and when it `ends`.
+ */
+function measure({ name, how, hexes }, turns) {
     // it breathes from close at one on the next hex who stands
     const close = hexes[0] === 1 && how[0] !== "duck";
     const [out, high] = close ? [0.8, 0.98] : [1.46, 1.0];
     let now = 0;
     const mouth = (at) => at.set(turns ? 0.25 * Math.sin(now * 5) : 0, high + (turns ? 0.05 * Math.sin(now * 7) : 0), out + (turns ? 0.05 * Math.sin(now * 9) : 0));
     const line = hexes.map((n, k) => ({ pos: new THREE.Vector3(0, 0, n * HEX), how: how[k], top: FLAT.top, strike: how[k] === "duck" ? null : new THREE.Vector3(0, FACE[how[k]][1], n * HEX - FACE[how[k]][0]) }));
+    const last = line.at(-1);
+    const guard = last?.how === "deflect" ? last.strike.z : Infinity;
     const at = hexes.length ? hexes.at(-1) * HEX : 3 * HEX;
     const jet = new FireJet();
-    jet.start({ mouth, end: new THREE.Vector3(0, 0, 3 * HEX), line, speed: jetSpeed((line.at(-1)?.strike.z ?? at) - out, close && hexes.length === 1 ? 0.06 : at / FRONT) });
-    const frames = [];
+    jet.start({ mouth, end: new THREE.Vector3(0, 0, 3 * HEX), line, speed: jetSpeed((last?.strike.z ?? at) - out, close && hexes.length === 1 ? 0.06 : at / FRONT) });
+
+    const found = { name, turns, flights: new Map(), perFrame: 0, inAll: 0, lowest: Infinity, struck: line.filter((x) => x.how !== "duck").map((x) => ({ x, heights: new Map() })), through: 0, gap: 0 };
+    // it is aimed at most this high at the last of them
+    if (last) found.aim = jet.from.y + jet.slope * (last.pos.z - jet.from.z);
+    const flats = line.filter((x) => x.how === "duck");
     while (jet.t >= 0 && now < 5) {
         now += 1 / 60;
         jet.tick(1 / 60);
-        const flames = new Map();
-        for (let i = 0; i < (jet.t < 0 ? 0 : jet.mesh.geometry.instanceCount); i++) {
+        const spans = [];
+        for (let i = 0; jet.t >= 0 && i < jet.mesh.geometry.instanceCount; i++) {
+            const { data } = jet;
             const o = i * 12;
-            flames.set(jet.data[o + 11], { tail: new THREE.Vector3().fromArray(jet.data, o), head: new THREE.Vector3().fromArray(jet.data, o + 4), form: jet.data[o + 7] });
+            const [tx, ty, tz] = [data[o], data[o + 1], data[o + 2]];
+            const [hx, hy, hz] = [data[o + 4], data[o + 5], data[o + 6]];
+            const [form, own] = [data[o + 7], data[o + 11]];
+            const middle = [(tx + hx) / 2, (ty + hy) / 2, (tz + hz) / 2];
+            const flight = found.flights.get(own) || {};
+            found.flights.set(own, flight);
+            // it comes to the ground or to his guard now, or will before the next frame
+            flight.struck ||= hy < 0.16 || (Math.abs(hx) < 0.5 && hz > guard - 0.12 && hy < 1.3);
+            if (!flight.struck) {
+                if (flight.at) {
+                    const way = middle.map((v, k) => v - flight.at[k]);
+                    if (flight.way) {
+                        found.perFrame = Math.max(found.perFrame, degrees(way, flight.way));
+                        found.inAll = Math.max(found.inAll, degrees(way, flight.first));
+                    }
+                    flight.first ??= way;
+                    flight.way = way;
+                }
+                flight.at = middle;
+            }
+            for (const { pos } of flats)
+                for (const [x, y, z] of [[tx, ty, tz], middle, [hx, hy, hz]]) if (Math.abs(z - pos.z) < FLAT.long && Math.abs(x) < FLAT.wide) found.lowest = Math.min(found.lowest, y);
+            if (form !== 0) continue;
+            for (const { x, heights } of found.struck) {
+                if (Math.abs(hx) < 0.3 && tz <= x.strike.z && hz >= x.strike.z - 0.001) heights.set(own, hy);
+                // the splash flies up and to the sides
+                if (x.how === "deflect" && Math.abs(middle[0]) < 0.2 && tz > x.pos.z && hy < 1) found.through++;
+            }
+            spans.push([tz, hz]);
         }
-        frames.push({ t: now, flames, mouth: mouth(new THREE.Vector3()) });
+        if (now < 0.05 || now > POUR_TIME) continue;
+        // the tip of the jet may tear off
+        const front = spans.map(([, to]) => to).sort((a, b) => b - a)[2];
+        let reached = jet.from.z;
+        for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+            if (from >= front) break;
+            found.gap = Math.max(found.gap, from - reached);
+            reached = Math.max(reached, to);
+        }
     }
-    return { line, frames, jet };
+    return { ...found, flights: found.flights.size, ends: now };
 }
 
-const middleOf = ({ tail, head }) => tail.clone().add(head).multiplyScalar(0.5);
-/** Whether a flame has come to the ground, or to the guard of the last in the line, or will before the next frame. */
-const hasStruck = ({ head }, line) => {
-    const last = line.at(-1);
-    return head.y < 0.16 || (last?.how === "deflect" && Math.abs(head.x) < 0.5 && head.z > last.strike.z - 0.12 && head.y < 1.3);
-};
-const degrees = (a, b) => (a.angleTo(b) * 180) / Math.PI;
-
 describe("the jet of fire", () => {
+    let bursts;
+    beforeAll(() => {
+        bursts = lineUps().flatMap((lineUp) => [measure(lineUp, false), measure(lineUp, true)]);
+    }, 60000);
+    /** Expects `check` of the measurements of every burst. */
+    const each = (check) => bursts.forEach((burst) => check(burst, burst.name + (burst.turns ? ", the head turning" : "")));
+
     it("flies straight from the jaws to what stops it, whoever stands in the line and however the head turns", () => {
-        for (const lineUp of lineUps())
-            for (const turns of [false, true]) {
-                const { frames, line } = burst(lineUp, turns);
-                const flights = new Map();
-                let [perSample, inAll] = [0, 0];
-                for (const { flames } of frames)
-                    for (const [own, flame] of flames) {
-                        const flight = flights.get(own) || { struck: false };
-                        flights.set(own, flight);
-                        flight.struck ||= hasStruck(flame, line);
-                        if (flight.struck) continue;
-                        const at = middleOf(flame);
-                        if (flight.at) {
-                            const way = at.clone().sub(flight.at);
-                            if (flight.way) {
-                                perSample = Math.max(perSample, degrees(way, flight.way));
-                                inAll = Math.max(inAll, degrees(way, flight.first));
-                            }
-                            flight.first ??= way;
-                            flight.way = way;
-                        }
-                        flight.at = at;
-                    }
-                expect(flights.size, lineUp.name).toBeGreaterThan(200);
-                expect(perSample, lineUp.name).toBeLessThan(3);
-                expect(inAll, lineUp.name).toBeLessThan(12);
-            }
+        each(({ flights, perFrame, inAll }, label) => {
+            expect(flights, label).toBeGreaterThan(200);
+            expect(perFrame, label).toBeLessThan(3);
+            expect(inAll, label).toBeLessThan(12);
+        });
     });
 
     it("passes clear over everyone who lies flat", () => {
-        for (const lineUp of lineUps())
-            for (const turns of [false, true]) {
-                const { frames, line } = burst(lineUp, turns);
-                let lowest = Infinity;
-                for (const { pos } of line.filter((x) => x.how === "duck"))
-                    for (const { flames } of frames)
-                        for (const flame of flames.values())
-                            for (const at of [flame.tail, middleOf(flame), flame.head])
-                                if (Math.abs(at.z - pos.z) < FLAT.long && Math.abs(at.x) < FLAT.wide) lowest = Math.min(lowest, at.y);
-                expect(lowest, lineUp.name).toBeGreaterThan(FLAT.top + FLAT_CLEAR - 0.001);
-            }
+        each(({ lowest }, label) => expect(lowest, label).toBeGreaterThan(FLAT.top + FLAT_CLEAR - 0.001));
     });
 
-    it("strikes everyone who stands, before it gets to the ground, and goes past none who guards", () => {
-        for (const lineUp of lineUps()) {
-            const { frames, line, jet } = burst(lineUp);
-            const last = line.at(-1);
-            // it is aimed at most this high at the last of them
-            if (last) expect(jet.from.y + jet.slope * (last.pos.z - jet.from.z), lineUp.name).toBeLessThan(0.95);
-            for (const { pos, how, strike } of line.filter((x) => x.how !== "duck")) {
-                // the heights at which flames cross the place where they strike him
-                const heights = new Map();
-                let past = 0;
-                for (const { flames } of frames)
-                    for (const [own, { tail, head, form }] of flames) {
-                        if (form !== 0) continue;
-                        const beside = Math.abs(head.x) < 0.3;
-                        if (beside && tail.z <= strike.z && head.z >= strike.z - 0.001) heights.set(own, head.y);
-                        // the splash flies up and to the sides, not through him
-                        if (how === "deflect" && Math.abs(middleOf({ tail, head }).x) < 0.2 && tail.z > pos.z && head.y < 1) past++;
-                    }
+    it("strikes everyone who stands, before it gets to the ground, and goes through no guard", () => {
+        each(({ struck, aim, through, turns }, label) => {
+            if (turns) return;
+            if (struck.length) expect(aim, label).toBeLessThan(0.95);
+            for (const { heights } of struck) {
+                expect(heights.size, label).toBeGreaterThan(60);
                 const middle = [...heights.values()].sort((a, b) => a - b)[heights.size >> 1];
-                expect(heights.size, lineUp.name).toBeGreaterThan(60);
-                expect(middle, lineUp.name).toBeGreaterThan(0.25);
-                expect(middle, lineUp.name).toBeLessThan(1.05);
-                expect(past, lineUp.name).toBe(0);
+                expect(middle, label).toBeGreaterThan(0.25);
+                expect(middle, label).toBeLessThan(1.05);
             }
-        }
+            expect(through, label).toBe(0);
+        });
     });
 
     it("is one stream without a gap from the jaws to its front for as long as it pours", () => {
-        for (const lineUp of lineUps()) {
-            const { frames } = burst(lineUp);
-            let widest = 0;
-            for (const { flames, mouth } of frames.filter((f) => f.t > 0.05 && f.t < POUR_TIME)) {
-                const spans = [...flames.values()].filter((f) => f.form === 0).map(({ tail, head }) => [tail.z, head.z]).sort((a, b) => a[0] - b[0]);
-                // the tip of the jet may tear off
-                const front = spans.map(([, to]) => to).sort((a, b) => b - a)[2];
-                let reached = mouth.z;
-                for (const [from, to] of spans) {
-                    if (from >= front) break;
-                    widest = Math.max(widest, from - reached);
-                    reached = Math.max(reached, to);
-                }
-            }
-            expect(widest, lineUp.name).toBeLessThan(0.12);
-        }
+        each(({ gap, turns }, label) => turns || expect(gap, label).toBeLessThan(0.12));
     });
 
     it("needs no more than 300 particles, and ends", () => {
         expect(COUNT).toBeLessThanOrEqual(300);
-        for (const lineUp of lineUps()) expect(burst(lineUp).frames.at(-1).t, lineUp.name).toBeLessThan(2.6);
+        each(({ ends }, label) => expect(ends, label).toBeLessThan(2.6));
     });
 });
