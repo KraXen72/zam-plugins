@@ -190,6 +190,7 @@ export const cameraMethods = {
         const { width: w, height: h } = this;
         this.camera.aspect = w / h;
         const { shape, areas } = areasNow(w, h);
+        this.areaTop = areas.board.top;
         // a tall screen looks at the board head on
         const tilt = THREE.MathUtils.degToRad(shape === "tall" ? 66 : 58);
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));

@@ -25,7 +25,7 @@ import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
 import { hexMethods } from "./board/hexes.js";
-import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { fillLabel, makeLabel, setHidden, tagHeight } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
@@ -530,7 +530,8 @@ class Board {
         const at = LABEL_AT.copy(position);
         at.y += height;
         at.project(this.camera);
-        const transform = `translate(${(((base.x + 1) / 2) * this.width).toFixed(1)}px, ${(((1 - at.y) / 2) * this.height).toFixed(1)}px) translate(-50%, -100%)`;
+        const down = (y) => ((1 - y) / 2) * this.height;
+        const transform = `translate(${(((base.x + 1) / 2) * this.width).toFixed(1)}px, ${tagHeight(down(at.y), down(base.y), this.areaTop).toFixed(1)}px) translate(-50%, -100%)`;
         // a still camera and figure leave the label where it is, and the page unstyled
         if (label.placedAt === transform) return;
         label.placedAt = transform;

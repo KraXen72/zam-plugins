@@ -410,14 +410,9 @@
    stays off the board. The cards glide after it (followSink in view/handLayout.js) */
 .game .hand {
     --sink: calc(var(--cw) * 0.48);
-    /* with the option squares on top of the picked card */
-    --sink-options: calc(var(--cw) * 1.06);
 }
 .game .tray.aiming ~ .hand {
     translate: 0 var(--sink);
-}
-.game .tray.choosing ~ .hand {
-    translate: 0 var(--sink-options);
 }
 @media (prefers-reduced-motion: reduce) {
     .card .choices,
@@ -749,7 +744,12 @@
     .card .choice .wax {
         --size: 28px;
     }
+    /* the picture gives way to the texts */
+    .card .art {
+        flex: 0 1 62%;
+    }
     .card .text {
+        flex: 1 0 auto;
         padding: 2px 6px;
         font-size: 11px;
     }
@@ -768,6 +768,10 @@
     .card .opt .val,
     .card .text.single .opt .val {
         font-size: 15px;
+    }
+    /* the next card covers so much of each that its value would hide */
+    .hand.crowded .opt .wax {
+        display: none;
     }
 }
 
@@ -793,7 +797,6 @@
     /* the wheel lifts a picked card less, and does not make it grow */
     .game .hand {
         --sink: calc(var(--cw) * 0.24);
-        --sink-options: calc(var(--cw) * 0.76);
     }
 }
 :where([data-shape="short"]) {

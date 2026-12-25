@@ -13,6 +13,7 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const MARKED_LIFT = 0.03; // card widths a card rises that is marked to be thrown away or to block: more would cover a hex or the deck
+const OPTIONS = 0.6; // how far the option squares reach above a picked card, in card widths
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
 /** Whether the player has chosen a card: to play it, throw it away or block with it. */
@@ -158,6 +159,12 @@ export function releaseWheel() {
     followFinger(false);
 }
 
+/**
+ * How far a picked card rises, in card widths: by `lift` at its size `scale`, but with its options above it, it sinks
+ * until they end where the hand does, off the board.
+ */
+const pickedLift = (card, lift, scale) => (card.querySelector(":scope > .choices") ? CARD_HEIGHT - (CARD_HEIGHT + OPTIONS) * scale : lift);
+
 /** Lays the cards out on a shallow arc. The hovered card rises outward and nudges its neighbours aside. */
 export function layoutHand(hand, hoverId) {
     opened().handHover = hoverId;
@@ -165,9 +172,11 @@ export function layoutHand(hand, hoverId) {
     const n = cards.length;
     if (!n) return;
     const w = size.card;
+    const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : w;
+    // on small cards the texts then do without their seals (style/cards.css)
+    hand.classList.toggle("crowded", !wheelMode(n) && step < w * 0.8);
     if (wheelMode(n)) return layoutWheel(cards, w, size.hand);
     wheel.offset = 0;
-    const step = n > 1 ? Math.min(w * 0.94, (size.hand - w) / (n - 1)) : 0;
     const radius = w * 30; // a shallow arc keeps the outer cards on screen
     const isUp = (c) => Number(c.dataset.id) === hoverId || c.classList.contains("sel");
     // how far the others move away from a card, in card widths
@@ -180,15 +189,15 @@ export function layoutHand(hand, hoverId) {
             if (j !== i && roomFor(other) > roomFor(c)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
         let lift = raised ? w * 0.22 : 0;
-        if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
+        if (c.classList.contains("sel")) lift = w * pickedLift(c, 0.26, RAISED_SIZE);
         if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * MARKED_LIFT);
         c.classList.toggle("raised", raised);
         moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
 }
 
-/** How high above the table a card with this lift is, from 0 to 1. */
-const heightOf = (lift, w) => Math.min(1, lift / (w * 0.2));
+/** How high above the table a card with this lift is, from 0 to 1: one that sinks below its options is picked up all the same. */
+const heightOf = (lift, w) => Math.min(1, Math.abs(lift) / (w * 0.2));
 
 /** A card's place at distance x along the arc, lifted outward by `lift`. */
 function arcPlace(x, lift, radius, size, height) {
@@ -227,7 +236,7 @@ function layoutWheel(cards, w, handWidth) {
         const x = (i - centre) * step;
         const angle = x / radius;
         let lift = 0;
-        if (c.classList.contains("sel")) lift = w * 0.2;
+        if (c.classList.contains("sel")) lift = w * pickedLift(c, 0.2, 1);
         if (c.classList.contains("discard") || c.classList.contains("spend")) lift = w * MARKED_LIFT;
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
