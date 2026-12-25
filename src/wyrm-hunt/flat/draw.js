@@ -211,8 +211,8 @@ export const drawMethods = {
         paint();
 
         const sinceHurt = (this.time - figure.hurtAt) / HURT_TIME;
-        if (sinceHurt < 1) {
-            // a flash of light over the picture's own shape
+        if (sinceHurt < 1 && !lessMotion()) {
+            // a flash of light over the picture's own shape; without it he still reels (see hurt in play.js)
             c.globalCompositeOperation = "lighter";
             c.globalAlpha = 0.6 * (1 - sinceHurt);
             paint();

@@ -20,6 +20,7 @@ const SCREENS = [
     [1440, 810, NOTCH_LEFT],
 ];
 
+/** In pixels: a hex may touch the edge of its area. */
 const ROUNDING = 0.001;
 
 /** Each board's camera, as fitBoard takes it. */
@@ -85,12 +86,11 @@ describe("areasOf", () => {
     it.each(SCREENS)("leaves every hex free on both boards at %i by %i", (w, h, insets) => {
         const layout = areasOf(w, h, insets);
         const { board, ...others } = layout.areas;
+        const isIn = ({ x, y }, { left, top, right, bottom }, margin) => x > left - margin && x < right + margin && y > top - margin && y < bottom + margin;
         for (const [name, project] of Object.entries(camerasFor(w, h))) {
-            for (const { x, y } of hexesOn(layout, project).flatMap(outlineOf)) {
-                const isInside = x > board.left - ROUNDING && x < board.right + ROUNDING && y > board.top - ROUNDING && y < board.bottom + ROUNDING;
-                expect(isInside, `${name}: ${x}, ${y} in the board's area`).toBe(true);
-                for (const [other, box] of Object.entries(others)) expect(x > box.left && x < box.right && y > box.top && y < box.bottom, `${name}: ${x}, ${y} under ${other}`).toBe(false);
-            }
+            const points = hexesOn(layout, project).flatMap(outlineOf);
+            expect(points.filter((p) => !isIn(p, board, ROUNDING)), `${name}: outside the board's area`).toEqual([]);
+            for (const [other, area] of Object.entries(others)) expect(points.filter((p) => isIn(p, area, 0)), `${name}: under ${other}`).toEqual([]);
         }
     });
 

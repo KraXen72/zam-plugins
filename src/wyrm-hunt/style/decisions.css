@@ -288,29 +288,29 @@ button.lrow.pick[aria-pressed="true"] {
         opacity: 1;
     }
 }
-/* the result: big words on a dark band across the board, the next steps below */
+/* the result: big words on a dark band in the hand's place, the next steps below. The board stays free */
 .ending {
     position: absolute;
     left: 0;
     right: 0;
-    top: 50%;
+    bottom: max(12px, var(--safe-bottom));
     z-index: 8;
-    translate: 0 -50%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 24px;
+    gap: 10px;
 }
 .ending .band {
     width: 100%;
-    padding: 24px 16px 28px;
+    padding: 4px 16px 8px;
     text-align: center;
     background: linear-gradient(90deg, transparent, rgba(8, 5, 3, 0.85) 20%, rgba(8, 5, 3, 0.85) 80%, transparent);
     animation: band-open 0.9s var(--ease-paper) both;
 }
 .ending h2 {
-    margin: 0 0 6px;
-    font: 400 clamp(54px, 11vw, 110px) / 1 "Almendra SC", serif;
+    margin: 0;
+    /* with the reason and the buttons it is as tall as the hand */
+    font: 400 calc(var(--cw) * 0.52) / 1 "Almendra SC", serif;
     letter-spacing: 0.03em;
     animation: band-text 1.2s var(--ease-paper) 0.2s both;
 }
@@ -342,6 +342,20 @@ button.lrow.pick[aria-pressed="true"] {
 }
 
 :where([data-shape="tall"], [data-shape="square"]) {
+    .ending {
+        gap: 6px;
+    }
+    .ending .sub {
+        font-size: 16px;
+    }
+    .ending .buttons {
+        gap: 6px;
+    }
+    .ending .btn {
+        min-height: 44px;
+        padding: 0 9px;
+        font-size: 15px;
+    }
     .game {
         --wound-zoom: 2;
         --wound-space: 52px;
@@ -366,8 +380,53 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 
+/* a low window: three slips and the buttons still fit above the deck */
+@media (max-height: 760px) {
+    :where([data-shape="wide"]) {
+        .tray.attacked {
+            gap: 8px;
+        }
+        .tray.attacked .prompt .title,
+        .hit .by {
+            display: none;
+        }
+        .hit {
+            min-height: 44px;
+        }
+        .hit .name {
+            grid-area: 1 / 2 / span 2;
+            align-self: center;
+        }
+    }
+}
+@media (max-height: 640px) {
+    :where([data-shape="wide"]) {
+        .tray.attacked {
+            gap: 6px;
+        }
+        .tray.attacked .prompt {
+            padding: 3px 10px;
+            font-size: 14px;
+        }
+        .hits {
+            grid-auto-flow: column;
+        }
+        .hit {
+            justify-content: center;
+            grid-template-columns: auto;
+            padding: 4px;
+        }
+        .hit :is(.name, .call) {
+            display: none;
+        }
+        .hit .stamp {
+            grid-area: 1 / 1 / span 2;
+            font-size: 12px;
+        }
+    }
+}
 /* in a narrow column a slip has room for the seal and one word: whether it can be blocked, else who is hit */
-:where([data-shape="square"], [data-shape="short"]) {
+:where([data-shape="square"]) {
     .hit {
         grid-template-columns: auto 1fr;
         min-height: 44px;
@@ -403,7 +462,7 @@ button.lrow.pick[aria-pressed="true"] {
     }
 }
 /* the slips and the buttons share a row as tall as a finger, with a line of text above */
-:where([data-shape="tall"]) {
+:where([data-shape="tall"], [data-shape="short"]) {
     .game .tray.attacked {
         flex-wrap: wrap;
         align-content: flex-start;
@@ -449,7 +508,8 @@ button.lrow.pick[aria-pressed="true"] {
     }
     .hit .by,
     .hit.blockable .name,
-    .hit :is(.call, .stamp) .icon {
+    .hit .call .icon,
+    .tray.attacked .btn.block .icon {
         display: none;
     }
     .hit .name {
@@ -461,18 +521,64 @@ button.lrow.pick[aria-pressed="true"] {
         padding: 0 6px;
         font-size: 13px;
     }
-    .hit .stamp {
-        padding: 1px 4px;
-        font-size: 11px;
+    /* beside "Cancel" and "Confirm block", or with a third slip, there is no room for a word on each */
+    .hits:has(.blocked) .call,
+    .hits:has(> :nth-child(3)) :is(.call, .name) {
+        display: none;
     }
 }
-/* where three slips have no room for a word each, the seals say who is hit */
-@media (max-width: 460px) {
-    :where([data-shape="tall"]) {
-        .hits:has(> :nth-child(3)) .hit .call,
-        .hits:has(> :nth-child(3)) .hit .stamp,
-        .hits:has(.blocked) .hit .call {
+/* the narrowest columns have room for two slips side by side, without a word */
+@media (max-width: 699px) {
+    :where([data-shape="square"]) {
+        .tray.attacked {
+            gap: 6px;
+        }
+        .tray.attacked .prompt .title {
             display: none;
+        }
+        .tray.attacked .buttons {
+            gap: 6px;
+        }
+        .hits {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .hit {
+            display: grid;
+            grid-template-columns: auto;
+            justify-content: center;
+            width: 58px;
+        }
+        .hit .portrait {
+            left: -4px;
+        }
+        .hit :is(.call, .name) {
+            display: none;
+        }
+    }
+}
+/* where a slip shows no words, a small seal over the face says that the hit is blocked */
+@media (max-width: 699px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .hit .stamp {
+            /* over the slip, not over its place in the grid */
+            position: absolute;
+            grid-area: auto;
+            inset: 0;
+            width: 24px;
+            height: 24px;
+            margin: auto;
+            padding: 0;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 0;
+        }
+        .hit .stamp .icon {
+            display: block;
+            width: 15px;
+            height: 15px;
+            font-size: 15px;
         }
     }
 }
@@ -489,5 +595,18 @@ button.lrow.pick[aria-pressed="true"] {
         .game {
             --wound-zoom: 1.02;
         }
+    }
+}
+
+/* ==== Less motion =============================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    .preselected .lrow[aria-pressed="true"]::after {
+        opacity: 1;
+        animation: none;
+    }
+    .hit:not(.blocked) {
+        animation: slip-in 0.5s var(--ease-paper) both;
+        filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
     }
 }

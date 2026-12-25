@@ -21,8 +21,8 @@ const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
 // The sizes the layout works from, read again only when the cards change or the window resizes (see
 // measureHand). `deck` is the place of a card that lies on the deck, and `middle` and `bottom` say where on
-// the screen the hand stands when it is not lowered.
-const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, deck: null };
+// the screen the hand stands when it is not lowered. `marked` is how far a card rises that is marked to be thrown away or to block.
+const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, marked: 0, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
 
 /** Reads the sizes again. */
@@ -34,6 +34,8 @@ function measureHand() {
     size.middle = (areas.hand.left + areas.hand.right) / 2;
     size.bottom = areas.hand.bottom;
     size.isTall = shape === "tall";
+    // on the small screens the hand count and the deck stand right above the hand
+    size.marked = cardWidth * (areas.deck.bottom <= areas.hand.top ? 0.03 : 0.14);
     size.deck = deckPlace();
 }
 
@@ -180,7 +182,7 @@ export function layoutHand(hand, hoverId) {
         });
         let lift = raised ? w * 0.22 : 0;
         if (c.classList.contains("sel")) lift = Math.max(lift, w * 0.26);
-        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, w * 0.14);
+        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = Math.max(lift, size.marked);
         c.classList.toggle("raised", raised);
         moveCard(c, arcPlace(x, lift, radius, raised ? RAISED_SIZE : 1, heightOf(lift, w)), { order: i + 1, isRaised: raised, isPicked: c.classList.contains("sel"), isTaken: isTaken(c) });
     });
@@ -227,7 +229,7 @@ function layoutWheel(cards, w, handWidth) {
         const angle = x / radius;
         let lift = 0;
         if (c.classList.contains("sel")) lift = w * 0.2;
-        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = w * 0.12;
+        if (c.classList.contains("discard") || c.classList.contains("spend")) lift = size.marked;
         const isPicked = c.classList.contains("sel");
         c.classList.toggle("raised", isPicked);
         const across = radius * Math.sin(angle);

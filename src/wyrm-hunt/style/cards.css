@@ -782,11 +782,6 @@
     .game .hand-count {
         margin: auto 0 0 auto;
     }
-    /* the hand count and the deck stand right above the hand: it sinks by as much as a card rises that
-       is marked to be thrown away or to block */
-    .game .tray.marking ~ .hand {
-        translate: 0 calc(var(--cw) * 0.15);
-    }
     .deck .gain {
         top: -2px;
     }

@@ -56,55 +56,103 @@ const dwarvesHit = (targets) => ({ attacker: DRAGON, defender: DWARVES, k: "fire
 const TWO_IN_LINE = { dragon: [0, 0], dwarves: [[0, 2], [0, 1], [2, -2]] };
 const THREE_IN_LINE = { dragon: [0, -2], dwarves: [[0, 1], [0, -1], [0, 0]] };
 
+/**
+ * The kinds of controls the moments below need: how to find each in the page, and with `text` only those whose
+ * text begins with it. This is the one place that says what a control looks like: when it moves, changes its class or
+ * its text, change its line here. When the game drops one, take out its line and its name in the moments' `needs`.
+ */
+export const CONTROLS = {
+    "way back to the games": { selector: '[title="Back to the games"]:enabled' },
+    // small screens fold the tools into a menu
+    "rules or menu button": { selector: '[title="Rules"]:enabled, [title="More"]:enabled' },
+    "hand card": { selector: ".hand .card-press:enabled" },
+    deck: { selector: ".deck:enabled" },
+    "option square": { selector: ".choice:enabled" },
+    "wound row": { selector: ".lrow:enabled" },
+    "attack slip": { selector: ".hit:enabled" },
+    // the player has no card to block it with
+    "attack slip nobody can block": { selector: ".hit:disabled" },
+    "Fury button": { selector: ".btn.fury:enabled" },
+    "Keep button": { selector: "button:enabled", text: "Keep" },
+    "New hand button": { selector: "button:enabled", text: "New hand" },
+    "Cancel button": { selector: "button:enabled", text: "Cancel" },
+    "Play button": { selector: "button:enabled", text: "Play" },
+    "Break free button": { selector: "button:enabled", text: "Break free" },
+    "Don't block button": { selector: "button:enabled", text: "Don't block" },
+    "Confirm block button": { selector: "button:enabled", text: "Confirm block" },
+    "Take the hits button": { selector: "button:enabled", text: "Take the hits" },
+    // it says how many cards are still to be picked, and can't be tapped before they are
+    "Discard button": { selector: "button", text: "Discard" },
+    "Play again button": { selector: "button:enabled", text: "Play again" },
+    "Swap sides button": { selector: "button:enabled", text: "Swap sides" },
+    "View board button": { selector: "button:enabled", text: "View board" },
+    "Exit button": { selector: "button:enabled", text: "Exit" },
+};
+
+/* What the moments need, by the names in CONTROLS, with the least number of each. */
+const ALWAYS = { "way back to the games": 1, "rules or menu button": 1 };
+/** Of the hand a phone's wheel shows only some cards. */
+const IN_GAME = { ...ALWAYS, "hand card": 3 };
+/** The player's own turn, with nothing picked, and with a card picked. */
+const TURN = { [DRAGON]: { ...IN_GAME, deck: 1 }, [DWARVES]: { ...IN_GAME, deck: 1, "Fury button": 1 } };
+const PICKED = { [DRAGON]: { ...TURN[DRAGON], "Cancel button": 1 }, [DWARVES]: { ...TURN[DWARVES], "Cancel button": 1 } };
+/** Attacked by so many hits: none blocked yet, one blocked, and without a card to block with. */
+const attacked = (hits) => ({ ...IN_GAME, "attack slip": hits, "Don't block button": 1 });
+const blocked = (hits) => ({ ...IN_GAME, "attack slip": hits, "Cancel button": 1, "Confirm block button": 1 });
+const helpless = (hits) => ({ ...IN_GAME, "attack slip nobody can block": hits, "Take the hits button": 1 });
+const DISCARDING = { ...IN_GAME, "Discard button": 1 };
+const ENDED = { ...ALWAYS, "Play again button": 1, "Swap sides button": 1, "View board button": 1, "Exit button": 1 };
+
 /** A finished game: the dragon has killed all three, or has all its wounds. */
-const DRAGON_WINS = { health: [0, 0, 0], rules: { winner: DRAGON } };
-const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES } };
+const DRAGON_WINS = { health: [0, 0, 0], rules: { winner: DRAGON }, needs: ENDED };
+const DWARVES_WIN = { wounds: [4, 2, 2, 3], rules: { winner: DWARVES }, needs: ENDED };
 
 /**
  * The moments of a game in which the player looks at the screen or has to tap something, by side
  * and name. Each is a scene (see stageScene) with what the player has done since: `cards` tapped, then
  * the board's hexes `taps`, then the first hit blocked (`blocks`). `state` is where the turn machine stands then (see
- * ui/turn.js); a second name is that of builds up to 1.24.
+ * ui/turn.js); a second name is that of builds up to 1.24. `needs` are the controls that must show then, on every
+ * screen: how many at least of each kind of CONTROLS.
  */
 export const MOMENTS = {
     [DRAGON]: {
         // before the first turn: keep the starting hand or not
-        hands: { state: "hands", hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" } },
-        ready: { state: "ready", hand: DRAGON_HAND },
-        target: { state: "target", hand: DRAGON_HAND, cards: ["flight"] },
-        fire: { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"] },
-        option: { state: "option", hand: DRAGON_HAND, cards: ["bite 2/move 2"] },
-        netted: { state: "ready", hand: DRAGON_HAND, netted: true },
+        hands: { state: "hands", hand: DRAGON_HAND.slice(0, 4), rules: { phase: "hands" }, needs: { ...IN_GAME, "Keep button": 1, "New hand button": 1 } },
+        ready: { state: "ready", hand: DRAGON_HAND, needs: TURN[DRAGON] },
+        target: { state: "target", hand: DRAGON_HAND, cards: ["flight"], needs: PICKED[DRAGON] },
+        fire: { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"], needs: PICKED[DRAGON] },
+        option: { state: "option", hand: DRAGON_HAND, cards: ["bite 2/move 2"], needs: { ...PICKED[DRAGON], "option square": 2 } },
+        netted: { state: "ready", hand: DRAGON_HAND, netted: true, needs: { ...TURN[DRAGON], "Break free button": 1 } },
         // attacked, and who can block
-        hit1: { state: "blocking", hand: DRAGON_HAND, pending: dragonHit([1]) },
-        hits2: { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
-        "hits2-blocked": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true },
-        "hits2-helpless": { state: "blocking", hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]) },
-        discard: { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"] },
+        hit1: { state: "blocking", hand: DRAGON_HAND, pending: dragonHit([1]), needs: attacked(1) },
+        hits2: { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), needs: attacked(2) },
+        "hits2-blocked": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), blocks: true, needs: blocked(2) },
+        "hits2-helpless": { state: "blocking", hand: ["bite 2/move 2", "fire 2", "flight", "bite 3"], pieces: TWO_NEAR, pending: dragonHit([1, 2]), needs: helpless(2) },
+        discard: { state: "discarding", hand: [...DRAGON_HAND, "move 2", "guard"], rules: { needDiscard: 2 }, cards: ["guard"], needs: DISCARDING },
         // a card that can't be played now, tapped
-        refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"] },
-        waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES } },
+        refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"], needs: TURN[DRAGON] },
+        waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DRAGON_HAND, ...DRAGON_WINS },
         "dwarves-win": { state: "watching", hand: DRAGON_HAND, ...DWARVES_WIN },
     },
     [DWARVES]: {
-        placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" } },
-        ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR },
-        target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"] },
-        option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"] },
-        "march-from": { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]] },
-        "march-again": { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2], [-1, 2]] },
-        rally: { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["rally 1"], taps: [[0, 1]] },
-        hit1: { state: "blocking", hand: DWARF_CARDS, pending: dwarvesHit([1]) },
-        hits2: { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]) },
-        "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true },
-        hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
-        "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]) },
-        discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"] },
+        placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, needs: { ...IN_GAME, "New hand button": 1 } },
+        ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, needs: TURN[DWARVES] },
+        target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"], needs: PICKED[DWARVES] },
+        option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"], needs: { ...PICKED[DWARVES], "option square": 2 } },
+        "march-from": { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]], needs: PICKED[DWARVES] },
+        "march-again": { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2], [-1, 2]], needs: { ...PICKED[DWARVES], "Play button": 1 } },
+        rally: { state: ["more", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["rally 1"], taps: [[0, 1]], needs: { ...PICKED[DWARVES], "Play button": 1 } },
+        hit1: { state: "blocking", hand: DWARF_CARDS, pending: dwarvesHit([1]), needs: attacked(1) },
+        hits2: { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), needs: attacked(2) },
+        "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true, needs: blocked(2) },
+        hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: attacked(3) },
+        "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: helpless(3) },
+        discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"], needs: DISCARDING },
         // where the wound past the armour goes
-        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]] },
-        refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"] },
-        waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON } },
+        wound: { state: ["wounds", "confirm"], hand: DWARF_CARDS, pieces: TWO_NEAR, wounds: [3, 0, 1, 0], cards: ["strike 2"], taps: [[0, 1]], needs: { ...PICKED[DWARVES], "Play button": 1, "wound row": 3 } },
+        refused: { state: "ready", hand: DWARF_CARDS, pieces: { dragon: [0, 0], dwarves: [[-2, 2], [0, 2], [2, -2]] }, cards: ["strike 2"], needs: TURN[DWARVES] },
+        waiting: { state: "watching", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { turn: DRAGON }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DWARF_CARDS, ...DRAGON_WINS },
         "dwarves-win": { state: "watching", hand: DWARF_CARDS, ...DWARVES_WIN },
     },

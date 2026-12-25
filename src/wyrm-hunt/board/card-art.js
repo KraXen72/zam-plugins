@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
 import { FireJet } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
+import { markStart } from "./start-marks.js";
 import { noWounds } from "./wounds.js";
 
 /** How bright the light on the figures is: dark steel and deep red have to stand out on a card the size of a thumb. */
@@ -31,6 +32,7 @@ export const cardArtMethods = {
             const next = shots.next();
             if (next.done) {
                 this.artDone = true;
+                markStart("card pictures");
                 if (this.options.onArt) this.options.onArt();
                 return;
             }

@@ -506,7 +506,7 @@ export const dwarfMethods = {
         root.position.y += (BASE_TOP - lowest) * resting + 0.1 * spring;
     },
 
-    /** Two blue circles spread out under each of the given dwarves, one after the other. */
+    /** Two blue circles spread out under each of the given dwarves, one after the other; for less motion one circle fades. */
     pulseDwarves(list) {
         for (const i of list) this.dwarves[i].pulseT = 0;
     },
@@ -516,16 +516,17 @@ export const dwarfMethods = {
         if (d.pulseT < 0) return;
         d.pulseT += dt;
         const WAVE = 0.55;
-        const waves = 2;
+        const isCalm = lessMotion();
+        const waves = isCalm ? 1 : 2;
         const t = d.pulseT;
         if (t >= WAVE * waves + 0.2) {
             d.pulseT = -1;
             d.pulse.visible = false;
             return;
         }
-        // two waves, one after the other, each easing out as it spreads; for less motion they only fade
+        // each eases out as it spreads
         const k = Math.min(1, (t % WAVE) / WAVE);
-        const ease = lessMotion() ? 0.5 : 1 - (1 - k) ** 3;
+        const ease = isCalm ? 0.5 : 1 - (1 - k) ** 3;
         d.pulse.visible = t < WAVE * waves;
         d.pulse.scale.setScalar(0.9 + 1.4 * ease);
         d.pulse.material.opacity = 0.95 * (1 - k);
@@ -1134,7 +1135,7 @@ export const dwarfMethods = {
             if (b.t < 1) return true;
             this.scene.remove(b.holder);
             // where its head struck
-            this.impact(b.guarded ? "wings" : "hide", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), b.guarded ? 0.5 : 1);
+            this.impact(b.guarded ? "wings" : "bolt", b.holder.localToWorld(new THREE.Vector3(0, 0, BOLT_LENGTH / 2)), b.from.clone().sub(b.to).setY(0).normalize(), b.guarded ? 0.5 : 1);
             return false;
         });
     },

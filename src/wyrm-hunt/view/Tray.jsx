@@ -68,8 +68,7 @@ export function Tray() {
     // what stands around the tray makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
     const classes = () => {
         const { choosing, aiming, state, warned, asks } = model();
-        const marking = state === "blocking" || state === "discarding";
-        return { choosing, aiming, marking, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
+        return { choosing, aiming, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
     };
     return (
         <div class="tray" classList={classes()}>

@@ -4,6 +4,7 @@
 // nor the net forward into his back, and all of it comes to rest soon after he does.
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { smooth } from "./geometry.js";
 
 /** Where the net hangs from his back, in the frame of the chest bone: his shoulders. */
@@ -211,16 +212,25 @@ export class Sway {
         return this.all.some((part) => part.isSwinging);
     }
 
-    /** Swings everything on by `dt` seconds, after his bones have been posed, as far as it is `loose` (0..1). */
+    /**
+     * Swings everything on by `dt` seconds, after his bones have been posed, as far as it is `loose` (0..1).
+     * For less motion it hangs as it does at rest and goes where he goes; only the net still stays off his base.
+     */
     swing(dt, loose = 1) {
         // where his chest is in the world now, and on the way there his hips
         this.bones.chest.updateWorldMatrix(true, false);
+        const isWorn = !!this.net?.visible;
+        if (lessMotion()) {
+            for (const part of this.all) part.clear();
+            this.show(isWorn ? loose * this.gathered() : 0);
+            return;
+        }
         this.skirt.swing(dt, loose);
         this.beard.swing(dt, loose, this.roomForBeard());
         // while it lies on the dragon he does not wear it
-        if (this.net?.visible) this.cloak.swing(dt, loose);
+        if (isWorn) this.cloak.swing(dt, loose);
         else this.cloak?.clear();
-        this.show(loose);
+        this.show(isWorn ? loose * this.gathered() : 0);
     }
 
     /** How far the beard can swing forward before it meets one of his arms or what it holds, in radians. */
@@ -256,8 +266,8 @@ export class Sway {
         return THREE.MathUtils.clamp((LOWEST - height) / (swing * m[5]), 0, MOST_GATHERED);
     }
 
-    /** Poses it all as it has swung. */
-    show(loose = 1) {
+    /** Poses it all as it has swung, the net `gathered` up by that much. */
+    show(gathered = 0) {
         const { beard, skirt } = this.bones;
         beard.quaternion.setFromUnitVectors(DOWN, this.beard.direction(way));
 
@@ -268,7 +278,6 @@ export class Sway {
         skirt.matrix.set(wider, -aside, 0, x, 0, 1, 0, y, 0, -forward, wider, z, 0, 0, 0, 1);
 
         if (!this.net) return;
-        const gathered = loose && this.cloak.isPlaced ? loose * this.gathered() : 0;
         this.cloak.direction(way);
         const { morphTargetInfluences: shares } = this.net;
         shares[NET_SWINGS.aside] = way.x;

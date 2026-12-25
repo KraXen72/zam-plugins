@@ -651,7 +651,7 @@
 
 /* ==== Small and narrow screens ======================================================================= */
 
-@media (max-width: 719px) {
+@media (max-width: 839px) {
     /* the tools fold into a column under the three-dot button */
     .tools .more {
         display: inline-grid;
@@ -853,6 +853,10 @@
         .ledger .fury-chip {
             display: none;
         }
+    }
+}
+@media (min-width: 840px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
         .tray .prompt,
         .tray .notice {
             font-size: 15px;
@@ -969,6 +973,12 @@
     .game .tray {
         gap: 6px;
     }
+    /* the hand lies over the rail unless it makes way for a pick: then the tray stands above it, over the board */
+    .game .tray:not(.aiming, .choosing) {
+        inset: auto 150px calc(var(--cw) * 1.4 + 24px + var(--safe-bottom));
+        flex-flow: row wrap;
+        justify-content: center;
+    }
 }
 /* on a small phone on its side the ledgers leave the middle to the board */
 @media (max-width: 800px) {
@@ -982,5 +992,28 @@
         .ledger .fury-chip {
             display: none;
         }
+    }
+}
+
+/* ==== Less motion =============================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    .player-tag .sending,
+    .player-tag.active,
+    .player-tag.active::after,
+    .fuse.low .end,
+    .slot.ghost {
+        animation: none;
+    }
+    .fuse.low .end {
+        box-shadow: 0 0 16px 4px rgba(200, 69, 47, 0.6);
+    }
+    .slot.ghost {
+        opacity: 0.5;
+    }
+    .tray .notice {
+        animation:
+            notice-in 0.25s var(--ease-settle) both,
+            notice-out 0.4s 4.5s forwards;
     }
 }

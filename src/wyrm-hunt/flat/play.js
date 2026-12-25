@@ -172,6 +172,8 @@ export const playMethods = {
         const el = document.createElement("div");
         el.className = "pop-text " + kind;
         el.textContent = text;
+        // for less motion they do not rise, but stand one above the other
+        el.style.setProperty("--below", this.pops.filter((p) => p.figure === figure).length);
         this.labels.appendChild(el);
         const pop = { el, figure };
         this.pops.push(pop);

@@ -353,6 +353,20 @@
     font-size: 11px;
 }
 
+/* a phone on its side: the lobby scrolls instead of squeezing the two sides flat */
+@media (min-width: 641px) and (max-height: 480px) {
+    .lobby {
+        overflow-y: auto;
+        pointer-events: auto !important;
+    }
+    .side-pick {
+        flex: none;
+        height: 240px;
+    }
+    .lobby-ledger {
+        max-height: none;
+    }
+}
 @media (max-width: 640px) {
     /* lobby: the sides stack; the buttons wrap */
     .lobby {
