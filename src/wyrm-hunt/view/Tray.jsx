@@ -1,5 +1,5 @@
-// The prompts in the rail beside the board (board/areas.js): what the player can do now that is not a card. Keep or swap the
-// starting hand, confirm the dwarves' places, pick a card's option, answer an attack, discard,
+// The prompts in the rail beside the board (board/areas.js): what the player can do now that is not a
+// card. Keep or swap the starting hand, confirm the dwarves' places, pick a card's option, answer an attack, discard,
 // play or cancel a picked play, break free, join, or play again.
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, defenceKind, hasDefence } from "../rules.js";
@@ -156,7 +156,8 @@ export function Tray() {
 }
 
 /**
- * A warning, such as why a greyed-out card cannot be played, with the prompt. Each new warning replaces the last one and plays its entrance again.
+ * A warning in the rail, such as why a greyed-out card cannot be played. Each new one replaces the
+ * last and plays its entrance again.
  */
 function Notice() {
     return (

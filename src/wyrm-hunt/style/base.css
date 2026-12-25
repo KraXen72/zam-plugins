@@ -788,37 +788,3 @@ body:has(.game.ended) #stage canvas.board3d {
         height: 18px;
     }
 }
-
-/* ==== Less motion =============================================================================== */
-
-/* nothing pulses, flashes or shakes: what a pulse says shows in a steady light. Each stylesheet has a block
-   for its own parts */
-@keyframes pop-fade {
-    15%,
-    75% {
-        opacity: 1;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    /* it stays over the one it is about, clear of his tag and of the words that came before it */
-    .pop-text {
-        opacity: 0;
-        translate: 0 calc(-28px - 30px * var(--below, 0));
-        animation: pop-fade 1.4s ease-out both;
-    }
-    .orb.pulse::after,
-    .orb.next,
-    .token-btn.armed,
-    .board3d-label .threat,
-    .board-hint {
-        animation: none;
-    }
-    .orb.next {
-        filter: brightness(0.75) saturate(0.75);
-    }
-    .token-btn.armed {
-        box-shadow:
-            0 2px 0 var(--crimson-deep),
-            0 0 0 4px rgba(200, 69, 47, 0.25);
-    }
-}

@@ -16,7 +16,7 @@ function safeInsets() {
 /** The areas of a screen of w by h pixels, clear of what the system covers. */
 export const areasNow = (w, h) => areasOf(w, h, safeInsets());
 
-/** Sets the variables for the window as it is, and returns its areas. */
+/** Sets the variables for the window as it is. */
 function applyAreas() {
     const [w, h] = [window.innerWidth, window.innerHeight];
     const layout = areasNow(w, h);

@@ -280,7 +280,7 @@ function writeModelFiles(cached) {
 }
 
 /** The styles, by feature. A later file may change what an earlier one says, so the order counts: the page gets them as one sheet. */
-const STYLES = ["base", "cards", "rail", "decisions", "lobby"].map((name) => `style/${name}.css`);
+const STYLES = ["base", "cards", "rail", "decisions", "lobby", "less-motion"].map((name) => `style/${name}.css`);
 
 /**
  * The styles with their fonts, and the page with its credits and its loading screen, whose

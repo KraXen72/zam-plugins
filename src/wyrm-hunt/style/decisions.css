@@ -597,16 +597,3 @@ button.lrow.pick[aria-pressed="true"] {
         }
     }
 }
-
-/* ==== Less motion =============================================================================== */
-
-@media (prefers-reduced-motion: reduce) {
-    .preselected .lrow[aria-pressed="true"]::after {
-        opacity: 1;
-        animation: none;
-    }
-    .hit:not(.blocked) {
-        animation: slip-in 0.5s var(--ease-paper) both;
-        filter: drop-shadow(0 0 5px rgba(214, 40, 40, 0.75)) var(--lift-1);
-    }
-}
