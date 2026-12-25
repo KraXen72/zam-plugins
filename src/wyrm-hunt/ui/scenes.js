@@ -47,11 +47,13 @@ export const ANSWER_AFTER = 0.6;
 const CLOSING_TIME = [5, 6.5];
 /** About how long a scene needs its figures, for one that waits behind another that has not started. */
 const USUAL_TIME = 1.5;
-/** About how much longer a figure takes that is still on its way when its scene should be over. */
-const NEARLY = 0.05;
-/** The board moves on by at most so many seconds at once, and by so many steps in a frame. */
+/** How much longer than a scene says it needs a figure, in seconds: whatever is due in it runs up to a frame late. */
+const A_LITTLE_LATE = 0.04;
+/** The board moves on by at most so many seconds at once. */
 const LONGEST_STEP = 0.1;
-const MOST_STEPS = 100;
+/** In a frame in which a scene has waited too long the board moves on in steps of this length, and by so many at most. */
+const SHORT_STEP = 1 / 60;
+const MOST_STEPS = 600;
 
 const jumps = [
     transition("jump", "result", guard((ctx, { over }) => over), reduce(() => ({ attack: null, over: true }))),
@@ -202,7 +204,8 @@ export function createScenes(stage, onResult = () => {}) {
     /** How many seconds of the board's time figure `who` is still busy. */
     function busyFor(who) {
         const left = (freeAt.get(who) ?? -Infinity) - stage.time;
-        return Math.max(0, left, stage.isMoving(who) ? NEARLY : 0);
+        // one still on his way after that is nearly there
+        return Math.max(0, left, stage.isMoving(who) ? 0.001 : 0);
     }
 
     function drop() {
@@ -277,7 +280,7 @@ export function createScenes(stage, onResult = () => {}) {
         send("start", { attack: after.attack === before.attack ? undefined : after.attack, over: isWon });
         scene.onStart?.(true);
         const needed = stage.perform(scene);
-        for (const who of scene.figures) freeAt.set(who, stage.time + (needed.get(who) ?? 0));
+        for (const who of scene.figures) if (needed.has(who)) freeAt.set(who, stage.time + needed.get(who) + A_LITTLE_LATE);
         if (isWon) later(CLOSING_TIME[scene.winner], () => send("closed"));
     }
 
@@ -381,7 +384,7 @@ export function createScenes(stage, onResult = () => {}) {
             const steps = Math.ceil(seconds / LONGEST_STEP) || 1;
             for (let i = 0; i < steps; i++) step(seconds / steps);
             // one that waits behind others that waited: they play out in this frame
-            for (let i = 0; i < MOST_STEPS && queue.some((scene) => scene.waited >= LONGEST_WAIT); i++) step(LONGEST_STEP);
+            for (let i = 0; i < MOST_STEPS && queue.some((scene) => scene.waited >= LONGEST_WAIT); i++) step(SHORT_STEP);
         },
         /** Runs what is due, once the board's clock has moved on. */
         run() {

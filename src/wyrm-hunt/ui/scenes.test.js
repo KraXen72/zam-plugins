@@ -158,12 +158,12 @@ describe("an attack that waits for its answer", () => {
         expect(board.director.state).toBe("playing");
         board.make([{ t: "block", target: 1 }]);
         expect(board.scenes.length).toBe(1);
-        board.wait(ANSWER_AFTER + FRAME);
+        board.wait(ANSWER_AFTER + 0.1);
         expect(board.scenes[1].scene.attack.k).toBe("bite");
         board.wait(2);
         expect(board.director.state).toBe("still");
         board.make([strike(1)]);
-        board.wait(ANSWER_AFTER + FRAME);
+        board.wait(ANSWER_AFTER + 0.1);
         expect([board.director.state, board.director.hasPlayedOut]).toEqual(["held", true]);
     });
 
