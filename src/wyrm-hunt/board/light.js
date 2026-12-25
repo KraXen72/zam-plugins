@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { ShaderChunk, ShaderLib } from "three";
-import { FIRE, LIGHTNING, MOODS, SKYLIGHT, SUN, SUNLESS, SUN_AT } from "./palette.js";
+import { FIRE, LIGHTNING, MOODS, SKYLIGHT, SUN, SUNLESS, SUNRISE, SUN_AT } from "./palette.js";
 import { LAND, NOISE, WIND, worldUniforms } from "./weather-parts.js";
 import { STORM } from "./weather-storm.js";
 
@@ -28,6 +28,10 @@ const FIRE_GLARE = 0.4;
 const mist = { amount: 1, lifted: 0, time: 0 };
 /** How much of the mist lifts when the clouds break. */
 const LIFTS = 0.5;
+/** And how much on the morning after the dwarves' victory. */
+const LIFTS_AT_DAWN = 0.75;
+/** The sun's own colour, and that of the morning. */
+const SUN_COLOURS = [new THREE.Color(SUN), new THREE.Color(SUNRISE)];
 /** What the storm leaves of the light of sky and mist. */
 const SUNLESS_SKY = new THREE.Color().setRGB(...SUNLESS);
 const GLOOM = new THREE.Color();
@@ -35,6 +39,8 @@ const GLOOM = new THREE.Color();
 const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
+/** And how much more again on the morning after the dwarves' victory, when the board lies in warmer light too. */
+const DAWN_LIGHT = 0.05;
 /**
  * And how much more where the board is small on the screen: a figure of a few pixels blurs into the dark ground around it. Between so
  * many CSS pixels for a unit of the board, as the dust goes by (see makeDust). Not the dragon, who stays as dark as he is.
@@ -238,13 +244,13 @@ void main() {
     setTheme(dark) {
         const mood = MOODS[dark ? "dark" : "light"];
         const { top, horizon } = this.sky.material.uniforms;
-        // what changes with who is ahead: [the colour, as it is while nobody is, when the world burns, and when the clouds break].
+        // what changes with who is ahead: [the colour, as it is while nobody is, when the world burns, when the clouds break, and on the morning after].
         // The last one lights the board, too: the storm leaves it alone.
         this.moods = [[top.value, "zenith"], [horizon.value, "horizon"], [this.scene.fog.color, "mist"], [this.hemi.color, "sky"]].map(([colour, name]) => [
             colour,
-            ...[mood, mood.burning, mood.clearing].map((m) => new THREE.Color(m[name])),
+            ...[mood, mood.burning, mood.clearing, mood.dawn].map((m) => new THREE.Color(m[name])),
         ]);
-        this.sunMoods = [mood, mood.burning, mood.clearing].map((m) => m.sun);
+        this.sunMoods = [mood, mood.burning, mood.clearing, mood.dawn].map((m) => m.sun);
         this.hemi.groundColor.set(mood.ground);
         this.hemi.intensity = mood.ambient;
         this.fill.intensity = mood.fill;
@@ -267,21 +273,22 @@ void main() {
 
     /** Colours sky, mist and light as the game stands, lets the mist drift, and lights the ground and the figures around the dragon's fire while it burns. */
     animateLight() {
-        const { burning, clearing, gloom, lightning } = this.weather.uniforms;
-        for (const [colour, calm, burnt, clear] of this.moods) {
-            colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value);
+        const { burning, clearing, dawn, gloom, lightning } = this.weather.uniforms;
+        for (const [colour, calm, burnt, clear, morning] of this.moods) {
+            colour.copy(calm).lerp(burnt, burning.value).lerp(clear, clearing.value).lerp(morning, dawn.value);
             if (colour !== this.hemi.color) colour.multiply(GLOOM.setRGB(1, 1, 1).lerp(SUNLESS_SKY, gloom.value));
         }
-        const [sun, burntSun, clearSun] = this.sunMoods;
-        this.sun.intensity = sun + (burntSun - sun) * burning.value + (clearSun - sun) * clearing.value;
-        this.mist.lifted = LIFTS * clearing.value;
+        const [sun, burntSun, clearSun, morningSun] = this.sunMoods;
+        this.sun.intensity = THREE.MathUtils.lerp(sun + (burntSun - sun) * burning.value + (clearSun - sun) * clearing.value, morningSun, dawn.value);
+        this.sun.color.lerpColors(...SUN_COLOURS, dawn.value);
+        this.mist.lifted = THREE.MathUtils.lerp(LIFTS * clearing.value, LIFTS_AT_DAWN, dawn.value);
         this.mist.time = this.weather.time;
         const { position } = this.fireLight;
         const glow = this.fire.glow(position);
         position.y = Math.max(position.y, FIRE_HEIGHT);
         this.fireLight.intensity = FIRE_STRENGTH * glow;
         // around them it is brighter then
-        const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
+        const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value) + DAWN_LIGHT * dawn.value;
         const unit = (0.5 * this.height * this.camera.projectionMatrix.elements[5]) / this.camera.position.distanceTo(this.controls.target);
         this.smallLight = 1 + SMALL_LIGHT * (1 - THREE.MathUtils.smoothstep(unit, ...SMALL_UNIT));
         this.scene.environmentIntensity = this.figureLight * lead * this.smallLight * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);

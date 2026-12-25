@@ -14,6 +14,8 @@ export const SKYLIGHT = "#a9c3e6";
 export const FIRE = "#ff7029";
 /** The sun where the clouds break. */
 export const SUNBEAM = "#f8f0dc";
+/** The low sun of the morning after the dwarves' victory. */
+export const SUNRISE = "#ffd79f";
 /** Lightning behind the clouds. */
 export const LIGHTNING = "#c6dcff";
 /** What is left of the red, green and blue light under the darkest clouds of the storm. */
@@ -41,18 +43,21 @@ export const VALLEY = {
  *   dwarves, dragon    the strength of the light on the figures alone
  *   gloom              how dark the storm gets (see weather-storm.js), of 1
  *
- * `burning` and `clearing` say what becomes of some of them when the dragon or the dwarves are far ahead (see weather.js).
+ * `burning` and `clearing` say what becomes of some of them when the dragon or the dwarves are far ahead (see weather.js), and
+ * `dawn` on the morning after the dwarves have won.
  */
 export const MOODS = {
     dark: {
         zenith: "#1d262f", horizon: "#5d6a75", mist: "#626f7a", sky: "#b9c9de", ground: "#3a3733", ambient: 0.6, sun: 1.1, fill: 0.1, dwarves: 0.9, dragon: 1.08, gloom: 0.9,
         burning: { zenith: "#26160f", horizon: "#8f4c26", mist: "#7d4526", sky: "#cdb8a6", sun: 1.0 },
         clearing: { zenith: "#46617c", horizon: "#c4bda8", mist: "#a09c8e", sky: "#cad2d6", sun: 1.3 },
+        dawn: { zenith: "#7fa5cc", horizon: "#f3dcb2", mist: "#bdb092", sky: "#c3d4ea", sun: 1.4 },
     },
     light: {
         zenith: "#4d5b69", horizon: "#a3adb4", mist: "#5d666e", sky: "#c6d3e4", ground: "#4a4640", ambient: 0.85, sun: 1.45, fill: 0.15, dwarves: 1.09, dragon: 1.13, gloom: 1,
         burning: { zenith: "#4a3022", horizon: "#c07a48", mist: "#855637", sky: "#d8c6b4", sun: 1.35 },
         clearing: { zenith: "#7fa0bd", horizon: "#e0d8c0", mist: "#a5a396", sky: "#d2dade", sun: 1.7 },
+        dawn: { zenith: "#a3c6e8", horizon: "#fbe6c2", mist: "#c9bc9f", sky: "#cfdff2", sun: 1.8 },
     },
 };
 

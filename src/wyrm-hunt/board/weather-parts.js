@@ -63,11 +63,13 @@ vec3 landAt( vec2 at ) { return mapAt( land, at ).rgb; }
  * place, how far the ground there is burnt, and how much of what stands there is in flames. `sunAt` is how
  * much sunlight falls on it through the gaps in the clouds, which drift with the wind: never any on a playable hex. It is `openAt`, how much
  * would fall there without clouds, times `gapAt`, how much they let through.
- * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`).
+ * The storm lets less of it through (see weather-storm.js, which has the uniform `gloom`). `dawn` is how far the morning has come
+ * after the dwarves' victory: then only thin clouds are left.
  */
 export const TIDE = /* glsl */ `
 uniform float burning;
 uniform float clearing;
+uniform float dawn;
 uniform float cinders;
 uniform sampler2D fires;
 vec3 firesAt( vec2 at ) {
@@ -81,7 +83,7 @@ float openAt( vec2 at ) { return clearing == 0.0 ? 0.0 : clearing * smoothstep( 
 float gapAt( vec2 at ) {
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );
-	return 0.22 + 0.78 * smoothstep( - 0.05, 0.7, gaps );
+	return mix( 0.22, 0.45, dawn ) + mix( 0.78, 0.55, dawn ) * smoothstep( - 0.05, 0.7, gaps );
 }
 float sunAt( vec2 at ) {
 	float open = openAt( at );
@@ -90,7 +92,7 @@ float sunAt( vec2 at ) {
 `;
 
 /** Those of the board's `weather.uniforms` that WIND, LAND, TIDE and STORM (see weather-storm.js) read, and that of NOISE. */
-export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, cinders, fires, gloom, lightning, noiseMap });
+export const worldUniforms = ({ windTime, windStrength, land, burning, clearing, dawn, cinders, fires, gloom, lightning }) => ({ windTime, windStrength, land, burning, clearing, dawn, cinders, fires, gloom, lightning, noiseMap });
 
 /* ---- meshes that the shaders move ----------------------------------------------------------------- */
 

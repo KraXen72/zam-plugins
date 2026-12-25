@@ -35,7 +35,7 @@
 //                         for compare "compare"); so are the folders that compare takes,
 //     BASE=<name or path> for `reach` and `taps`: the folder of an earlier run, of the branch before a change. Only what was not
 //                         wrong there fails,
-//     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win,
+//     TIDE=<-1 to 1>      `game`, `hexes` and `measure` show the world as when the dwarves (-1) or the dragon (1) win, PROGRESS=<0 to 1> after so much of the game,
 //     WYRM_GPU=1          draws on the graphics card, many times quicker (see browser.mjs),
 //     WIDGET_FILE=<path>  looks at another built widget. `dwarves`, `dragon`, `outlines`, `contacts`, the
 //                         proportions, and the `jolts` and `check` of `counts` always show this checkout.
