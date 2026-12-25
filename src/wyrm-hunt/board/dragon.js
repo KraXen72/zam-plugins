@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
-import { fireReactions } from "./fire.js";
+import { FIRE_FRONT, FLAT_REACH, MOUTH_AHEAD, fireReactions, jetSpeed, passing } from "./fire.js";
 import { DWARF_SHIELD, EYE_GLOW, buildDragon, buildNet, miniBase, mouthTip, snoutTip, DWARF_HEIGHT } from "./models.js";
 import recorded from "../anim/clips.json";
 import { readClip } from "../anim/recording.js";
@@ -15,6 +15,7 @@ import {
 } from "../anim/dragon-clips.js";
 import { dragonStates } from "../anim/dragon-states.js";
 import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, DWARF_BLOWS, Reaction } from "../anim/reaction.js";
+import { DIVE_DOWN, FLAT_TOP } from "./dwarves.js";
 import { GROUND } from "./effects.js";
 
 /**
@@ -47,8 +48,9 @@ const NET_BURST = 0.5;
 const NET_GONE = 0.7;
 /** At most how far from the dragon a dwarf on the next hex stands (its centre is √3 away, the hex after that twice as far). */
 const NEAR_HEX = 2.5;
-/** About how far ahead of the dragon's centre breatheClose holds its jaws (measured on the clip). */
-const CLOSE_MOUTH_AHEAD = 0.76;
+/** A dwarf lies flat this long before the first flame gets to him, and after the last has passed (seconds). */
+const FLAT_BEFORE = 0.04;
+const FLAT_AFTER = 0.04;
 /** How long the red flash of a wound lasts, in seconds, and how strong it is: a deep glow, not so bright that the whole dragon turns orange and hides how it reels. */
 const FLASH_TIME = 0.4;
 const FLASH = 0.14;
@@ -736,11 +738,10 @@ export const dragonMethods = {
     /**
      * Breathes fire in direction `dir`. `outcomes` are the hit and block effects for the
      * dwarves in the line: each reacts when the flames reach him (see fireReactions). A dwarf
-     * with others behind him dives flat under the fire; the last one in the line raises his guard
-     * and the fire parts around him. A dwarf on the next hex who turns the fire aside or takes it
-     * is breathed on from close: the dragon keeps its head back, bowed at him (breatheClose), and the
-     * flame strikes him there, on his guard's face or his chest, before it flows on past him
-     * (see fireStrikePoint). The dwarves in `dying` fall as it reaches them. Returns the seconds until the fire has reached the last of them.
+     * with others behind him lies flat before the first flame passes over him, and until the last
+     * has; the last one in the line raises his guard and the fire splashes off it. A dwarf on the
+     * next hex who turns the fire aside or takes it is breathed on from close: the dragon keeps
+     * its head back, bowed at him (breatheClose). How the jet is aimed is in fire.js. The dwarves in `dying` fall as it reaches them. Returns the seconds until the fire has reached the last of them.
      */
     resolveFire(dir, outcomes, dying) {
         const D = this.dragon;
@@ -754,57 +755,62 @@ export const dragonMethods = {
         const skip = D.act && D.act.kind === "inhale" ? Math.min(D.act.t, BREATHE_FROM_INHALE) : 0;
         const start = BREATHE_FIRE - skip;
         this.startAct({ kind: "fire", t: skip, dir, events: this.stompDust(BREATHE_STOMPS, skip) });
-        // where along the burst each dwarf stands, 0 at the dragon and 1 at the burst's end
+        // how far along the line each dwarf stands
         const reach = far.clone().sub(D.figure.position).setY(0);
         const length = reach.length();
         reach.normalize();
         const line = outcomes
-            .map((f) => ({ f, d: this.dwarves[f.target], along: this.dwarves[f.target].figure.position.clone().sub(D.figure.position).setY(0).dot(reach) / length }))
+            .map((f) => ({ f, d: this.dwarves[f.target], along: this.dwarves[f.target].figure.position.clone().sub(D.figure.position).setY(0).dot(reach) }))
             .sort((a, b) => a.along - b.along);
         const reactions = fireReactions(line.map((x) => x.f.t === "block"));
         // the first dwarf in the line, if he stands on the next hex and does not dive flat (one
         // who does lies under the jaws, and the far breath passes over him)
         const near = line.length && reactions[0] !== "duck" && line[0].d.figure.position.distanceTo(D.figure.position) < NEAR_HEX ? line[0] : null;
-        const via = near && this.fireStrikePoint(near.f.target, reactions[0] === "deflect");
-        // breathed from close, the flame reaches him as soon as it has crossed the gap from the jaws
-        if (near) near.along = (via.clone().sub(D.figure.position).setY(0).length() - CLOSE_MOUTH_AHEAD) / length;
         this.useBreath(near ? "close" : "far");
         D.states.send("breathe");
-        const blockers = [];
-        line.forEach((x, k) => {
-            if (reactions[k] === "hit") return;
-            // how far in front of him his guard's face is (see FireBurst)
-            const guard = reactions[k] === "deflect" ? this.fireStrikePoint(x.f.target, true).sub(x.d.figure.position).setY(0).length() : 0;
-            blockers.push({ pos: x.d.figure.position, duck: reactions[k] === "duck", reach: guard });
-        });
+        // how each meets the flames, and where they strike him
+        const meets = line.map(({ f, d }, k) => ({
+            pos: d.figure.position.clone(),
+            how: reactions[k],
+            strike: this.fireStrikePoint(f.target, reactions[k] === "deflect"),
+            top: FLAT_TOP[f.target],
+        }));
+        const fromDragon = (at) => at.clone().sub(D.figure.position).setY(0).length();
+        const mouth = near ? MOUTH_AHEAD.close : MOUTH_AHEAD.far;
+        // breathed from close, the flame reaches him as soon as it has crossed the gap from the jaws
+        if (near) near.along = fromDragon(meets[0].strike) - mouth;
+        // the jet is as fast as it takes to be at the last of them when he feels it
+        const farthest = line.length ? { at: fromDragon(meets.at(-1).strike), feels: line.at(-1).along / FIRE_FRONT } : { at: length, feels: length / FIRE_FRONT };
+        const speed = jetSpeed(farthest.at - mouth, farthest.feels);
         this.later(start, () => {
-            const to = far.clone();
-            to.y = 0.4;
             // the flames keep leaving the mouth as the head moves while it breathes out
-            this.fire.start(() => mouthTip(D.bones), to, blockers, via);
+            this.fire.start({ mouth: (out) => mouthTip(D.bones, out), end: far, line: meets, speed });
             // the flames roar as long as they pour
             for (const at of [0, 0.3, 0.6, 0.9]) this.later(at, () => this.cue("fire"));
         });
-        // the flame front travels the burst's length in about 0.6 s (see FireBurst.tick)
         let last = start;
         line.forEach(({ f, d, along }, k) => {
-            const at = start + Math.max(0, along) / 1.68;
+            const at = start + Math.max(0, along) / FIRE_FRONT;
             last = Math.max(last, at);
             if (reactions[k] === "duck") {
-                this.later(Math.max(0, at - 0.35), () => this.duckDwarf(f.target, 0.9));
+                const [first, passed] = passing(along - FLAT_REACH - mouth, along + FLAT_REACH - mouth, speed);
+                const dives = Math.max(0, start + first - DIVE_DOWN - FLAT_BEFORE);
+                this.later(dives, () => this.duckDwarf(f.target, start + passed + FLAT_AFTER - dives - DIVE_DOWN));
                 this.later(at, () => this.popText(d.figure, DWARF_HEIGHT + 0.3, "Dodged", "blocked"));
             } else if (reactions[k] === "deflect") {
                 // breathed at from close, his guard is up well before the flame crosses the gap, and
-                // stays up while it pours (1.3 s, see FireBurst)
+                // stays up while it pours
                 const close = near && k === 0;
                 const ready = Math.max(0, at - (close ? 0.45 : 0.3));
-                this.later(ready, () => this.blockDwarf(f.target, at - ready, { hold: close ? 1.3 : 0.9 }));
+                const face = fromDragon(meets[k].strike) - mouth;
+                const hold = start + passing(face, face, speed)[1] - ready;
+                this.later(ready, () => this.blockDwarf(f.target, at - ready, { hold }));
                 this.later(at, () => {
                     const toDragon = D.figure.position.clone().sub(d.figure.position).setY(0).normalize();
                     // sparks fly off his guard where the flame strikes it
                     this.cue("clang", 0.6);
                     this.dwarfReels(f.target, DWARF_BLOWS.guarded);
-                    const spot = close ? via : d.figure.position.clone().addScaledVector(toDragon, 0.35).setY(0.6);
+                    const spot = meets[k].strike;
                     this.impact("fire", spot, toDragon);
                     // and go on as long as it pours
                     for (const more of close ? [0.3, 0.6, 0.9] : [0.3, 0.6]) this.later(more, () => this.impact("fire", spot, toDragon, 0.4));

@@ -502,14 +502,15 @@ export const BASE_HEIGHT = 0.09;
 const UPPER_JAW_TIP = new THREE.Vector3(0, 18.83, 5.58);
 const LOWER_JAW_TIP = new THREE.Vector3(0, 14.26, 0.49);
 
+const LOWER = new THREE.Vector3();
+
 /** The tip of the dragon's upper jaw, in world space. */
-export const snoutTip = (bones) => bones.Head001.localToWorld(UPPER_JAW_TIP.clone());
+export const snoutTip = (bones, out = new THREE.Vector3()) => bones.Head001.localToWorld(out.copy(UPPER_JAW_TIP));
 
 /** Where fire leaves the dragon: between the tips of its jaws, in world space, as the jaws are posed now. */
 export function mouthTip(bones, out = new THREE.Vector3()) {
-    const upper = snoutTip(bones);
-    const lower = bones.Jaw002.localToWorld(LOWER_JAW_TIP.clone());
-    return out.copy(upper).add(lower).multiplyScalar(0.5);
+    snoutTip(bones, out);
+    return out.add(bones.Jaw002.localToWorld(LOWER.copy(LOWER_JAW_TIP))).multiplyScalar(0.5);
 }
 
 /**

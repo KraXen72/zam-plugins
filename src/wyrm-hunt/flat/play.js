@@ -96,7 +96,7 @@ export const playMethods = {
         const hasOutcome = list.some((effect) => effect.t === "hit" || effect.t === "block" || effect.t === "wound");
         if (hasOutcome || !pending.targets.length) {
             this.pendingAttack = null;
-            return this.strike(pending);
+            return this.strike(pending, list);
         }
         if (attack) this.getReady(pending);
         return 0;
@@ -127,11 +127,16 @@ export const playMethods = {
         else for (const i of attack.by) this.act(this.dwarves[i], [["raise", FOREVER]], this.dragon.at);
     },
 
-    /** Plays the blow of an attack; returns the seconds until it lands. */
-    strike(attack) {
+    /** Plays the blow of an attack that has the outcomes in `list`; returns the seconds until it lands. */
+    strike(attack, list) {
         if (attack.k === "fire") {
+            // the last in the line turns the fire aside if he blocks: how many hexes away he stands, or none does
+            const step = hexCentre(...DIRS[attack.dir]).length();
+            const away = (i) => Math.hypot(this.dwarves[i].at.x - this.dragon.at.x, this.dwarves[i].at.z - this.dragon.at.z) / step;
+            const last = attack.targets.reduce((a, b) => (away(b) > away(a) ? b : a), attack.targets[0]);
+            const guard = list.some((effect) => effect.t === "block" && effect.target === last) ? away(last) : Infinity;
             this.act(this.dragon, BREATHE, this.alongFire(attack.dir, 1));
-            this.later(FIRE_STARTS, () => this.addEffect("fire", FIRE_TIME, { dir: attack.dir }));
+            this.later(FIRE_STARTS, () => this.addEffect("fire", FIRE_TIME, { dir: attack.dir, guard }));
             return FIRE_LANDS;
         }
         if (attack.k === "bite") {

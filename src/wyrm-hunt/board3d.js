@@ -6,8 +6,8 @@
 // the effects of each move, and hexAt() to turn a click into a hex.
 //
 // The parts live in board/: geometry.js (hex maths, bone rotations), layout.js (fitting the board
-// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (flame
-// texture and burst), palette.js (the shared colours), and the Board methods by topic in camera.js,
+// to the screen), models.js (model loading, materials, dwarf and dragon assembly), fire.js (the
+// jet of fire), palette.js (the shared colours), and the Board methods by topic in camera.js,
 // light.js, valley.js (painted by valley-material.js), weather.js, hexes.js, play.js, card-art.js, dragon.js, dwarves.js (with
 // wounds.js, how the hurt ones look) and effects.js.
 
@@ -18,7 +18,7 @@ import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
 import { loadModels, DWARF_HEIGHT } from "./board/models.js";
-import { fireTexture, FireBurst } from "./board/fire.js";
+import { FireJet } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
@@ -167,7 +167,8 @@ class Board {
         this.addDragon(m);
         this.addDwarves(m);
         this.addWeather();
-        this.fire = new FireBurst(this.scene, fireTexture());
+        this.fire = new FireJet();
+        this.scene.add(this.fire.mesh);
         this.bolts = [];
         this.addEffects();
         this.setTheme(true);
