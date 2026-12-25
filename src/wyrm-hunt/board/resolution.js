@@ -32,6 +32,8 @@ const SMOOTH_FRAMES = 1;
 /** Smooth batches before the resolution rises, at first and at most. */
 const PATIENCE = 30;
 const MOST_PATIENCE = 800;
+/** Batches at the lowest resolution before it looks at the screen's pace again: the board may have moved to a slower screen, which it would hold with ease. */
+const LOOKS_AGAIN = 30;
 /** Batches before it tries again, after a lower resolution has not helped. Twice as many the next time. */
 const GIVES_UP_FOR = 240;
 /** A rise is on trial for this many batches: if one of them is slow, it was too much. */
@@ -71,6 +73,8 @@ export class Resolution {
         this.gaps = null;
         this.waiting = null;
         this.hasPeeked = false;
+        // slow batches at the lowest resolution since the last peek
+        this.unsure = 0;
         // how many refreshes the player has moved the camera for
         this.moving = 0;
         this.settling = 0;
@@ -95,8 +99,9 @@ export class Resolution {
     sample(ms, isMoved, isCapped = false) {
         if (this.min === this.max) return null;
         this.moving = isMoved ? this.moving + 1 : 0;
-        if (this.gaps) return null;
-        if (this.waiting) {
+        // without a finger the peek goes on with the next move, and these frames count by themselves
+        if (isMoved && this.gaps) return null;
+        if (isMoved && this.waiting) {
             const batch = this.waiting;
             this.waiting = null;
             return this.judge(batch, this.interval);
@@ -122,7 +127,7 @@ export class Resolution {
         const pace = [...frames].sort((a, b) => a - b)[frames.length / 10];
         if (pace < this.interval * 0.8) this.interval = pace;
         // before it goes down, it looks whether the board has moved to a slower one
-        const isSure = this.interval && (this.hasPeeked || this.givenUp || this.ratio === this.min || !delayOf(frames, this.interval).isSlow);
+        const isSure = this.interval && (this.hasPeeked || this.givenUp || !delayOf(frames, this.interval).isSlow || (this.ratio === this.min && ++this.unsure < LOOKS_AGAIN));
         if (isSure) return this.judge(frames, this.interval);
         this.waiting = frames;
         this.gaps = [];
@@ -142,6 +147,7 @@ export class Resolution {
         this.interval = Math.min(SIXTY, middle(this.gaps.slice(1)));
         this.gaps = null;
         this.hasPeeked = true;
+        this.unsure = 0;
         return false;
     }
 
@@ -201,6 +207,9 @@ export class Resolution {
         this.slow = this.smooth = 0;
         this.moved = [];
         this.rested = [];
+        // these belong to the resolution before
+        this.gaps = this.waiting = null;
+        this.hasPeeked = false;
         if (next === this.ratio) return null;
         this.settling = SETTLES;
         this.ratio = next;

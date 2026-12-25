@@ -197,6 +197,23 @@ describe("the board's resolution", () => {
         expect(window.changes).toEqual([]);
     });
 
+    it("still watches a phone at rest after a drag that ended in the middle of a look at the screen's pace", () => {
+        for (let refreshes = 8; refreshes < 24; refreshes++) {
+            const phone = new Screen({ hz: 120, rested: 60, cost: card(5, 18) });
+            phone.play(refreshes / 120).play(20, false);
+            expect(phone.play(5, false).share).toBeGreaterThan(0.95);
+        }
+    });
+
+    it("rises again on a slower screen that it would hold with ease", () => {
+        const laptop = new Screen({ hz: 165, cost: card(5.2, 5) }).play(10);
+        expect(laptop.ratio).toBe(1);
+        laptop.hz = laptop.rested = 60;
+        laptop.play(180);
+
+        expect(laptop.ratio).toBe(2);
+    });
+
     it("ignores pauses such as a hidden tab, and a few long stalls of the page", () => {
         const res = new Resolution(2);
         for (let i = 0; i < 400; i++) if (!res.peek(8.3, true)) expect(res.sample(i % 10 === 9 ? 45 : i % 77 === 5 ? 500 : 8.3, true)).toBe(null);
