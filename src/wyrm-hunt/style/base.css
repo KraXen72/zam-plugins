@@ -282,13 +282,28 @@ input {
         linear-gradient(#5a1d06, #5a1d06) center / 22% 100% no-repeat;
     opacity: 0.85;
 }
-/* the glow of an action still to use; opacity animates on the compositor */
-.orb.pulse::after {
+/* The actions' orbs change state whenever a finger touches a card. So the veil and the glow of each are layers all the
+   time, and only their opacity changes: a new layer or an animated filter has the browser paint the paper around the
+   orbs anew, which held a phone up for 0.1 s */
+.actions > .orb::before,
+.actions > .orb::after {
     content: "";
     position: absolute;
-    inset: -4px;
     border-radius: 50%;
+    opacity: 0;
+    will-change: opacity;
+}
+.actions > .orb::before {
+    inset: -1.5px;
+    background: #000;
+}
+/* the glow of an action still to use */
+.actions > .orb::after {
+    inset: -4px;
     box-shadow: 0 0 12px 3px rgba(255, 170, 70, 0.6);
+}
+.orb.pulse::after {
+    opacity: 1;
     animation: orb-pulse 1.8s ease-in-out infinite;
 }
 @keyframes orb-pulse {
@@ -297,13 +312,13 @@ input {
     }
 }
 /* the orb a play or draw would spend */
-.orb.next {
+.orb.next::before {
     animation: orb-flicker 0.7s ease-in-out infinite;
 }
 @keyframes orb-flicker {
     50% {
         /* never as dark as a spent one */
-        filter: brightness(0.82);
+        opacity: 0.18;
     }
 }
 

@@ -26,7 +26,7 @@
             answer-out 0.3s 1.7s forwards;
     }
     .orb.pulse::after,
-    .orb.next,
+    .orb.next::before,
     .token-btn.armed,
     .board3d-label .threat,
     .board-hint,
@@ -38,8 +38,8 @@
     .preselected .wound-row[aria-pressed="true"]::after {
         animation: none;
     }
-    .orb.next {
-        filter: brightness(0.82);
+    .orb.next::before {
+        opacity: 0.18;
     }
     .token-btn.armed {
         box-shadow:
