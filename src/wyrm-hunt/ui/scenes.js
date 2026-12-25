@@ -162,6 +162,8 @@ function attackIn(fx) {
  * correction, the figures can look right after it all the same: a dead dwarf who is bitten once more stays dead.
  */
 function isPossible({ dragon, dwarves, attack }, fx) {
+    // the cards are not dealt yet, or the board has missed that they were
+    if (!dragon) return false;
     const isDead = (who) => who !== DRAGON && !dwarves[who].alive;
     const makesAttack = fx.some((f) => f.t === "attack");
     if (makesAttack ? attack : !attack && fx.some(isOutcome)) return false;

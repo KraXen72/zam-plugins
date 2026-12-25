@@ -104,6 +104,23 @@ describe("a move that comes while the last one plays", () => {
         expect(warden.figure.position.distanceTo(goal)).toBeLessThan(0.01);
     });
 
+    it("keeps a dwarf in the jaws that close on him when he is to run already", async () => {
+        const game = await openBoard();
+        const warden = game.board.dwarves[1];
+        game.make(bite(1, 2));
+        game.step(0.2);
+        run(game, 1, [0, 2]);
+        const seen = new Set();
+        let runs = 0;
+        whileMoving(game, warden.figure, 6, () => {
+            runs++;
+            for (const what of ["shake", "knock"]) if (warden[what]) seen.add(what);
+        });
+        expect([...seen], "what still happens to him while he runs").toEqual([]);
+        expect(runs).toBeGreaterThan(20);
+        expect(game.cues.filter(({ name }) => name === "strike")).toHaveLength(2);
+    });
+
     it("does not let the dragon stomp as at the end of its roar once a wound has cut the roar short", async () => {
         const game = await openBoard();
         const { dragon } = game.board;

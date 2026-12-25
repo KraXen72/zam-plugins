@@ -200,11 +200,11 @@ describe("a state that does not follow from the last one", () => {
         expect([board.blows[0].state, board.scenes.length, board.director.state]).toEqual(["dropped", 1, "still"]);
     });
 
-    it("is one that comes with the deal and the first moves at once", () => {
+    it.each([[{ t: "dragon", to: [0, 0] }, { t: "wound", area: 0 }], [{ t: "net" }], [{ t: "free" }]].map((fx) => [fx]))("is one that comes with the deal and the first moves at once: %j", (fx) => {
         const board = accountant();
         const nobody = { dragon: null, dwarves: START.dwarves.map(() => ({ pos: null, hp: 0, alive: false })) };
         board.director.show(nobody);
-        board.director.play({ fx: [{ t: "dragon", to: [0, 0] }, { t: "wound", area: 0 }] });
+        board.director.play({ fx });
         board.director.show(START);
         expect([board.jumps, board.shown.get(DRAGON)]).toEqual([2, START.dragon]);
     });

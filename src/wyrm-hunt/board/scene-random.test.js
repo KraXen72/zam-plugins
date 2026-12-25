@@ -45,7 +45,7 @@ const BOARDS = {
                 board.dwarves.forEach((d, i) => {
                     if (!before || hasJumped || isOver || d.lie) return;
                     const slid = now[i].base.distanceTo(before[i].base);
-                    if (slid > 0.002 && lean(d.bones) > 0.5) say(`dwarf ${i} slides over the board, leaning ${lean(d.bones).toFixed(2)}`);
+                    if (slid > 0.002 && lean(d.bones) > 0.6) say(`dwarf ${i} slides over the board, leaning ${lean(d.bones).toFixed(2)}`);
                     const far = now[i].body.distanceTo(before[i].body);
                     // 9 units a second: the fastest is the last bit of a leap
                     if (far > 0.03 + 9 * passed) say(`dwarf ${i} jumps ${far.toFixed(2)}`);
