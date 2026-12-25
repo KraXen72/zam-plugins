@@ -265,6 +265,21 @@ describe("a dwarf does one thing at a time", () => {
         expect(Reload.isRunning(), "his hands still load it").toBe(false);
     });
 
+    it("flies out of the dragon's jaws from where he hung in them", async () => {
+        const game = await openBoard();
+        game.make(bite(1, 2));
+        game.until(() => does(game.board.dwarves[1], "bitten"), 5);
+        game.step(0.3);
+        let before = game.body(1).y;
+        let drop = 0;
+        game.step(2, () => {
+            const { y } = game.body(1);
+            drop = Math.max(drop, before - y);
+            before = y;
+        });
+        expect(drop, "how far he drops in a frame").toBeLessThan(0.05);
+    });
+
     it("stands still again after the feast, with nothing left to draw at the full rate", async () => {
         const game = await openBoard({ wounds: [4, 2, 2, 2] });
         game.make(strike(1, 3));

@@ -621,9 +621,11 @@ export const dwarfMethods = {
             { at: THROWN_AIR, run: lands },
             { at: THROWN_AIR + THROWN_CROUCH, run: () => this.playDwarf(i, "Walking_A", { loop: true, speed: STEP_PACE, fade: 0.12 }) },
         ];
-        if (!d.states.send("thrown", { length: THROWN_TIME, away, events })) return;
+        // out of the dragon's jaws he comes down from where he hung
+        const from = d.root.position.y - BASE_TOP;
+        if (!d.states.send("thrown", { length: THROWN_TIME, away, from, events })) return;
         this.dwarfReels(i, DWARF_BLOWS.thrown(wounds));
-        // out of the dragon's jaws he is bent back already
+        // and is bent back already
         if (d.clip === "Hit_B") d.actions.Hit_B.timeScale = 1;
         else this.playDwarf(i, "Hit_B", { at: 0.08, fade: 0.1 });
     },
@@ -895,7 +897,7 @@ export const dwarfMethods = {
             const air = part(t, 0, THROWN_AIR);
             const home = smooth(part(t, THROWN_AIR + THROWN_CROUCH, THROWN_BACK));
             at.addScaledVector(doing.away, THROWN * air * (1 - home));
-            at.y += 0.17 * arc(air);
+            at.y += 0.17 * arc(air) + doing.from * (1 - smooth(air));
         } else if (current === "shoved") {
             const out = shovedOut(t - doing.met);
             at.addScaledVector(doing.away, SHOVED * out);
