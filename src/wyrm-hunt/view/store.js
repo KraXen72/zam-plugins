@@ -10,7 +10,7 @@ import { createSignal } from "solid-js";
 import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
 import { nameOf } from "../ui/members.js";
-import { isOpen, opened } from "../ui/open-game.js";
+import { coverLesson, isOpen, opened } from "../ui/open-game.js";
 import { readingTime } from "../ui/reading.js";
 import { games, me } from "../ui/state.js";
 
@@ -41,7 +41,10 @@ export const sentence = () => opened()?.sentence.get() ?? null;
 export function say(text, { isNews = false, isCalm = false, cards = [] } = {}) {
     // a new object each time, so a repeated sentence plays its entrance again
     const said = { text, isNews, isCalm, cards, seconds: Math.max(4.5, readingTime(text)) };
-    opened()?.sentence.set(said);
+    if (opened()) {
+        opened().sentence.set(said);
+        coverLesson(said.seconds);
+    }
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
     setTimeout(() => endSentence(said), (said.seconds + 3.5) * 1000);
     return said;

@@ -136,7 +136,7 @@ function hasClearTargets(sel) {
 }
 
 /** Where dwarf i goes at the start, and what he is good at, which helps to choose. */
-const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots along straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
+export const placingHint = (i) => `Tap a glowing hex for the ${DWARVES[i].name}. ${["He shoots in straight lines.", "He can take the most wounds.", "Only he can throw the Net."][i]}`;
 
 const actions = (n) => n + (n === 1 ? " action" : " actions");
 const cards = (n) => n + (n === 1 ? " card" : " cards");

@@ -7,6 +7,7 @@ import { LESSONS, closeLesson, repeatLessons, shownLesson, skipLessons } from ".
 import { opened } from "./open-game.js";
 import { BOT } from "./practice.js";
 import { closeGame, openGame, refresh } from "./screens.js";
+import { say } from "../view/store.js";
 import { games, me } from "./state.js";
 import { staysPut, tapsFor } from "./turn-fixture.js";
 import { picks, turnState } from "./turn.js";
@@ -157,6 +158,19 @@ describe("a lesson", () => {
         expect(shown()).toBe("actions");
         // it needs more than 5 seconds, and the player has had 1
         pass(4.5);
+        goOn(g);
+        expect(shown()).toBe(null);
+    });
+
+    it("is not read while a sentence stands in its place", () => {
+        const g = inPlay(DRAGON, halfway);
+        skipLessons("actions");
+        // a greyed card says why for 4.5 seconds and more
+        say("Guard: you can only use it to block an attack.");
+        pass(6);
+        goOn(g);
+        expect(shown()).toBe("actions");
+        pass(6);
         goOn(g);
         expect(shown()).toBe(null);
     });

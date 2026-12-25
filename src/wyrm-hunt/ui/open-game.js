@@ -106,6 +106,12 @@ function live(value) {
  */
 export const lessonRecord = () => ({ begun: new Map(), told: new Set(), shown: null, at: 0 });
 
+/** A sentence stands in the rail for so many seconds: on small screens the lesson can't be read then, so they don't count. */
+export function coverLesson(seconds) {
+    const { begun, shown } = opened().lessons;
+    if (shown) begun.get(shown.lesson).unread += seconds;
+}
+
 /**
  * Everything that belongs to one open game and ends when it closes. What the player has picked lives in
  * the turn machine (turn.js).

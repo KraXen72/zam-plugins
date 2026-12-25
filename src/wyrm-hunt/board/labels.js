@@ -77,6 +77,8 @@ const ASIDE = 0.55;
 const ACROSS = 24;
 /** From which share of its height on a tag that has come down stands wholly beside its figure. */
 const LOWERED = 0.4;
+/** How far a tag beside its figure reaches at most, in px: the health and two hits. */
+const TAG_WIDTH = 70;
 /** How far across the screen a figure on the next hex has to stand, in units, to be in the way of a tag beside this one. */
 const IN_THE_WAY = 0.9;
 const FROM_THE_FRONT = { x: 1, z: 0 };
@@ -102,9 +104,9 @@ const hidesSomebody = (label, right) => !!label.isTall && label.neighbours.some(
  * The CSS transform that holds a tag over the point `x` across the screen, its lower edge `y` down it. A figure on
  * the farthest hex, whose `foot` is that far down, would wear it behind the ledgers: there it comes down to the `top`
  * of the board's area (see areas.js), but never below his foot. Then it would hide him, so the lower it comes, the
- * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there. So does a tag that
- * would hide the one behind (see noteNeighbours; `right` is the way over the ground that goes right on the screen). With somebody on both sides it
- * stays over him: a tag that covers a figure can be read, one under another tag can't. With `staysOver`, for a word
+ * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there (see
+ * noteNeighbours; `right` is the way over the ground that goes right on the screen). A tag that would hide the one
+ * behind goes aside too, but first towards the middle, where there is room. With somebody on both sides it stays over him: a tag that covers a figure can be read, one under another tag can't. With `staysOver`, for a word
  * that is gone soon, it does too. The side is kept on the `label`: a figure on the middle hex would else change it with
  * every shake.
  */
@@ -112,8 +114,14 @@ export function tagTransform(label, { x, y, foot, top, middle, staysOver, right 
     if (!label.side || (x - middle) * label.side < -ACROSS) label.side = x < middle - ACROSS ? -1 : 1;
     const lowered = Math.max(y, Math.min(foot, top + TAG_HEIGHT));
     const height = foot - y;
-    const share = staysOver ? 0 : hidesSomebody(label, right) ? 1 : lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
-    const side = !share || !isTaken(label, label.side, right) ? label.side : isTaken(label, -label.side, right) ? 0 : -label.side;
+    const isHiding = !staysOver && hidesSomebody(label, right);
+    const share = staysOver ? 0 : isHiding ? 1 : lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
+    const hasRoom = (side) => {
+        const end = x + side * (ASIDE * height + TAG_WIDTH);
+        return !isTaken(label, side, right) && (!isHiding || (end > 0 && end < 2 * middle));
+    };
+    const first = isHiding ? -label.side : label.side;
+    const side = !share || hasRoom(first) ? first : hasRoom(-first) ? -first : 0;
     const aside = share * side;
     return `translate(${(x + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
 }

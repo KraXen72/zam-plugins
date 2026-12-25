@@ -168,6 +168,13 @@ describe("turn machine", () => {
             choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
             expect(tap(0, 0)).toBe(false);
             expect(turnState()).toBe("option");
+            expect(whyNot({ type: "tap", q: 0, r: 0 })).toEqual({ tag: "Already there", text: "Move 2: your dragon is there already. It moves to another hex." });
+        });
+
+        it("does not ask for a wound while the option is open", () => {
+            // the armour is full, and the crossbow's way is clear
+            choosing(1, "crossbow,step", [[2, 0], [0, 2], [-2, 0]], [4, 0, 0, 0]);
+            expect(whyNot({ type: "tap", q: 0, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
         });
 
         it("plays the one option that has a use for the target", () => {

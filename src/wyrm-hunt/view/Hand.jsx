@@ -235,10 +235,10 @@ function followPick(press) {
     else (document.querySelector(".wound-row[aria-pressed=true]") || press).focus();
 }
 
-/** One option of a picked card with two, as a glowing square above the card; a tap chooses it. */
 /** Whether an option's name and number need smaller letters to fit on a phone's card: "Crossbow 1". */
 const isLong = ({ k }) => KIND_NAME[k].length > 7;
 
+/** One option of a picked card with two, as a glowing square above the card; a tap chooses it. */
 function Choice(props) {
     const o = props.option;
     return (

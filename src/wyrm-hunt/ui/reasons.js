@@ -228,7 +228,7 @@ function noUseRefusal(state, ctx, q, r) {
     const reasons = waysOf(state, ctx).map(({ state, ctx }) => {
         const [o] = ctx.cands;
         // with one target only it is picked already, and yet this one could have been another
-        const no = NEXT_TO_DRAGON.has(o.k) ? targetRefusal(ctx, q, r) : tapRefusal(state, ctx, q, r);
+        const no = NEXT_TO_DRAGON.has(o.k) ? targetRefusal(ctx, q, r) : tapRefusal(state === "wounds" ? "confirm" : state, ctx, q, r);
         return [optName(o), no];
     });
     const real = reasons.filter(([, no]) => !no.isAdvice && !no.isQuestion);
@@ -253,6 +253,7 @@ function targetRefusal(ctx, q, r) {
     switch (k) {
         case "move":
             if (name) return taken(name);
+            if (isDragon) return because("Already there", "Your dragon is there already. It moves to another hex.");
             return hexDist(st.dragon.pos, [q, r]) > n ? because(`Too far: ${hexes(n)} at most`, `Your dragon moves up to ${hexesInWords(n)} with this card.`) : wayBlocked(n);
         case "flight":
             return name ? taken(name) : because("Already there", "Your dragon is there already. It flies to another hex.");

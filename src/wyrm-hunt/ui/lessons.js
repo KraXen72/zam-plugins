@@ -11,13 +11,14 @@
 // Where the rail has no room for both, a lesson takes the prompt's place. So it brings a `cue`: what to do now, which
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
-import { AREAS, DIRS, DWARVES, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
+import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
 import { tideOf } from "../board/tide.js";
-import { attackName } from "../view/model.js";
+import { attackName, placingHint, sendingNote } from "../view/model.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
 import { lessonRecord, opened } from "./open-game.js";
 import { readingTime } from "./reading.js";
+import { games } from "./state.js";
 import { picks, turnState } from "./turn.js";
 
 const STORE_KEY = "wyrmhunt.lessons";
@@ -52,9 +53,9 @@ export const LESSONS = [
     {
         id: "new-hand",
         page: "Your turn",
-        when: ({ state, place, st, slot }) => state === "placing" && place.some(Boolean) && !st.redrawn[slot],
-        cue: ({ place }) => `Tap a glowing hex for the ${DWARVES[place.indexOf(null)].name}.`,
-        text: () => "New hand swaps all four cards, once, for free.",
+        when: ({ state, place, st, slot }) => state === "placing" && place.filter(Boolean).length === 1 && !st.redrawn[slot],
+        cue: ({ place }) => placingHint(place.indexOf(null)),
+        text: () => "New hand swaps your cards once, for free.",
     },
     {
         id: "blocking",
@@ -84,8 +85,8 @@ export const LESSONS = [
         when: (now) => (isDragon(now) ? isReady(now) : (now.state === "placing" && !now.place.some(Boolean)) || isMidTurn(now)),
         // a new hand is a move too, but teaches nothing of this
         until: ({ st }) => (st.phase === "play" ? st.n : st.phase),
-        cue: ({ state }) => (state === "placing" ? "Tap a glowing hex for the Archer." : ""),
-        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your deck and hand run out."),
+        cue: ({ state }) => (state === "placing" ? placingHint(0) : ""),
+        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your cards run out."),
     },
     {
         id: "line-of-fire",
@@ -104,7 +105,7 @@ export const LESSONS = [
         page: "Dwarf cards",
         when: (now) => (isDragon(now) ? now.state === "ready" : isMidTurn(now)) && now.st.dragon.netted,
         cue: (now) => (isDragon(now) ? "Netted!" : ""),
-        text: (now) => (isDragon(now) ? "Only Bite and Fire work until you break free with both actions." : "A netted dragon can still bite and breathe fire. It needs a whole turn to break free."),
+        text: (now) => (isDragon(now) ? "No Move or Flight until you break free with both actions." : "A netted dragon can still bite and breathe fire. It needs a whole turn to break free."),
     },
     {
         id: "full-row",
@@ -142,7 +143,7 @@ export const LESSONS = [
     {
         id: "no-block",
         page: "Blocking",
-        when: (now) => isMidTurn(now) && !holdsBlock(now),
+        when: (now) => isMidTurn(now) && !holdsBlock(now) && now.st.decks[now.slot].length > 0,
         text: ({ slot }) => `You hold no ${KIND_NAME[defenceKind(slot)]}, so you can't block the next attack. A draw may bring you one.`,
     },
     {
@@ -186,7 +187,8 @@ export function syncLessons() {
     const { begun, told, shown } = record;
     const now = { ...picks(), state: turnState() };
     const time = performance.now();
-    if (shown) begun.get(shown.lesson).unread -= (time - record.at) / 1000;
+    // news of a move that is slow to reach the room stands in its place (see lessonNow in view/Rail.jsx)
+    if (shown && !sendingNote(games.get(opened().gid))) begun.get(shown.lesson).unread -= (time - record.at) / 1000;
     record.at = time;
     for (const [lesson, progress] of begun) {
         const value = valueOf(lesson, now);
