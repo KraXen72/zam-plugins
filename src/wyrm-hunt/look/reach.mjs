@@ -4,7 +4,10 @@
 // A hex counts as covered from 2% of its area on. It is told apart who takes a tap there, and what the player sees
 // there: a part of the interface can hide a hex and still let taps through. reach.json has it for every single hex,
 // figure and button.
-import { DRAGON, DWARVES } from "../jig.mjs";
+//
+// Which controls have to be there in a moment is in its `needs` in jig.mjs. One that is missing fails in any case, also
+// when it was missing in BASE.
+import { CONTROLS, DRAGON, DWARVES, MOMENTS } from "../jig.mjs";
 import { faultsIn, reportFaults } from "./faults.mjs";
 import { SIDE_NAME, boards, eachMoment, momentsOf, pageScript, sizes } from "./screens.mjs";
 
@@ -33,10 +36,16 @@ const covers = ({ by }) =>
 const EVERY_READOUT = ["the timer's number", "the timer's hourglass", "the action orbs", "the hand count", "the deck's count"];
 const ABSENT = { hands: ["the action orbs", "the hand count"], placing: ["the action orbs", "the hand count"], "dragon-wins": EVERY_READOUT, "dwarves-win": EVERY_READOUT };
 
-/** What is wrong in one moment, as faults (see faults.mjs). */
-function faultsOf(at, moment, { hexes, figures, buttons, readouts, smallestHex }) {
+/** What is wrong in one moment of `side`, as faults (see faults.mjs). */
+function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readouts, smallestHex }) {
     const faults = [];
     const fault = (what, detail, amount, kind) => faults.push({ at, what, detail, amount, kind });
+    // broken, not only wrong: what is not there can't be measured, and an earlier run does not excuse it
+    const isGone = (name, detail) => faults.push({ at, what: `${name} is missing`, detail, isBroken: true });
+    for (const [kind, least] of Object.entries(MOMENTS[side][moment].needs)) {
+        if (!(kind in controls)) isGone(kind, "CONTROLS in jig.mjs does not have it");
+        else if (controls[kind] < least) isGone(kind, `${controls[kind]} of ${least}`);
+    }
     /** Which share of a finger's width is missing. */
     const missing = (...sizes) => (FINGER - Math.min(...sizes)) / FINGER;
     for (const { hex, takesTap, tap, eye, own } of hexes) {
@@ -55,7 +64,7 @@ function faultsOf(at, moment, { hexes, figures, buttons, readouts, smallestHex }
     }
     for (const { name, free } of readouts) {
         if (free === null) {
-            if (!ABSENT[moment]?.includes(name)) fault(`${name} is missing`, "");
+            if (!ABSENT[moment]?.includes(name)) isGone(name, "");
         } else if (free < FREE) fault(`${name} can't be seen`, percent(free), 1 - free);
     }
     return faults;
@@ -97,9 +106,9 @@ export async function reach(browser, out, base) {
     const known = faultsIn(base, "reach");
     const script = await pageScript("reach-page.js");
     const found = {};
-    const visit = async (page, { at, moment, onFault }) => {
-        found[at] = await page.evaluate(() => window.reach());
-        faultsOf(at, moment, found[at]).forEach(onFault);
+    const visit = async (page, { at, side, moment, onFault }) => {
+        found[at] = await page.evaluate((controls) => window.reach(controls), CONTROLS);
+        faultsOf(at, side, moment, found[at]).forEach(onFault);
     };
     const faults = await eachMoment(browser, visit, script);
     for (const board of boards()) {

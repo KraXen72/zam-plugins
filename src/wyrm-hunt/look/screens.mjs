@@ -6,6 +6,9 @@
 //     MOMENTS=option,hits2    only these moments,
 //     BOARD_KIND=flat or 3d   only this board,
 //     THEME=light             the light theme instead of the dark one.
+//
+// The committed widget can be older than the sources, so without WIDGET_FILE a widget of 1.24 or before fails: it was
+// not built.
 import { build } from "esbuild";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +18,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const SIDE_NAME = { [DRAGON]: "dragon", [DWARVES]: "dwarves" };
 /** So many pages are open at once. */
 const PAGES = 12;
+
+/** Fails when the page shows the committed widget of 1.24 or before instead of one built from these sources, unless WIDGET_FILE asks for it. */
+async function checkIsBuilt(page) {
+    if (process.env.WIDGET_FILE || (await page.evaluate(() => !!window.wyrm.whyNot))) return;
+    throw new Error("build the widget first (pnpm build:wyrm-hunt): this one is of 1.24 or before");
+}
 
 /** What the variable `name` of the environment picks from `all`; everything without it. */
 function wantedOf(name, all) {
@@ -57,6 +66,7 @@ export async function eachScreen(browser, visit, script) {
             const onFault = (fault) => faults[n].push(fault);
             const onError = (text) => onFault({ at, what: "error in the page", detail: text, isBroken: true });
             const { context, page } = await openScene(browser, url, { device: deviceOf(size), theme: process.env.THEME, board, side, hand: side === DRAGON ? DRAGON_HAND : DWARF_HAND, onError }, at);
+            await checkIsBuilt(page);
             await setDrawing(page, false);
             if (script) await page.addScriptTag({ content: script });
             // the pointer rests off the cards
