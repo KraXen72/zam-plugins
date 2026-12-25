@@ -19,6 +19,7 @@ const COLOURS = {
     targetColour: "#5fb6d6",
     hoverColour: "#ece4d4",
     pickedColour: "#e8a02c",
+    wrongColour: "#d9261c",
 };
 
 const HEX_VERTEX = /* glsl */ `
@@ -29,16 +30,22 @@ attribute float inside;
 /** Which side of the line between two hexes this one is on, 1 or -1; 0 at the edge of the board. */
 attribute float side;
 uniform vec4 glows[ HEXES ];
+uniform float wrongs[ HEXES ];
 varying vec4 vGlow;
+varying float vWrong;
 varying vec2 vAt;
 varying float vIn;
 varying float vSide;
 varying float vLit;
 void main() {
-	vGlow = glows[ int( hex.z + 0.5 ) ];
-	vLit = min( 1.0, max( dot( vGlow, vec4( 1.0 ) ), dot( glows[ int( hex.w + 0.5 ) ], vec4( 1.0 ) ) ) );
+	int here = int( hex.z + 0.5 );
+	int next = int( hex.w + 0.5 );
+	vGlow = glows[ here ];
+	vWrong = wrongs[ here ];
+	float lit = dot( vGlow, vec4( 1.0 ) ) + vWrong;
+	vLit = min( 1.0, max( lit, dot( glows[ next ], vec4( 1.0 ) ) + wrongs[ next ] ) );
 	// only a hex that glows is painted up to its middle
-	float reach = inside * ( dot( vGlow, vec4( 1.0 ) ) > 0.0 ? ${APOTHEM.toFixed(5)} : ${LINE_REACH.toFixed(2)} );
+	float reach = inside * ( lit > 0.0 ? ${APOTHEM.toFixed(5)} : ${LINE_REACH.toFixed(2)} );
 	vAt = mix( position.xz, hex.xy, reach / ${APOTHEM.toFixed(5)} );
 	vIn = reach;
 	vSide = side;
@@ -51,9 +58,12 @@ uniform vec3 reachColour;
 uniform vec3 targetColour;
 uniform vec3 hoverColour;
 uniform vec3 pickedColour;
+uniform vec3 wrongColour;
 uniform float pulse;
 /** How much the hex glows as one within reach, a target, one under the pointer, and a picked one. */
 varying vec4 vGlow;
+/** How red it is, as the answer to a tap that does nothing. */
+varying float vWrong;
 varying vec2 vAt;
 /** How far the place is from the nearest edge of its hex. */
 varying float vIn;
@@ -125,9 +135,24 @@ void main() {
 	// a picked hex has a second, thin line inside the first
 	float lines = 0.5 * line( vIn, 0.042, pixel ) + 0.5 * line( abs( vIn - 0.14 ), 0.01, pixel + 0.006 );
 	lay( pickedColour, picked * uneven * ( 1.15 * lines + 1.3 * glow( 0.46 ) ), 0.7 );
+	// red lies over all of it, up to the middle
+	lay( wrongColour, vWrong * uneven * ( 1.1 * line( vIn, 0.05, pixel ) + 1.1 * glow( 0.8 ) + 0.12 ), 0.8 );
 
 	gl_FragColor = vec4( light, cover );
 }`;
+
+/** The golden ring on the ground around a figure that the player can pick or aims at, from `inner` to `outer`. */
+export function targetRing(inner, outer) {
+    const ring = new THREE.Mesh(
+        new THREE.RingGeometry(inner, outer, 48),
+        // a flat ring needs no pass for each of its sides
+        new THREE.MeshBasicMaterial({ color: "#ffd36e", transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.visible = false;
+    return ring;
+}
 
 export const hexMethods = {
     /** Marks the playable hexes on the ground with one mesh: a worn line round each, a little stronger at the board's edge, and their glows. */
@@ -136,14 +161,14 @@ export const hexMethods = {
         for (let q = -BOARD_RADIUS; q <= BOARD_RADIUS; q++) {
             for (let r = -BOARD_RADIUS; r <= BOARD_RADIUS; r++) {
                 // what the player can do with it (see update in board3d.js), and how much of each glow it shows
-                if (hexDistance(q, r) <= BOARD_RADIUS) this.tiles.set(q + "," + r, { q, r, glow: new THREE.Vector4() });
+                if (hexDistance(q, r) <= BOARD_RADIUS) this.tiles.set(q + "," + r, { q, r, number: this.tiles.size, glow: new THREE.Vector4() });
             }
         }
         const tiles = [...this.tiles.values()];
         const colours = Object.fromEntries(Object.entries(COLOURS).map(([name, colour]) => [name, { value: new THREE.Color(colour) }]));
         const material = new THREE.ShaderMaterial({
             defines: { HEXES: tiles.length },
-            uniforms: { ...colours, pulse: { value: 0 }, glows: { value: tiles.map((t) => t.glow) } },
+            uniforms: { ...colours, pulse: { value: 0 }, glows: { value: tiles.map((t) => t.glow) }, wrongs: { value: new Float32Array(tiles.length) } },
             vertexShader: HEX_VERTEX,
             fragmentShader: HEX_FRAGMENT,
             transparent: true,
@@ -156,11 +181,14 @@ export const hexMethods = {
         // it lies still in the middle of the scene
         this.hexes.matrixAutoUpdate = false;
         this.scene.add(this.hexes);
+        // the board's own clock runs faster while a move waits (see ui/scenes.js), and the targets must not
+        this.pulseTime = 0;
     },
 
     animateHexes(dt) {
+        this.pulseTime += dt;
         // for less motion a target holds still at its brightest
-        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.time * 4);
+        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.pulseTime * 4);
         this.hexes.material.uniforms.pulse.value = pulse;
         const step = 1 - Math.exp(-dt / FADE);
         for (const { reach, target, hover, picked, glow } of this.tiles.values()) {
@@ -172,12 +200,14 @@ export const hexMethods = {
             glow.z = fade(glow.z, isHover, step);
             glow.w = fade(glow.w, picked, step);
         }
-        for (const d of this.dwarves) {
-            if (!d.ring.visible) continue;
-            // a dwarf a hovered card could reach: a faint, still ring
-            d.ring.material.opacity = d.ringFaint ? 0.35 : 0.55 + 0.45 * pulse;
-            d.ring.scale.setScalar(d.ringFaint ? 1 : 1 + 0.06 * pulse);
-        }
+        for (const d of this.dwarves) animateRing(d, 0.35, 0.06, pulse);
+        animateRing(this.dragon, 0.6, 0.04, pulse);
+
+        const { tapAnswer } = this;
+        if (!tapAnswer.el) return;
+        const { number } = this.tiles.get(tapAnswer.hex + "");
+        tapAnswer.step(dt);
+        this.hexes.material.uniforms.wrongs.value[number] = tapAnswer.glow;
     },
 
     /**
@@ -222,6 +252,13 @@ export const hexMethods = {
         return hexDistance(h[0], h[1]) <= BOARD_RADIUS ? h : null;
     },
 };
+
+/** The ring of a figure swells with the `pulse` by the share `swell`; with `ringFaint` it is still, and as strong as `faint`. */
+function animateRing({ ring, ringFaint }, faint, swell, pulse) {
+    if (!ring.visible) return;
+    ring.material.opacity = ringFaint ? faint : 0.55 + 0.45 * pulse;
+    ring.scale.setScalar(ringFaint ? 1 : 1 + swell * pulse);
+}
 
 /** `value` moved the share `step` of the way to 1 or 0; it arrives once it is close. */
 function fade(value, on, step) {

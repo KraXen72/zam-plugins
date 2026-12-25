@@ -206,17 +206,21 @@ export function stateAfterPlay(ctx) {
 
 /* ---- targets ----------------------------------------------------------------------------------- */
 
+/** The states in which a play still takes a target. */
+const PICKS_TARGETS = new Set(["target", "more"]);
+
+/** The plays that go at the dragon. */
+const AT_DRAGON = new Set(["strike", "rally", "crossbow", "net"]);
+
 /** What a complete play is aimed at. */
 function aimOf(st, o) {
-    const t = { hexes: new Set(), dwarves: new Set() };
+    const t = { hexes: new Set(), dwarves: new Set(), dragon: AT_DRAGON.has(o.k) };
     if (o.to) t.hexes.add(keyAt(o.to));
     if (o.moves) for (const [, q, r] of o.moves) t.hexes.add(hk(q, r));
     if (o.target !== undefined) t.dwarves.add(o.target);
     if (o.dir !== undefined) addFire(st, o, t);
-    if (o.dwarves) {
-        o.dwarves.forEach((i) => t.dwarves.add(i));
-        t.hexes.add(keyAt(st.dragon.pos));
-    }
+    if (o.dwarves) o.dwarves.forEach((i) => t.dwarves.add(i));
+    if (t.dragon) t.hexes.add(keyAt(st.dragon.pos));
     return t;
 }
 function addFire(st, o, t) {
@@ -224,14 +228,28 @@ function addFire(st, o, t) {
     for (const { target } of o.hits) t.dwarves.add(target);
 }
 
-/** The hexes and dwarves to light on the board, as they take the next pick: { hexes, dwarves }, with hk keys and dwarf numbers. */
+/** The hexes, nearest first, of the fire that a pick on hex (q, r) would breathe; empty when it picks no fire. */
+export function fireAt(state, ctx, q, r) {
+    for (const { ctx: { st, cands } } of waysOf(state, ctx)) {
+        for (const c of cands) {
+            const line = c.k === "fire" ? fireLine(st, c.dir) : [];
+            if (line.some((hex) => isAt(hex, q, r))) return line;
+        }
+    }
+    return [];
+}
+
+/**
+ * The hexes and dwarves to light on the board, as they take the next pick, and whether the play goes at the dragon:
+ * { hexes, dwarves, dragon }, with hk keys and dwarf numbers.
+ */
 export function targetsIn(state, ctx) {
     const { st, cands, picks, seq, cur, chosen, place } = ctx;
-    const t = { hexes: new Set(), dwarves: new Set() };
+    const t = { hexes: new Set(), dwarves: new Set(), dragon: (PICKS_TARGETS.has(state) || state === "wounds") && AT_DRAGON.has(cands[0].k) };
     if (state === "placing") for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r)) t.hexes.add(hk(q, r));
     if (state === "placed") place.forEach((p) => t.hexes.add(keyAt(p)));
     if (state === "confirm") return aimOf(st, chosen);
-    if (state !== "target" && state !== "more") return t;
+    if (!PICKS_TARGETS.has(state)) return t;
 
     for (const c of cands) {
         if (c.to) t.hexes.add(keyAt(c.to));
@@ -259,7 +277,7 @@ export function pickableIn(state, ctx) {
     const { hexes, dwarves } = targetsIn(state, ctx);
     const { st, cands, cur, seq } = ctx;
     for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
-    if ((state === "target" || state === "more") && cands[0].k === "rally" && allStrikers(ctx)) hexes.add(keyAt(st.dragon.pos));
+    if (PICKS_TARGETS.has(state) && cands[0].k === "rally" && allStrikers(ctx)) hexes.add(keyAt(st.dragon.pos));
     if (cur === -1) return hexes;
     const movers = moversOf(ctx);
     for (const i of movers) if (i !== cur || movers.size > 1 || seq.length) hexes.add(keyAt(st.dwarves[i].pos));
@@ -285,11 +303,12 @@ export function waysOf(state, ctx) {
         return { state: stateAfterCard(next), ctx: next };
     });
 }
-/** What the picked card can be aimed at, over all its ways, as { hexes, dwarves }. A play whose wounds are being placed has its aim already. */
+/** What the picked card can be aimed at, over all its ways, as targetsIn() says it. A play whose wounds are being placed has its aim already. */
 export function aimsOf(state, ctx) {
-    const all = { hexes: new Set(), dwarves: new Set() };
+    const all = { hexes: new Set(), dwarves: new Set(), dragon: false };
     for (const way of waysOf(state, ctx)) {
-        const { hexes, dwarves } = way.state === "wounds" ? aimOf(way.ctx.st, way.ctx.chosen) : targetsIn(way.state, way.ctx);
+        const { hexes, dwarves, dragon } = way.state === "wounds" ? aimOf(way.ctx.st, way.ctx.chosen) : targetsIn(way.state, way.ctx);
+        all.dragon ||= dragon;
         hexes.forEach((key) => all.hexes.add(key));
         dwarves.forEach((i) => all.dwarves.add(i));
     }

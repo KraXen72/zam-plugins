@@ -2,6 +2,7 @@
 // The methods are copied onto the board (see board2d.js).
 import { AREAS, DIRS } from "../rules.js";
 import { DRAGON_SIDE, DWARVES_SIDE, hexCentre } from "../board/geometry.js";
+import { addPop, removePop } from "../board/labels.js";
 import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { HURT_TIME, lengthOf } from "./figures.js";
 
@@ -169,18 +170,8 @@ export const playMethods = {
 
     /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
     popText(figure, text, kind) {
-        const el = document.createElement("div");
-        el.className = "pop-text " + kind;
-        el.textContent = text;
-        // for less motion they do not rise, but stand one above the other
-        el.style.setProperty("--below", this.pops.filter((p) => p.figure === figure).length);
-        this.labels.appendChild(el);
-        const pop = { el, figure };
-        this.pops.push(pop);
-        this.later(POP_TIME, () => {
-            el.remove();
-            this.pops.splice(this.pops.indexOf(pop), 1);
-        });
+        const pop = addPop(this.labels, this.pops, figure, text, kind);
+        this.later(POP_TIME, () => removePop(this.pops, pop));
     },
 };
 

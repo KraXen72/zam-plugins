@@ -10,9 +10,10 @@
 // scene director (ui/scenes.js), as on the 3D board.
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
-import { fillLabel, makeLabel, setHidden, tagTransform } from "./board/labels.js";
+import { fillLabel, makeLabel, noteNeighbours, setHidden, tagTransform } from "./board/labels.js";
 import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
+import { ANSWER_HEIGHT, TapAnswer } from "./board/tap-answer.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
@@ -60,6 +61,8 @@ class FlatBoard {
         this.images = images;
         this.view = null;
         this.time = 0;
+        // the board's clock runs faster while a move waits (see ui/scenes.js), and the pulse of the targets must not
+        this.pulseTime = 0;
         this.lastTick = performance.now();
         this.lastDrawn = 0;
         this.active = false;
@@ -80,6 +83,7 @@ class FlatBoard {
         this.labels = document.createElement("div");
         this.labels.className = "board3d-labels";
         stage.appendChild(this.labels);
+        this.tapAnswer = new TapAnswer(this.labels);
 
         const figure = (number, label) => ({ number, label, visible: false, ...newState() });
         this.dragon = figure(DRAGON, makeLabel(this.labels, "dragon"));
@@ -135,7 +139,7 @@ class FlatBoard {
         if (!w || !h) return;
 
         const { areas } = areasNow(w, h);
-        this.areaTop = areas.board.top;
+        this.area = areas.board;
         const { unit, y } = fitBoard(areas, (x, z, unit) => {
             const at = project(x, 0, z);
             return { x: at.x * unit, y: at.y * unit };
@@ -258,6 +262,7 @@ class FlatBoard {
         const { dragon } = view;
         if (dragon) fillLabel(this.dragon.label, { text: String(dragon.left), title: dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
         setHidden(this.dragon.label, !dragon);
+        noteNeighbours([{ label: this.dragon.label, hex: dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: this.dwarves[i].label, hex: v.alive ? v.pos : null }))]);
         view.dwarves.forEach((v, i) => {
             const { label } = this.dwarves[i];
             setHidden(label, !v.pos || !v.alive);
@@ -280,6 +285,14 @@ class FlatBoard {
         for (const i of list) this.addEffect("ring", 0.7, { figure: this.dwarves[i] });
     }
 
+    /** Answers a tap that does nothing (see the 3D board's answer). */
+    answer(hex, tag, isWrong) {
+        this.changed = true;
+        if (!hex) return this.tapAnswer.clear();
+        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong);
+        this.placeAnswer();
+    }
+
     addEffect(kind, length, details) {
         this.effects.push({ kind, length, start: this.time, ...details });
         this.changed = true;
@@ -287,6 +300,7 @@ class FlatBoard {
 
     /** Forgets the game, so the next update() shows its game as it stands. */
     resetEnding() {
+        this.answer(null);
         this.view = null;
         this.scenes.reset();
     }
@@ -310,11 +324,14 @@ class FlatBoard {
     loop(now) {
         this.frame = requestAnimationFrame(this.loop);
         // a page that was hidden goes on from where it stopped; the figures hurry while a move waits for them
-        this.scenes.advance(Math.min((now - this.lastTick) / 1000, 0.1), (seconds) => this.playOn(seconds));
+        const dt = Math.min((now - this.lastTick) / 1000, 0.1);
+        this.scenes.advance(dt, (seconds) => this.playOn(seconds));
+        this.pulseTime += dt;
         this.lastTick = now;
         if (!this.view || !this.width) return;
 
-        const moving = this.effects.length > 0 || this.scenes.isBusy;
+        const moving = this.effects.length > 0 || this.scenes.isBusy || this.tapAnswer.glow > 0;
+        this.tapAnswer.step(dt);
         if (!this.changed && !moving && now - this.lastDrawn < IDLE_FRAME) return;
         this.changed = false;
         this.lastDrawn = now;
@@ -339,6 +356,14 @@ class FlatBoard {
         this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.netted ? NET_HEIGHT : 0), this.dragonTagShift());
         for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT, 0, true);
         this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5, 0, true);
+        if (this.tapAnswer.el) this.placeAnswer();
+    }
+
+    /** Holds the answer to a tap over its hex, inside the board's area. */
+    placeAnswer() {
+        const { x, z } = this.tapAnswer.at;
+        const over = this.toScreen(x, ANSWER_HEIGHT, z);
+        this.tapAnswer.place(over.x, over.y, this.area);
     }
 
     /** Puts a label over whoever stands at the point `at`, up at `height` and `shift` to the right. */
@@ -347,7 +372,7 @@ class FlatBoard {
         // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
         const foot = this.toScreen(at.x, at.y || 0, at.z);
         const above = project(shift, height, 0);
-        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.areaTop, middle: this.width / 2, staysOver });
+        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.area.top, middle: this.width / 2, staysOver });
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;

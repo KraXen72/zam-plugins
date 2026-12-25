@@ -49,6 +49,8 @@ function element() {
         clientWidth: 900,
         clientHeight: 700,
         appendChild() {},
+        append() {},
+        setAttribute() {},
         remove() {},
         addEventListener() {},
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 700 }),
@@ -112,6 +114,7 @@ const camera = {
     keepCameraClear() {},
     fitFog() {},
     fitCamera() {
+        this.area = { left: 0, top: 0, right: this.width, bottom: this.height };
         this.camera.aspect = this.width / this.height;
         this.camera.position.set(0, 11, 7);
         this.camera.lookAt(0, 0, 0);
@@ -221,7 +224,8 @@ vi.doMock("./light.js", () => ({ lightMethods: light }));
 vi.doMock("./weather.js", () => ({ weatherMethods: weather }));
 vi.doMock("./valley.js", () => ({ valleyMethods: { addValley() {} } }));
 vi.doMock("./card-art.js", () => ({ cardArtMethods: cardArt }));
-vi.doMock("./labels.js", () => ({
+vi.doMock("./labels.js", async (original) => ({
+    ...(await original()),
     makeLabel: () => ({ ...element(), hidden: true }),
     fillLabel: (label, shown) => (label.shown = shown),
     setHidden: (label, hidden) => (label.hidden = hidden),

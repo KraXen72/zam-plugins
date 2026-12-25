@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { lessMotion } from "../motion.js";
 import { PARTICLES, Particles } from "./effects-particles.js";
+import { addPop, removePop } from "./labels.js";
 
 /** How fast the camera's shake swings, in radians a second, across, up and along. */
 const SHAKE = [47, 59, 41];
@@ -193,20 +194,11 @@ export const effectMethods = {
         return SHAKE_OFFSET.fromArray(SHAKE.map((speed) => Math.sin(s.t * speed) * s.strength * left * left));
     },
 
-    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". For less motion it stays in its place, above those that show already. */
+    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". For less motion it stays in its place. */
     popText(figure, height, text, kind) {
         if (lessMotion() && figure === this.dragon.figure) height = OVER_DRAGON_TAG;
-        const el = document.createElement("div");
-        el.className = "pop-text " + kind;
-        el.textContent = text;
-        el.style.setProperty("--below", this.pops.filter((p) => p.figure === figure).length);
-        this.labels.appendChild(el);
-        const pop = { el, figure, height };
-        this.pops.push(pop);
-        this.later(1.4, () => {
-            el.remove();
-            this.pops.splice(this.pops.indexOf(pop), 1);
-        });
+        const pop = Object.assign(addPop(this.labels, this.pops, figure, text, kind), { height });
+        this.later(1.4, () => removePop(this.pops, pop));
     },
 
     /** Removes the floating words and all that flies. */

@@ -27,11 +27,12 @@ import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
-import { hexMethods } from "./board/hexes.js";
-import { fillLabel, makeLabel, setHidden, tagTransform } from "./board/labels.js";
+import { hexMethods, targetRing } from "./board/hexes.js";
+import { fillLabel, makeLabel, noteNeighbours, setHidden, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
+import { ANSWER_HEIGHT, TapAnswer } from "./board/tap-answer.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
@@ -66,6 +67,8 @@ THREE.ShaderChunk.shadowmap_pars_fragment = fourSampleShadows(THREE.ShaderChunk.
 // scratch points for placing labels, which happens every frame
 const LABEL_BASE = new THREE.Vector3();
 const LABEL_AT = new THREE.Vector3();
+/** The way over the ground that goes right on the screen. */
+const TO_THE_RIGHT = { x: 1, z: 0 };
 
 /** WebGL implementations that run on the processor: Chrome's, Mesa's and Windows'. They draw this board at a few frames a second. */
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
@@ -160,6 +163,7 @@ class Board {
         this.labels = document.createElement("div");
         this.labels.className = "board3d-labels";
         stage.appendChild(this.labels);
+        this.tapAnswer = new TapAnswer(this.labels);
 
         this.scene = new THREE.Scene();
         // or three.js would work out the place of everything in it anew for each picture, moved or not
@@ -178,6 +182,9 @@ class Board {
         markStart("valley and hexes");
         this.bases = new Bases();
         this.addDragon(m);
+        // just outside his base
+        this.dragon.ring = targetRing(0.83, 0.93);
+        this.dragon.figure.add(this.dragon.ring);
         this.addDwarves(m);
         this.scene.add(this.bases);
         markStart("figures");
@@ -341,6 +348,7 @@ class Board {
      *          dwarves: {pos: number[] | null, hp: number, alive: boolean}[],
      *          targetHexes: number[][], targetDwarves: number[], pickedDwarves?: number[],
      *          reachHexes?: number[][], reachDwarves?: number[],
+     *          aimedHexes?: number[][], dragonRing?: "target" | "still" | null,
      *          threats?: {target: number, dmg: number, blocked: boolean}[],
      *          hover: number[] | null, tide?: number, progress?: number,
      *          attack?: {k: string, by: number[], targets: number[], dir?: number} | null, over?: boolean, placing?: boolean, snap?: boolean}} view
@@ -351,7 +359,9 @@ class Board {
      *   dragon: `left` is how many more wounds it can take, `wounds` how many it has in each of the AREAS
      *   pickedDwarves: dwarves already picked for the play (Rally, or who is about to move); their hexes glow steadily
      *   instead of the pulsing ring that marks a dwarf you can pick
-     *   reachHexes, reachDwarves: what a hovered card could reach, lit faintly and steadily
+     *   reachHexes, reachDwarves: what a hovered card could reach, or a picked one with either of its options, lit faintly and steadily
+     *   aimedHexes: the hexes that go with the one under the pointer: the line of a fire
+     *   dragonRing: whether the play is aimed at the dragon: "target" if a tap on it does something, "still" if not
      *   threats: the hits of an attack waiting for an answer (target -1 is the dragon), shown
      *   over the figures they would land on
      *   tide, progress: who is winning and how far the game has come (see board/tide.js), which the
@@ -399,6 +409,9 @@ class Board {
         const D = this.dragon;
         if (view.dragon) fillLabel(D.label, { text: String(view.dragon.left), title: view.dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
         setHidden(D.label, !view.dragon);
+        D.ring.visible = !!view.dragonRing;
+        D.ringFaint = view.dragonRing === "still";
+        noteNeighbours([{ label: D.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: this.dwarves[i].label, hex: v.alive ? v.pos : null }))]);
 
         view.dwarves.forEach((v, i) => {
             const d = this.dwarves[i];
@@ -417,17 +430,26 @@ class Board {
         const lit = new Set(view.targetHexes.map((h) => h[0] + "," + h[1]));
         const reach = new Set((view.reachHexes || []).map((h) => h[0] + "," + h[1]));
         const pickedHexes = new Set(picked.map((i) => view.dwarves[i].pos).filter(Boolean).map((p) => p[0] + "," + p[1]));
-        const hover = view.hover ? view.hover[0] + "," + view.hover[1] : null;
+        const hover = new Set([view.hover, ...(view.aimedHexes || [])].map(String));
         for (const [key, tile] of this.tiles) {
             tile.target = lit.has(key);
             tile.reach = reach.has(key);
             tile.picked = pickedHexes.has(key);
-            tile.hover = key === hover;
+            tile.hover = hover.has(key);
         }
+    }
+
+    /** Answers a tap on `hex` ([q, r]) that does nothing: `tag` over it says why, and if it `isWrong` the hex turns red. Null takes the last answer away. */
+    answer(hex, tag, isWrong) {
+        this.hexes.material.uniforms.wrongs.value.fill(0);
+        if (!hex) return this.tapAnswer.clear();
+        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong);
+        this.placeAnswer();
     }
 
     /** Forgets the game, so the next update() shows its game as it stands. */
     resetEnding() {
+        this.answer(null);
         this.view = null;
         this.scenes.reset();
     }
@@ -453,7 +475,7 @@ class Board {
      * at the screen's full rate (see board/pacing.js).
      */
     isAnimating() {
-        return this.scenes.isBusy || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
+        return this.scenes.isBusy || this.tapAnswer.glow > 0 || !!this.shake || this.particles.count > 0 || this.bolts.length > 0 || this.fire.t >= 0 || this.isDragonAnimating() || this.areDwarvesAnimating();
     }
 
     /** One screen refresh: moves the camera, then draws a frame unless only idle motion shows and it can wait. */
@@ -514,6 +536,15 @@ class Board {
         for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height, true);
         for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_HEIGHT + 0.25);
         if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75, true);
+        if (this.tapAnswer.el) this.placeAnswer();
+    }
+
+    /** Holds the answer to a tap over its hex, inside the board's area. */
+    placeAnswer() {
+        const at = LABEL_AT.copy(this.tapAnswer.at);
+        at.y += ANSWER_HEIGHT;
+        at.project(this.camera);
+        this.tapAnswer.place(((at.x + 1) / 2) * this.width, ((1 - at.y) / 2) * this.height, this.area);
     }
 
     /**
@@ -529,7 +560,11 @@ class Board {
         at.project(this.camera);
         const down = (y) => ((1 - y) / 2) * this.height;
         const x = ((base.x + 1) / 2) * this.width;
-        const transform = tagTransform(label, { x, y: down(at.y), foot: down(base.y), top: this.areaTop, middle: this.width / 2, staysOver });
+        // the camera never tips over to a side, so its own right is level
+        const { elements } = this.camera.matrixWorld;
+        TO_THE_RIGHT.x = elements[0];
+        TO_THE_RIGHT.z = elements[2];
+        const transform = tagTransform(label, { x, y: down(at.y), foot: down(base.y), top: this.area.top, middle: this.width / 2, staysOver, right: TO_THE_RIGHT });
         // a still camera and figure leave the label where it is, and the page unstyled
         if (label.placedAt === transform) return;
         label.placedAt = transform;

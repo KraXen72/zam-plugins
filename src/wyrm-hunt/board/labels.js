@@ -1,6 +1,7 @@
 // The tags over the figures, shared by the 3D board (board3d.js) and the flat one (board2d.js).
 
 import { writeCentred } from "../view/ink.js";
+import { hexCentre, hexDistance } from "./geometry.js";
 
 export function makeLabel(parent, kind, info) {
     const el = document.createElement("div");
@@ -38,6 +39,32 @@ export function fillLabel(label, { letter, text, title, threats }) {
     label.title = title;
 }
 
+/**
+ * Adds a word or number that rises from `figure` and fades, e.g. "-2" or "Blocked", to the `pops` that show now.
+ * Several over one figure stand one above the other. Its styles move the inner element: the board places the outer one.
+ */
+export function addPop(parent, pops, figure, text, kind) {
+    const el = document.createElement("div");
+    el.className = "pop";
+    const word = document.createElement("div");
+    word.className = "pop-text " + kind;
+    word.textContent = text;
+    const taken = pops.filter((p) => p.figure === figure).map((p) => p.row);
+    let row = 0;
+    while (taken.includes(row)) row++;
+    word.style.setProperty("--row", row);
+    el.append(word);
+    parent.append(el);
+    const pop = { el, figure, row };
+    pops.push(pop);
+    return pop;
+}
+/** Takes a word away again. */
+export function removePop(pops, pop) {
+    pop.el.remove();
+    pops.splice(pops.indexOf(pop), 1);
+}
+
 /** How tall a tag is, with a little air. */
 const TAG_HEIGHT = 26;
 
@@ -47,20 +74,38 @@ const ASIDE = 0.55;
 const ACROSS = 24;
 /** From which share of its height on a tag that has come down stands wholly beside its figure. */
 const LOWERED = 0.4;
+/** How far across the screen a figure on the next hex has to stand, in units, to be in the way of a tag beside this one. */
+const IN_THE_WAY = 0.9;
+const FROM_THE_FRONT = { x: 1, z: 0 };
+
+/** Notes on every label where others stand right beside its figure, for tagTransform. `figures` are { label, hex }, with no hex ([q, r]) for one without a tag. */
+export function noteNeighbours(figures) {
+    for (const { label, hex } of figures) {
+        label.neighbours = figures
+            .filter((other) => hex && other.hex && hexDistance(other.hex[0] - hex[0], other.hex[1] - hex[1]) === 1)
+            .map((other) => hexCentre(other.hex[0] - hex[0], other.hex[1] - hex[1]));
+    }
+}
+/** Whether somebody stands next to the figure on that `side` of it, 1 or -1, as the screen shows it. */
+const isTaken = (label, side, right) => !!label.neighbours?.some(({ x, z }) => side * (x * right.x + z * right.z) > IN_THE_WAY);
 
 /**
  * The CSS transform that holds a tag over the point `x` across the screen, its lower edge `y` down it. A figure on
  * the farthest hex, whose `foot` is that far down, would wear it behind the ledgers: there it comes down to the `top`
  * of the board's area (see areas.js), but never below his foot. Then it would hide him, so the lower it comes, the
- * further it goes aside, away from the `middle` of the board. With `staysOver`, for a word that is gone soon, it does
- * not. The side is kept on the `label`: a figure on the middle hex would else change it with every shake.
+ * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there (see
+ * noteNeighbours; `right` is the way over the ground that goes right on the screen). With somebody on both sides it
+ * stays over him: a tag that covers a figure can be read, one under another tag can't. With `staysOver`, for a word
+ * that is gone soon, it does too. The side is kept on the `label`: a figure on the middle hex would else change it with
+ * every shake.
  */
-export function tagTransform(label, { x, y, foot, top, middle, staysOver }) {
+export function tagTransform(label, { x, y, foot, top, middle, staysOver, right = FROM_THE_FRONT }) {
     if (!label.side || (x - middle) * label.side < -ACROSS) label.side = x < middle - ACROSS ? -1 : 1;
     const lowered = Math.max(y, Math.min(foot, top + TAG_HEIGHT));
     const height = foot - y;
     const share = staysOver || lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
-    const aside = share * label.side;
+    const side = !share || !isTaken(label, label.side, right) ? label.side : isTaken(label, -label.side, right) ? 0 : -label.side;
+    const aside = share * side;
     return `translate(${(x + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
 }
 

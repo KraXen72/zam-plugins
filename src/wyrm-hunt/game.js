@@ -118,9 +118,6 @@ stage.addEventListener("pointermove", (e) => {
     // during an attack the board takes taps only on whoever is hit
     if (h && turnState() === "blocking" && !pickableHexes().has(hk(h[0], h[1]))) h = null;
     hoverHex(h);
-    // a style write, even of the same value, can restyle the page; this runs on every pointer move
-    const cursor = h ? "pointer" : "default";
-    if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
 });
 stage.addEventListener("pointerleave", () => {
     // a resting mouse must not take the keyboard's cursor away

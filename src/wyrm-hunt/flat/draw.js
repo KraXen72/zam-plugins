@@ -6,12 +6,13 @@ import { hexCentre, smooth, SQRT3 } from "../board/geometry.js";
 import { cellSize, DRAGON_SHEET, DWARF_SHEET, FACINGS, FLIGHT_SHEET, nearness, project } from "./camera.js";
 import { HURT_TIME, newState } from "./figures.js";
 
-/** What the hexes glow in, as red, green and blue: within reach, a target, a target under the pointer, any other hex there, and a picked dwarf's. */
+/** What the hexes glow in, as red, green and blue: within reach, a target, a target under the pointer, any other hex there, a picked dwarf's, and one where a tap does nothing. */
 const REACH = "58, 134, 186";
 const TARGET = "108, 184, 212";
 const AIMED = "172, 233, 248";
 const HOVER = "214, 207, 192";
 const PICKED = "232, 180, 84";
+const WRONG = "226, 48, 34";
 
 /** The glows that lightHex has shown so far: few, since a pulse passes through few depths. */
 const glowPictures = new Map();
@@ -111,9 +112,9 @@ export const drawMethods = {
     drawHexes(c) {
         const { view } = this;
         // for less motion a target holds still at its brightest
-        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.time * 4);
+        const pulse = lessMotion() ? 1 : 0.5 + 0.5 * Math.sin(this.pulseTime * 4);
         const picked = view.pickedDwarves || [];
-        const isHover = (h) => view.hover && h[0] === view.hover[0] && h[1] === view.hover[1];
+        const isHover = (h) => [view.hover, ...(view.aimedHexes || [])].some((a) => a && h[0] === a[0] && h[1] === a[1]);
         const isTarget = (h) => view.targetHexes.some((t) => t[0] === h[0] && t[1] === h[1]);
 
         const isPicked = (h) => picked.some((i) => view.dwarves[i].pos && view.dwarves[i].pos[0] === h[0] && view.dwarves[i].pos[1] === h[1]);
@@ -126,9 +127,19 @@ export const drawMethods = {
         }
         if (view.hover && !isTarget(view.hover) && !isPicked(view.hover)) this.lightHex(c, view.hover, HOVER, { line: 0.024, edge: 0.45, depth: 0.34 });
         for (const i of picked) if (view.dwarves[i].pos) this.lightHex(c, view.dwarves[i].pos, PICKED, { line: 0.042, edge: 1, depth: 0.5, inner: 0.14 });
+        const { hex, glow } = this.tapAnswer;
+        if (glow) {
+            c.save();
+            c.globalAlpha = glow;
+            this.lightHex(c, hex, WRONG, { line: 0.05, edge: 1, depth: 0.9 });
+            c.restore();
+        }
 
         for (const i of view.reachDwarves || []) this.drawGroundRing(c, this.dwarves[i], 0.6, "rgba(255, 211, 110, 0.45)");
         for (const i of view.targetDwarves) if (!picked.includes(i)) this.drawGroundRing(c, this.dwarves[i], 0.6 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
+        const { dragonRing } = view;
+        if (dragonRing === "still") this.drawGroundRing(c, this.dragon, 0.88, "rgba(255, 211, 110, 0.65)");
+        if (dragonRing === "target") this.drawGroundRing(c, this.dragon, 0.88 + 0.04 * pulse, `rgba(255, 211, 110, ${0.55 + 0.45 * pulse})`);
     },
 
     /**

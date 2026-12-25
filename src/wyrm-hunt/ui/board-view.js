@@ -21,7 +21,7 @@ import { dropTargets } from "./drag.js";
 import { figuresOf } from "./scenes.js";
 import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui } from "./state.js";
-import { cardReach, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
+import { cardReach, fireOver, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
 
 /**
  * The 3D board, or the flat one where the 3D one cannot run or would crawl. `?board=flat` or
@@ -197,6 +197,13 @@ export function resize() {
     ui.board3d.resize();
     draw();
 }
+/** Shows a hand as the pointer's cursor while it is on a hex that takes a tap. */
+function showCursor(isTarget) {
+    const { style } = $("stage");
+    const cursor = isTarget ? "pointer" : "default";
+    // a style write, even of the same value, can restyle the page, and the board is drawn anew for every hex the pointer crosses
+    if (style.cursor !== cursor) style.cursor = cursor;
+}
 export function draw() {
     if (!ui.board3d) return;
     const g = curGame();
@@ -204,6 +211,7 @@ export function draw() {
     const snap = board3dGame !== (g && g.gid);
     board3dGame = g && g.gid;
     if (!st) {
+        showCursor(false);
         ui.board3d.showHint(null);
         ui.board3d.update({
             snap,
@@ -217,12 +225,17 @@ export function draw() {
     }
     const sel = picks();
     const { hover, handHover } = opened();
-    const T = draggedCard() === -1 ? targetsNow() : dropTargets(turnState(), sel, hover);
-    // a hovered card, before any is picked, faintly lights what it could reach
-    const reach = handHover !== -1 ? cardReach(handHover) : null;
+    const isDragged = draggedCard() !== -1;
+    const T = isDragged ? dropTargets(turnState(), sel, hover) : targetsNow();
+    const pickable = pickableHexes();
+    showCursor(pickable.has(hover));
+    // a hovered card, before any is picked, faintly lights what it could reach, and so does one that waits for its option
+    const reach = isDragged ? null : cardReach(handHover);
+    const aimed = hoveredTarget(T);
+    const dragonKey = hk(st.dragon.pos[0], st.dragon.pos[1]);
     const setup = PLACING.has(turnState());
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
-    const hovered = setup ? hoveredTarget(T) : null;
+    const hovered = setup ? aimed : null;
     const onPlaced = hovered && sel.place.some((p) => p && p[0] === hovered[0] && p[1] === hovered[1]);
     ui.board3d.showHint(onPlaced ? hovered : null, "Pick up");
     const figures = figuresOf(st);
@@ -245,6 +258,9 @@ export function draw() {
         targetDwarves: Array.from(T.dwarves),
         reachHexes: reach ? ALL_HEXES.filter(([q, r]) => reach.hexes.has(hk(q, r))) : [],
         reachDwarves: reach ? Array.from(reach.dwarves) : [],
+        // a fire burns along its whole line, whichever hex of it is picked
+        aimedHexes: aimed ? fireOver(aimed[0], aimed[1]) : [],
+        dragonRing: T.dragon && (T.hexes.has(dragonKey) || pickable.has(dragonKey)) ? "target" : T.dragon || reach?.dragon ? "still" : null,
         // those who strike in a Rally, or the one who is up and waits for his hex
         pickedDwarves: sel.cur === -1 ? sel.picks : [sel.cur],
         threats: threatsOf(st, sel),

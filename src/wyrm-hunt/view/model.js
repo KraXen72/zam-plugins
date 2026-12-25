@@ -6,7 +6,7 @@ import { sendingTrouble } from "../ui/outbox.js";
 import { resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
 import { asksForWounds } from "../ui/turn-plays.js";
-import { picks, pickableHexes, targetsNow, turnState, whyNot } from "../ui/turn.js";
+import { picks, pickableHexes, turnState, whyNot } from "../ui/turn.js";
 
 /**
  * The status line: [text, kind]. kind is "warn" when the player must answer something,
@@ -102,7 +102,7 @@ export function hintOf(g) {
             if (sel.chosen.moves) return "Move another dwarf, or press Play.";
             return "Tap another dwarf to join the attack, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
         case "confirm":
-            return confirmHint();
+            return "Tap the card again or its target to play it.";
         case "wounds":
             return woundHint(st, sel);
         default:
@@ -130,12 +130,6 @@ function woundHint(st, sel) {
     const parts = AREAS.filter((_, a) => wounds.includes(a)).map((area) => area.name);
     if (wounds.length === 1) return "The wound goes to " + parts[0] + ". Tap another part to move it.";
     return "The wounds go to " + parts.join(" and ") + ". Tap a part to move one there.";
-}
-
-/** How to confirm a play the card tap alone completed; a Net has no target on the board. */
-function confirmHint() {
-    const { hexes, dwarves } = targetsNow();
-    return hexes.size || dwarves.size ? "Tap the card again or its target to play it." : "Tap the card again or press Play.";
 }
 
 function targetHint(st, sel) {

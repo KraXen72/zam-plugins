@@ -26,16 +26,18 @@ function dropHexes({ state, ctx }) {
 /** The ways of the picked card that take it on `hex`. */
 const waysTo = (state, ctx, hex) => waysOf(state, ctx).filter((way) => dropHexes(way).has(keyAt(hex)));
 
-/** Whether the picked card needs no target, as a Net: it goes anywhere on the board. */
-function needsNoTarget(state, ctx) {
-    if (state !== "confirm") return false;
-    const { hexes, dwarves } = aimsOf(state, ctx);
-    return !hexes.size && !dwarves.size;
-}
+/** Whether the picked card goes anywhere on the board: a Net always finds the dragon. */
+const goesAnywhere = (state, ctx) => state === "confirm" && ctx.chosen.k === "net";
 
 /** Whether letting the picked card go on `hex` ([q, r], or null beside the board) uses it there. */
 export function takesDrop(state, ctx, hex) {
-    return !!hex && (waysTo(state, ctx, hex).length > 0 || needsNoTarget(state, ctx));
+    return !!hex && (waysTo(state, ctx, hex).length > 0 || goesAnywhere(state, ctx));
+}
+
+/** Why the picked card, with its option picked too, is put back when it is let go on `hex`, as whyNot() says it. */
+export function dropRefusal(state, ctx, [q, r]) {
+    // with its wounds still to be placed, its target is as clear as that of a card that waits for Play
+    return tapRefusal(state === "wounds" ? "confirm" : state, ctx, q, r);
 }
 
 /**
@@ -56,8 +58,8 @@ export function picksOfDrop(state, ctx, hex) {
         return events;
     }
     if (isOpen) return [];
-    // a card that needs no target: like the second tap on it
-    return needsNoTarget(state, ctx) ? [{ type: "card", id: ctx.card }] : null;
+    // like the second tap on it
+    return goesAnywhere(state, ctx) ? [{ type: "card", id: ctx.card }] : null;
 }
 
 /**

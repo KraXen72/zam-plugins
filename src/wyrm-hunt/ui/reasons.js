@@ -122,16 +122,11 @@ export function tapRefusal(state, ctx, q, r) {
         case "blocking":
             return hitRefusal(ctx, q, r);
         case "confirm":
-            return targetsNothing(ctx)
-                ? because("No target", "This card needs no target. Tap it again or press Play.")
-                : because("Not the target", "That is not what this card is aimed at. Tap the glowing target or the card.");
+            return because("Not the target", "That is not what this card is aimed at. Tap the glowing target or the card.");
         default:
             return first(state);
     }
 }
-
-/** Whether the picked play has no target on the board, as a Net has none. */
-const targetsNothing = (ctx) => !pickableIn("confirm", ctx).size;
 
 /** Why hex (q, r) is no target of the picked option. */
 function targetRefusal(ctx, q, r) {
