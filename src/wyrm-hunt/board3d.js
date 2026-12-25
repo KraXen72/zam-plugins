@@ -280,12 +280,14 @@ class Board {
         await idle();
         while (!this.figureSteps.next().done) await idle();
         // A shader's first use asks the GPU for its inputs and waits for the answer, behind
-        // everything it still has to do. Asked now, one by one while it has nothing to do, that delays no frame of play.
+        // everything it still has to do. Asked now, one by one once the shaders are made, that delays no frame of play.
         const askForInputs = async () => {
+            await this.graphicsDone();
             for (const program of [...this.renderer.info.programs]) {
-                await this.graphicsDone();
+                const from = performance.now();
                 program.getUniforms();
                 program.getAttributes();
+                if (performance.now() - from > 1) await idle();
             }
         };
         await askForInputs();
