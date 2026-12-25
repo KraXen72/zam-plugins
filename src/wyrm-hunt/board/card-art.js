@@ -111,23 +111,25 @@ export const cardArtMethods = {
 
     /** Draws the picture of a card anew, for a place `width` pixels of the screen wide, if the one it has would look soft there. */
     async sharpenCard(kind, width) {
-        if (!this.art[kind]) return;
-        const picture = Object.assign(new Image(), { src: this.art[kind] });
+        const shown = this.art[kind];
+        if (!shown) return;
+        const picture = Object.assign(new Image(), { src: shown });
         await picture.decode();
         if (width <= picture.naturalWidth * LOOKS_SOFT) return;
         this.wantedCard = kind;
         await this.stillness();
         // another card has been opened meanwhile, or this one again
-        if (this.wantedCard !== kind) return;
+        if (this.wantedCard !== kind || this.art[kind] !== shown) return;
         this.wantedCard = null;
         await this.whileDrawing(() => this.redraw([kind], { card: Math.min(WIDEST, width) }));
     },
 
-    /** Resolves once neither the figures nor the camera have moved for a moment and no picture is being drawn. */
+    /** Resolves once neither the figures nor the camera have moved for a moment and no picture is being drawn. A dragon that only holds its attack counts as still: that is when a player reads his cards. */
     async stillness() {
+        const isMoving = () => this.cameraMoving || this.zoomGoal !== null || (this.isAnimating() && !this.isDragonWaiting());
         for (let looks = 0; looks < STILL_LOOKS; looks++) {
             await new Promise((resolve) => setTimeout(resolve, LOOKS_EVERY));
-            if (this.isDrawingArt || (this.active && (this.cameraMoving || this.zoomGoal !== null || this.isAnimating()))) looks = -1;
+            if (this.isDrawingArt || (this.active && isMoving())) looks = -1;
         }
     },
 
