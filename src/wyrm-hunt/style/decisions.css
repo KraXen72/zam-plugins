@@ -527,6 +527,11 @@ button.lrow.pick[aria-pressed="true"] {
         display: none;
     }
 }
+@media (max-width: 400px) {
+    :where([data-shape="tall"]) .hit .name {
+        display: none;
+    }
+}
 /* the narrowest columns have room for two slips side by side, without a word */
 @media (max-width: 699px) {
     :where([data-shape="square"]) {

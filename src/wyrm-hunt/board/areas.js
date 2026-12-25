@@ -18,6 +18,9 @@ export const CARD_HEIGHT = 1.4; // of its width
 /** How much of the screen's width stays free on either side of a board that has no columns beside it. */
 const BOARD_MARGIN = 0.015;
 
+/** How much of the screen's height stays free above the board, for the head of a figure on the farthest hex: what stands there must not take its taps. */
+const HEAD_ROOM = 0.024;
+
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 const clamp = (least, x, most) => Math.min(most, Math.max(least, x));
@@ -80,7 +83,7 @@ function wide(w, h) {
         dwarfLedger: box(w - EDGE - LEDGER_WIDTH, 62, w - EDGE, 222),
         rail: box(w - EDGE - LEDGER_WIDTH, 234, w - EDGE, recentreTop - GAP),
         log: box(14, 289, EDGE + LEDGER_WIDTH, handTop - 16),
-        board: box(column, 116, w - column, handTop - GAP),
+        board: box(column, 116 + HEAD_ROOM * h, w - column, handTop - GAP),
         hand: box((w - handWidth) / 2, handTop, (w + handWidth) / 2, h - 14),
         actions: box(22, h - 22 - WIDE_ORBS.height, WIDE_ORBS.right, h - 22),
         recentre: box(w - 20 - deckWidth, recentreTop, w - 20, recentreTop + 42),
@@ -125,8 +128,7 @@ function square(w, h) {
     const corners = smallCorners(w, handTop, clamp(52, column - 84, 80));
     const { head, headBottom } = smallHead(w, 44);
     const top = headBottom + GAP;
-    // the head of a figure on the farthest hex rises above it: the ledgers must not take its taps
-    const boardTop = headBottom + 0.024 * h;
+    const boardTop = headBottom + HEAD_ROOM * h;
     return {
         cardWidth,
         ...head,
@@ -142,8 +144,8 @@ function tall(w, h) {
     const cardWidth = clamp(84, Math.min(0.26 * w, 0.132 * h), 140);
     const handTop = h - (cardWidth * CARD_HEIGHT + 10);
     const margin = BOARD_MARGIN * w;
-    // every pixel of height counts for the hexes here
-    const { head, headBottom } = smallHead(w, 36);
+    // on the smallest phones the hexes need every pixel of the height
+    const { head, headBottom } = smallHead(w, h < 700 ? 36 : 44);
     const railBottom = headBottom + 56;
     return {
         cardWidth,

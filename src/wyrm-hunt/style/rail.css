@@ -19,8 +19,12 @@
     justify-self: start;
 }
 .topbar .token-btn {
-    width: 44px;
-    height: 44px;
+    width: var(--topbar-height);
+    height: var(--topbar-height);
+}
+.topbar .token-btn .icon {
+    width: 50%;
+    height: 50%;
 }
 .topbar .players {
     /* grid shares the room out so that only the long name is cut */
@@ -615,6 +619,9 @@
     font: 400 19px/1.15 "Almendra SC", serif;
     color: var(--crimson-hi);
 }
+.tray .btn {
+    min-height: 44px;
+}
 .tray .buttons {
     display: flex;
     flex-wrap: wrap;
@@ -681,6 +688,10 @@
         padding: 0 14px 0 9px;
         border-radius: 999px;
         font-size: 15px;
+    }
+    .tools .tool-list .token-btn .icon {
+        width: 20px;
+        height: 20px;
     }
     .tools .tool-list .token-btn:hover {
         transform: none;
@@ -819,7 +830,6 @@
         font-size: 15px;
     }
     .tray .btn {
-        min-height: 44px;
         padding: 0 12px;
         font-size: 15px;
         line-height: 1.1;
@@ -922,14 +932,6 @@
 /* the rail is a strip across the screen: the prompt, and its buttons beside it. The latest move has
    the strip while nothing is asked */
 :where([data-shape="tall"]) {
-    .topbar .token-btn {
-        width: 36px;
-        height: 36px;
-    }
-    .topbar .token-btn .icon {
-        width: 18px;
-        height: 18px;
-    }
     .game .tray {
         flex-direction: row;
         justify-content: center;

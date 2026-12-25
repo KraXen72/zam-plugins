@@ -24,6 +24,8 @@ function applyAreas() {
     root.dataset.shape = layout.shape;
     root.dataset.cards = layout.cardWidth < SMALL_CARD ? "small" : "large";
     root.style.setProperty("--cw", layout.cardWidth + "px");
+    // the round buttons fill the top bar
+    root.style.setProperty("--topbar-height", layout.areas.topbar.bottom - layout.areas.topbar.top + "px");
     // from here the dragon's ledger glides to the middle of the screen for the wound choice
     root.style.setProperty("--ledger-left", layout.areas.dragonLedger.left + "px");
     root.style.setProperty("--ledger-top", layout.areas.dragonLedger.top + "px");
