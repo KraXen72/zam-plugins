@@ -47,8 +47,9 @@ const BOARDS = {
                 if (act) {
                     const { time, loop } = D.actions[clip];
                     const { duration } = D.actions[clip].getClip();
-                    const due = loop === LoopRepeat ? act.t % duration : Math.min(act.t, duration);
-                    if (Math.abs(time - due) > 1e-6) say(`the dragon's "${clip}" is at ${time} and its act at ${act.t}`);
+                    const off = Math.abs(time - (loop === LoopRepeat ? act.t % duration : Math.min(act.t, duration)));
+                    // a loop may be a rounding error short of its start
+                    if (off > 1e-6 && (loop !== LoopRepeat || duration - off > 1e-6)) say(`the dragon's "${clip}" is at ${time} and its act at ${act.t}`);
                 }
 
                 const now = board.dwarves.map((d) => ({ base: d.figure.position.clone(), body: at(d) }));

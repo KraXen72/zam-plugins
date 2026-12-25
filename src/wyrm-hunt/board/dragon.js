@@ -209,9 +209,9 @@ export const dragonMethods = {
         const D = this.dragon;
         const isLoop = RESTING.has(name);
         if (isLoop && D.clip === name) return;
-        // a loop still fading out goes on from where it is
         if (!isLoop) D.actions[name] = this.freshAction(D.actions[name]);
         const to = D.actions[name];
+        // a loop still fading out goes on from where it is
         if (!isLoop || !D.blender.weightOf(to)) to.reset();
         if (at) to.time = at;
         to.play();
@@ -383,9 +383,9 @@ export const dragonMethods = {
         }
     },
 
-    /** Starts the act `type` (see dragon-states.js), as long as its clip, in which `events` happen ([{ at, run }], in seconds into the clip). */
+    /** Starts the act `type` (see dragon-states.js), as long as its clip, in which `events` happen ([{ at, run }], in seconds into the clip). Returns whether the dragon does it. */
     dragonActs(type, events) {
-        this.dragon.states.send(type, { length: this.clipLength(type), events });
+        return this.dragon.states.send(type, { length: this.clipLength(type), events });
     },
 
     /** How long the clip `name` is, in seconds. */
@@ -802,7 +802,7 @@ export const dragonMethods = {
         D.wounds.value.setComponent(area, D.wounds.value.getComponent(area) + 1);
         D.flash = FLASH_TIME;
         // whatever it did ends with the blow
-        if (!D.states.send("hurt", { length: this.clipLength("hurt") })) return;
+        if (!this.dragonActs("hurt")) return;
         D.reaction.release();
         D.neck.keep(this.time, NECK_LATE);
     },
