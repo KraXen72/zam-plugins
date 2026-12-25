@@ -21,6 +21,278 @@
 // Keep in step with the timeline markup.
 const DROPPED_STICKER_ATTR = "data-sticker-event-id";
 
+// Text the user sees. Zam picks the language from <html lang>.
+export const MESSAGES = {
+    en: {
+        "destination.mine": "My Emojis",
+        "destination.personal": "Personal pack",
+        "kind.room": "Room",
+        "kind.space": "Space",
+        "destination.newPack": "{kind} · new pack",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Preview unavailable",
+        "form.shortcode": "Shortcode",
+        "form.addTo": "Add to",
+        "form.searchDestinations": "Search rooms and spaces",
+        "form.noMatches": "No matches",
+        "action.cancel": "Cancel",
+        "action.steal": "Steal",
+        "action.replace": "Replace",
+        "action.label": "Steal emoji / sticker",
+        "error.shortcode": "Use only letters, numbers, dots, underscores, pluses, and hyphens.",
+        "status.alreadyInPack": ":{name}: is already in that pack.",
+        "status.exists": ":{name}: already exists there. Press Replace to overwrite it, or pick another name.",
+        "error.forbidden": "You don't have permission to edit that pack.",
+        "error.add": "Couldn't add emoji: {error}",
+        "notify.addedPersonal": "Added :{name}: to your emojis",
+        "notify.addedRoom": "Added :{name}: to {room}",
+        "notify.noneFound": "No custom emoji or sticker found in that message.",
+    },
+    aii: {
+        "destination.mine": "ܐܝܡܘܓܝ ܕܝܝ",
+        "destination.personal": "ܟܢܘܫܝܐ ܦܪܨܘܦܝܐ",
+        "kind.room": "ܓܘܡܐ",
+        "kind.space": "ܚܘܕܪܐ",
+        "destination.newPack": "{kind} · ܟܢܘܫܝܐ ܚܕܬܐ",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "ܚܙܝܬܐ ܩܕܡܝܬܐ ܠܐ ܡܫܟܚܬܐ",
+        "form.shortcode": "ܪܡܙܐ ܟܪܝܐ",
+        "form.addTo": "ܐܘܣܦ ܠ",
+        "form.searchDestinations": "ܒܨܝ ܓܘܡ̈ܐ ܘܚܘܕܪ̈ܐ",
+        "form.noMatches": "ܠܝܬ ܦܠܛ̈ܐ",
+        "action.cancel": "ܒܛܠ",
+        "action.steal": "ܓܢܘܒ",
+        "action.replace": "ܫܚܠܦ",
+        "action.label": "ܓܢܘܒ ܐܝܡܘܓܝ / ܢܩܦܬܐ",
+        "error.shortcode": "ܦܠܚ ܒܣ ܒܐܬ̈ܘܬܐ، ܡܢܝܢ̈ܐ، ܢܘܩܙ̈ܐ، ܣܪ̈ܛܐ ܬܚܬܝ̈ܐ، ܢܝܫ̈ܢܐ ܕ + ܘܣܪ̈ܛܐ.",
+        "status.alreadyInPack": ":{name}: ܡܢ ܩܕܡ ܐܝܬܠܗ ܓܘ ܗܘ ܟܢܘܫܝܐ.",
+        "status.exists": ":{name}: ܡܢ ܩܕܡ ܐܝܬܠܗ ܬܡܐ. ܕܥܘܨ \"ܫܚܠܦ\" ܩܐ ܫܘܚܠܦܐ ܕܝܗ، ܝܢ ܓܒܝ ܫܡܐ ܐܚܪܢܐ.",
+        "error.forbidden": "ܠܝܬ ܠܘܟ ܦܣܐ ܠܬܘܩܢܐ ܕܗܘ ܟܢܘܫܝܐ.",
+        "error.add": "ܐܘܣܦܬܐ ܕܐܝܡܘܓܝ ܠܐ ܦܠܚܠܗ̇: {error}",
+        "notify.addedPersonal": ":{name}: ܡܘܣܦܐ ܝܠܗ ܠܐܝܡܘܓܝ ܕܝܘܟ",
+        "notify.addedRoom": ":{name}: ܡܘܣܦܐ ܝܠܗ ܠ {room}",
+        "notify.noneFound": "ܠܐ ܦܝܫܐ ܡܫܟܚܐ ܐܝܡܘܓܝ ܦܪܨܘܦܝܐ ܝܢ ܢܩܦܬܐ ܓܘ ܗܝ ܐܓܪܬܐ.",
+    },
+    de: {
+        "destination.mine": "Meine Emojis",
+        "destination.personal": "Persönliches Paket",
+        "kind.room": "Raum",
+        "kind.space": "Space",
+        "destination.newPack": "{kind} · neues Paket",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Vorschau nicht verfügbar",
+        "form.shortcode": "Kürzel",
+        "form.addTo": "Hinzufügen zu",
+        "form.searchDestinations": "Räume und Spaces durchsuchen",
+        "form.noMatches": "Keine Treffer",
+        "action.cancel": "Abbrechen",
+        "action.steal": "Stehlen",
+        "action.replace": "Ersetzen",
+        "action.label": "Emoji / Sticker stehlen",
+        "error.shortcode": "Verwende nur Buchstaben, Zahlen, Punkte, Unterstriche, Pluszeichen und Bindestriche.",
+        "status.alreadyInPack": ":{name}: ist in diesem Paket bereits vorhanden.",
+        "status.exists": ":{name}: existiert dort bereits. Drücke auf Ersetzen, um es zu überschreiben, oder wähle einen anderen Namen.",
+        "error.forbidden": "Du hast keine Berechtigung, dieses Paket zu bearbeiten.",
+        "error.add": "Emoji konnte nicht hinzugefügt werden: {error}",
+        "notify.addedPersonal": ":{name}: zu deinen Emojis hinzugefügt",
+        "notify.addedRoom": ":{name}: zu {room} hinzugefügt",
+        "notify.noneFound": "In dieser Nachricht wurde kein eigenes Emoji oder Sticker gefunden.",
+    },
+    es: {
+        "destination.mine": "Mis emojis",
+        "destination.personal": "Paquete personal",
+        "kind.room": "Sala",
+        "kind.space": "Espacio",
+        "destination.newPack": "{kind} · nuevo paquete",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Vista previa no disponible",
+        "form.shortcode": "Código corto",
+        "form.addTo": "Añadir a",
+        "form.searchDestinations": "Buscar salas y espacios",
+        "form.noMatches": "Sin coincidencias",
+        "action.cancel": "Cancelar",
+        "action.steal": "Robar",
+        "action.replace": "Reemplazar",
+        "action.label": "Robar emoji / sticker",
+        "error.shortcode": "Usa solo letras, números, puntos, guiones bajos, signos más y guiones.",
+        "status.alreadyInPack": ":{name}: ya está en ese paquete.",
+        "status.exists": ":{name}: ya existe allí. Pulsa Reemplazar para sobrescribirlo o elige otro nombre.",
+        "error.forbidden": "No tienes permiso para editar ese paquete.",
+        "error.add": "No se pudo añadir el emoji: {error}",
+        "notify.addedPersonal": "Se añadió :{name}: a tus emojis",
+        "notify.addedRoom": "Se añadió :{name}: a {room}",
+        "notify.noneFound": "No se encontró ningún emoji personalizado ni sticker en ese mensaje.",
+    },
+    fr: {
+        "destination.mine": "Mes émojis",
+        "destination.personal": "Pack personnel",
+        "kind.room": "Salon",
+        "kind.space": "Espace",
+        "destination.newPack": "{kind} · nouveau pack",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Aperçu indisponible",
+        "form.shortcode": "Code court",
+        "form.addTo": "Ajouter à",
+        "form.searchDestinations": "Rechercher des salons et espaces",
+        "form.noMatches": "Aucun résultat",
+        "action.cancel": "Annuler",
+        "action.steal": "Voler",
+        "action.replace": "Remplacer",
+        "action.label": "Voler émoji / sticker",
+        "error.shortcode": "Utilisez uniquement des lettres, des chiffres, des points, des tirets bas, des plus et des tirets.",
+        "status.alreadyInPack": ":{name}: est déjà dans ce pack.",
+        "status.exists": ":{name}: existe déjà là-bas. Appuyez sur Remplacer pour l'écraser, ou choisissez un autre nom.",
+        "error.forbidden": "Vous n'avez pas l'autorisation de modifier ce pack.",
+        "error.add": "Impossible d'ajouter l'émoji : {error}",
+        "notify.addedPersonal": ":{name}: ajouté à vos émojis",
+        "notify.addedRoom": ":{name}: ajouté à {room}",
+        "notify.noneFound": "Aucun émoji personnalisé ni sticker trouvé dans ce message.",
+    },
+    ja: {
+        "destination.mine": "マイ絵文字",
+        "destination.personal": "個人用パック",
+        "kind.room": "ルーム",
+        "kind.space": "スペース",
+        "destination.newPack": "{kind} · 新しいパック",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "プレビューを表示できません",
+        "form.shortcode": "ショートコード",
+        "form.addTo": "追加先",
+        "form.searchDestinations": "ルームとスペースを検索",
+        "form.noMatches": "一致なし",
+        "action.cancel": "キャンセル",
+        "action.steal": "盗む",
+        "action.replace": "置き換え",
+        "action.label": "絵文字／ステッカーを盗む",
+        "error.shortcode": "使用できる文字は英数字、ドット、アンダースコア、プラス、ハイフンのみです。",
+        "status.alreadyInPack": ":{name}: はそのパックにすでにあります。",
+        "status.exists": ":{name}: はすでに存在します。上書きするには「置き換え」を押すか、別の名前を選んでください。",
+        "error.forbidden": "そのパックを編集する権限がありません。",
+        "error.add": "絵文字を追加できませんでした: {error}",
+        "notify.addedPersonal": ":{name}: をマイ絵文字に追加しました",
+        "notify.addedRoom": ":{name}: を {room} に追加しました",
+        "notify.noneFound": "このメッセージにカスタム絵文字やステッカーはありません。",
+    },
+    pt: {
+        "destination.mine": "Meus emojis",
+        "destination.personal": "Pacote pessoal",
+        "kind.room": "Sala",
+        "kind.space": "Espaço",
+        "destination.newPack": "{kind} · novo pacote",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Pré-visualização indisponível",
+        "form.shortcode": "Código curto",
+        "form.addTo": "Adicionar a",
+        "form.searchDestinations": "Pesquisar salas e espaços",
+        "form.noMatches": "Nenhuma correspondência",
+        "action.cancel": "Cancelar",
+        "action.steal": "Roubar",
+        "action.replace": "Substituir",
+        "action.label": "Roubar emoji / figurinha",
+        "error.shortcode": "Use apenas letras, números, pontos, sublinhados, sinais de mais e hífens.",
+        "status.alreadyInPack": ":{name}: já está nesse pacote.",
+        "status.exists": ":{name}: já existe ali. Clique em Substituir para sobrescrevê-lo ou escolha outro nome.",
+        "error.forbidden": "Você não tem permissão para editar esse pacote.",
+        "error.add": "Não foi possível adicionar o emoji: {error}",
+        "notify.addedPersonal": ":{name}: adicionado aos seus emojis",
+        "notify.addedRoom": ":{name}: adicionado a {room}",
+        "notify.noneFound": "Nenhum emoji personalizado ou figurinha encontrado nessa mensagem.",
+    },
+    ru: {
+        "destination.mine": "Мои эмодзи",
+        "destination.personal": "Личный набор",
+        "kind.room": "Комната",
+        "kind.space": "Пространство",
+        "destination.newPack": "{kind} · новый набор",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Предпросмотр недоступен",
+        "form.shortcode": "Короткий код",
+        "form.addTo": "Добавить в",
+        "form.searchDestinations": "Поиск комнат и пространств",
+        "form.noMatches": "Совпадений нет",
+        "action.cancel": "Отмена",
+        "action.steal": "Украсть",
+        "action.replace": "Заменить",
+        "action.label": "Украсть эмодзи / стикер",
+        "error.shortcode": "Используйте только буквы, цифры, точки, подчёркивания, знаки «+» и дефисы.",
+        "status.alreadyInPack": ":{name}: уже есть в этом наборе.",
+        "status.exists": ":{name}: там уже есть. Нажмите «Заменить», чтобы перезаписать его, или выберите другое имя.",
+        "error.forbidden": "У вас нет прав на изменение этого набора.",
+        "error.add": "Не удалось добавить эмодзи: {error}",
+        "notify.addedPersonal": ":{name}: добавлен в ваши эмодзи",
+        "notify.addedRoom": ":{name}: добавлен в {room}",
+        "notify.noneFound": "В этом сообщении не найдено собственных эмодзи или стикеров.",
+    },
+    uk: {
+        "destination.mine": "Мої емодзі",
+        "destination.personal": "Особистий набір",
+        "kind.room": "Кімната",
+        "kind.space": "Простір",
+        "destination.newPack": "{kind} · новий набір",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "Попередній перегляд недоступний",
+        "form.shortcode": "Короткий код",
+        "form.addTo": "Додати до",
+        "form.searchDestinations": "Пошук кімнат і просторів",
+        "form.noMatches": "Збігів немає",
+        "action.cancel": "Скасувати",
+        "action.steal": "Викрасти",
+        "action.replace": "Замінити",
+        "action.label": "Викрасти емодзі / стікер",
+        "error.shortcode": "Використовуйте лише літери, цифри, крапки, підкреслення, знаки «+» і дефіси.",
+        "status.alreadyInPack": ":{name}: вже є в цьому наборі.",
+        "status.exists": ":{name}: там уже є. Натисніть «Замінити», щоб перезаписати його, або виберіть іншу назву.",
+        "error.forbidden": "У вас немає прав на редагування цього набору.",
+        "error.add": "Не вдалося додати емодзі: {error}",
+        "notify.addedPersonal": ":{name}: додано до ваших емодзі",
+        "notify.addedRoom": ":{name}: додано до {room}",
+        "notify.noneFound": "У цьому повідомленні не знайдено власних емодзі чи стікерів.",
+    },
+    zh: {
+        "destination.mine": "我的表情",
+        "destination.personal": "个人包",
+        "kind.room": "房间",
+        "kind.space": "空间",
+        "destination.newPack": "{kind} · 新图片包",
+        "destination.pack": "{kind} · {pack}",
+        "preview.unavailable": "无法预览",
+        "form.shortcode": "短代码",
+        "form.addTo": "添加到",
+        "form.searchDestinations": "搜索房间和空间",
+        "form.noMatches": "没有匹配项",
+        "action.cancel": "取消",
+        "action.steal": "偷取",
+        "action.replace": "替换",
+        "action.label": "偷取表情／贴纸",
+        "error.shortcode": "只能使用字母、数字、点、下划线、加号和连字符。",
+        "status.alreadyInPack": ":{name}: 已在该包中。",
+        "status.exists": ":{name}: 已存在。点击“替换”可覆盖，或选择其他名称。",
+        "error.forbidden": "你没有编辑该包的权限。",
+        "error.add": "无法添加表情：{error}",
+        "notify.addedPersonal": "已将 :{name}: 添加到你的表情",
+        "notify.addedRoom": "已将 :{name}: 添加到 {room}",
+        "notify.noneFound": "该消息中没有找到自定义表情或贴纸。",
+    },
+};
+
+// Plain-JS copy of translator() in src/plugin-i18n/index.ts; keep in step.
+function translator(catalogues, tag = globalThis.document?.documentElement.lang ?? "") {
+    const base = tag.toLowerCase().split("-")[0];
+    const language = Object.hasOwn(catalogues, base) ? base : "en";
+    const plurals = new Intl.PluralRules(language === "aii" ? "en" : language);
+    return (key, params = {}) => {
+        const message = catalogues[language][key] ?? catalogues.en[key];
+        const text =
+            typeof message === "string"
+                ? message
+                : (message[plurals.select(Number(params.count))] ?? message.other ?? "");
+        return text.replace(/\{(\w+)\}/g, (whole, name) =>
+            name in params ? String(params[name]) : whole,
+        );
+    };
+}
+const t = translator(MESSAGES);
+
 const SETTINGS = [
     {
         key: "rightClick",
@@ -216,8 +488,8 @@ export function onload(zam) {
             {
                 id: USER_DEST,
                 kind: "user",
-                label: "My Emojis",
-                sub: "Personal pack",
+                label: t("destination.mine"),
+                sub: t("destination.personal"),
             },
         ];
         const rooms = c
@@ -233,7 +505,7 @@ export function onload(zam) {
                 return sa - sb || (a.name || "").localeCompare(b.name || "");
             });
         for (const room of rooms) {
-            const kind = room.isSpaceRoom() ? "Space" : "Room";
+            const kind = room.isSpaceRoom() ? t("kind.space") : t("kind.room");
             const roomName = room.name || room.roomId;
             const packs = roomPacks(room);
             if (packs.length === 0) {
@@ -243,7 +515,7 @@ export function onload(zam) {
                     roomId: room.roomId,
                     stateKey: "",
                     label: roomName,
-                    sub: kind + " · new pack",
+                    sub: t("destination.newPack", { kind }),
                     newPackName: roomName + " Emojis",
                 });
                 continue;
@@ -260,7 +532,10 @@ export function onload(zam) {
                     roomId: room.roomId,
                     stateKey,
                     label: roomName,
-                    sub: packs.length > 1 ? kind + " · " + packName : kind,
+                    sub:
+                        packs.length > 1
+                            ? t("destination.pack", { kind, pack: packName })
+                            : kind,
                     newPackName: packName,
                 });
             }
@@ -448,7 +723,7 @@ export function onload(zam) {
                 img.src = url;
             })
             .catch(() => {
-                img.title = "Preview unavailable";
+                img.title = t("preview.unavailable");
             });
     }
 
@@ -512,7 +787,7 @@ export function onload(zam) {
             el(
                 "span",
                 "font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:var(--zam-text-secondary);",
-                { textContent: "Shortcode" },
+                { textContent: t("form.shortcode") },
             ),
         );
         const input = el("input", INPUT_STYLE, {
@@ -536,13 +811,13 @@ export function onload(zam) {
             el(
                 "span",
                 "font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;color:var(--zam-text-secondary);",
-                { textContent: "Add to" },
+                { textContent: t("form.addTo") },
             ),
         );
         let filter = null;
         if (dests.length > 6) {
             filter = el("input", INPUT_STYLE, {
-                placeholder: "Search rooms and spaces",
+                placeholder: t("form.searchDestinations"),
             });
             root.appendChild(filter);
         }
@@ -566,12 +841,12 @@ export function onload(zam) {
         const cancel = el(
             "button",
             "padding:6px 12px;border-radius:4px;border:0;background:transparent;color:var(--zam-text-primary);cursor:pointer;font:inherit;",
-            { type: "button", textContent: "Cancel" },
+            { type: "button", textContent: t("action.cancel") },
         );
         const submit = el(
             "button",
             "padding:6px 14px;border-radius:4px;border:0;background:rgb(var(--zam-accent-fill-rgb, var(--zam-accent-rgb)));color:#fff;cursor:pointer;font:inherit;font-weight:600;",
-            { type: "button", textContent: "Steal" },
+            { type: "button", textContent: t("action.steal") },
         );
         actions.append(cancel, submit);
         root.appendChild(actions);
@@ -589,7 +864,7 @@ export function onload(zam) {
         };
         const resetConfirm = () => {
             confirmOverwrite = false;
-            submit.textContent = "Steal";
+            submit.textContent = t("action.steal");
             setStatus("");
         };
 
@@ -642,7 +917,7 @@ export function onload(zam) {
             if (!list.firstChild) {
                 list.appendChild(
                     el("div", "padding:6px 8px;color:var(--zam-text-muted);", {
-                        textContent: "No matches",
+                        textContent: t("form.noMatches"),
                     }),
                 );
             }
@@ -655,10 +930,7 @@ export function onload(zam) {
             if (busy || !selected) return;
             const name = input.value.trim().replace(/^:+|:+$/g, "");
             if (!SHORTCODE_RE.test(name)) {
-                setStatus(
-                    "Use only letters, numbers, dots, underscores, pluses, and hyphens.",
-                    "error",
-                );
+                setStatus(t("error.shortcode"), "error");
                 return;
             }
             busy = true;
@@ -670,21 +942,13 @@ export function onload(zam) {
                 const images = { ...(current.images || {}) };
                 const existing = images[name];
                 if (cand.mxc && existing && existing.url === cand.mxc) {
-                    setStatus(
-                        ":" + name + ": is already in that pack.",
-                        "warn",
-                    );
+                    setStatus(t("status.alreadyInPack", { name }), "warn");
                     return;
                 }
                 if (existing && !confirmOverwrite) {
                     confirmOverwrite = true;
-                    submit.textContent = "Replace";
-                    setStatus(
-                        ":" +
-                            name +
-                            ": already exists there. Press Replace to overwrite it, or pick another name.",
-                        "warn",
-                    );
+                    submit.textContent = t("action.replace");
+                    setStatus(t("status.exists", { name }), "warn");
                     return;
                 }
                 let mxc = cand.mxc;
@@ -711,10 +975,7 @@ export function onload(zam) {
                     };
                 }
                 if (existing && existing.url === mxc) {
-                    setStatus(
-                        ":" + name + ": is already in that pack.",
-                        "warn",
-                    );
+                    setStatus(t("status.alreadyInPack", { name }), "warn");
                     return;
                 }
                 const sticker =
@@ -735,17 +996,16 @@ export function onload(zam) {
                 closePopover();
                 zam.ui.notify({
                     body:
-                        "Added :" +
-                        name +
-                        ": to " +
-                        (dest.kind === "user" ? "your emojis" : dest.label),
+                        dest.kind === "user"
+                            ? t("notify.addedPersonal", { name })
+                            : t("notify.addedRoom", { name, room: dest.label }),
                 });
             } catch (e) {
                 const code = e && (e.errcode || (e.data && e.data.errcode));
                 setStatus(
                     code === "M_FORBIDDEN"
-                        ? "You don't have permission to edit that pack."
-                        : "Couldn't add emoji: " + ((e && e.message) || e),
+                        ? t("error.forbidden")
+                        : t("error.add", { error: (e && e.message) || e }),
                     "error",
                 );
             } finally {
@@ -887,7 +1147,7 @@ export function onload(zam) {
 
     zam.messages.addAction({
         id: "steal-emoji",
-        label: "Steal emoji / sticker",
+        label: t("action.label"),
         icon: ICON,
         when({ roomId, eventId }) {
             if (!setting("messageAction")) return false;
@@ -898,7 +1158,7 @@ export function onload(zam) {
             const row = rowFor(eventId);
             if (cands.length === 0 || !row) {
                 zam.ui.notify({
-                    body: "No custom emoji or sticker found in that message.",
+                    body: t("notify.noneFound"),
                 });
                 return;
             }

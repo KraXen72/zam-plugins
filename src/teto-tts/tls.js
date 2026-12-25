@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // A small TLS 1.3 client over one of Zam's raw sockets, enough to read public
 // files from a server that sends no CORS headers. It does NOT check the
 // server's certificate: whoever uses it must check what arrives (fetch.js
@@ -58,7 +59,7 @@ function tlHello(host, share) {
 
 // The server's P-256 key out of its hello.
 function tlServerShare(m) {
-  if (m[0] !== 2) throw new Error("The server did not answer as expected.");
+  if (m[0] !== 2) throw new Error(tetoText("tlAnswer"));
   let at = 4 + 2 + 32;
   at += 1 + m[at] + 2 + 1; // session id, cipher, compression
   const end = at + 2 + m[at] * 256 + m[at + 1];
@@ -67,7 +68,7 @@ function tlServerShare(m) {
     if (type === 51 && size === 69) return m.slice(at + 8, at + 4 + size);
     at += 4 + size;
   }
-  throw new Error("The server offers no key this client can use.");
+  throw new Error(tetoText("tlNoKey"));
 }
 
 const TL_IDLE = 25000;
@@ -80,13 +81,13 @@ export async function tlConnect(connect, host) {
   let held = 0, wake = null, over = null;
   const stir = () => { const w = wake; wake = null; w?.(); };
   socket.onData((d) => { queue.push(d); held += d.length; stir(); });
-  socket.onClose((e) => { over = new Error(e || "The server closed the connection."); stir(); });
-  const close = () => { over ??= new Error("The connection was closed."); socket.close(); stir(); };
+  socket.onClose((e) => { over = new Error(e || tetoText("tlClosed")); stir(); });
+  const close = () => { over ??= new Error(tetoText("tlConnClosed")); socket.close(); stir(); };
   const take = async (n) => {
     while (held < n) {
       if (over) throw over;
       let timer;
-      await new Promise((res) => { wake = res; timer = setTimeout(() => { over ??= new Error("The server stopped answering."); stir(); }, TL_IDLE); });
+      await new Promise((res) => { wake = res; timer = setTimeout(() => { over ??= new Error(tetoText("tlStopped")); stir(); }, TL_IDLE); });
       clearTimeout(timer);
     }
     held -= n;
@@ -104,7 +105,7 @@ export async function tlConnect(connect, host) {
     for (;;) {
       const head = await take(5), body = await take(head[3] * 256 + head[4]);
       if (head[0] === 20) continue;
-      if (head[0] === 21 && !reading) throw new Error(`The server refused the connection (${body[1]}).`);
+      if (head[0] === 21 && !reading) throw new Error(tetoText("tlRefusedCode", { code: body[1] }));
       if (!reading || head[0] !== 23) return { type: head[0], body };
       const open = new Uint8Array(await TL_SUBTLE().decrypt({ name: "AES-GCM", iv: reading.next(), additionalData: head }, reading.key, body));
       let end = open.length - 1;
@@ -126,9 +127,9 @@ export async function tlConnect(connect, host) {
     const message = async () => {
       while (said.length < 4 || said.length < 4 + said[1] * 65536 + said[2] * 256 + said[3]) {
         const r = await record();
-        if (r.type !== 22) throw new Error("The server refused the connection.");
+        if (r.type !== 22) throw new Error(tetoText("tlRefused"));
         said = tlBytes(said, r.body);
-        if (said.length > 1 << 18) throw new Error("The server's answer is too long.");
+        if (said.length > 1 << 18) throw new Error(tetoText("tlLong"));
       }
       const n = 4 + said[1] * 65536 + said[2] * 256 + said[3], m = said.slice(0, n);
       said = said.slice(n);
@@ -162,8 +163,8 @@ export async function tlConnect(connect, host) {
       for (;;) {
         const r = await record();
         if (r.type === 23) { if (r.body.length) return r.body; }
-        else if (r.type === 21) throw new Error("The server closed the connection.");
-        else if (r.type === 22 && r.body[0] === 24) throw new Error("The server changed its keys.");
+        else if (r.type === 21) throw new Error(tetoText("tlClosed"));
+        else if (r.type === 22 && r.body[0] === 24) throw new Error(tetoText("tlKeys"));
       }
     },
   };
@@ -176,20 +177,20 @@ export async function tlRange(line, host, path, from, to, seen) {
   while (end < 0) {
     head = tlBytes(head, await line.read());
     for (let i = 0; i + 3 < head.length; i++) if (head[i] === 13 && head[i + 1] === 10 && head[i + 2] === 13 && head[i + 3] === 10) { end = i + 4; break; }
-    if (end < 0 && head.length > 65536) throw new Error("The server's answer is too long.");
+    if (end < 0 && head.length > 65536) throw new Error(tetoText("tlLong"));
   }
   const text = new TextDecoder("latin1").decode(head.subarray(0, end));
   const status = Number(/^HTTP\/1\.\d (\d+)/.exec(text)?.[1]);
-  if (status !== 206) throw new Error(`HTTP ${status || "error"} from ${host}`);
-  if (Number(/\r\ncontent-length: *(\d+)/i.exec(text)?.[1]) !== to - from) throw new Error("The server sent another part than asked for.");
+  if (status !== 206) throw new Error(tetoText("tlHttp", { status: status || tetoText("error"), host }));
+  if (Number(/\r\ncontent-length: *(\d+)/i.exec(text)?.[1]) !== to - from) throw new Error(tetoText("tlPart"));
   const out = new Uint8Array(to - from);
   let at = head.length - end;
-  if (at > out.length) throw new Error("The server sent too much.");
+  if (at > out.length) throw new Error(tetoText("tlTooMuch"));
   out.set(head.subarray(end));
   seen?.(at);
   while (at < out.length) {
     const d = await line.read();
-    if (at + d.length > out.length) throw new Error("The server sent too much.");
+    if (at + d.length > out.length) throw new Error(tetoText("tlTooMuch"));
     out.set(d, at);
     at += d.length;
     seen?.(d.length);

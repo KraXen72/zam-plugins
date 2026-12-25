@@ -11,10 +11,15 @@ import type {
 import type * as Compressor from "./compress";
 import { type CompressSettings, shouldCompress } from "./plan";
 import { readSettings, SETTINGS } from "./settings";
+import { language, megabyteFormat, t } from "./strings";
 
 const COMPRESSOR = "assets/compress.js";
 
-const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+// English keeps its toFixed output; other languages use their own decimal mark.
+const megabytes = (bytes: number) =>
+    language === "en"
+        ? `${(bytes / 1e6).toFixed(1)} MB`
+        : `${megabyteFormat.format(bytes / 1e6)} MB`;
 
 async function loadCompressor(zam: ZamPluginApi): Promise<typeof Compressor> {
     const url = await zam.assets.url(COMPRESSOR, "text/javascript");
@@ -55,7 +60,7 @@ const plugin: PluginModule = {
                 });
                 results.set(file, { key, result: copy });
                 zam.ui.notify({
-                    title: "Video compressed",
+                    title: t("compressed"),
                     body: `${file.name}: ${megabytes(file.size)} → ${megabytes(copy.size)}`,
                 });
                 return copy;

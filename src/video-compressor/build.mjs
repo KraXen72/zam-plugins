@@ -29,7 +29,7 @@ const nodeModules = join(root, "node_modules");
 const PLUGIN = {
     id: "org.zam.community.video-compressor",
     name: "Video compressor",
-    version: "1.0.1",
+    version: "1.1.0",
     description:
         "Shrinks large videos on your device before they upload, so screen recordings send and load faster. Makes H.264 MP4s of up to 1080p at 30 fps.",
     author: "KraXen72",

@@ -57,6 +57,18 @@ Add `src/themes/<id>/theme.json` (and optionally `theme.css`), run the build,
 then commit the source, `themes/` and `index.json` together. See
 [THEMES.md](THEMES.md).
 
+## Languages
+
+Plugins show their text in the language picked in Zam (which it puts on
+`<html lang>`): aii, de, en, es, fr, ja, pt, ru, uk or zh, else English. Each
+plugin keeps its text in a `MESSAGES` catalogue: `strings.ts` / `strings.js`
+in its source, or main.js itself for the hand-written ones. The lookup and the
+rules for plurals are in [src/plugin-i18n](src/plugin-i18n/index.ts). A new
+string needs every language; `pnpm test` checks that none is missing.
+
+Names, descriptions and settings labels come from manifest.json and
+index.json, which Zam shows as they are: English only.
+
 ## Working on a plugin
 
     pnpm install

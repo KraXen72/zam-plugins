@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // Songs as MP3 files. Phrases are mixed and encoded as they are sung, so a long
 // song never lies in memory as a whole.
 
@@ -9,7 +10,7 @@ const M3_TOP = 0.89; // -1 dB
 // LAME, through wasm-media-encoders. `wasm`: the bytes of mp3.wasm.
 export async function m3Encoder(wasm, channels) {
   const { instance } = await WebAssembly.instantiate(wasm, {
-    wasi_snapshot_preview1: { proc_exit: (c) => { throw new Error(`The MP3 encoder stopped (${c}).`); } },
+    wasi_snapshot_preview1: { proc_exit: (c) => { throw new Error(tetoText("mp3Stopped", { code: c })); } },
     env: { emscripten_notify_memory_growth() {} },
   });
   const x = instance.exports;
@@ -20,15 +21,15 @@ export async function m3Encoder(wasm, channels) {
   new Float32Array(x.memory.buffer, at, 5)[3] = -1;
   const ref = x.enc_init(at);
   x.free(at);
-  if (!ref) throw new Error("The MP3 encoder did not start.");
+  if (!ref) throw new Error(tetoText("mp3NoStart"));
   const take = (n) => {
-    if (n < 0) throw new Error(`The MP3 encoder failed (${n}).`);
+    if (n < 0) throw new Error(tetoText("mp3Failed", { code: n }));
     return new Uint8Array(x.memory.buffer, x.enc_get_out_buf(ref), n).slice();
   };
   return {
     encode(sides) {
       const n = sides[0].length, list = x.enc_get_pcm(ref, n);
-      if (!list) throw new Error("Not enough memory for the MP3 encoder.");
+      if (!list) throw new Error(tetoText("mp3Memory"));
       const where = new Int32Array(x.memory.buffer, list, channels).slice();
       sides.forEach((s, c) => new Float32Array(x.memory.buffer, where[c], n).set(s));
       return take(x.enc_encode(ref, n));

@@ -4,10 +4,11 @@
 // may not read another site's files) the person downloads the zip and picks it.
 import { TF_FILES } from "./official.js";
 import { tlConnect, tlRange } from "./tls.js";
+import { tetoText } from "./strings.js";
 const TF_HOST = "kasaneteto.jp";
 const TF_PATH = "/assets/download/utau/";
 const TF_PIECE = 4 << 20;
-const TF_NAMES = { en: "English voice", ja: "Japanese voice", "ja-std": "Japanese voice (single syllables)", colors: "Japanese voice colors" };
+const TF_NAMES = { en: "voiceEn", ja: "voiceJa", "ja-std": "voiceJaStd", colors: "voiceColors" }; // message keys
 const TF_IDS = { colors: "song-colors" }; // where kept, if not by its own name
 class TfCancelled extends Error {}
 
@@ -29,7 +30,7 @@ function tfRemote(api, info, state) {
             const from = k * TF_PIECE, to = Math.min(info.size, from + TF_PIECE);
             const x = await tlRange(l, TF_HOST, TF_PATH + info.file, from, to, state.got);
             const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", x));
-            if (btoa(String.fromCharCode(...sum)) !== info.hashes[k]) throw new Error("The file on the official site is not the one this plugin knows.");
+            if (btoa(String.fromCharCode(...sum)) !== info.hashes[k]) throw new Error(tetoText("officialMismatch"));
             res(x);
             break;
           } catch (e) {
@@ -85,7 +86,7 @@ function tfText(bytes) {
 
 // The files of a zip: [{ path, at, packed, size, method }].
 export async function tfList(source) {
-  const bad = () => new Error("This is not a zip file, or it is damaged.");
+  const bad = () => new Error(tetoText("notZip"));
   const from = Math.max(0, source.size - 65557);
   if (source.size < 22) throw bad();
   const tail = await source.read(from, source.size);
@@ -107,15 +108,15 @@ export async function tfList(source) {
   return files;
 }
 async function tfRead(source, f) {
-  if (f.size > 64 << 20 || f.packed > 64 << 20) throw new Error("A file in this voicebank is too large.");
+  if (f.size > 64 << 20 || f.packed > 64 << 20) throw new Error(tetoText("partLarge"));
   // The name and the extra field sit before the data, a little over it is read.
   const x = await source.read(f.at, Math.min(source.size, f.at + 30 + 2048 + f.packed));
   const v = new DataView(x.buffer);
-  if (v.getUint32(0, true) !== 0x04034b50) throw new Error("This zip file is damaged.");
+  if (v.getUint32(0, true) !== 0x04034b50) throw new Error(tetoText("zipDamaged"));
   const at = 30 + v.getUint16(26, true) + v.getUint16(28, true);
   const data = x.slice(at, at + f.packed);
   if (f.method === 0) return data;
-  if (f.method !== 8) throw new Error("This zip file is packed in a way that cannot be read here.");
+  if (f.method !== 8) throw new Error(tetoText("zipPacked"));
   return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
 }
 
@@ -197,7 +198,7 @@ async function tfBuild(source, state) {
   const texts = files.filter((f) => /\.(ini|txt|map|yaml)$/i.test(f.path) && f.size < 8 << 20);
   const waves = new Map(files.filter((f) => /\.wav$/i.test(f.path)).map((f) => [f.path.toLowerCase(), f]));
   const taken = new Set(), wanted = new Map();
-  if (!texts.some((f) => name(f.path) === "oto.ini") || !waves.size) throw new Error("There is no UTAU voicebank in this file.");
+  if (!texts.some((f) => name(f.path) === "oto.ini") || !waves.size) throw new Error(tetoText("noUtau"));
   for (const f of texts) {
     if (state.over) throw state.over;
     const text = tfText(await tfRead(source, f));
@@ -299,9 +300,9 @@ export function tfGet(api, which, check) {
 }
 async function tfAsk(api, which, check) {
   const info = TF_FILES[which], mb = (n) => Math.round(n / 1e6);
-  const card = tfCard(`Teto's ${TF_NAMES[which]}`);
+  const card = tfCard(tetoText("cardTitle", { voice: tetoText(TF_NAMES[which]) }));
   let state = null, cancel = null;
-  const cancelled = new Promise((_, rej) => { cancel = () => { const e = new TfCancelled("The voicebank was not downloaded."); state?.stop(e); rej(e); }; });
+  const cancelled = new Promise((_, rej) => { cancel = () => { const e = new TfCancelled(tetoText("cancelled")); state?.stop(e); rej(e); }; });
   cancelled.catch(() => {});
   tfStops.add(cancel);
   const run = async (source, network) => {
@@ -309,7 +310,7 @@ async function tfAsk(api, which, check) {
     let bytes = 0, part = 0;
     const show = () => {
       card.bar.value = part;
-      card.text.textContent = part >= 1 ? "Saving\u2026" : network ? `Downloading from ${TF_HOST} and compressing: ${mb(Math.min(bytes, info.size))} of ${mb(info.size)} MB` : `Compressing: ${Math.floor(part * 100)} %`;
+      card.text.textContent = part >= 1 ? tetoText("saving") : network ? tetoText("downloading", { host: TF_HOST, done: mb(Math.min(bytes, info.size)), total: mb(info.size) }) : tetoText("compressing", { percent: Math.floor(part * 100) });
     };
     state = {
       over: null,
@@ -320,7 +321,7 @@ async function tfAsk(api, which, check) {
     };
     const mine = state;
     card.bar.style.display = "";
-    card.row.replaceChildren(card.button("Cancel", cancel));
+    card.row.replaceChildren(card.button(tetoText("cancel"), cancel));
     show();
     try {
       const out = await tfBuild(source(mine), mine);
@@ -332,32 +333,32 @@ async function tfAsk(api, which, check) {
   };
   const pick = (why) => new Promise((res) => {
     card.bar.style.display = "none";
-    card.text.textContent = `${why} Download the file from her official site (${mb(info.size)} MB), then choose it here. This is needed once.`;
-    const link = card.make("a", "font-weight:500;text-decoration:underline;padding:4px 0", { href: `https://${TF_HOST}${TF_PATH}${info.file}`, target: "_blank", rel: "noopener noreferrer", textContent: "1. Download", className: "text-zam-textPrimary" });
+    card.text.textContent = tetoText("pickNote", { why, size: mb(info.size) });
+    const link = card.make("a", "font-weight:500;text-decoration:underline;padding:4px 0", { href: `https://${TF_HOST}${TF_PATH}${info.file}`, target: "_blank", rel: "noopener noreferrer", textContent: tetoText("downloadStep"), className: "text-zam-textPrimary" });
     const input = card.make("input", "display:none", { type: "file", accept: ".zip,application/zip" });
     input.onchange = () => { if (input.files[0]) res(input.files[0]); };
-    card.row.replaceChildren(link, card.button("2. Choose the file", () => input.click()), input, card.button("Cancel", cancel));
+    card.row.replaceChildren(link, card.button(tetoText("chooseStep"), () => input.click()), input, card.button(tetoText("cancel"), cancel));
   });
   try {
-    let why = "This voice cannot be fetched from here automatically.";
+    let why = tetoText("whyAuto");
     if (await tfReach(api)) {
       try {
         return await tfKeep(which, await Promise.race([cancelled, run((s) => tfRemote(api, info, s), true)]));
       } catch (e) {
         if (e instanceof TfCancelled) throw e;
         console.warn("[teto-tts] voicebank download:", e);
-        why = `The download failed: ${e.message.replace(/\.$/, "")}.`;
+        why = tetoText("downloadFailed", { reason: e.message.replace(/[.。]$/, "") });
       }
     }
     for (;;) {
       const file = await Promise.race([cancelled, pick(why)]);
       try {
-        if (file.size > 700 << 20) throw new Error("This file is too large.");
+        if (file.size > 700 << 20) throw new Error(tetoText("fileTooLarge"));
         return await tfKeep(which, await Promise.race([cancelled, run(() => tfLocal(file), false)]));
       } catch (e) {
         if (e instanceof TfCancelled) throw e;
         console.warn("[teto-tts] voicebank file:", e);
-        why = `That file did not work: ${e.message.replace(/\.$/, "")}.`;
+        why = tetoText("fileFailed", { reason: e.message.replace(/[.。]$/, "") });
       }
     }
   } finally {
@@ -375,6 +376,6 @@ async function tfKeep(which, bytes) {
 // The squeezed bank must be what its name says.
 export async function tfCheck(which, bytes) {
   const bank = await AE(bytes, `check-${which}`), b = pbBank(bank);
-  if ((b.profile?.language === "ja") !== (which !== "en") || !b.profile) throw new Error(`This is not ${which === "en" ? "the English" : "a Japanese"} voicebank.`);
-  if (which === "colors" && !bank.colors) throw new Error("This voicebank has no voice colors.");
+  if ((b.profile?.language === "ja") !== (which !== "en") || !b.profile) throw new Error(tetoText(which === "en" ? "notEnglishBank" : "notJapaneseBank"));
+  if (which === "colors" && !bank.colors) throw new Error(tetoText("noColors"));
 }

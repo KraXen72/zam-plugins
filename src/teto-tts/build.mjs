@@ -69,9 +69,37 @@ hook("async function wH(A){try{", "async function wH(A){return tsLoad(A)}async f
 hook("async function f0(A,N){try{", "async function f0(A,N){return tsSave(A,N)}async function f0old(A,N){try{");
 hook("await wH(N.id)!==null}", "await tsHas(N.id)}");
 hook("A.settings.define(yH),soRegister(A)", "A.settings.define(yH),tsStart(),soRegister(A)");
-hook('A.messages.addAction({id:OR,label:"Play in Teto player"', 'exRegister(A),A.messages.addAction({id:OR,label:"Play in Teto player"');
+hook('A.messages.addAction({id:OR,label:"Play in Teto player"', 'exRegister(A),A.messages.addAction({id:OR,label:tetoText("playInPlayer")');
 main = main.replace(/(?:exRegister\(A\),)+/g, "exRegister(A),");
 hook('typeof speechSynthesis<"u"&&speechSynthesis.cancel()}async function KR', 'typeof speechSynthesis<"u"&&speechSynthesis.cancel();return tsStop()}async function KR');
+// The older bundle's own wording (strings.js has the catalogue). Its strings sit
+// inside functions, so tetoText runs only once the block is in place.
+// hookAll: hook for text that occurs `n` times; each occurrence is replaced.
+const hookAll = (from, to, n) => {
+  if (main.includes(to)) return; // already applied
+  if (main.split(from).length !== n + 1) throw new Error(`Hook not found ${n} times: ${from.slice(0, 60)}`);
+  main = main.split(from).join(to);
+};
+hook('label:"Speak with Teto",icon:YR', 'label:tetoText("speakWithTeto"),icon:YR');
+hook('body:"That message has no text to speak."', 'body:tetoText("noText")');
+hook('if(S.notes.length===0){A.ui.notify({title:"Teto TTS",body:"Nothing in that message can be spoken."})', 'if(S.notes.length===0){A.ui.notify({title:"Teto TTS",body:tetoText("nothingInMessage")})');
+hook('if(U.notes.length===0){A.ui.notify({title:"Teto TTS",body:"Nothing in that message can be spoken."})', 'if(U.notes.length===0){A.ui.notify({title:"Teto TTS",body:tetoText("nothingInMessage")})');
+hook('body:"No voicebank is set \\u2014 pick one under Settings \\u2192 Plugins \\u2192 Teto TTS."', 'body:tetoText("noVoicebankSet")');
+hook('body:"Fetching the Teto voicebank (once, then kept on the device)\\u2026"', 'body:tetoText("fetchingBank")');
+hook('body:"That file is not a UST."', 'body:tetoText("notUst")');
+hook('W=U.skipped.length>6?` and ${U.skipped.length-6} more`:"";', 'W=U.skipped.length>6;');
+hook('body:`Spoken without: ${M}${W}`', 'body:W?tetoText("spokenWithoutMore",{words:M,count:U.skipped.length-6}):tetoText("spokenWithout",{words:M})');
+hook('"Synthesis took too long."', 'tetoText("grTimeout")');
+hook('`The voicebank download answered HTTP ${A.status}. Check the bank URL under Settings \\u2192 Plugins \\u2192 Teto TTS.`', 'tetoText("grHttp",{status:A.status})');
+hook('`Teto TTS failed: ${A.message}`', 'tetoText("grFailed",{message:A.message})');
+hook('"Teto TTS failed. Check the voicebank settings under Settings \\u2192 Plugins \\u2192 Teto TTS."', 'tetoText("grFailedPlain")');
+hook('title:"Teto UST player"', 'title:tetoText("ustPanel")');
+hook('textContent="UST files in this room"', 'textContent=tetoText("ustFilesHere")');
+hookAll('.textContent="Play"', '.textContent=tetoText("play")', 4);
+hook('.textContent="Stop"', '.textContent=tetoText("stop")');
+hookAll('.textContent=FA?"Unmute":"Mute"', '.textContent=FA?tetoText("unmute"):tetoText("mute")', 2);
+hook('Z.textContent="Mute"', 'Z.textContent=tetoText("mute")');
+hook('i.textContent="No UST files in this room yet \\u2014 send one as a file."', 'i.textContent=tetoText("ustNone")');
 // The off switch for natural prosody.
 const toggle = {
   key: "naturalProsody", type: "toggle", label: "Natural English speech", default: true,
@@ -98,7 +126,7 @@ fs.writeFileSync(old, worker.replace(kept, loose));
 fs.copyFileSync(`${here}prosody-worker.js`, `${plugin}engine/prosody-worker.js`);
 const plain = (f) => fs.readFileSync(here + f, "utf8").replace(/^import .*$/gm, "").replace(/^export \{[^}]*\};?$/gm, "").replace(/^export /gm, "");
 fs.writeFileSync(`${plugin}engine/psola-worker.js`, ["world-wasm.js", "tone.js", "worldline.js", "psola.js", "psola-worker.js"].map(plain).join("\n"));
-const files = ["store.js", "official.js", "tls.js", "fetch.js", "prosody.js", "xsampa.js", "speech-en.js", "speech-ja.js", "bank.js", "world-wasm.js", "tone.js", "worldline.js", "psola.js", "play.js", "ustx.js", "sing.js", "song.js", "export.js", "mp3.js", "speak.js"];
+const files = ["strings.js", "store.js", "official.js", "tls.js", "fetch.js", "prosody.js", "xsampa.js", "speech-en.js", "speech-ja.js", "bank.js", "world-wasm.js", "tone.js", "worldline.js", "psola.js", "play.js", "ustx.js", "sing.js", "song.js", "export.js", "mp3.js", "speak.js"];
 const code = files.map(plain).join("\n")
   // The bundle is ASCII-only.
   .replace(/[^\x00-\x7f]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));

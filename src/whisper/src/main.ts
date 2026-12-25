@@ -12,6 +12,7 @@ import type {
 import { decodeTo16kMono } from "./decode";
 import { MODEL_FILES, assetPath } from "./model";
 import type { FromWorker, ToWorker } from "./protocol";
+import { t } from "./strings";
 
 const ASSETS = {
     worker: "assets/worker.js",
@@ -175,18 +176,16 @@ const plugin: PluginModule = {
                 const { blob } = await zam.matrix.getMedia(roomId, eventId);
                 const samples = await decodeTo16kMono(blob);
                 if (samples.length > MAX_SECONDS * 16000)
-                    throw new Error("too long to transcribe here");
+                    throw new Error(t("tooLong"));
                 const text = await recognizer.transcribe(samples);
-                entries.set(k, {
-                    status: "done",
-                    text: text || "(no speech found)",
-                });
+                // Stored empty when nothing was heard; shown translated (see annotate).
+                entries.set(k, { status: "done", text });
                 persist();
             } catch (e) {
                 console.error("[whisper] transcription failed", e);
                 entries.set(k, {
                     status: "error",
-                    text: `Couldn't transcribe: ${e instanceof Error ? e.message : String(e)}`,
+                    text: t("couldntTranscribe", { error: e instanceof Error ? e.message : String(e) }),
                 });
             }
             zam.messages.refresh();
@@ -195,7 +194,7 @@ const plugin: PluginModule = {
         const disposables: Disposable[] = [
             zam.messages.addAction({
                 id: "transcribe",
-                label: "Transcribe",
+                label: t("transcribe"),
                 when: (ctx) =>
                     ctx.msgtype === "m.audio" &&
                     statusOf(ctx) !== "busy" &&
@@ -203,15 +202,15 @@ const plugin: PluginModule = {
                 onSelect: async (ctx) => {
                     if (!(await recognizer.cached()))
                         zam.ui.notify({
-                            title: "Transcribe",
-                            body: "Downloading the speech model (about 80 MB), once.",
+                            title: t("transcribe"),
+                            body: t("downloadingModel"),
                         });
                     chain = chain.then(() => run(ctx.roomId, ctx.eventId));
                 },
             }),
             zam.messages.addAction({
                 id: "hide-transcript",
-                label: "Hide transcript",
+                label: t("hideTranscript"),
                 when: (ctx) =>
                     ctx.msgtype === "m.audio" &&
                     (statusOf(ctx) === "done" || statusOf(ctx) === "error"),
@@ -225,8 +224,8 @@ const plugin: PluginModule = {
                 const e = entries.get(key(ctx.roomId, ctx.eventId));
                 if (!e) return null;
                 return e.status === "busy"
-                    ? { text: "Transcribing…", busy: true }
-                    : { text: e.text };
+                    ? { text: t("transcribing"), busy: true }
+                    : { text: e.text || t("noSpeech") };
             }),
         ];
         cleanup = () => {

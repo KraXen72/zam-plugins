@@ -4,7 +4,7 @@
         {
             "id": "com.zam.dice",
             "name": "Dice Roller",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Roll dice with /roll — e.g. /roll 2d6+1.",
             "author": "az4521",
             "path": "plugins/com.zam.dice"
@@ -12,7 +12,7 @@
         {
             "id": "com.zam.emoji-stealer",
             "name": "Emoji Stealer",
-            "version": "1.1.0",
+            "version": "1.2.0",
             "description": "Right-click or long-press a custom emoji or sticker, including stickers dropped on messages, to copy it into your personal pack or a room/space pack you can edit.",
             "author": "az4521",
             "path": "plugins/com.zam.emoji-stealer"
@@ -20,7 +20,7 @@
         {
             "id": "com.zam.blue-pings",
             "name": "Blue Pings",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Messages that widgets and bots tag as blue pings get their own blue badge instead of the red mention badge.",
             "author": "az4521",
             "path": "plugins/com.zam.blue-pings"
@@ -28,7 +28,7 @@
         {
             "id": "com.zam.dpdfnet",
             "name": "DPDFNet noise filter",
-            "version": "1.2.1",
+            "version": "1.3.0",
             "description": "Clearer AI noise removal for your microphone in calls (Ceva's DPDFNet-2). Runs on your device; heavier than the built-in DeepFilterNet3; FastEnhancer stands in on devices too slow for it.",
             "author": "az4521",
             "path": "plugins/com.zam.dpdfnet"
@@ -36,7 +36,7 @@
         {
             "id": "com.zam.whisper",
             "name": "Voice message transcription",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Turn voice messages into text on your device (OpenAI Whisper, base model). Adds \"Transcribe\" to a voice message's menu; downloads about 105 MB the first time.",
             "author": "az4521",
             "path": "plugins/com.zam.whisper"
@@ -44,7 +44,7 @@
         {
             "id": "org.zam.community.profile-decorations",
             "name": "Profile Decorations",
-            "version": "1.11.19",
+            "version": "1.12.0",
             "description": "Profile flair in Settings → Account — an avatar decoration, an animated profile effect, top/bottom profile frames, and a nameplate, from your own images or SVGs or stock picks like Christmas lights and snowfall — and renders them on avatars, profile cards, and member and DM rows.",
             "author": "Anonymous",
             "path": "plugins/org.zam.community.profile-decorations"
@@ -52,7 +52,7 @@
         {
             "id": "org.zam.community.member-presence",
             "name": "Member Presence",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "description": "Shows Discord-style presence in the member list: a Playing/Listening badge and second line from rich presence, the custom status message otherwise, and a hover tooltip with presence and last-active time. Read-only, nothing is uploaded.",
             "author": "Anonymous",
             "path": "plugins/org.zam.community.member-presence"
@@ -60,7 +60,7 @@
         {
             "id": "moe.crafty.teto-tts",
             "name": "Teto TTS",
-            "version": "2.32.1",
+            "version": "2.33.0",
             "description": "Adds a \"Speak with Teto\" action to text messages: reads them aloud on the device in Kasane Teto's voice, and sings .ustx projects posted in chat. Her official voicebank is downloaded from kasaneteto.jp at first use, compressed and kept on the device.",
             "author": "az4521",
             "path": "plugins/moe.crafty.teto-tts"
@@ -68,7 +68,7 @@
         {
             "id": "org.zam.community.video-compressor",
             "name": "Video compressor",
-            "version": "1.0.1",
+            "version": "1.1.0",
             "description": "Shrinks large videos on your device before they upload, so screen recordings send and load faster. Makes H.264 MP4s of up to 1080p at 30 fps.",
             "author": "KraXen72",
             "path": "plugins/org.zam.community.video-compressor"
@@ -76,7 +76,7 @@
         {
             "id": "es.victorewik.docspreview",
             "name": "Documents preview",
-            "version": "0.7.1",
+            "version": "0.8.0",
             "description": "Cards and preview for PDF, Office, LibreOffice, and text files.",
             "author": "victorewik",
             "path": "plugins/es.victorewik.docspreview"

@@ -58,9 +58,92 @@ function readSettings(zam) {
   };
 }
 
+// src/plugin-i18n/index.ts
+var LANGUAGES = [
+  "aii",
+  "de",
+  "en",
+  "es",
+  "fr",
+  "ja",
+  "pt",
+  "ru",
+  "uk",
+  "zh"
+];
+var pluralLanguage = (language2) => language2 === "aii" ? "en" : language2;
+function translator(catalogues, tag = globalThis.document?.documentElement.lang ?? "") {
+  const base2 = tag.toLowerCase().split("-")[0];
+  const language2 = Object.hasOwn(catalogues, base2) ? base2 : "en";
+  const plurals = new Intl.PluralRules(pluralLanguage(language2));
+  return (key, params = {}) => {
+    const message = catalogues[language2][key] ?? catalogues.en[key];
+    const text = typeof message === "string" ? message : message[plurals.select(Number(params.count))] ?? message.other ?? "";
+    return text.replace(
+      /\{(\w+)\}/g,
+      (whole, name) => name in params ? String(params[name]) : whole
+    );
+  };
+}
+
+// src/video-compressor/src/strings.ts
+var MESSAGES = {
+  en: {
+    compressed: "Video compressed"
+  },
+  aii: {
+    compressed: "\u0712\u071D\u0715\u071D\u0718 \u0719\u0725\u0718\u072A\u0710 \u071D\u0720\u0717 \u0717\u072B\u0710"
+  },
+  de: {
+    compressed: "Video komprimiert"
+  },
+  es: {
+    compressed: "V\xEDdeo comprimido"
+  },
+  fr: {
+    compressed: "Vid\xE9o compress\xE9e"
+  },
+  ja: {
+    compressed: "\u52D5\u753B\u3092\u5727\u7E2E\u3057\u307E\u3057\u305F"
+  },
+  pt: {
+    compressed: "V\xEDdeo comprimido"
+  },
+  ru: {
+    compressed: "\u0412\u0438\u0434\u0435\u043E \u0441\u0436\u0430\u0442\u043E"
+  },
+  uk: {
+    compressed: "\u0412\u0456\u0434\u0435\u043E \u0441\u0442\u0438\u0441\u043D\u0443\u0442\u043E"
+  },
+  zh: {
+    compressed: "\u89C6\u9891\u5DF2\u538B\u7F29"
+  }
+};
+var t = translator(MESSAGES);
+var base = (globalThis.document?.documentElement.lang ?? "").toLowerCase().split("-")[0];
+var language = LANGUAGES.includes(base) ? base : "en";
+var NUMBER_LOCALE = {
+  en: "en",
+  aii: "syr-u-nu-latn",
+  // Suret, with Latin digits
+  de: "de",
+  es: "es",
+  fr: "fr",
+  ja: "ja",
+  pt: "pt-BR",
+  ru: "ru",
+  uk: "uk",
+  zh: "zh-Hans"
+};
+var megabyteFormat = new Intl.NumberFormat(NUMBER_LOCALE[language], {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false
+});
+
 // src/video-compressor/src/main.ts
 var COMPRESSOR = "assets/compress.js";
-var megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
+var megabytes = (bytes) => language === "en" ? `${(bytes / 1e6).toFixed(1)} MB` : `${megabyteFormat.format(bytes / 1e6)} MB`;
 async function loadCompressor(zam) {
   const url = await zam.assets.url(COMPRESSOR, "text/javascript");
   return import(url);
@@ -89,7 +172,7 @@ var plugin = {
         });
         results.set(file, { key, result: copy });
         zam.ui.notify({
-          title: "Video compressed",
+          title: t("compressed"),
           body: `${file.name}: ${megabytes(file.size)} \u2192 ${megabytes(copy.size)}`
         });
         return copy;

@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // Plays plans and songs through the singing engine (psola.js), which runs in a
 // worker: reading a recording takes tens of milliseconds, too long for the page.
 const pbBanks = new WeakMap(); // voicebank -> { oto, profile, shift }
@@ -64,7 +65,7 @@ async function pbWorker(api, lost) {
   let next = 1;
   const worker = new Worker(await api.assets.url("engine/psola-worker.js", "text/javascript"), { type: "module" });
   const fail = (e) => {
-    for (const w of waiting.values()) w.rej(new Error(`The singing engine stopped: ${e.message ?? e}`));
+    for (const w of waiting.values()) w.rej(new Error(tetoText("engineStopped", { reason: e.message ?? e })));
     waiting.clear();
     if (e !== "closed") lost?.();
   };

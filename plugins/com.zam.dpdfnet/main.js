@@ -258,20 +258,20 @@ var DpdfnetFramer = class {
     }
   }
   produce() {
-    const t = this.next++;
+    const t2 = this.next++;
     const start = this.taken - DPDF_WIN;
     for (let i = 0; i < DPDF_WIN; i++)
       this.frame[i] = this.input[(start + i) % IN_RING] * this.window[i];
-    const spec = this.noisy[t % HIST];
+    const spec = this.noisy[t2 % HIST];
     this.fft.forward(this.frame, spec);
-    this.resultSeq[t % HIST] = -1;
+    this.resultSeq[t2 % HIST] = -1;
     if (this.sent - this.received < this.maxInflight) {
       this.sent++;
-      this.send(encodeFrame(t, spec));
+      this.send(encodeFrame(t2, spec));
     } else {
       this.skipped++;
     }
-    while (this.nextSynth <= t - this.slack) this.synth(this.nextSynth++);
+    while (this.nextSynth <= t2 - this.slack) this.synth(this.nextSynth++);
   }
   synth(f) {
     const i = f % HIST;
@@ -1435,6 +1435,57 @@ function createDpdfnet(zam) {
   };
 }
 
+// src/plugin-i18n/index.ts
+var pluralLanguage = (language) => language === "aii" ? "en" : language;
+function translator(catalogues, tag = globalThis.document?.documentElement.lang ?? "") {
+  const base = tag.toLowerCase().split("-")[0];
+  const language = Object.hasOwn(catalogues, base) ? base : "en";
+  const plurals = new Intl.PluralRules(pluralLanguage(language));
+  return (key, params = {}) => {
+    const message = catalogues[language][key] ?? catalogues.en[key];
+    const text = typeof message === "string" ? message : message[plurals.select(Number(params.count))] ?? message.other ?? "";
+    return text.replace(
+      /\{(\w+)\}/g,
+      (whole, name) => name in params ? String(params[name]) : whole
+    );
+  };
+}
+
+// src/dpdfnet/src/strings.ts
+var MESSAGES = {
+  en: {
+    micDescription: "AI noise removal that runs on your device, clearer than DeepFilterNet3 but heavier: devices too slow for it use FastEnhancer instead. Downloads about 25 MB the first time (in the desktop and Android apps, another 25 to 45 MB for its native runtime)."
+  },
+  aii: {
+    micDescription: "\u0712\u0728\u0718\u072A\u0710 \u0715\u0729\u0720\u0308\u0710 \u0715\u0712\u0723\u072C\u072A \u0712 AI \u0715\u0726\u0720\u071A \u0725\u0720 \u0721\u0710\u0722\u0710 \u0715\u071D\u0718\u071F. \u0728\u0726\u071D\u0710 \u071D\u072C\u071D\u072A \u0721\u0722 DeepFilterNet3 \u0710\u071D\u0722\u0710 \u071D\u0729\u0718\u072A\u0710 \u071D\u072C\u071D\u072A: \u0721\u0710\u0722\u0308\u0710 \u0721\u072C\u0718\u0722\u0308\u0710 \u0726\u0720\u071A\u071D \u0712 FastEnhancer \u0712\u0715\u0718\u071F\u072C\u0710. \u0712\u0719\u0712\u0722\u0710 \u0729\u0715\u0721\u071D\u0710 \u0710\u071A\u072C \u0729\u0718\u072A\u0712\u0710 \u0720 25 MB (\u0712\u0710\u0726\u0308\u0720\u071D\u0729\u071D\u072B\u0722\u0710 \u0715\u071F\u0718\u0721\u0726\u071D\u0718\u072C\u072A \u0718 Android\u060C \u072C\u0718\u0712 25 \u0717\u0715\u071D\u0721\u0710 45 MB)."
+  },
+  de: {
+    micDescription: "KI-Rauschunterdr\xFCckung, die auf dem Ger\xE4t l\xE4uft; klarer als DeepFilterNet3, aber aufwendiger. Zu langsame Ger\xE4te nutzen stattdessen FastEnhancer. Beim ersten Mal werden etwa 25 MB geladen (in der Desktop- und Android-App zus\xE4tzlich 25 bis 45 MB f\xFCr die native Laufzeitumgebung)."
+  },
+  es: {
+    micDescription: "Eliminaci\xF3n de ruido con IA que se ejecuta en el dispositivo; m\xE1s n\xEDtida que DeepFilterNet3, pero m\xE1s pesada: los dispositivos demasiado lentos para ella usan FastEnhancer. Se descargan unos 25 MB la primera vez (en las aplicaciones de escritorio y Android, otros 25 a 45 MB para su entorno de ejecuci\xF3n nativo)."
+  },
+  fr: {
+    micDescription: "Suppression du bruit par IA qui fonctionne sur l'appareil, plus nette que DeepFilterNet3 mais plus lourde : les appareils trop lents pour elle utilisent FastEnhancer \xE0 la place. Environ 25 Mo sont t\xE9l\xE9charg\xE9s la premi\xE8re fois (dans les applications de bureau et Android, 25 \xE0 45 Mo suppl\xE9mentaires pour son environnement d'ex\xE9cution natif)."
+  },
+  ja: {
+    micDescription: "\u7AEF\u672B\u4E0A\u3067\u52D5\u4F5C\u3059\u308BAI\u306B\u3088\u308B\u30CE\u30A4\u30BA\u9664\u53BB\u3067\u3059\u3002DeepFilterNet3\u3088\u308A\u660E\u77AD\u3067\u3059\u304C\u3001\u51E6\u7406\u304C\u91CD\u304F\u306A\u308A\u307E\u3059\u3002\u9045\u3059\u304E\u308B\u7AEF\u672B\u3067\u306FFastEnhancer\u3092\u4F7F\u3044\u307E\u3059\u3002\u521D\u56DE\u306B\u7D0425 MB\u3092\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u3057\u307E\u3059\uFF08\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u7248\u3068Android\u7248\u3067\u306F\u3001\u30CD\u30A4\u30C6\u30A3\u30D6\u5B9F\u884C\u74B0\u5883\u3068\u3057\u3066\u3055\u3089\u306B25\uFF5E45 MB\uFF09\u3002"
+  },
+  pt: {
+    micDescription: "Remo\xE7\xE3o de ru\xEDdo por IA que roda no dispositivo; mais n\xEDtida que o DeepFilterNet3, mas mais pesada: dispositivos lentos demais para ela usam o FastEnhancer. Baixa cerca de 25 MB na primeira vez (nos aplicativos de desktop e Android, mais 25 a 45 MB para o runtime nativo)."
+  },
+  ru: {
+    micDescription: "\u0428\u0443\u043C\u043E\u043F\u043E\u0434\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043D\u0430 \u043E\u0441\u043D\u043E\u0432\u0435 \u0418\u0418, \u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0449\u0435\u0435 \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435: \u043A\u0430\u0447\u0435\u0441\u0442\u0432\u0435\u043D\u043D\u0435\u0435 DeepFilterNet3, \u043D\u043E \u0442\u0440\u0435\u0431\u043E\u0432\u0430\u0442\u0435\u043B\u044C\u043D\u0435\u0435. \u041D\u0430 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u0441\u043B\u0430\u0431\u044B\u0445 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u0445 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F FastEnhancer. \u041F\u0440\u0438 \u043F\u0435\u0440\u0432\u043E\u043C \u0437\u0430\u043F\u0443\u0441\u043A\u0435 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442\u0441\u044F \u043E\u043A\u043E\u043B\u043E 25 \u041C\u0411 (\u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u044F\u0445 \u0434\u043B\u044F \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0430 \u0438 Android \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u043E\u0442 25 \u0434\u043E 45 \u041C\u0411 \u0434\u043B\u044F \u043D\u0430\u0442\u0438\u0432\u043D\u043E\u0439 \u0441\u0440\u0435\u0434\u044B \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u044F)."
+  },
+  uk: {
+    micDescription: "\u0428\u0443\u043C\u043E\u043F\u043E\u0434\u0430\u0432\u043B\u0435\u043D\u043D\u044F \u043D\u0430 \u043E\u0441\u043D\u043E\u0432\u0456 \u0428\u0406, \u0449\u043E \u043F\u0440\u0430\u0446\u044E\u0454 \u043D\u0430 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0457: \u044F\u043A\u0456\u0441\u043D\u0456\u0448\u0435 \u0437\u0430 DeepFilterNet3, \u0430\u043B\u0435 \u0432\u0438\u043C\u043E\u0433\u043B\u0438\u0432\u0456\u0448\u0435. \u041D\u0430 \u043D\u0430\u0434\u0442\u043E \u0441\u043B\u0430\u0431\u043A\u0438\u0445 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u044F\u0445 \u043D\u0430\u0442\u043E\u043C\u0456\u0441\u0442\u044C \u0432\u0438\u043A\u043E\u0440\u0438\u0441\u0442\u043E\u0432\u0443\u0454\u0442\u044C\u0441\u044F FastEnhancer. \u041F\u0456\u0434 \u0447\u0430\u0441 \u043F\u0435\u0440\u0448\u043E\u0433\u043E \u0437\u0430\u043F\u0443\u0441\u043A\u0443 \u0437\u0430\u0432\u0430\u043D\u0442\u0430\u0436\u0443\u0454\u0442\u044C\u0441\u044F \u0431\u043B\u0438\u0437\u044C\u043A\u043E 25 \u041C\u0411 (\u0443 \u0437\u0430\u0441\u0442\u043E\u0441\u0443\u043D\u043A\u0430\u0445 \u0434\u043B\u044F \u043A\u043E\u043C\u043F'\u044E\u0442\u0435\u0440\u0430 \u0442\u0430 Android \u0449\u0435 \u0432\u0456\u0434 25 \u0434\u043E 45 \u041C\u0411 \u0434\u043B\u044F \u043D\u0430\u0442\u0438\u0432\u043D\u043E\u0433\u043E \u0441\u0435\u0440\u0435\u0434\u043E\u0432\u0438\u0449\u0430 \u0432\u0438\u043A\u043E\u043D\u0430\u043D\u043D\u044F)."
+  },
+  zh: {
+    micDescription: "\u5728\u8BBE\u5907\u4E0A\u8FD0\u884C\u7684 AI \u964D\u566A\uFF0C\u6BD4 DeepFilterNet3 \u66F4\u6E05\u6670\u4F46\u66F4\u8017\u8D44\u6E90\uFF1B\u8BBE\u5907\u592A\u6162\u65F6\u6539\u7528 FastEnhancer\u3002\u9996\u6B21\u4F7F\u7528\u65F6\u4E0B\u8F7D\u7EA6 25 MB\uFF08\u5728\u684C\u9762\u7248\u548C\u5B89\u5353\u7248\u4E2D\uFF0C\u53E6\u9700 25 \u5230 45 MB \u7684\u539F\u751F\u8FD0\u884C\u65F6\uFF09\u3002"
+  }
+};
+var t = translator(MESSAGES);
+
 // src/dpdfnet/src/main.ts
 var dispose = null;
 var plugin = {
@@ -1444,7 +1495,7 @@ var plugin = {
     zam.audio.registerMicFilter({
       id: "dpdfnet",
       label: "DPDFNet",
-      description: "AI noise removal that runs on your device, clearer than DeepFilterNet3 but heavier: devices too slow for it use FastEnhancer instead. Downloads about 25 MB the first time (in the desktop and Android apps, another 25 to 45 MB for its native runtime).",
+      description: t("micDescription"),
       available: d.available,
       prepare: d.prepare,
       prefetch: d.prefetch,

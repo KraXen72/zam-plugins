@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 import { psAuto, psReach } from "./psola.js";
 import { uxText } from "./ustx.js";
 // Spoken messages as OpenUtau projects. Every recording the engine would play
@@ -89,11 +90,11 @@ async function exSave(api, blob, name) {
     const data = await new Promise((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(r.result.slice(r.result.indexOf(",") + 1));
-      r.onerror = () => rej(new Error("The file could not be saved."));
+      r.onerror = () => rej(new Error(tetoText("saveFailed")));
       r.readAsDataURL(blob);
     });
     await saver.save({ data, filename: name, mimeType: blob.type });
-    api.ui.notify({ title: "Teto TTS", body: `Saved to Downloads: ${name}` });
+    api.ui.notify({ title: "Teto TTS", body: tetoText("savedTo", { name }) });
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -111,18 +112,18 @@ export async function exMessage(api, { text, language, choice, tempo }) {
     if (natural) prStart(api);
     const bank = await IE(api, choice);
     const plan = pbPlan(bank, language, text, tempo, natural);
-    if (!plan || !(plan.sentences ?? plan.notes).length) throw new Error("this voicebank cannot speak it");
+    if (!plan || !(plan.sentences ?? plan.notes).length) throw new Error(tetoText("noVoiceSpeak"));
     const b = pbBank(bank), jobs = [];
     try {
       const shift = await pbShift(bank, b, plan.language);
       for await (const job of pbJobs(api, plan, b, shift, plan.sentences && prAsk(api, plan.sentences[0], 8000))) jobs.push(job);
     } finally { if (plan.sentences) prRest(); }
-    if (!jobs.length) throw new Error("nothing in it can be spoken");
+    if (!jobs.length) throw new Error(tetoText("nothingSpoken"));
     const name = uxText(text).replace(/\s+/g, " ").trim().slice(0, 60);
     const file = name.replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 40).trim() || "teto";
     await exSave(api, new Blob([exProject(jobs, { name, singer: "\u91cd\u97f3\u30c6\u30c8\u97f3\u58f0\u30e9\u30a4\u30d6\u30e9\u30ea\u30fc" })], { type: "application/octet-stream" }), `${file}.ustx`);
   } catch (e) {
     console.warn("[teto-tts]", e);
-    api.ui.notify({ title: "Teto TTS", body: `Could not make the project: ${e.message ?? e}` });
+    api.ui.notify({ title: "Teto TTS", body: tetoText("couldNotMake", { reason: e.message ?? e }) });
   }
 }
