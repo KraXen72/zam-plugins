@@ -56,7 +56,7 @@ const SPREAD = { side: 0.15, down: 0.07, up: 0.1 };
 
 /**
  * What flies in the jet, in the order it is drawn; together at most 300. Few and large would look like
- * leaves, many cost the phone pixels: the squares of all together cover no more of the screen than before 1.25.
+ * leaves, many cost the phone pixels: on average a frame of them covers no more of the screen than the fire of 1.24 did.
  *
  *   count   how many
  *   form    how the shader draws it
@@ -76,7 +76,7 @@ const KINDS = [
 const DRAG = KINDS[1].drag;
 export const COUNT = KINDS.reduce((sum, { count }) => sum + count, 0);
 /** The first flames burst out together, wider than the rest, and slower ones among them. */
-const BURST = { flames: 18, time: 0.05, spread: 1.7, slowest: 0.6 };
+const BURST = { flames: 18, time: 0.05, spread: 1.35, slowest: 0.6 };
 
 /** How fast the jet leaves the jaws, in metres a second, to be `distance` metres on after `time` seconds; the least and the most it does. */
 const SPEEDS = [6.2, 9];
@@ -417,7 +417,7 @@ void main() {
 	vOn = position.xy;
 	// in metres, so that long tongues are not torn more coarsely than short ones
 	vPlace = vec2( position.x * ( 0.5 * far + wide ), position.y * wide );
-	vPlace = vPlace * vec2( 0.9, 1.5 ) + vec2( state.w * 7.0 - 1.2 * state.x, state.w * 13.0 );
+	vPlace = vPlace * vec2( 1.0, 1.8 ) + vec2( state.w * 7.0 - 1.2 * state.x, state.w * 13.0 );
 	vState = state.xy;
 	vForm = head.w;
 	vHigh = cameraPosition.y + dot( viewMatrix[ 1 ].xyz, seen.xyz );
@@ -448,7 +448,7 @@ void main() {
 		// the ground would cut it off along a straight line
 		float ground = smoothstep( 0.0, 0.16, vHigh );
 		if ( vForm == ${FLAME}.0 ) {
-			float solid = smoothstep( 0.0, 0.3 + 0.45 * age, body * 0.9 + 0.02 - 0.5 * age * age - 1.5 * smoothstep( 0.6, 1.0, age ) + tears * ( 2.8 + 3.0 * age ) ) * smoothstep( 0.0, 0.3, body );
+			float solid = smoothstep( 0.0, 0.3 + 0.45 * age, body * 0.9 + 0.02 - 0.5 * age * age - 1.5 * smoothstep( 0.6, 1.0, age ) + tears * ( 3.4 + 2.6 * age ) ) * smoothstep( 0.0, 0.3, body );
 			float hot = heat * ( 1.15 - 1.7 * age ) * ( 0.5 + 0.5 * body + 2.6 * tears ) + 0.35 * age * tears;
 			vec3 burn = mix( vec3( 0.2, 0.018, 0.004 ), vec3( 1.3, 0.36, 0.03 ), smoothstep( - 0.05, 0.34, hot ) );
 			burn = mix( burn, vec3( 1.7, 0.82, 0.15 ), smoothstep( 0.32, 0.78, hot ) );

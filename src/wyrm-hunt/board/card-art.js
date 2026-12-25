@@ -93,7 +93,7 @@ export const cardArtMethods = {
             for (let frame = 0; frame < 40; frame++) jet.tick(1 / 60);
             // the flames light the ground under them and the dragon behind them
             glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
-            glow.intensity = 20;
+            glow.intensity = 26;
             return jet.mesh;
         };
         const breathing = () => {
