@@ -745,8 +745,8 @@ export const dwarfMethods = {
         const from = 0.25;
         const shot = this.dwarfClipLength(i, "2H_Ranged_Shoot") - from;
         const reloads = { at: shot, run: () => this.playDwarf(i, "Reload") };
-        this.dwarfActs(i, "shoot", "2H_Ranged_Shoot", { length: shot + this.dwarfClipLength(i, "Reload"), events: [reloads] }, { at: from, fade: 0.06 });
-        this.dwarfReels(i, DWARF_BLOWS.loosed);
+        const act = { length: shot + this.dwarfClipLength(i, "Reload"), events: [reloads] };
+        if (this.dwarfActs(i, "shoot", "2H_Ranged_Shoot", act, { at: from, fade: 0.06 })) this.dwarfReels(i, DWARF_BLOWS.loosed);
     },
 
     animateDwarves(dt, idleDue) {
