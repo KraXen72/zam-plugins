@@ -8,7 +8,7 @@
 // that a card picture may lower them.
 
 import * as THREE from "three";
-import { FIRE, LIGHTNING, SUNBEAM, VALLEY } from "./palette.js";
+import { FIRE, LIGHTNING, MORNING_SKY, SUNBEAM, SUNRISE, VALLEY } from "./palette.js";
 import { LAND, SHORT_NUMBERS, TIDE, WIND, worldUniforms } from "./weather-parts.js";
 import { STORM } from "./weather-storm.js";
 
@@ -324,7 +324,7 @@ float glance = 0.0;
 		glance = pow( 1.0 - clamp( toEye.y + 0.05 * ripple, 0.0, 1.0 ), 3.0 );
 		// the sky lies on it in broken streaks, and gleams in the wet mud
 		streak = smoothstep( 0.4, 0.62, wide.r + 0.16 * ripple + 0.12 * ( fine.r - 0.5 ) );
-		totalEmissiveRadiance += fogColor * open * ( water * ( 0.03 + 0.13 * streak + 0.6 * glance ) + ( 1.0 - water ) * damp * 0.12 * smoothstep( 0.5, 0.75, fine.r ) );
+		totalEmissiveRadiance += mix( fogColor, CLEAR_SKY, dawn * water ) * open * ( water * ( 0.03 + 0.13 * streak + 0.6 * glance ) + ( 1.0 - water ) * damp * 0.12 * smoothstep( 0.5, 0.75, fine.r ) );
 	}
 #endif
 `;
@@ -401,7 +401,7 @@ float old = loose * vBurnt;
 if ( old > 0.0 ) ember = scorch( paint, high, sunlit, old, fine );
 diffuseColor.rgb = paint * min( open, 1.0 );
 // pale rock in full sun would be the brightest thing on the screen
-sunlit *= mix( 0.4, 1.0, loose );
+sunlit *= mix( mix( 0.4, 0.55, dawn ), 1.0, loose );
 `;
 
 const SHINE_ROCK = /* glsl */ `
@@ -449,12 +449,17 @@ float sunlit = vWorld.w > 0.0 ? vWorld.w * gapAt( vAt.xz ) : 0.0;
 
 /** After the paint: when the clouds break, the colours return a little. */
 const REVIVE = /* glsl */ `
-diffuseColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 1.0 + 0.35 * clearing ) );
+diffuseColor.rgb = max( vec3( 0.0 ), mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 1.0 + 0.35 * clearing + 0.2 * dawn ) );
 `;
 
 /** The light of the fires and of the sun through the gaps in the clouds: `lit` holds how strong the two are. It falls from above. */
 const LIGHT_UP = /* glsl */ `
-totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 0.7 * max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ) ) * ( lit.x * FIRELIGHT + lit.y * SUNLIGHT );
+totalEmissiveRadiance += diffuseColor.rgb * ( 0.3 + 0.7 * max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ) ) * ( lit.x * FIRELIGHT + lit.y * mix( SUNLIGHT, MORNING, dawn ) );
+`;
+
+/** After the lamps: on the morning after the dwarves' victory the sun itself falls low over the edges of the valley, with long shadows. */
+const SUN_UP = /* glsl */ `
+reflectedLight.directDiffuse *= 1.0 + 4.6 * dawn * lit.y;
 `;
 
 /** The storm darkens whatever lies outside the board, and its lightning falls on it from behind the cliffs and from the clouds. */
@@ -486,7 +491,7 @@ const GLOW = /* glsl */ `
 
 const constant = (name, colour, strength) => `const vec3 ${name} = vec3( ${new THREE.Color(colour).multiplyScalar(strength).toArray().map((v) => v.toFixed(4)).join(", ")} );\n`;
 /** What the painting of everything in the valley needs for these. */
-const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
+const WORLD = WIND + LAND + TIDE + STORM + constant("FIRELIGHT", FIRE, 1.25) + constant("SUNLIGHT", SUNBEAM, 1.6) + constant("MORNING", SUNRISE, 0.95) + constant("CLEAR_SKY", MORNING_SKY, 1.6) + constant("FLASHLIGHT", LIGHTNING, 3);
 
 /** Has the wind move what the model's alpha says: a gust bends it downwind, and it trembles there. */
 const SWAY = /* glsl */ `
@@ -516,6 +521,7 @@ function paintedMaterial(textures, weather, { paint, shine = "", fog = "#include
             .replace("#include <color_fragment>", LOOK_UP + paint + REVIVE)
             .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = roughen( - vViewPosition, normal, high );")
             .replace("#include <emissivemap_fragment>", shine + "vec2 lit = vec2( blaze.x, sunlit );" + LIGHT_UP)
+            .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>" + SUN_UP)
             .replace("#include <fog_fragment>", STORM_LIGHT + fog + GLOW);
     };
     material.customProgramCacheKey = () => paint;
@@ -554,6 +560,7 @@ function grassMaterial(weather) {
                 // laid down, it turns its pale sides up
                 .replace("#include <color_fragment>", "diffuseColor.rgb = vColor.rgb * mix( grassDark * 0.8, grassLight * 1.1, vUp ) * ( 1.0 + 0.45 * vGust * vUp ) * ( 1.0 - 0.85 * vWorld.y );" + REVIVE)
                 .replace("#include <emissivemap_fragment>", "vec2 lit = vWorld.xw;" + LIGHT_UP)
+                .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>" + SUN_UP)
                 .replace("#include <fog_fragment>", STORM_LIGHT + FOG_GRASS + GLOW);
     };
     material.customProgramCacheKey = () => "grass";

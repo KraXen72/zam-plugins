@@ -1,5 +1,6 @@
 // The built widget's game standing still: the usual scene on each device and in each theme, stopped at
-// the same moment every time. env TIDE=<-1 to 1> has the world show that the dwarves or the dragon are ahead by that much.
+// the same moment every time. env TIDE=<-1 to 1> has the world show that the dwarves or the dragon are ahead by that much,
+// and PROGRESS=<0 to 1> how far the game has come then (0.5 without it): TIDE=-1 PROGRESS=1 is the morning after the dwarves' victory.
 import { build } from "esbuild";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,7 @@ async function openStill(browser, url, device, theme) {
     await page.addScriptTag({ content: script.outputFiles[0].text });
     // the pointer rests off the cards
     await page.mouse.move(5, 5);
-    if (process.env.TIDE) await page.evaluate((tide) => window.look.world(window.wyrmBoard, tide, 0.5), Number(process.env.TIDE));
+    if (process.env.TIDE) await page.evaluate(([tide, progress]) => window.look.world(window.wyrmBoard, tide, progress), [Number(process.env.TIDE), Number(process.env.PROGRESS ?? 0.5)]);
     else await page.evaluate(() => window.look.settle(window.wyrmBoard));
     return page;
 }

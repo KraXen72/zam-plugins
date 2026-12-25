@@ -574,6 +574,17 @@ input {
     display: block;
     touch-action: none;
 }
+/* the flat board's valley in the light of the morning, once the dwarves have won */
+#stage canvas.morning {
+    opacity: 0;
+    transition: opacity 4s ease-in-out;
+}
+#stage canvas.morning.shows {
+    opacity: 1;
+}
+#stage canvas.morning.at-once {
+    transition: none;
+}
 /* the board under keyboard control: a frame just inside the screen's edge */
 #stage:focus {
     outline: none;

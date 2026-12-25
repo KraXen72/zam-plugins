@@ -5,7 +5,7 @@
 // It answers the same calls as the 3D board (board3d.js), so the rest of the game does not
 // know which of the two it has.
 //
-// The parts live in flat/: camera.js (the camera and the pictures' layout), pictures.js, and the
+// The parts live in flat/: camera.js (the camera and the pictures' layout), pictures.js, morning.js (the light once the dwarves have won), and the
 // board's methods by topic in figures.js, play.js and draw.js. When the figures play what is up to the
 // scene director (ui/scenes.js), as on the 3D board.
 
@@ -17,8 +17,10 @@ import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
+import { paintMorning } from "./flat/morning.js";
 import { PICTURES } from "./flat/pictures.js";
 import { playMethods } from "./flat/play.js";
+import { isDawn } from "./board/tide.js";
 import { createScenes, DRAGON } from "./ui/scenes.js";
 
 const DRAGON_TAG_HEIGHT = 1.9;
@@ -27,7 +29,7 @@ const DRAGON_TAG_SHIFT = 0.75;
 const NET_HEIGHT = 0.3;
 const DWARF_TAG_HEIGHT = 1.5;
 
-/** The pixels of the two canvases together cost the processor time, so very fine screens get at most this many each. */
+/** The pixels of its canvases together cost the processor time, so very fine screens get at most this many each. */
 const MOST_PIXELS = 3_500_000;
 /** ms between frames while nothing moves but breathing figures and pulsing hexes. */
 const IDLE_FRAME = 50;
@@ -77,8 +79,11 @@ class FlatBoard {
         // whether the net lies on the dragon
         this.netted = false;
 
-        // the valley never changes, so it has a canvas of its own under the figures'
+        // the valley changes only once the dwarves have won, so it has a canvas of its own under the figures', and one for the morning after
         this.valley = this.addCanvas();
+        this.morning = this.addCanvas();
+        this.morning.className = "board3d morning";
+        this.isMorning = false;
         this.canvas = this.addCanvas();
         this.labels = document.createElement("div");
         this.labels.className = "board3d-labels";
@@ -147,19 +152,39 @@ class FlatBoard {
         Object.assign(this, { unit, originX: w / 2, originY: y });
 
         this.ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(MOST_PIXELS / (w * h)));
-        for (const canvas of [this.valley, this.canvas]) {
-            canvas.width = Math.round(w * this.ratio);
-            canvas.height = Math.round(h * this.ratio);
-            canvas.style.width = w + "px";
-            canvas.style.height = h + "px";
-        }
-        this.drawValley();
+        for (const canvas of [this.valley, this.canvas]) this.fit(canvas);
+        this.drawValley(this.valley);
+        if (this.isMorning) this.drawMorning();
         this.changed = true;
     }
 
-    drawValley() {
+    /** Makes a canvas as large as the stage. */
+    fit(canvas) {
+        const { width, height, ratio } = this;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+    }
+
+    /** Has the morning come up over the valley once the dwarves have won, or go: slowly unless `atOnce`. */
+    showMorning(isMorning, atOnce) {
+        if (isMorning === this.isMorning) return;
+        this.isMorning = isMorning;
+        if (isMorning) this.drawMorning();
+        // its pixels are not needed in the next game
+        else if (atOnce) this.morning.width = this.morning.height = 0;
+        this.morning.className = "board3d morning" + (isMorning ? " shows" : "") + (atOnce ? " at-once" : "");
+    }
+
+    drawMorning() {
+        this.fit(this.morning);
+        this.drawValley(this.morning, true);
+    }
+
+    drawValley(canvas, isMorning = false) {
         const { width, height, ratio, unit } = this;
-        const c = this.valley.getContext("2d", { alpha: false });
+        const c = canvas.getContext("2d", { alpha: false });
         c.setTransform(ratio, 0, 0, ratio, 0, 0);
         c.imageSmoothingQuality = "high";
         // past the picture's edge, the haze in its corner goes on
@@ -167,6 +192,11 @@ class FlatBoard {
         const halfWidth = VALLEY.halfWidth * unit;
         const halfHeight = VALLEY.halfHeight * unit;
         c.drawImage(this.images.valley, this.originX - halfWidth, this.originY - halfHeight, 2 * halfWidth, 2 * halfHeight);
+
+        if (isMorning) {
+            c.setTransform(ratio * unit, 0, 0, ratio * unit, ratio * this.originX, ratio * this.originY);
+            paintMorning(c);
+        }
 
         // darker towards the screen's corners, like the 3D board
         c.setTransform(ratio * width, 0, 0, ratio * height, 0, 0);
@@ -257,6 +287,7 @@ class FlatBoard {
     /** What shows at once, whatever still plays: the tags, and what draw() reads from the view. */
     mark(view) {
         const threats = view.threats || [];
+        this.showMorning(isDawn(view), view.snap || !this.view?.dragon);
         this.view = view;
         this.changed = true;
         const { dragon } = view;
