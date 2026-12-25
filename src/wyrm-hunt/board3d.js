@@ -243,26 +243,29 @@ class Board {
      * the frame it first appears in while the GPU compiles its shader.
      */
     precompile() {
-        // the scene renders into the composer's buffer, which picks the shader variants
-        const target = this.renderer.getRenderTarget();
-        this.renderer.setRenderTarget(this.composer.inputBuffer);
-        const compiled = this.renderer.compileAsync(this.scene, this.camera);
-        for (const crew of [this.crew, this.ghosts]) {
-            // the look of a Warden with his coat in shreds
+        const compile = (what) => {
+            // the scene renders into the composer's buffer, which picks the shader variants
+            const target = this.renderer.getRenderTarget();
+            this.renderer.setRenderTarget(this.composer.inputBuffer);
+            const compiled = this.renderer.compileAsync(what, this.camera, this.scene);
+            this.renderer.setRenderTarget(target);
+            // A shader's first use asks the GPU for its inputs and waits for the answer, behind
+            // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
+            return compiled.then(() => {
+                for (const program of this.renderer.info.programs) {
+                    program.getUniforms();
+                    program.getAttributes();
+                }
+            });
+        };
+        compile(this.scene).then(() => {
+            markStart("shaders compiled");
+            // late in a game the Warden may need another one, with holes in it
+            const { crew } = this;
             const { material } = crew;
             crew.material = crew.materials.tattered;
-            this.renderer.compile(crew, this.camera, this.scene);
+            compile(crew);
             crew.material = material;
-        }
-        this.renderer.setRenderTarget(target);
-        // A shader's first use asks the GPU for its inputs and waits for the answer, behind
-        // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
-        compiled.then(() => {
-            for (const program of this.renderer.info.programs) {
-                program.getUniforms();
-                program.getAttributes();
-            }
-            markStart("shaders compiled");
         });
     }
 

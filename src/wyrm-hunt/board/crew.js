@@ -126,10 +126,11 @@ function coloursOf({ geometry, material }, count) {
  */
 export class Crew extends THREE.SkinnedMesh {
     constructor(shape, seat, isSeeThrough = false) {
-        const materials = crewMaterials(shape.parts.length, shape.worn);
-        super(shape.geometry, materials.whole);
-        this.materials = materials;
-        materials.whole.transparent = materials.tattered.transparent = isSeeThrough;
+        const { whole, tattered } = crewMaterials(shape.parts.length, shape.worn);
+        super(shape.geometry, isSeeThrough ? tattered : whole);
+        // see-through dwarves are few and seldom there: one shader does for all of them
+        this.materials = { whole: this.material, tattered };
+        this.material.transparent = isSeeThrough;
         this.bind(new CrewSkeleton(shape, seat, this), new THREE.Matrix4());
         // its bones place it in the world
         this.matrixAutoUpdate = false;

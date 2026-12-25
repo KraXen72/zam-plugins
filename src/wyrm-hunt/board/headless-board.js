@@ -76,7 +76,6 @@ class Renderer {
     // the test calls the board's loop itself (see step)
     setAnimationLoop() {}
     async compileAsync() {}
-    compile() {}
 }
 
 /** Draws nothing, but puts every bone where it is in the world, as three.js does with each picture: the board reads that in the next frame. */
