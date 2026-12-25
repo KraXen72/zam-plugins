@@ -25,9 +25,9 @@ const root = join(here, "..", "..", "..");
 const out = join(root, "_artifacts", "anim");
 mkdirSync(out, { recursive: true });
 
-/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached. */
-export function cachedModels(folder = join(here, "..")) {
-    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", modelCacheName(folder));
+/** The model module that the build of the game in `folder` (a src/wyrm-hunt) has cached, under the `name` that build gives it. */
+export function cachedModels(folder = join(here, ".."), name = modelCacheName(folder)) {
+    const path = join(root, "node_modules", ".cache", "zam-plugin-build", "wyrm-hunt", name);
     if (!existsSync(path)) throw new Error(`no cached models: run node ${join(folder, "build.mjs")} once`);
     return readFileSync(path, "utf8");
 }
