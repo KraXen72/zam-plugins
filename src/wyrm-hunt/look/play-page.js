@@ -391,10 +391,17 @@ function picked() {
 let promise = null;
 /** What the browser has told the page since the last tap began, to tell a tap that the game ignores from one that never came. */
 let events = [];
-for (const type of ["pointerdown", "pointerup", "pointercancel", "click"]) window.addEventListener(type, (e) => events.push(`${type} on ${nameOf(e.target)}`), { capture: true });
+let pressed = null;
+for (const type of ["pointerdown", "pointerup", "pointercancel", "click"]) {
+    const note = (e) => {
+        events.push(`${type} on ${nameOf(e.target)}`);
+        if (type === "pointerdown") pressed = e.target;
+    };
+    window.addEventListener(type, note, { capture: true });
+}
 /** Before a tap at `point`: notes what the game says it will do there (see whyNot in ui/turn.js), when that is a card or a hex. */
 function beforeTap([x, y]) {
-    promise = null;
+    promise = pressed = null;
     events = [];
     if (!w.curGame() || $("[aria-modal=true]")) return;
     const el = document.elementFromPoint(x, y);
@@ -406,13 +413,16 @@ function beforeTap([x, y]) {
         event = hex && onBoard(...hex) ? { type: "tap", q: hex[0], r: hex[1] } : null;
         if (!event) promise = { name: "a tap beside the board", no: { text: "" }, before: picked() };
     }
-    if (event) promise = { name: event.type === "card" ? "a card" : `hex ${event.q},${event.r}`, no: w.whyNot(event), before: picked() };
+    if (promise) promise.el = el;
+    if (event) promise = { el, name: event.type === "card" ? "a card" : `hex ${event.q},${event.r}`, no: w.whyNot(event), before: picked() };
 }
 /** After that tap: whether it did so, and whether one that does nothing was answered. */
 function afterTap() {
     if (!promise) return;
-    const { name, no, before } = promise;
+    const { el, name, no, before } = promise;
     promise = null;
+    // the browser gives a tap at an edge to what it thinks the finger meant
+    if (pressed !== el) return;
     const has = picked() !== before;
     if (!no && !has) say("a tap that is allowed does nothing", `${name} (${events.join(", ")})`);
     if (no && has) say("a tap that is refused does something", `${name}: ${no.text}`);
