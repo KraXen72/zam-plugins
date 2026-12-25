@@ -1,22 +1,20 @@
 // The burning valley after the dragon's victory on the flat board: what the 3D board shows then (see
 // board/weather-fires.js), painted once over the picture of the valley. The same trees and thorns stand in flames, their
 // light lies red on the ground and the rocks around the board, and embers fly; the board itself keeps its light.
-import { LEEWARD, THORNS, TREES, chance, noise, offBoard } from "../models/valley-land.mjs";
+import { LEEWARD, THORNS, TREES, chance, groundHeight, noise, offBoard } from "../models/valley-land.mjs";
 import { project, unproject } from "./camera.js";
+import { fading, lightAround } from "./morning.js";
 
-/** Everything up to so far from the middle hex keeps its light, and past the second radius the fire has all its strength. */
-const BOARD = [4.5, 6.4];
-/** Every flame, from the farthest to the nearest: x, how high its foot is, z, and how tall it is. A thorn bush has one, a tree three up its trunk; the fallen ones lie too wet. */
+/** Every flame, from the farthest to the nearest: x, how high above the ground its foot is, z, and how tall it is. A thorn bush has one, a tree three up its trunk; the fallen ones lie too wet. */
 const FLAMES = [
     ...THORNS.map(([x, z, size]) => [x, 0, z, 1.5 * size]),
     ...TREES.filter(([shape]) => shape !== "fallen").flatMap(([, [x, z]]) => [0, 0.7, 1.4].map((y) => [x > 0 ? x + 0.2 * y : x, y, z, 1.7 - 0.4 * y])),
 ].sort((a, b) => a[2] - b[2]);
-/** The pictures of flames that all of them are drawn from: how many, and their pixels. */
-const SHAPES = 7;
+/** The pictures of flames that all of them are drawn from, by their chance: these are full flames that stand on their foot, others fall into scraps. */
+const SHAPES = [7, 8, 9, 10, 1, 12, 13];
+/** The pixels of such a picture. */
 const WIDE = 64;
 const TALL = 128;
-/** The first of them by its chance: from here on seven in a row are full flames, others fall into scraps. */
-const FIRST = 7;
 const EMBERS = 360;
 
 const smooth = (from, to, value) => {
@@ -24,32 +22,40 @@ const smooth = (from, to, value) => {
     return t * t * (3 - 2 * t);
 };
 
+/** Where the point `y` above the ground at (x, z) shows. */
+const placeOver = (x, y, z) => project(x, groundHeight(x, z) + y, z);
+
 /** Paints it on `c`, which counts in units from the middle hex, x to the right and y down. */
 export function paintBlaze(c) {
     const flatness = project(0, 0, 1).y;
+    const feet = FLAMES.filter(([, y]) => !y);
     c.save();
     // the cold colours go, then the fires light what is around them
-    ring(c, flatness, "color", "100, 48, 30", 0.9);
-    ring(c, flatness, "multiply", "190, 160, 150", 1);
+    c.globalCompositeOperation = "color";
+    lightAround(c, "rgba(100, 48, 30, 0.9)", "rgba(100, 48, 30, 0)");
+    c.globalCompositeOperation = "multiply";
+    lightAround(c, "rgb(190, 160, 150)", "rgba(190, 160, 150, 0)");
     c.globalCompositeOperation = "color-dodge";
-    for (const [x, y, z] of FLAMES) if (!y) spot(c, project(x, 0, z), 2, flatness, "190, 104, 48", 0.28);
+    for (const [x, y, z] of feet) spot(c, placeOver(x, y, z), 2, flatness, "190, 104, 48", 0.28);
 
     c.globalCompositeOperation = "source-over";
-    const shapes = Array.from({ length: SHAPES }, (_, n) => flame(FIRST + n));
+    const shapes = SHAPES.map(flame);
     for (const [i, [x, y, z, tall]] of FLAMES.entries()) {
-        const at = project(x, y, z);
+        const at = placeOver(x, y, z);
         const high = tall * at.scale * (0.95 + 0.4 * chance(i, 1));
         const wide = high * (0.66 + 0.24 * chance(i, 2));
         c.save();
         c.translate(at.x, at.y);
         // it leans with the wind
         c.transform(1, 0, -0.22, 1, 0, 0);
-        c.drawImage(shapes[i % SHAPES], -wide / 2, -0.82 * high, wide, high);
+        // the other way round, the same picture looks like another one
+        if (chance(i, 8) < 0.5) c.scale(-1, 1);
+        c.drawImage(shapes[i % shapes.length], -wide / 2, -0.82 * high, wide, high);
         c.restore();
     }
 
     c.globalCompositeOperation = "lighter";
-    for (const [i, [x, y, z]] of FLAMES.entries()) if (!y) spot(c, project(x, 0.4, z), 1.3, 1, "255, 90, 20", 0.12 + 0.1 * chance(i, 3));
+    for (const [i, [x, , z]] of feet.entries()) spot(c, placeOver(x, 0.4, z), 1.3, 1, "255, 90, 20", 0.12 + 0.1 * chance(i, 3));
     for (let i = 0; i < EMBERS; i++) {
         const [x, , z] = FLAMES[i % FLAMES.length];
         const away = 2.4 * chance(i, 4);
@@ -91,29 +97,12 @@ function flame(n) {
     return canvas;
 }
 
-/** Light of the colour `rgb` on everything around the board. */
-function ring(c, flatness, how, rgb, strength) {
-    const far = 40;
-    c.save();
-    c.globalCompositeOperation = how;
-    c.scale(1, flatness);
-    const light = c.createRadialGradient(0, 0, BOARD[0], 0, 0, BOARD[1]);
-    light.addColorStop(0, `rgba(${rgb}, 0)`);
-    light.addColorStop(1, `rgba(${rgb}, ${strength})`);
-    c.fillStyle = light;
-    c.fillRect(-far, -far, 2 * far, 2 * far);
-    c.restore();
-}
-
 /** A round spot of the colour `rgb` that fades towards its edge, on what lies as flat as `flatness` says. */
 function spot(c, { x, y, scale }, reach, flatness, rgb, strength) {
     c.save();
     c.translate(x, y);
     c.scale(scale, scale * flatness);
-    const light = c.createRadialGradient(0, 0, 0, 0, 0, reach);
-    light.addColorStop(0, `rgba(${rgb}, ${strength})`);
-    light.addColorStop(1, `rgba(${rgb}, 0)`);
-    c.fillStyle = light;
+    c.fillStyle = fading(c, reach, `rgba(${rgb}, ${strength})`, `rgba(${rgb}, 0)`);
     c.fillRect(-reach, -reach, 2 * reach, 2 * reach);
     c.restore();
 }

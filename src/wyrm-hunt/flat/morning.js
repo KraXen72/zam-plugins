@@ -15,7 +15,7 @@ const SHAFTS = [[-6.6, -0.6, 1.5], [-5.2, -4.4, 1.3], [-1.6, -5.4, 1.2], [2.6, -
 const LENGTH = 7;
 const LEAN = 0.32;
 const RAYS = 4;
-/** Everything up to so far from the middle hex keeps its light, and past the second radius the sun has all its strength. */
+/** Everything up to so far from the middle hex keeps its light, and past the second radius the sun, or the fire of blaze.js, has all its strength. */
 const BOARD = [4.5, 6.4];
 
 const [red, green, blue] = [1, 3, 5].map((i) => parseInt(SUNRISE.slice(i, i + 2), 16));
@@ -29,7 +29,7 @@ export function paintMorning(c) {
     // ground
     const flatness = project(0, 0, 1).y;
     c.globalCompositeOperation = "color-dodge";
-    ring(c, flatness, 0.55);
+    lightAround(c, warmth(0.55), warmth(0));
     for (const [x, z, reach] of PATCHES) {
         const at = project(x, 0, z);
         c.save();
@@ -64,21 +64,21 @@ export function paintMorning(c) {
     c.restore();
 }
 
-/** Warm light on everything around the board. */
-function ring(c, flatness, strength) {
+/** Light of a `colour` on everything around the board; `nothing` is the same one without strength. */
+export function lightAround(c, colour, nothing) {
     const far = 40;
     c.save();
-    c.scale(1, flatness);
+    c.scale(1, project(0, 0, 1).y);
     const light = c.createRadialGradient(0, 0, BOARD[0], 0, 0, BOARD[1]);
-    light.addColorStop(0, warmth(0));
-    light.addColorStop(1, warmth(strength));
+    light.addColorStop(0, nothing);
+    light.addColorStop(1, colour);
     c.fillStyle = light;
     c.fillRect(-far, -far, 2 * far, 2 * far);
     c.restore();
 }
 
 /** A round spot that fades from `colour` to `nothing`, the same one without strength. */
-function fading(c, reach, colour, nothing) {
+export function fading(c, reach, colour, nothing) {
     const light = c.createRadialGradient(0, 0, 0, 0, 0, reach);
     light.addColorStop(0, colour);
     light.addColorStop(1, nothing);
