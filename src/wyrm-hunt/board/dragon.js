@@ -226,8 +226,11 @@ export const dragonMethods = {
         const { blender, mixer, twins } = this.dragon;
         if (!blender.weightOf(action)) return action;
         if (!twins.has(action)) {
-            const { name, duration, tracks } = action.getClip();
-            const twin = mixer.clipAction(new THREE.AnimationClip(name, duration, tracks)).setLoop(action.loop, action.repetitions);
+            const { name, duration, tracks, uuid } = action.getClip();
+            const clip = new THREE.AnimationClip(name, duration, tracks);
+            // the mixer tells clips apart by this; three.js makes it up from Math.random, which the films repeat
+            clip.uuid = uuid + " again";
+            const twin = mixer.clipAction(clip).setLoop(action.loop, action.repetitions);
             twin.clampWhenFinished = action.clampWhenFinished;
             twins.set(action, twin).set(twin, action);
         }
