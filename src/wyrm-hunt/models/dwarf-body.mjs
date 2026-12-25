@@ -15,7 +15,7 @@ import { MeshoptEncoder } from "meshoptimizer";
 import * as THREE from "three";
 import { CROWN } from "../board/dwarf-model.js";
 import { Sculpture, blendWeights, rgb, seededRandom, spread, surfaceFrom, tidyWeights, wrap } from "./dwarf-body-tools.mjs";
-import { add, blend, clamp, cone, dot, ellipsoid, length, lerp, loft, mix, normalize, scale, smoothstep, sub } from "./field.mjs";
+import { add, blend, clamp, cone, dot, ellipsoid, length, lerp, loft, MESHOPT_LEVEL, mix, normalize, scale, smoothstep, sub } from "./field.mjs";
 
 export * from "./dwarf-body-tools.mjs";
 export * from "./field.mjs";
@@ -483,7 +483,7 @@ export class DwarfBody extends Sculpture {
             const mesh = doc.createMesh(name).addPrimitive(primitive(doc, buffer, weapon.attributes(), material));
             nodes[bone].addChild(doc.createNode(name).setTranslation(at).setRotation(new THREE.Quaternion(...turn).normalize().toArray()).setMesh(mesh));
         }
-        await doc.transform(prune({ keepAttributes: true, keepLeaves: true }), dedup(), weld(), quantize({ quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: "medium" }));
+        await doc.transform(prune({ keepAttributes: true, keepLeaves: true }), dedup(), weld(), quantize({ quantizeColor: 8 }), meshopt({ encoder: MeshoptEncoder, level: MESHOPT_LEVEL }));
         return new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ "meshopt.encoder": MeshoptEncoder }).writeBinary(doc);
     }
 }
