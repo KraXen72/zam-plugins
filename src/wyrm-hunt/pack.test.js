@@ -6,8 +6,8 @@ import { chromium } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { checksum, decodeText, encodeText, gzipSmallest, packScript } from "./pack.mjs";
 
-// these tests work through megabytes, which takes a busy computer more than the usual 5 s
-vi.setConfig({ testTimeout: 60_000 });
+// these tests work through megabytes and start a browser, which takes a busy computer more than the usual 5 and 10 s
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 /** The 7-bit values encodeText must never write as plain characters: NUL, CR and `<`. */
 const RESERVED_VALUES = [0x00, 0x0d, 0x3c];
