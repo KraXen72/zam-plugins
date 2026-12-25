@@ -23,7 +23,7 @@
     .board-answer > span {
         animation:
             answer-fade 0.25s both,
-            answer-out 0.3s 2.3s forwards;
+            answer-out 0.3s 1.7s forwards;
     }
     .orb.pulse::after,
     .orb.next,

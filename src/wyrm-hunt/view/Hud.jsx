@@ -6,15 +6,16 @@ import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } f
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { press } from "../ui/choices.js";
+import { tell } from "../ui/choices.js";
 import { nameOf } from "../ui/members.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
 import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
-import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
-import { AREA_LOSS, incomingWounds, sendingNote } from "./model.js";
-import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
+import { PICKING, picks, turnState } from "../ui/turn.js";
+import { NET_TEXT, actionsText, areaText, dragonText, dwarfText, dwarvesText, incomingWounds, sendingNote, timerText } from "./model.js";
+import { Icon, MusicToggle, Orb, Readout, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
+import { ActButton } from "./Rail.jsx";
 import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
 
 /** The open game, read again on every redraw. */
@@ -162,11 +163,7 @@ export function HuntTimer() {
     });
     return (
         <Show when={left() !== null}>
-            <div
-                class={"fuse" + (left() <= 8 ? " low" : "")}
-                title="The cards the dwarves have left, in their deck and hand. When they run out, the dragon wins."
-                style={{ "--left": String(left() / DWARF_DECK_SIZE) }}
-            >
+            <Readout class={"fuse" + (left() <= 8 ? " low" : "")} text={timerText(left())} style={{ "--left": String(left() / DWARF_DECK_SIZE) }}>
                 <Wax class="end" kind="woad" icon="wait" />
                 <span class="groove">
                     <span class="track">
@@ -177,7 +174,7 @@ export function HuntTimer() {
                     <span class="num">{left()}</span>
                     <Icon name="deck" />
                 </span>
-            </div>
+            </Readout>
         </Show>
     );
 }
@@ -218,6 +215,7 @@ export function DragonLedger() {
             const incoming = st ? incomingWounds(st) : null;
             return {
                 left: st ? WOUNDS - totalWounds(st) : WOUNDS,
+                text: st ? dragonText(st) : "",
                 netted: !!st && st.dragon.netted,
                 rows: AREAS.map((A, a) => {
                     const w = st ? st.dragon.w[a] : 0;
@@ -230,7 +228,7 @@ export function DragonLedger() {
                         coming,
                         lost: a > 0 && w >= A.cap,
                         losing: a > 0 && coming > 0 && w < A.cap && w + coming >= A.cap,
-                        title: a === 0 ? "The dragon's first " + A.cap + " wounds go here" : A.name + ": " + w + " of " + A.cap + " wounds. When this row is full, the dragon " + AREA_LOSS[a] + ".",
+                        text: st ? areaText(st, a) : "",
                     };
                 }),
             };
@@ -240,33 +238,33 @@ export function DragonLedger() {
     );
     return (
         <aside class="paper ledger dragon" ref={torn("b", 4, 21)} aria-label="Dragon wounds">
-            <div class="ledger-head">
+            <Readout class="ledger-head" text={model().text}>
                 <Wax icon="dragon" />
                 <h3 class="ledger-title">Dragon</h3>
-                <span class="tally" title="Wounds left until the dragon dies">
+                <span class="tally">
                     <span class="num">{model().left}</span>
                     <span class="slot wound" />
                 </span>
-            </div>
+            </Readout>
             <div class="ruled" />
             <Index each={model().rows}>
                 {(row) => (
-                    <div class="lrow" classList={{ lost: row().lost, losing: row().losing }} title={row().title}>
+                    <Readout class="lrow" classList={{ lost: row().lost, losing: row().losing }} text={row().text}>
                         <Icon name={AREA_ICON[row().a]} />
                         <span class="name">{row().name}</span>
                         <Drops wounds={row().w} total={row().cap} coming={row().coming} />
-                    </div>
+                    </Readout>
                 )}
             </Index>
             <Show when={model().netted}>
-                <div class="lrow netted" title="The dragon is caught in a net. It can't move or fly until it breaks free.">
+                <Readout class="lrow netted" text={NET_TEXT}>
                     <Icon name="net" />
                     <span class="name">Netted</span>
                     <span class="slots">
                         <Icon name="move" />
                         <Icon name="flight" />
                     </span>
-                </div>
+                </Readout>
             </Show>
         </aside>
     );
@@ -280,38 +278,38 @@ export function DwarfLedger() {
             const dwarves = DWARVES.map((info, i) => {
                 const d = st ? st.dwarves[i] : { hp: info.hp, alive: true };
                 const coming = incoming ? incoming.dwarves[i] : 0;
-                return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp };
+                return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp, text: st ? dwarfText(st, i) : "" };
             });
-            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), fury: st ? (st.furyUsed ? "used" : "ready") : "ready" };
+            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: st ? dwarvesText(st) : "", hasFury: !st || (!st.furyUsed && st.dwarves[1].alive) };
         },
         undefined,
         { equals: false },
     );
     return (
         <aside class="paper ledger dwarves" ref={torn("b", 4, 33)} aria-label="Dwarves">
-            <div class="ledger-head">
+            <Readout class="ledger-head" text={model().text}>
                 <Wax kind="woad" icon="dwarf" />
                 <h3 class="ledger-title">Dwarves</h3>
-                <span class="tally woad" title="Health left">
+                <span class="tally woad">
                     <span class="num">{model().health}</span>
                     <span class="slot wound" />
                 </span>
-            </div>
+            </Readout>
             <div class="ruled" />
             <Index each={model().dwarves}>
                 {(d) => (
-                    <div class="lrow" classList={{ down: !d().alive, losing: d().losing }} title={d().name + ": " + d().hp + " of " + d().max + " health"}>
+                    <Readout class="lrow" classList={{ down: !d().alive, losing: d().losing }} text={d().text}>
                         <Wax kind={DWARF_SEAL[d().i]}>{DWARF_LETTER[d().i]}</Wax>
                         <span class="name">
                             {d().name}
                             <Show when={d().i === 1}>
-                                <span class={"fury-chip" + (model().fury === "used" ? " used" : "")} title={model().fury === "used" ? "Fury used" : "Fury: once per game, the Warden can take a wound to give the dwarves a third action"}>
+                                <span class={"fury-chip" + (model().hasFury ? "" : " used")}>
                                     <Icon name="fury" />
                                 </span>
                             </Show>
                         </span>
                         <Drops wounds={d().max - d().hp} total={d().max} coming={d().coming} />
-                    </div>
+                    </Readout>
                 )}
             </Index>
         </aside>
@@ -337,7 +335,7 @@ export function ActionOrbs() {
                 const spent = i < st.actionsMax - left;
                 orbs.push(spent ? "spent" : spending && i === st.actionsMax - left ? "next" : mine ? "pulse" : "");
             }
-            return { orbs, mine, three: st.actionsMax === 3 };
+            return { orbs, mine, three: st.actionsMax === 3, text: actionsText(st, slot), hasFury: slot === SIDE_DWARVES && PICKING.has(turnState()) };
         },
         undefined,
         { equals: false },
@@ -345,9 +343,13 @@ export function ActionOrbs() {
     return (
         <Show when={model()}>
             {(m) => (
-                <div class={"paper flat actions" + (m().three ? " three" : "") + (m().mine ? "" : " theirs")} title={m().mine ? "Your actions left this turn" : "The other side's actions this turn"}>
+                <div class={"paper flat actions" + (m().three ? " three" : "") + (m().mine ? "" : " theirs")} title={m().text} data-readout="" onClick={(e) => e.target.closest("button") || tell(m().text)}>
+                    {/* no Readout, which would hide the button in it from a screen reader */}
+                    <span class="sr-only">{m().text}</span>
                     <Index each={m().orbs}>{(state) => <Orb state={state()} />}</Index>
-                    <FuryButton />
+                    <Show when={m().hasFury}>
+                        <FuryButton />
+                    </Show>
                 </div>
             )}
         </Show>
@@ -355,17 +357,11 @@ export function ActionOrbs() {
 }
 
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
-export function FuryButton() {
-    const canUse = () => {
-        watch();
-        return !whyNot({ type: "fury" });
-    };
+function FuryButton() {
     return (
-        <Show when={canUse()}>
-            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => press("fury")}>
-                <Orb state="plus" />
-                Fury
-            </button>
-        </Show>
+        <ActButton type="fury" class="fury" title="Once a game: the Warden takes a wound, and the dwarves get a third action">
+            <Orb state="plus" />
+            Fury
+        </ActButton>
     );
 }

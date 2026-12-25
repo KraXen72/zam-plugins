@@ -66,13 +66,13 @@ export const CONTROLS = {
     // small screens fold the tools into a menu
     "rules or menu button": { selector: '[title="Rules"]:enabled, [title="More"]:enabled' },
     "hand card": { selector: ".hand .card-press:enabled" },
-    deck: { selector: ".deck:enabled" },
+    deck: { selector: ".deck:not([aria-disabled=true])" },
     "option square": { selector: ".choice:enabled" },
     "wound row": { selector: ".wound-row:not([aria-disabled=true])" },
     "attack slip": { selector: ".hit:not([aria-disabled=true])" },
     // the player has no card to block it with
     "attack slip nobody can block": { selector: ".hit[aria-disabled=true]" },
-    "Fury button": { selector: ".btn.fury:enabled" },
+    "Fury button": { selector: ".btn.fury:not([aria-disabled=true])" },
     "Keep button": { selector: "button:enabled", text: "Keep" },
     "New hand button": { selector: "button:enabled", text: "New hand" },
     "Cancel button": { selector: "button:enabled", text: "Cancel" },
@@ -124,6 +124,8 @@ export const MOMENTS = {
         target: { state: "target", hand: DRAGON_HAND, cards: ["flight"], needs: PICKED[DRAGON] },
         fire: { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[0, -2], [0, 1], [2, -2]] }, cards: ["fire 2"], needs: PICKED[DRAGON] },
         option: { state: "option", hand: DRAGON_HAND, cards: ["bite 2/move 2"], needs: { ...PICKED[DRAGON], "option square": 2 } },
+        // nothing picked, and a dwarf tapped: the cards that can reach him stand higher
+        asked: { state: "ready", hand: DRAGON_HAND, taps: [[0, 1]], needs: TURN[DRAGON] },
         netted: { state: "ready", hand: DRAGON_HAND, netted: true, needs: { ...TURN[DRAGON], "Break free button": 1 } },
         // attacked, and who can block
         hit1: { state: "blocking", hand: DRAGON_HAND, pending: dragonHit([1]), needs: attacked(1) },
@@ -147,6 +149,10 @@ export const MOMENTS = {
         placing: { state: "placing", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, needs: { ...IN_GAME, "New hand button": 1 } },
         placed: { state: "placed", hand: DWARF_CARDS.slice(0, 4), rules: { phase: "setup" }, taps: [[-2, 2], [0, 2], [2, 0]], needs: { ...IN_GAME, "New hand button": 1, "Confirm button": 1 } },
         ready: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, needs: TURN[DWARVES] },
+        // the same with the player's own Archer, who has a use for no card but those that move him
+        asked: { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, taps: [[-2, 2]], needs: TURN[DWARVES] },
+        // Fury used: its button stays, greyed
+        "fury-used": { state: "ready", hand: DWARF_CARDS, pieces: TWO_NEAR, rules: { furyUsed: true, actionsMax: 3, actionsUsed: 1 }, needs: { ...IN_GAME, deck: 1 } },
         target: { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 2"], needs: PICKED[DWARVES] },
         option: { state: "option", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["strike 1/step 1"], needs: { ...PICKED[DWARVES], "option square": 2 } },
         "march-from": { state: "target", hand: DWARF_CARDS, pieces: TWO_NEAR, cards: ["march 1"], taps: [[-2, 2]], needs: PICKED[DWARVES] },

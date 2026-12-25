@@ -1,18 +1,26 @@
 // Why the player can't do something now, in the player's words. Each reason is { tag, text }: a
 // short tag for the spot that was tapped, and a full sentence. refusalOf() answers for every tap
 // and button in every state of the turn machine (turn.js), which takes only what it allows.
-import { AREAS, CARDS, DIRS, DWARVES, HAND_MAX, KIND_NAME, SIDE_DRAGON, blockCards, canFury, defenceKind, hasDefence, hexDist, hk } from "../rules.js";
-import { dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf } from "./turn-plays.js";
+import { AREAS, CARDS, DIRS, DWARVES, HAND_MAX, KIND_NAME, SIDE_DRAGON, blockCards, canFury, defenceKind, hasDefence, hexDist, hk, optName } from "../rules.js";
+import { AT_DRAGON, dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf, waysTo } from "./turn-plays.js";
 
 const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
 const because = (tag, text) => ({ tag, text });
 /** A reason whose sentence says what to tap, which means nothing to a player who has let a dragged card go. */
 const advise = (tag, text) => ({ tag, text, isAdvice: true });
+/** An answer that asks the player to pick, as nothing is wrong with the tap; `more` says from what. */
+const ask = (tag, text, more) => ({ tag, text, isQuestion: true, ...more });
 const cards = (n) => (n === 1 ? "1 card" : n + " cards");
 const hexes = (n) => (n === 1 ? "1 hex" : n + " hexes");
 /** The same in a sentence, whose font has a 1 that looks like a letter. */
 const hexesInWords = (n) => (n === 1 ? "one hex" : `${["no", "one", "two", "three"][n] ?? n} hexes`);
+/** "Bite", "Bite and Fire", "Bite, Fire and Move". */
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
+/** The sentence `text` about whatever has this `name`: "Bite 2: no dwarf is next to your dragon." */
+const about = (name, text) => `${name}: ${text[0].toLowerCase()}${text.slice(1)}`;
+/** What a card is called in a sentence: "Bite 2 or Move 2". */
+const nameOf = (id) => CARDS[id].opts.map(optName).join(" or ");
 
 /* ---- cards ------------------------------------------------------------------------------------ */
 
@@ -51,20 +59,23 @@ export function lostReason(st, k) {
 function positionReason(st, k) {
     switch (k) {
         case "bite":
-            return because("Nobody near", "No dwarf is next to your dragon, so it can't bite anyone.");
+            return because("Nobody near", "No dwarf is next to your dragon.");
         case "fire":
-            return because("Not in line", "No dwarf is in a straight line from your dragon, so its fire can't reach anyone.");
+            return because("Not in line", "No dwarf is in a straight line from your dragon.");
         case "strike":
         case "rally":
-            return because("Too far away", "None of your dwarves is next to the dragon, so they can't strike it.");
+            return because("Too far away", "None of your dwarves is next to the dragon.");
         case "crossbow":
             return isArcherInLine(st)
-                ? because("Line blocked", "Another dwarf stands between your Archer and the dragon, so your Archer can't shoot.")
-                : because("Not in line", "Your Archer isn't in a straight line with the dragon, so your Archer can't shoot.");
+                ? because("Line blocked", "Another dwarf stands between your Archer and the dragon.")
+                : because("Not in line", "Your Archer isn't in a straight line with the dragon.");
         case "net":
             return because("Already netted", "The dragon is already caught in a net.");
+        case "guard":
+        case "shield":
+            return because("Only blocks", "You can only use it to block an attack.");
         default:
-            return because("Only blocks", `You can only use a ${KIND_NAME[k]} to block an attack.`);
+            return because("Way blocked", "No free hex is within reach.");
     }
 }
 
@@ -79,17 +90,31 @@ function isArcherInLine({ dwarves, dragon }) {
 /** Why an option of kind `k` can't be played now. */
 const optionReason = (st, k) => lostReason(st, k) ?? positionReason(st, k);
 
-/** Why card `id` has no legal play now: a sentence for each of its options, under the tag of the first. */
+/** Why card `id` has no legal play now: a sentence for each of its options, by its name, under the tag of the first. */
 export function unplayableReason(st, id) {
-    const reasons = CARDS[id].opts.map(({ k }) => optionReason(st, k));
-    return because(reasons[0].tag, [...new Set(reasons.map(({ text }) => text))].join(" "));
+    const names = new Map();
+    for (const o of CARDS[id].opts) {
+        const { text } = optionReason(st, o.k);
+        names.set(text, [...(names.get(text) || []), optName(o)]);
+    }
+    return because(optionReason(st, CARDS[id].opts[0].k).tag, Array.from(names, ([text, of]) => about(listed(of), text)).join(" "));
+}
+
+/**
+ * Why the other option of the picked card is out, when the card went on with the only one it had left by itself; "" when
+ * there is nothing to tell. That a Guard or Shield only blocks is on the card.
+ */
+export function otherOptionReason({ st, card, opt, all }) {
+    if (opt === -1 || all.some((o) => o.opt !== opt)) return "";
+    const other = CARDS[card].opts.find((o, oi) => oi !== opt && o.k !== "guard" && o.k !== "shield");
+    return other ? about(optName(other), optionReason(st, other.k).text) : "";
 }
 
 function cardRefusal(state, ctx, id) {
     const { st, slot, card, discard, blocks } = ctx;
     switch (state) {
         case "blocking": {
-            if (!hasDefence(id, slot)) return because("Can't block", `This card can't block. Only a ${KIND_NAME[defenceKind(slot)]} can.`);
+            if (!hasDefence(id, slot)) return because("Can't block", `${nameOf(id)}: this card can't block. Only a ${KIND_NAME[defenceKind(slot)]} can.`);
             const isSpent = blockCards(st.hands[slot], slot, blocks.length).includes(id);
             return isSpent || blocks.length < st.pending.hits.length ? null : because("All blocked", "Every hit is blocked already. Confirm the block, or cancel it.");
         }
@@ -109,9 +134,56 @@ function cardRefusal(state, ctx, id) {
 
 const taken = (who) => because("Taken", `The ${who} stands there.`);
 
+/* A figure tapped with nothing picked: which cards of the hand have a use for it. It is called `i`: a dwarf's number, or -1 for the dragon. */
+
+/** What the cards that have to do with figure `i` are for, from the seat `slot`. */
+function kindsFor(slot, i) {
+    if (slot === SIDE_DRAGON) return i === -1 ? ["bite", "fire", "move", "flight"] : ["bite", "fire"];
+    if (i === -1) return ["strike", "rally", "crossbow", "net"];
+    return ["step", "march", "strike", "rally", ...(i === 0 ? ["crossbow"] : []), ...(i === 2 ? ["net"] : [])];
+}
+/** Whether figure `i` has a part in play `o`: it makes the play, or is what the play is aimed at. */
+function isIn(o, slot, i) {
+    if (slot === SIDE_DRAGON) return i === -1 || o.hits?.some((hit) => hit.target === i);
+    if (i === -1) return AT_DRAGON.has(o.k);
+    return o.k === "net" ? i === 2 : o.moves ? o.moves.some(([dwarf]) => dwarf === i) : o.dwarves.includes(i);
+}
+/** Why nothing of kind `k` can be played with figure `i`, though the player holds such a card. */
+function figureReason(st, slot, i, k) {
+    if (i === -1 || k === "net" || k === "crossbow") return optionReason(st, k).text;
+    const { name } = DWARVES[i];
+    switch (k) {
+        case "bite":
+            return `For a Bite, the ${name} has to be next to your dragon.`;
+        case "fire":
+            return lostReason(st, k)?.text ?? `For Fire, the ${name} has to be in a straight line from your dragon.`;
+        case "strike":
+        case "rally":
+            return `The ${name} is not next to the dragon, so he can't strike it.`;
+        default:
+            return `The ${name} has no free hex to go to.`;
+    }
+}
+/** The answer to a tap on figure `i` with nothing picked: the `cards` that have a use for it, or why none has. */
+function figureAnswer({ st, slot }, i) {
+    const isOwn = (slot === SIDE_DRAGON) === (i === -1);
+    const who = i !== -1 ? `the ${DWARVES[i].name}` : isOwn ? "your dragon" : "the dragon";
+    const plays = st.hands[slot].flatMap((id) => playsOf(st, slot, id).filter((o) => isIn(o, slot, i)));
+    const kinds = kindsFor(slot, i);
+    if (plays.length) {
+        const ids = [...new Set(plays.map((o) => o.card))];
+        const names = listed(kinds.filter((k) => plays.some((o) => o.k === k)).map((k) => KIND_NAME[k]));
+        const can = isOwn ? `${who[0].toUpperCase()}${who.slice(1)} can use ${names}.` : `${names} can reach ${who}.`;
+        return ask("Pick a card", `${can} ${ids.length > 1 ? "Pick one of the raised cards." : "Pick the raised card."}`, { cards: ids });
+    }
+    const held = kinds.filter((k) => st.hands[slot].some((id) => CARDS[id].opts.some((o) => o.k === k)));
+    if (!held.length) return isOwn ? because("No card for it", `You hold no card that ${who} can use now.`) : because("No attack card", `You hold no card to attack ${who} with.`);
+    return because(isOwn ? "No card for it" : "Out of reach", [...new Set(held.map((k) => figureReason(st, slot, i, k)))].join(" "));
+}
+
 /**
- * Why a tap on hex (q, r) picks nothing, or null when it does. `ask` lists dwarves when the tap is
- * clear but for which of them it means: the player is asked to pick from them.
+ * Why a tap on hex (q, r) picks nothing, or null when it does. With `isQuestion` the player is asked to pick:
+ * from the `dwarves` the tap could mean, the `cards` that have a use for the figure there, or a card's options.
  */
 export function tapRefusal(state, ctx, q, r) {
     if (pickableIn(state, ctx).has(hk(q, r))) return null;
@@ -120,6 +192,12 @@ export function tapRefusal(state, ctx, q, r) {
             return because("Too close", "Your dwarves start at least two hexes away from the dragon.");
         case "placed":
             return because("All placed", "All your dwarves are placed. Confirm, or tap one to pick him up.");
+        case "ready": {
+            const i = dwarfAt(ctx.st, q, r);
+            return i !== -1 || dragonAt(ctx.st, q, r) ? figureAnswer(ctx, i) : first(state);
+        }
+        case "option":
+            return waysTo(state, ctx, q, r).length ? ask("Pick a use", "Both uses of this card work there. Pick one of them first.") : because("No use there", "Neither use of this card works there.");
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);
@@ -134,7 +212,6 @@ export function tapRefusal(state, ctx, q, r) {
 
 /** Why the picked card has no use on hex (q, r), on which it was let go. */
 export function dropRefusal(state, ctx, q, r) {
-    if (ctx.opt === -1) return because("No use there", "Neither use of this card works there. Pick one of them first.");
     // with its wounds still to be placed, its target is as clear as that of a card that waits for Play
     const no = tapRefusal(state === "wounds" ? "confirm" : state, ctx, q, r);
     return no.isAdvice ? because(no.tag, "The card is of no use there. Let it go on a hex or figure that glows.") : no;
@@ -163,7 +240,7 @@ function targetRefusal(ctx, q, r) {
                 : because("Not in line", "Fire goes in a straight line from your dragon, and that hex is not on one.");
         case "strike":
         case "rally":
-            if (isDragon) return { ...because("Who strikes?", k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike."), ask: [...new Set(cands.flatMap((c) => c.dwarves))] };
+            if (isDragon) return ask("Who strikes?", k === "rally" ? "Tap the dwarves who should strike." : "Tap the dwarf who should strike.", { dwarves: [...new Set(cands.flatMap((c) => c.dwarves))] });
             return name ? because("Not next to the dragon", `The ${name} is not next to the dragon, so he can't strike it.`) : advise("No dwarf there", "Tap a glowing dwarf to strike with him.");
         default:
             return moveRefusal(ctx, q, r, i);
@@ -257,7 +334,7 @@ function buttonRefusal(state, ctx, type) {
     if (isPlacing || state === "hands" || state === "blocking" || state === "discarding") return first(state);
     switch (type) {
         case "draw":
-            return st.decks[slot].length ? null : because("Deck empty", "Your deck is empty.");
+            return st.decks[slot].length ? null : because("Deck empty", "Your deck is empty, so you can't draw.");
         case "breakfree":
             if (slot !== SIDE_DRAGON) return because("Dragon only", "Only the dragon can be caught in a net.");
             if (!st.dragon.netted) return because("Not netted", "Your dragon is not caught in a net.");
@@ -305,8 +382,20 @@ function waitReason(state, { st, slot, done }) {
     return because("Not your turn", "It's not your turn.");
 }
 
+/** What the player is told when the hit they tapped took the block of another one: every card they can block with is in use. */
+export function movedBlockText({ st, slot, blocks }) {
+    const { length } = blocks;
+    const defence = KIND_NAME[defenceKind(slot)];
+    return length === 1 ? `You have only one ${defence}. It blocks this hit now.` : `You have only ${length} ${defence}s. One of them blocks this hit now.`;
+}
+
 /** Why the player can't do `event` in this state with these picks, or null when they can. See whyNot() in turn.js. */
 export function refusalOf(state, ctx, event) {
+    const no = eventRefusal(state, ctx, event);
+    // a tap on the deck at the wrong time also says what it is for
+    return no && event.type === "draw" && ctx.st?.decks[ctx.slot]?.length ? { ...no, text: `${no.text} Your deck gives you two cards for one action.` } : no;
+}
+function eventRefusal(state, ctx, event) {
     // a move that could not be sent can always be taken back
     if (state === "sent" && event.type === "cancel") return null;
     if (state === "watching" || state === "sent") return waitReason(state, ctx);

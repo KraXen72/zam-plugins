@@ -26,7 +26,7 @@ export function launch(gid) {
     if (games.has(gid)) return openGame(gid);
     if (deleted.has(gid)) {
         stopWaiting(awaited());
-        if (opened()) say("That game was deleted.", true);
+        if (opened()) say("That game was deleted.", { isNews: true });
         else showLobbyNote("That game was deleted.");
         return;
     }

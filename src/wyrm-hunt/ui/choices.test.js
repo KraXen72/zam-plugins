@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { reportFailure, say } from "../view/store.js";
-import { boardPick, cardClick, clickDeck, dropCard, press, tapHex } from "./choices.js";
+import { boardPick, cardClick, clickDeck, dropCard, press, tapHex, tapHit } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me, ui } from "./state.js";
 import { picks, turnState } from "./turn.js";
@@ -31,6 +31,8 @@ function openDwarves(change = () => {}, fields = { local: true }) {
 }
 
 vi.stubGlobal("requestAnimationFrame", () => 0);
+/** The last sentence in the rail. */
+const said = () => say.mock.lastCall?.[0];
 /** The answer the board shows: { hex, tag, isWrong }, or null. */
 let shown = null;
 beforeEach(() => {
@@ -69,7 +71,7 @@ describe("a card too many to discard", () => {
         cardClick(second);
 
         expect(picks().discard).toEqual([first]);
-        expect(say).toHaveBeenCalledWith("You only have to discard 1 card. Tap a picked one to keep it instead.");
+        expect(said()).toBe("You only have to discard 1 card. Tap a picked one to keep it instead.");
     });
 });
 
@@ -115,7 +117,7 @@ describe("a tap that is refused", () => {
 
         tapHex(0, 0);
 
-        expect(say).toHaveBeenCalledWith("Tap the dwarf who should strike.");
+        expect(say).toHaveBeenLastCalledWith("Tap the dwarf who should strike.", expect.objectContaining({ isCalm: true }));
         expect(turnState()).toBe("target");
         // a question, and no mistake
         expect(shown).toEqual({ hex: [0, 0], tag: "Who strikes?", isWrong: false });
@@ -129,13 +131,13 @@ describe("a tap that is refused", () => {
 
         tapHex(0, 0);
         expect(shown).toEqual({ hex: [0, 0], tag: "Pick a dwarf", isWrong: true });
-        expect(say).toHaveBeenLastCalledWith("First tap the dwarf who should move.");
+        expect(say).toHaveBeenLastCalledWith("First tap the dwarf who should move.", expect.objectContaining({ isCalm: false }));
 
         tapHex(2, 0);
         expect(shown).toBe(null);
         tapHex(-1, 0);
         expect(shown.tag).toMatch(/^Too far/);
-        expect(say).toHaveBeenLastCalledWith(expect.stringMatching(/^The Archer moves up to/));
+        expect(said()).toMatch(/^The Archer moves up to/);
         expect(picks().card).toBe(step);
     });
 
@@ -148,6 +150,58 @@ describe("a tap that is refused", () => {
         openDwarves((st) => (st.turn = 0));
         boardPick(1, 0);
         expect(shown).toMatchObject({ hex: [1, 0], tag: "Not your turn" });
+    });
+
+    it("raises the cards that have a use for a figure tapped with nothing picked", () => {
+        const [strike, step, shield] = [cardWith(1, "strike"), cardWith(1, "step", "shield"), cardWith(1, "shield")];
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.hands[1] = [strike, step, shield];
+        });
+
+        tapHex(1, 0);
+        expect(shown).toEqual({ hex: [1, 0], tag: "Pick a card", isWrong: false });
+        expect(say).toHaveBeenLastCalledWith("The Archer can use Step and Strike. Pick one of the raised cards.", { isCalm: true, cards: [strike, step] });
+
+        tapHex(0, 2);
+        expect(say.mock.lastCall[1].cards).toEqual([step]);
+        expect(turnState()).toBe("ready");
+    });
+
+    it("asks who strikes when a tap on the dragon has picked the strike of a card with two options", () => {
+        const either = cardWith(1, "strike", "step");
+        openDwarves((st) => {
+            st.dwarves[0].pos = [1, 0];
+            st.dwarves[1].pos = [0, 1];
+            st.hands[1] = [either];
+        });
+        cardClick(either);
+
+        tapHex(0, 0);
+
+        expect([turnState(), picks().cands[0].k]).toEqual(["target", "strike"]);
+        expect(shown).toEqual({ hex: [0, 0], tag: "Who strikes?", isWrong: false });
+        tapHex(0, 1);
+        expect(picks().card).toBe(-1); // played
+    });
+
+    it("tells when the only block goes to another hit", () => {
+        const shield = cardWith(1, "shield");
+        openDwarves((st) => {
+            st.hands[1] = [shield];
+            st.turn = 0;
+            st.pending = { attacker: 0, defender: 1, k: "fire", by: [], hits: [{ target: 0, dmg: 1 }, { target: 1, dmg: 1 }], alloc: [] };
+        });
+        tapHit(0);
+        expect(say).not.toHaveBeenCalled();
+        tapHit(1);
+        expect(picks().blocks).toEqual([1]);
+        expect(said()).toBe("You have only one Shield. It blocks this hit now.");
+        // taken back and put on the other hit, it moves without a word
+        press("cancel");
+        say.mockClear();
+        tapHit(0);
+        expect(say).not.toHaveBeenCalled();
     });
 
     it("tells why a card dropped on a wrong hex goes back to the hand", () => {
@@ -193,7 +247,7 @@ describe("a tap that is refused", () => {
         cardClick(strike);
         dropCard([-1, 0]);
         expect(shown.tag).toBe("No dwarf there");
-        expect(say).toHaveBeenLastCalledWith(expect.not.stringMatching(/tap/i));
+        expect(said()).not.toMatch(/tap/i);
 
         // on the dragon it stays picked, and the game asks who strikes
         cardClick(strike);
@@ -209,7 +263,7 @@ describe("a tap that is refused", () => {
 
         cardClick(shield);
 
-        expect(say).toHaveBeenCalledWith("You can only use a Shield to block an attack.");
+        expect(said()).toBe("Shield: you can only use it to block an attack.");
         expect(picks().card).toBe(march);
     });
 });

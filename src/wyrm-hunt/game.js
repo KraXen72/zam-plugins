@@ -188,7 +188,7 @@ ZamWidget.onEvent((ev) => {
     sendWaiting(g);
     revealDue();
     openLaunched(g.gid);
-    if (isOpen(g.gid) && ev.content.kind === "start" && lostSeat(g)) say("Another player joined first, so you can only watch this game.", true);
+    if (isOpen(g.gid) && ev.content.kind === "start" && lostSeat(g)) say("Another player joined first, so you can only watch this game.", { isNews: true });
     showNews(g);
 });
 listenForDirect(showNews);
@@ -199,7 +199,7 @@ function showNews(g) {
         refreshView();
         return;
     }
-    if (g.wasCorrected) say("The room has another last move, so the board was corrected.", true);
+    if (g.wasCorrected) say("The room has another last move, so the board was corrected.", { isNews: true });
     g.wasCorrected = false;
     if (g.last && g.last.live && !g.last.shown) {
         g.last.shown = true;

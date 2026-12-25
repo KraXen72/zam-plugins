@@ -13,7 +13,7 @@
 //   blocking    answer an attack with defence cards
 //   discarding  throw cards away down to the hand limit
 //   ready       the player's move, nothing picked yet
-//   option      a card with two usable options is picked; pick one of them
+//   option      a card with two usable options is picked; pick one of them, or a target that only one has
 //   target      an option is picked; pick the dwarves or hexes it needs
 //   more        a Rally or March that could be played, but another dwarf may still join
 //   confirm     the card tap alone completed a play. It waits for Play, a second tap on the card,
@@ -26,12 +26,12 @@
 import { createMachine, guard, immediate, interpret, reduce, state, transition } from "robot3";
 import { actorOf, blockCards, hasDefence, wireAct } from "../rules.js";
 import { refusalOf } from "./reasons.js";
-import { NO_PLAY, aimsOf, fireAt, hitAt, pickArea, pickCard, pickOption, pickTarget, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
+import { NO_PLAY, aimsOf, fireAt, hitAt, pickArea, pickCard, pickOption, pickTarget, pickThrough, pickableIn, stateAfterCard, stateAfterPick, stateAfterPlay, targetsIn } from "./turn-plays.js";
 
 /** The states in which the player is picking a play: a card, its option, its targets and its wounds. */
 export const PICKING = new Set(["ready", "option", "target", "more", "confirm", "wounds"]);
 /** The states in which taps on the board place dwarves, pick targets or block hits. */
-export const ON_BOARD = new Set(["placing", "placed", "target", "more", "confirm", "blocking"]);
+export const ON_BOARD = new Set(["placing", "placed", "option", "target", "more", "confirm", "blocking"]);
 
 function emptyContext() {
     return {
@@ -144,7 +144,7 @@ const machine = createMachine(
             transition("discard", "sent", reduce((ctx) => ({ ...ctx, act: { t: "discard", cards: ctx.discard } }))),
         ),
         ready: state(keep("ready"), sync, ...picking),
-        option: state(keep("option"), sync, ...picking, transition("option", "afterPick", reduce(pickOption))),
+        option: state(keep("option"), sync, ...picking, transition("option", "afterPick", reduce(pickOption)), transition("tap", "afterPick", reduce(pickThrough))),
         target: state(keep("target"), sync, ...picking, transition("tap", "afterPick", reduce(pickTarget))),
         more: state(keep("more"), sync, ...picking, transition("tap", "afterPick", reduce(pickTarget)), transition("play", "afterPlay")),
         confirm: state(
@@ -184,7 +184,8 @@ export function picks() {
  *   { type: "card", id }      a tap on a card in the hand
  *   { type: "option", oi }    a tap on an option of the picked card
  *   { type: "tap", q, r }     a tap on a hex of the board, or on the figure that stands there. A reason with
- *                             `ask` lists the dwarves it could mean: the player is asked to pick from them
+ *                             `isQuestion` asks the player to pick: from the `dwarves` it could mean, or
+ *                             the `cards` of the hand that have a use for the figure
  *   { type: "block", i }      a tap on hit i of an attack
  *   { type: "area", a }       a tap on a wound row of the dragon
  *   { type }                  a button: keep, redraw, place, respond, discard, draw, breakfree, fury, play, cancel

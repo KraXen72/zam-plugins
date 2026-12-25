@@ -733,7 +733,7 @@ input {
     transform-origin: 50% 100%;
     animation:
         answer-in 0.18s var(--ease-settle) both,
-        answer-out 0.3s 2.3s forwards;
+        answer-out 0.3s 1.7s forwards;
 }
 /* a question, such as which dwarf is meant: nothing is wrong */
 .board-answer.asks > span {

@@ -30,7 +30,7 @@ function railModel() {
     m.placing = state === "placing" || state === "placed";
     m.isPicked = sel.card !== -1;
     // a card is picked, and the player picks its target on the board, or has just picked it
-    m.aiming = ON_BOARD.has(state) && m.isPicked;
+    m.aiming = ON_BOARD.has(state) && m.isPicked && state !== "option";
     m.playLabel = whyNot({ type: "play" }) ? "" : playLabel();
     m.canRedraw = !whyNot({ type: "redraw" });
     // it stays, greyed, when an action of this turn is used: a tap then says what it costs
@@ -38,8 +38,9 @@ function railModel() {
     m.choosing = cardOptions().length > 0;
     if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
     m.isWarned = !!sentence();
-    // while the other side plays, the prompt only says so
-    m.asks = m.isWarned || m.join || m.deal || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
+    // while the other side plays, the prompt only says so, and with nothing picked it is one line that leaves room for the latest move
+    const { text, note } = promptOf(g);
+    m.asks = m.isWarned || m.join || m.deal || !!m.hits || m.breakFree || !!note || (state !== "watching" && state !== "ready" && !!text);
     return m;
 }
 
@@ -177,13 +178,13 @@ export function Rail(props) {
 }
 
 /** A button of the turn machine that also shows while it does nothing (see whyNot): then it is greyed, and a tap says why. */
-function ActButton(props) {
+export function ActButton(props) {
     const no = () => {
         watch();
         return whyNot({ type: props.type });
     };
     return (
-        <button type="button" class="btn primary" aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => press(props.type)}>
+        <button type="button" class={"btn " + (props.class || "primary")} aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => press(props.type)}>
             {props.children}
         </button>
     );
@@ -197,8 +198,8 @@ function Sentence() {
     return (
         <Show when={sentence()} keyed>
             {(said) => (
-                <div class="notice" classList={{ long: said.text.length > 90 }} role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endSentence(said)}>
-                    {said.text}
+                <div class="notice" classList={{ calm: said.isCalm, long: said.text.length > 90 }} role="alert" onAnimationEnd={(e) => e.animationName === "notice-out" && endSentence(said)}>
+                    <Numbers text={said.text} />
                 </div>
             )}
         </Show>
@@ -211,10 +212,10 @@ function Prompt() {
         () => {
             watch();
             const g = curGame();
-            return g ? promptOf(g) : { title: "", text: "" };
+            return g ? promptOf(g) : { title: "", text: "", note: "" };
         },
         undefined,
-        { equals: (a, b) => a.title === b.title && a.text === b.text },
+        { equals: (a, b) => a.title === b.title && a.text === b.text && a.note === b.note },
     );
     // the player has gone on to something else: what an earlier tap was told no longer matters
     createEffect(on(prompt, takeAnswerBack, { defer: true }));
@@ -227,7 +228,15 @@ function Prompt() {
                     </div>
                 </Show>
                 <Show when={prompt().text}>
-                    <div class="text">{prompt().text}</div>
+                    <div class="text">
+                        <Numbers text={prompt().text} />
+                    </div>
+                </Show>
+                {/* it answers the tap on the card, so look.mjs taps has to find it */}
+                <Show when={prompt().note}>
+                    <div class="note" data-answer="">
+                        <Numbers text={prompt().note} />
+                    </div>
                 </Show>
             </div>
         </Show>

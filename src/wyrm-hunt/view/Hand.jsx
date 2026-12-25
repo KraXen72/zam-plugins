@@ -12,11 +12,12 @@ import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
 import { optionText } from "./cardText.js";
+import { deckText, handText } from "./model.js";
 import { clearHand, dealHand, layoutHand, resizeHand } from "./handLayout.js";
 import { onCardStep } from "./handMotion.js";
 import { setupHandPress } from "./handPress.js";
-import { Icon, Orb, Wax, cardEdge } from "./parts.jsx";
-import { showCardDetail, showCost, watch } from "./store.js";
+import { Icon, Orb, Readout, Wax, cardEdge } from "./parts.jsx";
+import { sentence, showCardDetail, showCost, watch } from "./store.js";
 
 /** Guard and Shield cards answer attacks for free; every other card costs one action. */
 const isReaction = (id) => CARDS[id].opts.every((o) => o.k === "guard" || o.k === "shield");
@@ -35,6 +36,8 @@ function handModel() {
     const picking = PICKING.has(state);
     // while answering an attack, the defence cards the picked blocks would spend
     const spend = state === "blocking" ? blockCards(ids, slot, sel.blocks.length) : [];
+    // the cards that have a use for the figure the player has just tapped
+    const asked = sentence()?.cards || [];
     const look = new Map();
     for (const id of ids) {
         // a card that is no use now is greyed out, and says why
@@ -44,6 +47,8 @@ function handModel() {
             sel: sel.card === id,
             discard: state === "discarding" && sel.discard.includes(id),
             dim: !!useless,
+            tag: useless?.tag,
+            asked: asked.includes(id),
             spend: spend.includes(id),
             title: useless ? useless.text + "\n\n" + text : text,
             lost: CARDS[id].opts.map((o) => lostReason(st, o.k)),
@@ -147,7 +152,7 @@ export function Card(props) {
         <div
             data-id={props.id}
             class={"card " + (card.side ? "dwarves" : "dragon")}
-            classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend }}
+            classList={{ sel: !!look().sel, discard: !!look().discard, dim: !!look().dim, spend: !!look().spend, asked: !!look().asked }}
             onPointerEnter={props.onHover}
             onPointerLeave={props.onLeave}
             onClick={(e) => {
@@ -170,6 +175,10 @@ export function Card(props) {
                     <span class="art">
                         <Show when={art()} fallback={<Icon name={card.opts[0].k} />}>
                             <img src={art()} alt="" />
+                        </Show>
+                        {/* why it is greyed, in a word or three; the rail has the sentence */}
+                        <Show when={look().tag}>
+                            <span class="tag">{look().tag}</span>
                         </Show>
                     </span>
                     <span class={"text" + (card.opts.length === 1 ? " single" : "")}>
@@ -262,7 +271,8 @@ export function Deck() {
             const st = g && g.state;
             const slot = g ? seatOf(g, me) : -1;
             if (!st || slot === -1) return null;
-            return { count: st.decks[slot].length, ready: !whyNot({ type: "draw" }), side: slot };
+            const no = whyNot({ type: "draw" });
+            return { count: st.decks[slot].length, ready: !no, text: no ? no.text : deckText(st, slot), side: slot };
         },
         undefined,
         { equals: false },
@@ -274,8 +284,10 @@ export function Deck() {
                     type="button"
                     class={"deck " + (m().side ? "dwarves" : "dragon")}
                     classList={{ ready: m().ready }}
-                    disabled={!m().ready}
-                    title="Draw two cards (one action)"
+                    // a tap on it still says why the player can't draw
+                    aria-disabled={m().ready ? undefined : "true"}
+                    aria-label={"Your deck. " + m().text}
+                    title={m().text}
                     onPointerEnter={() => showCost(m().ready)}
                     onPointerLeave={() => showCost(false)}
                     onClick={clickDeck}
@@ -316,12 +328,12 @@ export function HandCount() {
     return (
         <Show when={model()}>
             {(m) => (
-                <span class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} title={"Cards in your hand. You can keep " + HAND_MAX + " at the end of an action."}>
+                <Readout class={"paper flat hand-count" + (m().held > HAND_MAX ? " full" : "")} text={handText(m().held)}>
                     <Icon name="hand" />
                     <span class="num">
                         {m().held}/{HAND_MAX}
                     </span>
-                </span>
+                </Readout>
             )}
         </Show>
     );

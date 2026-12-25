@@ -56,7 +56,7 @@ export function sendAct(act) {
     endSentence(sentence());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
-    if (!isLegal) say("The rules don't allow that move.", true);
+    if (!isLegal) say("The rules don't allow that move.", { isNews: true });
     refresh();
     if (g.local) botSoon(g);
 }

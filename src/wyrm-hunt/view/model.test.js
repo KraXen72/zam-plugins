@@ -33,6 +33,13 @@ const PROMISES = [
     [/tap (a|the|another)( glowing)? (hex|line|dwarf|dwarves|dragon)/i, () => pickableHexes().size > 0],
     [/another dwarf/, () => turnState() === "more"],
     [/Tap the card again/, () => !whyNot({ type: "card", id: picks().card })],
+    [/draw two( and discard (one|two))?[.]$/, (hint) => {
+        const { st, slot } = picks();
+        const over = st.hands[slot].length + 2 - 6;
+        return (slot === 0 && st.dragon.netted) || over <= 0 ? !hint.includes("discard") : hint.includes("discard " + ["one", "two"][over - 1]);
+    }],
+    [/^\d actions? left/, (hint) => parseInt(hint) === picks().st.actionsMax - picks().st.actionsUsed],
+    [/glowing target/, () => pickableHexes().size > 0],
     [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
 ];
 
@@ -76,7 +83,7 @@ describe("the prompt", () => {
                     PROMISES.forEach(([words, isTrue], i) => {
                         if (!words.test(hint)) return;
                         kept.add(i);
-                        if (!isTrue()) expect.fail(`game ${s}, move ${m}, ${turnState()}: ${hint}`);
+                        if (!isTrue(hint)) expect.fail(`game ${s}, move ${m}, ${turnState()}: ${hint}`);
                     });
                     const taps = [
                         ...ALL_HEXES.map(([q, r]) => ({ type: "tap", q, r })),
@@ -94,14 +101,31 @@ describe("the prompt", () => {
         expect(kept.size).toBe(PROMISES.length);
     }, 30000);
 
+    it("says why the other option of a card is out, until something is picked for the one that is left", () => {
+        const kept = applyAct(initialState(sha256("other")), { t: "keep" });
+        const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        const card = (...kinds) => CARDS.findIndex(({ opts }) => opts.map((o) => o.k).join() === kinds.join());
+        const [strikeOrStep, stepOrShield] = [card("strike", "step"), card("step", "shield")];
+        Object.assign(st, { turn: 1, actionsUsed: 0, actionsMax: 2 });
+        st.hands[1] = [strikeOrStep, stepOrShield];
+        const g = seat(st, 1);
+        expect(promptOf(g).note).toBe("");
+        turnSend({ type: "card", id: strikeOrStep });
+        expect(promptOf(g)).toEqual({ title: "", text: "Tap a dwarf to move.", note: "Strike 1: none of your dwarves is next to the dragon." });
+        turnSend({ type: "cancel" });
+        // that a Shield only blocks is on the card
+        turnSend({ type: "card", id: stepOrShield });
+        expect(promptOf(g).note).toBe("");
+    });
+
     it("does not offer to break free once an action is used", () => {
         const kept = applyAct(initialState(sha256("net")), { t: "keep" });
         const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
         st.hands[0] = [CARDS.findIndex(({ opts }) => opts[0].k === "fire")];
         st.dragon.netted = true;
         Object.assign(st, { actionsUsed: 0, actionsMax: 2 });
-        expect(promptOf(seat(st, 0)).text).toBe("Your dragon is caught in a net. Break free, play a card or draw two.");
+        expect(promptOf(seat(st, 0)).text).toBe("2 actions left. Your dragon is netted: break free, play a card or draw two.");
 
-        expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("Your dragon is caught in a net. Play a card or draw two.");
+        expect(promptOf(seat({ ...st, actionsUsed: 1 }, 0)).text).toBe("1 action left. Your dragon is netted: play a card or draw two.");
     });
 });

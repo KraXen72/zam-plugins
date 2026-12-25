@@ -210,7 +210,7 @@ describe("a message the room does not take at once", () => {
         refuse(1);
         resign();
         resign();
-        expect(promptOf(resigned)).toEqual({ title: "", text: "Sending your resignation..." });
+        expect(promptOf(resigned)).toMatchObject({ title: "", text: "Sending your resignation..." });
         await seconds(0.5);
         expect(promptOf(resigned).text).toBe("Your resignation hasn't been sent yet. Trying again.");
         await seconds(5);
