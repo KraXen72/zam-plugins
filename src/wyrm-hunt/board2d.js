@@ -10,10 +10,10 @@
 // scene director (ui/scenes.js), as on the 3D board.
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
-import { fillLabel, makeLabel, noteNeighbours, setHidden, tagTransform } from "./board/labels.js";
+import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
-import { ANSWER_HEIGHT, TapAnswer } from "./board/tap-answer.js";
+import { TapAnswer } from "./board/tap-answer.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
@@ -289,7 +289,7 @@ class FlatBoard {
     answer(hex, tag, isWrong) {
         this.changed = true;
         if (!hex) return this.tapAnswer.clear();
-        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong);
+        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong, tagHeightOn(this.view, hex, DRAGON_TAG_HEIGHT, DWARF_TAG_HEIGHT));
         this.placeAnswer();
     }
 
@@ -362,8 +362,8 @@ class FlatBoard {
     /** Holds the answer to a tap over its hex, inside the board's area. */
     placeAnswer() {
         const { x, z } = this.tapAnswer.at;
-        const over = this.toScreen(x, ANSWER_HEIGHT, z);
-        this.tapAnswer.place(over.x, over.y, this.area);
+        const base = this.toScreen(x, 0, z);
+        this.tapAnswer.place(base.x, this.toScreen(x, this.tapAnswer.height, z).y, base.y, this.area);
     }
 
     /** Puts a label over whoever stands at the point `at`, up at `height` and `shift` to the right. */

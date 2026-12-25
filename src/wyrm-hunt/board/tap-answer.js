@@ -3,8 +3,13 @@
 
 import { lessMotion } from "../motion.js";
 
-/** How high over the middle of its hex the tag stands, in units: over the feet of a figure, under his own tag. */
-export const ANSWER_HEIGHT = 0.5;
+/** How high over the middle of an empty hex the tag is held, in units: it leaves the hex free. Over a figure it stands on the figure's own tag. */
+const OVER_HEX = 1.6;
+/** How tall the tag is, and how tall a figure's own, each with a little air, in px. */
+const HEIGHT = 30;
+const OWN_TAG = 26;
+/** At most so far over the tapped hex its lower edge is, in px: the player looks there. On the largest screens it stands under the tag of the dragon instead of on it. */
+const FARTHEST = 110;
 /** Seconds the tag stays. Its styles (.board-answer) fade it out by then. */
 const LASTS = 2.6;
 /** Seconds until the red is at its height, until the flash has sunk to its glow, and until that fades and is gone. */
@@ -32,12 +37,17 @@ export class TapAnswer {
         /** The tapped hex ([q, r]) and its middle on the ground, while there is an answer. */
         this.hex = this.at = null;
         this.isWrong = false;
+        /** How high the tag of the figure on the hex is held, in units; 0 for an empty hex. */
+        this.tagHeight = 0;
         this.t = 0;
         this.width = 0;
     }
 
-    /** Shows `text` over the hex whose middle is `at`. Without `isWrong` it only asks something, and the hex does not turn red. */
-    show(hex, at, text, isWrong) {
+    /**
+     * Shows `text` over the hex whose middle is `at`. `tagHeight` is how high the figure on it wears its own tag, in units,
+     * or 0 for an empty one. Without `isWrong` it only asks something, and the hex does not turn red.
+     */
+    show(hex, at, text, isWrong, tagHeight) {
         this.clear();
         const el = document.createElement("div");
         el.className = "board-answer" + (isWrong ? "" : " asks");
@@ -49,7 +59,7 @@ export class TapAnswer {
         tag.textContent = text;
         el.append(tag);
         this.parent.append(el);
-        Object.assign(this, { el, hex, at, isWrong, t: 0, width: el.offsetWidth });
+        Object.assign(this, { el, hex, at, isWrong, tagHeight, t: 0, width: el.offsetWidth });
     }
 
     clear() {
@@ -68,11 +78,17 @@ export class TapAnswer {
         return this.el && this.isWrong ? redness(this.t, lessMotion()) : 0;
     }
 
-    /** Holds the tag over the point (x, y) of the screen, its lower edge there, inside the box `area` across. */
-    place(x, y, { left, right }) {
+    /** How high over the middle of the hex the tag is held, in units (see place). */
+    get height() {
+        return this.tagHeight || OVER_HEX;
+    }
+
+    /** Holds the tag over the point (x, y) of the screen, which is `height` over the hex, whose middle is `foot` down it, and inside the box `area`. */
+    place(x, y, foot, { left, top, right }) {
         const half = this.width / 2;
         const middle = Math.max(left + half, Math.min(right - half, x));
-        const transform = `translate(${(middle - half).toFixed(1)}px, ${y.toFixed(1)}px) translateY(-100%)`;
+        const bottom = Math.max(top + HEIGHT, foot - FARTHEST, this.tagHeight ? y - OWN_TAG : y);
+        const transform = `translate(${(middle - half).toFixed(1)}px, ${bottom.toFixed(1)}px) translateY(-100%)`;
         if (this.el.placedAt === transform) return;
         this.el.placedAt = transform;
         this.el.style.transform = transform;

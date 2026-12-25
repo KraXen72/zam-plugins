@@ -130,7 +130,8 @@ export const drawMethods = {
         const { hex, glow } = this.tapAnswer;
         if (glow) {
             c.save();
-            c.globalAlpha = glow;
+            // light on the 3D board is stronger than paint here
+            c.globalAlpha = Math.min(1, 1.3 * glow);
             this.lightHex(c, hex, WRONG, { line: 0.05, edge: 1, depth: 0.9 });
             c.restore();
         }

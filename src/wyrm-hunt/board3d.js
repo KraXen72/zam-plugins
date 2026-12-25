@@ -28,11 +28,11 @@ import { dragonMethods } from "./board/dragon.js";
 import { dwarfMethods } from "./board/dwarves.js";
 import { effectMethods } from "./board/effects.js";
 import { hexMethods, targetRing } from "./board/hexes.js";
-import { fillLabel, makeLabel, noteNeighbours, setHidden, tagTransform } from "./board/labels.js";
+import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransform } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
 import { markStart } from "./board/start-marks.js";
-import { ANSWER_HEIGHT, TapAnswer } from "./board/tap-answer.js";
+import { TapAnswer } from "./board/tap-answer.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
@@ -67,6 +67,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = fourSampleShadows(THREE.ShaderChunk.
 // scratch points for placing labels, which happens every frame
 const LABEL_BASE = new THREE.Vector3();
 const LABEL_AT = new THREE.Vector3();
+/** How high over their hexes the tags of the figures are held, in units. */
+const DRAGON_TAG_HEIGHT = 2.3;
+const DWARF_TAG_HEIGHT = DWARF_HEIGHT + 0.25;
 /** The way over the ground that goes right on the screen. */
 const TO_THE_RIGHT = { x: 1, z: 0 };
 
@@ -443,7 +446,7 @@ class Board {
     answer(hex, tag, isWrong) {
         this.hexes.material.uniforms.wrongs.value.fill(0);
         if (!hex) return this.tapAnswer.clear();
-        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong);
+        this.tapAnswer.show(hex, hexCentre(...hex), tag, isWrong, tagHeightOn(this.view, hex, DRAGON_TAG_HEIGHT, DWARF_TAG_HEIGHT));
         this.placeAnswer();
     }
 
@@ -532,19 +535,21 @@ class Board {
     }
 
     placeLabels() {
-        this.placeLabel(this.dragon.label, this.dragon.figure.position, 2.3);
+        this.placeLabel(this.dragon.label, this.dragon.figure.position, DRAGON_TAG_HEIGHT);
         for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height, true);
-        for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_HEIGHT + 0.25);
+        for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_TAG_HEIGHT);
         if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75, true);
         if (this.tapAnswer.el) this.placeAnswer();
     }
 
     /** Holds the answer to a tap over its hex, inside the board's area. */
     placeAnswer() {
-        const at = LABEL_AT.copy(this.tapAnswer.at);
-        at.y += ANSWER_HEIGHT;
-        at.project(this.camera);
-        this.tapAnswer.place(((at.x + 1) / 2) * this.width, ((1 - at.y) / 2) * this.height, this.area);
+        const { tapAnswer, camera, width, height } = this;
+        const base = LABEL_BASE.copy(tapAnswer.at).project(camera);
+        const at = LABEL_AT.copy(tapAnswer.at);
+        at.y += tapAnswer.height;
+        at.project(camera);
+        tapAnswer.place(((base.x + 1) / 2) * width, ((1 - at.y) / 2) * height, ((1 - base.y) / 2) * height, this.area);
     }
 
     /**

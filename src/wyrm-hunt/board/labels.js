@@ -109,6 +109,13 @@ export function tagTransform(label, { x, y, foot, top, middle, staysOver, right 
     return `translate(${(x + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
 }
 
+/** How high the tag of the figure on hex (q, r) of a board's `view` is held, given how high the `dragon` and the `dwarf`s wear theirs; 0 when nobody with a tag stands there. */
+export function tagHeightOn(view, [q, r], dragon, dwarf) {
+    const isHere = (pos) => !!pos && pos[0] === q && pos[1] === r;
+    if (isHere(view?.dragon?.pos)) return dragon;
+    return view?.dwarves.some((d) => d.alive && isHere(d.pos)) ? dwarf : 0;
+}
+
 /** Shows or hides an element, touching the DOM only when that changes. */
 export function setHidden(el, hidden) {
     if (el.hidden !== hidden) el.hidden = hidden;

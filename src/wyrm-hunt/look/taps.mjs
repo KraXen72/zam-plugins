@@ -173,6 +173,8 @@ export async function taps(browser, out, base) {
                 const answer = await tapAt(page, scene, tap, deviceOf(size).hasTouch);
                 (found[at] ??= {})[name] = answer;
                 if (answer.cover) onFault({ at, what: `${which}: the tap can't reach it`, detail: `under the ${answer.cover}`, kind: "a tap that can't reach its target" });
+                // every one of these taps does nothing
+                if (answer.looks === "cursor pointer") onFault({ at, what: `${which}: the cursor is a hand`, kind: "a hand over what takes no tap" });
                 if (!answer.text) onFault({ at, what: `${which}: no answer`, detail: answer.looks, kind: "a tap without an answer" });
                 else if (needsTag(tap, scene) && !(answer.distance <= NEAR)) onFault({ at, what: `${which}: the answer is far from the tap`, detail: `${answer.distance} px`, amount: answer.distance / NEAR });
                 await page.mouse.move(1, 1);
