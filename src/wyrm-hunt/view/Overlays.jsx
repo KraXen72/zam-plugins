@@ -228,7 +228,7 @@ export function CardDetail() {
                     watch();
                     return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null;
                 };
-                // it is larger here than in the hand: the 3D board draws it anew for that
+                // it is larger here than in the hand: the 3D board draws it anew for that, except on a phone
                 const sharpen = (e) => ui.board3d.sharpenCard?.(kind, Math.ceil(e.currentTarget.clientWidth * devicePixelRatio));
                 let pressed = false;
                 const dialog = useDialog(() => showCardDetail(-1));
