@@ -35,9 +35,9 @@ const [width, height] = (process.env.SIZE || (isReel ? "1280x720" : "800x520")).
 const BATCH = 10;
 
 async function writePage() {
-    // the filmed checkout's own, which knows what its build called the models, and gives its board them the way it reads them
-    const { inlineModelSource, modelCacheName } = await import(pathToFileURL(join(source, "model-source.mjs")));
-    const models = cachedModels(source, modelCacheName(source));
+    const models = cachedModels(source);
+    // the filmed checkout's own, which gives its board the models the way it reads them
+    const { inlineModelSource } = await import(pathToFileURL(join(source, "model-source.mjs")));
     const result = await build({
         entryPoints: [join(here, "film-page.js")],
         bundle: true,

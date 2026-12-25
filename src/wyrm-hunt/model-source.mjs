@@ -36,7 +36,8 @@ export function modelCacheName(folder) {
     for (const file of ["build.mjs", "models/dragon.glb"]) hash.update(readFileSync(join(folder, file)));
     // film.mjs can show an older game, whose valley had fewer scripts or none, whose models were not packed, and whose dwarves had none of their own
     const valley = existsSync(join(folder, VALLEY_SOURCES[0])) ? VALLEY_SOURCES : [];
-    for (const file of [...valley, ...PACKERS]) if (existsSync(join(folder, file))) hash.update(readFileSync(join(folder, file)));
+    const packers = existsSync(join(folder, "models/pack-model.mjs")) ? PACKERS : [];
+    for (const file of [...valley, ...packers]) if (existsSync(join(folder, file))) hash.update(readFileSync(join(folder, file)));
     for (const [name, file] of Object.entries(dwarfModelFiles(folder))) if (existsSync(file)) hash.update(name).update(readFileSync(file));
     return `assets-${hash.digest("hex").slice(0, 16)}.js`;
 }

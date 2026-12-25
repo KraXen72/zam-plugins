@@ -2,7 +2,7 @@
 // clips (see models/pack-model.mjs and anim/pack-recording.js): better than LZMA, which knows only bytes.
 //
 // It is an adaptive binary range coder. Every number becomes a row of yes-or-no questions, and each
-// question has a place in `chances` that learns how often the answer was yes. A likely answer takes
+// question has a place in two lists of chances that learn how often the answer was yes, one fast and one slowly. A likely answer takes
 // a small part of a bit.
 //
 // Packing and unpacking run the same code: `coder.signed(place, x)` writes x and returns it when
