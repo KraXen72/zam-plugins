@@ -1,16 +1,15 @@
-// Model loading and preparation: glTF parsing, the dwarves' figures,
+// Model loading and preparation: the dwarves' figures,
 // dragon posing and the small mesh helpers (nets, textures).
 
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { dwarfClips, modelBytes } from "wyrm-assets";
+import { dwarfClips, loadModel } from "wyrm-assets";
 import recorded from "../anim/clips.json";
 import { withGrip } from "../anim/grip.js";
 import { readClip } from "../anim/recording.js";
 import { CROWN, DWARF_MODELS, dressDwarf, dressToBeHurt } from "./dwarf-model.js";
+import { modelScene } from "./model-scene.js";
 import { rotateWorld, smooth, AXIS_Y, AXIS_Z, AXIS_X } from "./geometry.js";
 import { NET_SWINGS, NET_TOP, netSwing } from "./sway.js";
 import { dragonWoundShader, noWounds } from "./wounds.js";
@@ -21,10 +20,9 @@ import { dragonWoundShader, noWounds } from "./wounds.js";
  */
 export async function loadModels(onModel) {
     const names = ["dragon", "valley", ...DWARF_MODELS];
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let loaded = 0;
     const load = async (name) => {
-        const model = await loader.parseAsync(await modelBytes(name), "");
+        const model = modelScene(await loadModel(name));
         loaded++;
         onModel?.(loaded, names.length);
         return [name, model];
@@ -33,7 +31,7 @@ export async function loadModels(onModel) {
     // the build keeps the clips apart from the model they came in, because they take less room that way
     const clips = Object.entries(await dwarfClips()).map(([name, recording]) => readClip(name, recording));
     for (const clip of clips) if (recorded.grip[clip.name]) withGrip(clip, recorded.grip[clip.name]);
-    return { dragon, dwarves: DWARF_MODELS.map((name) => prepareDwarf(dwarves[name].scene)), clips, valley: valley.scene };
+    return { dragon, dwarves: DWARF_MODELS.map((name) => prepareDwarf(dwarves[name])), clips, valley };
 }
 
 /** Makes a dwarf's loaded model ready to be copied: the shared materials, his skin in his own units, and a bone that moves him as a whole. */
@@ -527,7 +525,7 @@ export function mouthTip(bones, out = new THREE.Vector3()) {
  * `wounds.value` has the number of wounds it shows on its armour, wings, throat and legs.
  */
 export function buildDragon(m) {
-    const root = cloneSkinned(m.dragon.scene);
+    const root = cloneSkinned(m.dragon);
     const bones = {};
     root.traverse((o) => {
         if (o.isBone) bones[o.name] = o;
@@ -555,10 +553,13 @@ export function buildDragon(m) {
 }
 
 /** A copy of a geometry's attribute with numbers of its own, in an array of the kind `Numbers`. */
-function plainAttribute(attribute, Numbers) {
-    const { count, itemSize } = attribute;
+function plainAttribute({ count, itemSize, normalized, array, data, offset = 0 }, Numbers) {
+    const step = data ? data.stride : itemSize;
     const out = new Numbers(count * itemSize);
-    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attribute.getComponent(i, c);
+    // read here and not with getComponent(), which asks for the kind of the numbers at each of them
+    const whole = normalized ? THREE.MathUtils.normalize(1, array) : 1;
+    const least = normalized ? -1 : -Infinity;
+    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = Math.max(least, array[offset + i * step + c] / whole);
     return new THREE.BufferAttribute(out, itemSize);
 }
 

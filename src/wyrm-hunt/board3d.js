@@ -81,19 +81,22 @@ const SHARPNESS_KEY = "wyrmhunt.sharpness";
 const EMULATED_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 /**
- * The first power preference this browser gives a WebGL 2 context on a graphics card for, or
- * null for none. Some devices refuse the fast GPU but still offer another one. With
- * `allowEmulated`, WebGL that runs on the processor counts too.
+ * A canvas with a WebGL 2 context on a graphics card, or null when this browser gives none. Some devices refuse the
+ * fast GPU but still offer another one. With `allowEmulated`, WebGL that runs on the processor counts too.
+ * The board draws with this context: a phone takes a tenth of a second to make another.
  */
-function usablePowerPreference(allowEmulated) {
+function openContext(allowEmulated) {
     for (const powerPreference of ["high-performance", "default"]) {
-        const gl = document.createElement("canvas").getContext("webgl2", { powerPreference });
-        if (!gl) continue;
-        const info = gl.getExtension("WEBGL_debug_renderer_info");
-        const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        const canvas = document.createElement("canvas");
+        // the rest is as three.js would ask for it. Antialiasing happens in the post-processing passes
+        const context = canvas.getContext("webgl2", { alpha: true, antialias: false, powerPreference });
+        if (!context) continue;
+        const info = context.getExtension("WEBGL_debug_renderer_info");
+        const name = String(context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER));
+        if (allowEmulated || !EMULATED_GPU.test(name)) return { canvas, context };
         // browsers allow few contexts at a time: give this one back
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
-        return allowEmulated || !EMULATED_GPU.test(name) ? powerPreference : null;
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+        return null;
     }
     return null;
 }
@@ -116,14 +119,17 @@ function usablePowerPreference(allowEmulated) {
  */
 export async function create(stage, options) {
     markStart("lobby built");
-    const powerPreference = usablePowerPreference(options.allowEmulated);
-    if (!powerPreference) throw new Error("no WebGL 2 on a graphics card");
+    let drawing = openContext(options.allowEmulated);
+    if (!drawing) throw new Error("no WebGL 2 on a graphics card");
     markStart("graphics card checked");
     const m = await loadModels(options.onModel);
     markStart("models loaded");
     await options.beforeBuild?.();
     markStart("last step painted");
-    return new Board(stage, { ...options, powerPreference }, m);
+    // a phone can take it away while the models load, when the player looks at another app
+    if (drawing.context.isContextLost()) drawing = openContext(options.allowEmulated);
+    if (!drawing) throw new Error("no WebGL 2 on a graphics card");
+    return new Board(stage, { ...options, drawing }, m);
 }
 
 class Board {
@@ -144,19 +150,16 @@ class Board {
 
         // whether every shader is there
         this.isCompiled = false;
-        // antialiasing and tone mapping happen in the post-processing passes
-        this.renderer = new THREE.WebGLRenderer({
-            antialias: false,
-            alpha: false,
-            stencil: false,
-            powerPreference: options.powerPreference,
-        });
+        this.renderer = new THREE.WebGLRenderer(options.drawing);
+        // nothing of the page shows through the board
+        this.renderer.setClearAlpha(1);
         // asking each shader whether it has errors makes the page wait for the graphics card
         this.renderer.debug.checkShaderErrors = !!options.allowEmulated;
         this.isPhone = !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
         this.nextStart = Number(storeGet(SHARPNESS_KEY)) || 0;
         this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.nextStart, this.isPhone));
         this.renderer.setPixelRatio(this.resolution.ratio);
+        // the post-processing passes do that
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;

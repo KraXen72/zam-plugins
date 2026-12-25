@@ -16,36 +16,37 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  * dwarf can step, with his limbs lying as they would. By dwarf, so that they end differently: the
  * Archer crumples on his side, the Warden is spun round onto his face, his shield beside his head,
  * and the Netter ends on his back, sprawled askew over his net: lying straight, he would look like
- * a living dwarf from his feet.
+ * a living dwarf from his feet. The least change to the clips, even to how their numbers are rounded, tips him over
+ * another way: then try throws near these again.
  */
 const FALLS = [
     {
-        velocity: vec(0.67, 0.99, -0.04),
-        spin: vec(-4.12, 3.47, -1.11),
-        kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54), upperarmr: vec(-1.97, 1.41, -1.19), lowerarmr: vec(-1.75, -0.49, -0.01) },
+        velocity: vec(0.777, 0.865, -0.04),
+        spin: vec(-4.759, 3.415, -1.147),
+        kicks: { head: vec(-0.145, 0.897, 1.08), lowerlegl: vec(-0.281, 0, 0.658), lowerlegr: vec(-1.113, 0.931, 0.675), upperarmr: vec(-2.058, 1.422, -1.288), lowerarmr: vec(-1.735, -0.566, -0.058) },
         slack: 0.14,
         drops: {
-            handslotr: { at: 0.02, velocity: vec(-1.24, -0.61, 0.21), spin: vec(3.02, 1.25, 0.06) },
+            handslotr: { at: 0.02, velocity: vec(-1.399, -0.651, 0.245), spin: vec(3.23, 1.343, 0.027) },
         },
     },
     {
-        velocity: vec(-0.36, 1.84, -0.31),
-        spin: vec(-1.2, 2.89, -2.88),
-        kicks: { head: vec(0.82, -0.1, 0.85), lowerlegl: vec(0.29, 0.26, -0.67), lowerlegr: vec(0.36, 0.1, -0.81) },
+        velocity: vec(-0.356, 1.831, -0.31),
+        spin: vec(-1.219, 2.891, -2.843),
+        kicks: { head: vec(0.823, -0.088, 0.934), lowerlegl: vec(0.343, 0.267, -0.696), lowerlegr: vec(0.39, 0.129, -0.788) },
         slack: 0.16,
         drops: {
-            handslotr: { at: 0.02, velocity: vec(-1.72, -0.72, -0.48), spin: vec(1.48, -3.03, 3.26) },
-            handslotl: { at: 0.15, velocity: vec(0.17, -0.49, 0.44), spin: vec(-3.55, 0.63, 0.61) },
+            handslotr: { at: 0.02, velocity: vec(-1.719, -0.676, -0.482), spin: vec(1.457, -3.153, 3.249) },
+            handslotl: { at: 0.15, velocity: vec(0.182, -0.466, 0.437), spin: vec(-3.534, 0.663, 0.61) },
         },
     },
     {
-        velocity: vec(-0.02, 1.64, -0.31),
-        spin: vec(-1.06, -2.98, -1.64),
-        kicks: { head: vec(-0.59, 0.02, -0.46), lowerlegl: vec(0.25, 0.22, 0.14), lowerlegr: vec(0.11, 0.31, 0.27) },
+        velocity: vec(-0.022, 1.64, -0.328),
+        spin: vec(-1.062, -3.004, -1.63),
+        kicks: { head: vec(-0.613, 0.076, -0.39), lowerlegl: vec(0.247, 0.187, 0.169), lowerlegr: vec(0.167, 0.321, 0.266) },
         slack: 0.34,
         drops: {
-            handslotr: { at: 0.12, velocity: vec(0.63, 0.15, 0.59), spin: vec(1, 3.15, -2.9) },
-            handslotl: { at: 0.16, velocity: vec(-0.35, -0.18, 0.86), spin: vec(1.67, -0.69, -1.64) },
+            handslotr: { at: 0.12, velocity: vec(0.671, 0.143, 0.576), spin: vec(0.986, 2.895, -2.597) },
+            handslotl: { at: 0.16, velocity: vec(-0.287, -0.196, 0.844), spin: vec(1.692, -0.662, -1.466) },
         },
     },
 ].map(({ slack, ...fall }) => ({ ...fall, clip: "Hit_B", clipFrom: 0.1, length: 2.4, muscle: (t) => 16 * Math.exp(-t / slack) + 0.1, ground: fallGround }));

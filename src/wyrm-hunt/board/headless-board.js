@@ -26,6 +26,7 @@ import * as THREE from "three";
 import { vi } from "vitest";
 import { recordClip } from "../anim/recording.js";
 import { dwarfModelPath } from "../model-source.mjs";
+import { readGlb } from "../models/pack-model.mjs";
 import { AREAS, WOUNDS, checkWin, hk, initialState, onBoard, sha256, totalWounds } from "../rules.js";
 import { tideOf } from "./tide.js";
 
@@ -56,7 +57,7 @@ function element() {
         addEventListener() {},
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 700 }),
         // for the check of the graphics card, and for the soft shadow under each figure
-        getContext: () => ({ getExtension: () => null, getParameter: () => "none", createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }),
+        getContext: () => ({ isContextLost: () => false, getExtension: () => null, getParameter: () => "none", createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }),
     };
 }
 
@@ -66,6 +67,7 @@ class Renderer {
     info = { programs: [] };
     debug = {};
     setPixelRatio() {}
+    setClearAlpha() {}
     getPixelRatio() {
         return 1;
     }
@@ -149,12 +151,9 @@ const cardArt = {
 /* ---- the models and the dwarves' clips ------------------------------------------------------------- */
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
-const NO_VALLEY = JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }] });
+const NO_VALLEY = { nodes: [], roots: [], meshes: [], materials: [] };
 
-async function modelBytes(name) {
-    if (name === "valley") return NO_VALLEY;
-    return Uint8Array.from(readFileSync(join(HERE, name === "dragon" ? "models/dragon.glb" : dwarfModelPath(name)))).buffer;
-}
+const loadModel = async (name) => (name === "valley" ? NO_VALLEY : readGlb(readFileSync(join(HERE, name === "dragon" ? "models/dragon.glb" : dwarfModelPath(name)))));
 
 /** How long the dwarves' clips from KayKit's pack last, in seconds. The stand-ins here last as long, but only hold his arms (see standIn). */
 const CLIP_LENGTHS = {
@@ -204,7 +203,7 @@ const dwarfClips = async () => Object.fromEntries(Object.keys(CLIP_LENGTHS).map(
 vi.setConfig({ testTimeout: 60_000 });
 
 vi.doMock("three", async (original) => ({ ...(await original()), WebGLRenderer: Renderer }));
-vi.doMock("wyrm-assets", () => ({ modelBytes, dwarfClips }));
+vi.doMock("wyrm-assets", () => ({ loadModel, dwarfClips }));
 vi.doMock("./camera.js", () => ({ cameraMethods: camera }));
 vi.doMock("./light.js", () => ({ lightMethods: light }));
 vi.doMock("./weather.js", () => ({ weatherMethods: weather }));

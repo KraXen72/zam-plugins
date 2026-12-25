@@ -25,7 +25,6 @@ Their licence texts are in the widget, under Rules > Credits > Code and fonts.
 | Fast ray casting | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh#readme) | Garrett Johnson | MIT |
 | Turn state machine | [robot3](https://github.com/matthewp/robot#readme) | Matthew Phillips | BSD-2-Clause |
 | Interface | [SolidJS](https://solidjs.com) | Ryan Carniato | MIT |
-| Model decompression | [meshoptimizer](https://github.com/zeux/meshoptimizer) | Arseny Kapoulkine | MIT |
 | Font | [Almendra](https://fontsource.org/fonts/almendra) | Ana Sanfelippo | OFL-1.1 |
 | Font | [Almendra SC](https://fontsource.org/fonts/almendra-sc) | Ana Sanfelippo | OFL-1.1 |
 
