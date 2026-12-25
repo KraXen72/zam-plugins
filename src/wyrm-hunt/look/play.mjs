@@ -334,7 +334,7 @@ class Player {
         },
     };
     /** How often each of them comes, among the others. */
-    static OFTEN = { "taps a hex": 24, "taps a card": 18, "taps a part": 20, "taps anywhere": 8, "taps twice": 8, "drags a card": 14, "gives up a drag": 4, "turns the hand": 6, "holds a card": 3, "turns the board": 3, zooms: 2, "changes the window": 4, "presses keys": 6, "goes to the lobby": 2, "loads the page again": 0.6, resigns: 0.2 };
+    static OFTEN = { "taps a hex": 24, "taps a card": 18, "taps a part": 20, "taps anywhere": 8, "taps twice": 8, "drags a card": 14, "gives up a drag": 4, "turns the hand": 6, "holds a card": 3, "turns the board": 3, zooms: 2, "changes the window": 4, "presses keys": 6, "goes to the lobby": 2, "loads the page again": 1.5, resigns: 0.2 };
 
     async slip() {
         const total = Object.values(Player.OFTEN).reduce((sum, n) => sum + n, 0);

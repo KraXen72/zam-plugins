@@ -12,6 +12,8 @@ import "./taps-page.js";
 const FRAME = 1000 / 30;
 /** So long after a move, in ms, everything has played out, the end of a game too. */
 const PLAYED_OUT = 8800;
+/** For so long, in ms, the 3D board's dragon holds its breath or its bite at least while a slow player thinks about the answer (see HELD_FOR in board/dragon.js). */
+const HOLDS_ITS_BREATH = 29000;
 /** How far, in units, the player has to have moved the 3D board's camera for a hex to be allowed out of reach. */
 const MOVED = 0.01;
 /** Of a card in the hand at most this share of its width may be off the screen: a raised one pushes the others aside. */
@@ -195,6 +197,7 @@ function checkFigures(isStill) {
     const [is, should] = [standing(board), expected(st)];
     if (!isStill && !st.pending) for (const { dragon } of [is, should]) dragon.act = dragon.pose = null;
     if (!isStill && is.dragon.act === "brace") is.dragon.act = "inhale";
+    if (is.dragon.act === null && clock.now - movedAt > HOLDS_ITS_BREATH) should.dragon.act = null;
     for (const [who, figure, goal] of [["dragon", is.dragon, should.dragon], ...is.dwarves.map((d, i) => [DWARVES[i].name, d, should.dwarves[i]])]) {
         if (figure.at.some((x, k) => Math.abs(x - goal.at[k]) > 1e-6)) say(`the ${who} stands on another place`, `${figure.at.map((x) => x.toFixed(2))} instead of ${goal.at.map((x) => x.toFixed(2))}`);
         delete figure.at;
@@ -245,10 +248,19 @@ function checkAtRest() {
 /* ---- the time ------------------------------------------------------------------------------------------------ */
 
 let hasJumped = true;
-const { reset } = board;
+let jumps = 0;
+const { reset, update } = board;
 board.reset = function () {
     hasJumped = true;
+    jumps++;
     return reset.call(this);
+};
+board.update = function (view) {
+    const isGoingOn = !!this.view && !view.snap;
+    const before = jumps;
+    update.call(this, view);
+    // the room takes no move back here
+    if (isGoingOn && jumps !== before) say("the board jumps to where a move leads instead of playing it", JSON.stringify(w.curGame().last?.fx));
 };
 let boardTime = board.time;
 let movesSeen = 0;
