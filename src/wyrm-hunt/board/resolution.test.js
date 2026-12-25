@@ -111,21 +111,26 @@ describe("the board's resolution", () => {
     });
 
     it("keeps to what a slow phone holds over many short games", () => {
-        let next = 0;
-        for (let game = 0; game < 12; game++) {
-            const phone = new Screen({ hz: 120, rested: 60, cost: EVEN, first: firstRatio(next, true) }).play(5);
-            ({ next } = phone.res);
-            expect(phone.changes.length).toBeLessThanOrEqual(3);
-            expect(phone.share).toBeGreaterThan(0.9);
+        for (const seconds of [1, 5]) {
+            let next = 0;
+            let changes = 0;
+            for (let game = 0; game < 12; game++) {
+                const phone = new Screen({ hz: 120, rested: 60, cost: EVEN, first: firstRatio(next, true) }).play(seconds);
+                ({ next } = phone.res);
+                changes += phone.changes.length;
+                expect(phone.share).toBeGreaterThan(seconds === 5 ? 0.9 : 0.75);
+            }
+            expect(next).toBeLessThan(1.5);
+            expect(changes).toBeLessThanOrEqual(12);
         }
-        expect(next).toBeLessThan(1.5);
     });
 
     it("does not hand on a low resolution that has not helped", () => {
         // every fifth frame waits for the page's own work
         const page = { hz: 120, cost: () => 5, hitch: (n) => (n % 5 ? 0 : 14) };
         expect(new Screen({ ...page, first: 1 }).play(10).res.next).toBe(0);
-        expect(new Screen({ ...page, first: firstRatio(0, false) }).play(20).ratio).toBe(2);
+        const { ratio, res } = new Screen({ ...page, first: firstRatio(0, false) }).play(20);
+        expect([ratio, res.next]).toEqual([2, Infinity]);
     });
 
     it("finds what holds 120 Hz on a slow phone within three seconds and three changes", () => {

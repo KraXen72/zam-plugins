@@ -208,7 +208,11 @@ export class Resolution {
         const hasHelped = !trial || delay < trial.delay * HELPED;
         if (hasHelped && (trial || ratio > this.min)) {
             const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));
-            if (next) this.trial = { from: ratio, delay };
+            if (next) {
+                this.trial = { from: ratio, delay };
+                // a short game may end before it has shown that this one holds
+                this.next = next;
+            }
             return next;
         }
         if (ratio > this.min) {
@@ -216,6 +220,7 @@ export class Resolution {
             trial.isSecond = true;
             // still against the resolution that was the first to be too slow
             this.trial = trial;
+            this.next = this.ratio;
             return next;
         }
         // it has started here and nothing has held: the next time shows whether a low resolution helps at all
@@ -226,6 +231,7 @@ export class Resolution {
         // it is something else: as sharp as before, and no further try soon
         this.givenUp = this.givesUpFor;
         this.givesUpFor *= 2;
+        this.next = trial.from === this.max ? Infinity : trial.from;
         return this.change(trial.from);
     }
 
