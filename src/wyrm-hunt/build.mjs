@@ -15,9 +15,9 @@
 //
 // What the game never uses of three.js and the other libraries is left out (see trim.mjs).
 // The script, the styles and the page are minified (swc, Lightning CSS and svgo). The page's
-// markup and styles go into the script. The script and the clips are compressed together. The
-// models (see models/pack-model.mjs), pictures and sounds, which nothing makes smaller, go next to
-// them as they are, and a small loader unpacks it all (see packScript).
+// markup and styles go into the script. The script is compressed. The models (see
+// models/pack-model.mjs), the clips (see anim/pack-recording.js), pictures and sounds, which nothing
+// makes smaller, go next to it as they are, and a small loader unpacks it all (see packScript).
 // NOMINIFY=1 keeps the script, styles and page readable and unpacked, for debugging.
 
 import { build, context } from "esbuild";
@@ -33,9 +33,9 @@ import { resample } from "@gltf-transform/functions";
 import { minify as swcMinify } from "@swc/core";
 import { Features, transform as transformCss } from "lightningcss";
 import { optimize as optimizeSvg } from "svgo";
-import { PropertyBinding } from "three";
+import { AnimationClip, PropertyBinding, QuaternionKeyframeTrack, VectorKeyframeTrack } from "three";
 import { packRecording } from "./anim/pack-recording.js";
-import { FPS, pack } from "./anim/recording.js";
+import { DWARF_SLACK, FPS, recordClip } from "./anim/recording.js";
 import { collectCredits, creditsHtml, creditsMarkdown, packagePath } from "./attribution.mjs";
 import { gzipSmallest, packScript } from "./pack.mjs";
 import { cachedModelBytes, dwarfModelFiles, dwarfModelPath, fetchedModelSource, inlineModelSource, modelCacheName, packedModelSource } from "./model-source.mjs";
@@ -100,27 +100,17 @@ async function download(url) {
 /** What three.js calls the part of a bone that a glTF channel moves. */
 const TRACK_NAMES = { translation: "position", rotation: "quaternion", scale: "scale" };
 
-/** A glTF channel as a recording's track (see recordClip in anim/recording.js), with all its keys. */
-function recordChannel(channel) {
+/** A glTF channel as a track of three.js. */
+function trackOf(channel) {
     const part = channel.getTargetPath();
     const sampler = channel.getSampler();
     if (sampler.getInterpolation() !== "LINEAR") throw new Error("only linear clips can be recorded");
-    const times = sampler.getInput().getArray();
+    const times = Array.from(sampler.getInput().getArray());
+    if (times.some((t) => Math.abs(Math.round(t * FPS) / FPS - t) > 1e-4)) throw new Error(`a key lies between two frames at ${FPS} a second`);
     const output = sampler.getOutput();
     const values = Array.from({ length: output.getCount() }, (_, k) => output.getElement(k, [])).flat();
-
-    const isRotation = part === "rotation";
-    const range = isRotation ? 1 : Math.max(1e-6, ...values.map(Math.abs));
-    const frames = Array.from(times, (t) => Math.round(t * FPS));
-    if (frames.some((frame, k) => Math.abs(frame / FPS - times[k]) > 1e-4)) throw new Error(`a key lies between two frames at ${FPS} a second`);
-    return {
-        name: `${PropertyBinding.sanitizeNodeName(channel.getTargetNode().getName())}.${TRACK_NAMES[part]}`,
-        type: isRotation ? "quaternion" : "vector",
-        ...(!isRotation && { range }),
-        // whole numbers below 32767 come through this range unchanged
-        frames: pack(frames, 32767),
-        values: pack(values, range),
-    };
+    const Track = part === "rotation" ? QuaternionKeyframeTrack : VectorKeyframeTrack;
+    return new Track(`${PropertyBinding.sanitizeNodeName(channel.getTargetNode().getName())}.${TRACK_NAMES[part]}`, times, values);
 }
 
 /** The dwarves' clips by name, as recordings. */
@@ -131,7 +121,7 @@ async function recordDwarfClips() {
     const record = (clip) => {
         const duration = Math.max(...clip.listSamplers().flatMap((sampler) => [...sampler.getInput().getArray()]));
         const channels = clip.listChannels().filter((channel) => !HELPER_BONES.test(channel.getTargetNode().getName()));
-        return [clip.getName(), { duration, tracks: channels.map(recordChannel) }];
+        return [clip.getName(), recordClip(new AnimationClip(clip.getName(), duration, channels.map(trackOf)), DWARF_SLACK)];
     };
     const clips = doc.getRoot().listAnimations().filter((clip) => DWARF_CLIPS.includes(clip.getName()));
     return Object.fromEntries(clips.map(record));
@@ -181,7 +171,7 @@ function addModels() {
     for (const [name, bytes] of Object.entries(cachedModelBytes(models))) {
         const contents = new Uint8Array(gunzipSync(bytes));
         if (name === "dwarfRecording") {
-            packedFiles.compressed["models/" + name] = packRecording(JSON.parse(Buffer.from(contents)));
+            packedFiles.stored["models/" + name] = packRecording(JSON.parse(Buffer.from(contents)));
             continue;
         }
         const { text, numbers } = splitModel(contents);
@@ -201,7 +191,7 @@ const packFilesPlugin = {
         });
         b.onLoad({ filter: /[\\/]anim[\\/][\w-]+\.json$/ }, ({ path }) => {
             const name = relative(here, path);
-            packedFiles.compressed[name] = packRecording(JSON.parse(readFileSync(path, "utf8")));
+            packedFiles.stored[name] = packRecording(JSON.parse(readFileSync(path, "utf8")));
             const source = `import { fileBytes } from "./packed-files.js"; import { unpackRecording } from "./anim/pack-recording.js"; export default unpackRecording(fileBytes(${JSON.stringify(name)}));`;
             return { contents: source, resolveDir: here };
         });

@@ -11,8 +11,8 @@ import { DWARF_MODELS } from "./board/dwarf-model.js";
 /** The scripts whose valley the build makes and caches. */
 const VALLEY_SOURCES = ["models/valley.mjs", "models/valley-land.mjs", "models/valley-remains.mjs", "models/field.mjs"];
 
-/** What decides how a model is packed. */
-const PACKERS = ["number-coder.js", "number-writer.mjs", "models/mesh-coder.js", "models/pack-model.mjs", "models/packed-model.js"];
+/** What decides how the models and the dwarves' clips are packed. */
+const PACKERS = ["anim/recording.js", "number-coder.js", "number-writer.mjs", "models/mesh-coder.js", "models/pack-model.mjs", "models/packed-model.js"];
 
 /** Where the model `name` (one of DWARF_MODELS) lies in the game's folder. */
 export const dwarfModelPath = (name) => `models/dwarf-${name.slice("dwarf".length).toLowerCase()}.glb`;
@@ -57,7 +57,10 @@ export const loadModel = async (name) => {
     await nextTask();
     return readModel(JSON.parse(new TextDecoder().decode(fileBytes("models/" + name + ".json"))), fileBytes("models/" + name));
 };
-export const dwarfClips = async () => unpackRecording(fileBytes("models/dwarfRecording"));`;
+export const dwarfClips = async () => {
+    await nextTask();
+    return unpackRecording(fileBytes("models/dwarfRecording"));
+};`;
 }
 
 /**

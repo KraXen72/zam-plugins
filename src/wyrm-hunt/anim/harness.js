@@ -17,8 +17,7 @@ import { clipOf, dragonStates } from "./dragon-states.js";
 import { DRAGON_BLOWS, DRAGON_BODY, DRAGON_NECK, Reaction } from "./reaction.js";
 import { DragonRig } from "./rig.js";
 import { GRIP_CLIPS, recordGrip, withGrip } from "./grip.js";
-import { FALL_RANGE } from "./dwarf-clips.js";
-import { pack, readClip, recordClip } from "./recording.js";
+import { DWARF_SLACK, SLACK, readClip, recordClip } from "./recording.js";
 import { makeFall } from "./falls.js";
 import { reloadClip } from "./reload.js";
 import { boltStops, strikeReaches } from "./landings.js";
@@ -189,7 +188,7 @@ function dwarfSheet(names, i, { frames = 8, size = 220, eye = [1.7, 0.95, 1.7], 
 }
 
 /**
- * Makes dwarf i's death (see falls.js). Returns its recording, packed for dwarf-falls.json, and a
+ * Makes dwarf i's death (see falls.js). Returns its recording for dwarf-falls.json, and a
  * contact sheet of it from the side, the front and above; `lowest` is how far below the ground
  * any vertex sank, and `reach` how far from the middle of his hex he and his things came to lie.
  */
@@ -246,12 +245,13 @@ function fallSheet(i, { frames = 12, size = 240 } = {}) {
     const { reach } = lowestAndReach();
     dragon.model.visible = true;
 
-    const packed = {};
-    for (const [name, { q, p, s }] of Object.entries(bones)) {
-        const still = q.every((value) => value.every((x, c) => Math.abs(x - q[0][c]) < 1e-5));
-        packed[name] = { q: pack(still ? q[0] : q.flat(), 1), ...(p && { p: pack(p.flat(), FALL_RANGE) }), ...(s && { s: pack(s.flat(), 1) }) };
-    }
-    return { sheet: out.toDataURL("image/png"), recording: { lands: +lands.toFixed(2), times: times.map((t) => +t.toFixed(3)), bones: packed }, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
+    const tracks = Object.entries(bones).flatMap(([name, { q, p, s }]) => [
+        new THREE.QuaternionKeyframeTrack(name + ".quaternion", times, q.flat()),
+        ...(p ? [new THREE.VectorKeyframeTrack(name + ".position", times, p.flat())] : []),
+        ...(s ? [new THREE.VectorKeyframeTrack(name + ".scale", times, s.flat())] : []),
+    ]);
+    const recording = { lands: +lands.toFixed(2), ...recordClip(new THREE.AnimationClip("Fall", times[times.length - 1], tracks), DWARF_SLACK) };
+    return { sheet: out.toDataURL("image/png"), recording, sunk: sunk.filter((s) => s.lowest < -0.005), reach };
 }
 
 /**
@@ -323,7 +323,9 @@ function record() {
     for (const name of GRIP_CLIPS) withGrip(find(name), grip[name]);
     archer.mixer.uncacheRoot(archer.root);
     const idle = find(DWARF_IDLE[0]);
-    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip)]));
+    // the dragon's own unit is a fortieth of the board's
+    const slack = { ...SLACK, value: SLACK.value / dragon.root.scale.x };
+    const dragonClips = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, recordClip(clip, slack)]));
     // a recording strays a little from its clip, which at the end of the neck adds up to centimetres: the blows are tried on what the game plays
     for (const [name, recording] of Object.entries(dragonClips)) clips[name] = readClip(name, recording);
     const struck = { dragon, pose, dwarves: [0, 1, 2].map(dwarf), clipNamed: find };
