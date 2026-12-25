@@ -18,10 +18,11 @@ const HOLDS_ITS_BREATH = 29000;
 const MOVED = 0.01;
 /**
  * Of a card in the hand at most this share of its width may be off the screen: with six cards on a square one, a raised
- * card pushes the outermost over the edge by 4%. With two raised, one picked and another under the pointer, it is up to 12%.
+ * card pushes the outermost over the edge by 4%. Where the others make way for several, it is up to 12%: one picked and
+ * another under the pointer, or some that a block would spend.
  */
 const CARD_EDGE = 0.05;
-const CARD_EDGE_TWO_RAISED = 0.12;
+const CARD_EDGE_FOR_SEVERAL = 0.12;
 
 const w = window.wyrm;
 const board = window.wyrmBoard;
@@ -222,7 +223,7 @@ function checkHand() {
     if ($(".leaving").children.length) say("a card never leaves", `${$(".leaving").children.length}`);
     const cards = all(".hand > .card");
     const boxes = cards.map((card) => card.getBoundingClientRect());
-    const edge = all(".hand > .card.raised").length > 1 ? CARD_EDGE_TWO_RAISED : CARD_EDGE;
+    const edge = all(".hand > .card:is(.raised, .spend)").length > 1 ? CARD_EDGE_FOR_SEVERAL : CARD_EDGE;
     const isInSight = ({ left, right, top, width }, card) => left > -edge * width && right < innerWidth + edge * width && top < innerHeight - 40 && Number(card.style.opacity) > 0.95;
     const shown = cards.filter((card, i) => isInSight(boxes[i], card));
     if (cards.some((card) => card.classList.contains("covered"))) say("a card in the hand lies face down");
