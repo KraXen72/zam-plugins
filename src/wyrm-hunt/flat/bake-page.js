@@ -213,8 +213,8 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, setPose 
         FACINGS.forEach((angle, column) => {
             setPose(name, clip, Array.isArray(seconds) ? seconds[column] : seconds, angle);
             for (const object of board.scene.children) object.visible = object === figure || object === board.bases || object === board.crew || lights.includes(object);
-            // an older build has the shadows in the figures
-            if (board.bases) board.bases.shadows.visible = false;
+            // by their material, since the bases show and hide their meshes themselves; an older build has the shadows in the figures
+            if (board.bases) board.bases.shadows.material.visible = false;
             else figure.traverse((o) => o.name === "contact-shadow" && (o.visible = false));
             turning.rotation.y = angle;
 
