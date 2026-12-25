@@ -243,7 +243,7 @@ document.addEventListener(
     "click",
     (e) => {
         const b = e.target.closest("button");
-        if (!b || b.disabled || b.matches(".card-press, .choice, .hit, .deck, .lrow")) return;
+        if (!b || b.disabled || b.matches(".card-press, .choice, .hit, .deck, .wound-row")) return;
         sound("click", { v: 0.7 });
     },
     true,

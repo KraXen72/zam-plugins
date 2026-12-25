@@ -687,11 +687,6 @@
     --size: 18px;
 }
 
-/* the wound choice lies over the moves */
-.rail.wounding ~ .log {
-    visibility: hidden;
-}
-
 /* ==== Small and narrow screens ======================================================================= */
 
 @media (max-width: 839px) {

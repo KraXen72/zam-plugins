@@ -1,5 +1,5 @@
-// When a game ends, the board plays its closing scene; then the result appears on a band across the
-// board, with the next steps below it. When the scene is over the board knows (see scenes.js). How far
+// When a game ends, the board plays its closing scene; then the result appears on a band in the hand's
+// place, with the next steps below it. When the scene is over the board knows (see scenes.js). How far
 // this has come is the open game's `result` (see gameRecord in open-game.js).
 import { SIDE_DWARVES } from "../rules.js";
 import { refreshView, watch } from "../view/store.js";
@@ -26,7 +26,7 @@ export function showResult() {
     refreshView();
 }
 
-/** The title and the one line of the open game's result, for the player or a watcher, while it shows; else null. */
+/** The title and the one line of the open game's result (`who`, if that is a player, and the `reason`), for the player or a watcher, while it shows; else null. */
 export function shownResult() {
     watch();
     if (opened()?.result !== "shown") return null;
@@ -35,14 +35,14 @@ export function shownResult() {
     const st = g.state;
     const won = slot !== -1 && st.winner === slot;
     const title = slot === -1 ? (st.winner === SIDE_DWARVES ? "Dwarves win" : "Dragon wins") : won ? "Victory" : "Defeat";
-    return { title, reason: endingReason(g), won: slot === -1 || won };
+    return { title, ...endingReason(g), won: slot === -1 || won };
 }
 
 /** One line on how the game ended, in the players' terms. */
 function endingReason(g) {
     const st = g.state;
-    if (g.resignedBy !== -1 && g.resignedBy !== undefined) return nameOf(g.players[g.resignedBy]) + " resigned.";
-    if (st.winner === SIDE_DWARVES) return "The dwarves killed the dragon.";
-    if (st.reason === "time") return "The dwarves ran out of cards, and the dragon got away.";
-    return "All three dwarves are dead.";
+    if (g.resignedBy !== -1 && g.resignedBy !== undefined) return { who: nameOf(g.players[g.resignedBy]), reason: "resigned." };
+    if (st.winner === SIDE_DWARVES) return { reason: "The dwarves killed the dragon." };
+    if (st.reason === "time") return { reason: "The dwarves ran out of cards, and the dragon got away." };
+    return { reason: "All three dwarves are dead." };
 }

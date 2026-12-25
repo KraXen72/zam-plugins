@@ -3,15 +3,15 @@
 // machine says what is allowed (whyNot in ui/turn.js); a button that does nothing now is greyed and says why.
 import { createEffect, createMemo, createSignal, Index, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 import { DWARVES, KIND_NAME, SIDE_DRAGON, defenceKind } from "../rules.js";
-import { joinOpenGame, rematch } from "../ui/actions.js";
+import { joinOpenGame } from "../ui/actions.js";
 import { cancelPick, cardOptions, press, tapHit } from "../ui/choices.js";
-import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, me } from "../ui/state.js";
 import { ON_BOARD, picks, turnState, whyNot } from "../ui/turn.js";
 import { playLabel, promptOf } from "./model.js";
 import { Icon, Orb, Wax, torn } from "./parts.jsx";
+import { asksForPlace } from "./WoundChoice.jsx";
 import { endAnswer, endSentence, sentence, watch } from "./store.js";
 
 /** What the rail offers now, from the game and the turn machine. */
@@ -22,11 +22,8 @@ function railModel() {
     const slot = seatOf(g, me);
     const state = turnState();
     const sel = picks();
-    const finished = isDone(g);
     const m = { state, st, sel, slot };
-    m.join = !finished && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
-    // while the result shows, it has these buttons
-    m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
+    m.join = !isDone(g) && slot === -1 && g.players.indexOf(null) !== -1 && g.creator !== me && !st;
     m.placing = state === "placing" || state === "placed";
     m.isPicked = sel.card !== -1;
     // a card is picked, and the player picks its target on the board, or has just picked it
@@ -39,7 +36,7 @@ function railModel() {
     if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
     m.isWarned = !!sentence();
     // while the other side plays, the prompt only says so
-    m.asks = m.isWarned || m.join || m.rematch || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
+    m.asks = m.isWarned || m.join || !!m.hits || m.breakFree || (state !== "watching" && !!promptOf(g).text);
     return m;
 }
 
@@ -64,8 +61,8 @@ export function Rail(props) {
     const model = createMemo(railModel, undefined, { equals: false });
     // what stands around the rail makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
     const classes = () => {
-        const { aiming, state, isWarned, asks, hits } = model();
-        return { aiming, wounding: state === "wounds", attacked: !!hits, warned: isWarned, asks: !!asks };
+        const { aiming, isWarned, asks, hits } = model();
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
@@ -165,11 +162,6 @@ export function Rail(props) {
                     <JoinButton />
                 </div>
             </Show>
-            <Show when={model().rematch}>
-                <div class="buttons">
-                    <PlayAgain />
-                </div>
-            </Show>
         </div>
     );
 }
@@ -251,26 +243,6 @@ function JoinButton() {
         <button type="button" class="btn primary" disabled={joining()} onClick={join}>
             {joining() ? "Joining..." : "Join this game"}
         </button>
-    );
-}
-
-/** Another game with the same players, on the same sides or swapped. */
-export function PlayAgain(props) {
-    const [busy, setBusy] = createSignal(false);
-    const go = async (swap) => {
-        setBusy(true);
-        await rematch(swap);
-        setBusy(false);
-    };
-    return (
-        <>
-            <button type="button" class={"btn primary" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(false)}>
-                Play again
-            </button>
-            <button type="button" class={"btn" + (props.big ? " big" : "")} disabled={busy()} onClick={() => go(true)}>
-                Swap sides
-            </button>
-        </>
     );
 }
 

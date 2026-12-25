@@ -30,9 +30,6 @@ function applyAreas() {
     root.style.setProperty("--topbar-height", barHeight + "px");
     root.style.setProperty("--topbar-reach", Math.max(0, (FINGER - barHeight) / 2) + "px");
     root.dataset.bar = barHeight < FINGER ? "low" : "full";
-    // from here the dragon's ledger glides to the middle of the screen for the wound choice
-    root.style.setProperty("--ledger-left", layout.areas.dragonLedger.left + "px");
-    root.style.setProperty("--ledger-top", layout.areas.dragonLedger.top + "px");
     for (const [name, { left, top, right, bottom }] of Object.entries(layout.areas)) {
         const variable = "--" + name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
         root.style.setProperty(variable, [top, w - right, h - bottom, left].map((x) => x.toFixed(1) + "px").join(" "));

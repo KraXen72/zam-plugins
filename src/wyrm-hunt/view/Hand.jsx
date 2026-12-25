@@ -218,10 +218,10 @@ export function Card(props) {
     );
 }
 
-/** After a pick by keyboard, the focus goes where the next key is needed: the board for a target, else the card. */
+/** After a pick by keyboard, the focus goes where the next key is needed: the board for a target, the part that takes a wound, else the card. */
 function followPick(press) {
     if (turnState() === "target") $("stage").focus();
-    else press.focus();
+    else (document.querySelector(".wound-row[aria-pressed=true]") || press).focus();
 }
 
 /** One option of a picked card with two, as a glowing square above the card; a tap chooses it. */

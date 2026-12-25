@@ -1,8 +1,8 @@
 // The one geometry of the game screen: which part of the screen belongs to the board, and which to each part of
 // the interface. The boards fit themselves into it (see layout.js), the hand lies in it (view/handLayout.js), and
 // the styles read it as variables (areas-page.js). No two areas overlap, and the board's is the same in every
-// moment of a game, so what stands in its area covers no hex and never moves the board. The wound choice is the
-// one part of the interface that leaves its area and lies over the board.
+// moment of a game, so what stands in its area covers no hex and never moves the board. The wound choice and the
+// result of a game take the hand's.
 //
 // The shape follows the screen's proportions:
 //   wide     full ledgers in the upper corners, the rail under the dwarves' one, the hand between orbs and deck

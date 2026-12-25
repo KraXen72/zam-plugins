@@ -169,6 +169,24 @@ export function incomingWounds(st) {
     return null;
 }
 
+/** What the dragon can't do any more once a part is full of wounds, by the number of the part. Its armour costs it nothing. */
+export const AREA_LOSS = ["", "can't fly", "can't breathe fire", "can't move"];
+
+/**
+ * The parts of the dragon as the player picks where wounds go: the wounds each has, those that are `coming`, and how
+ * many more there is room for after them (`left`); whether it `isPicked` or can take none (`isLocked`); and what the
+ * dragon can't do once it is full (`loss`).
+ */
+export function woundParts(st) {
+    const { areas } = incomingWounds(st);
+    return AREAS.map(({ name, cap }, a) => {
+        const wounds = st.dragon.w[a];
+        // the armour takes its wounds without being asked
+        const isPicked = !!a && areas[a] > 0;
+        return { name, cap, wounds, coming: areas[a], left: cap - wounds - areas[a], isPicked, isLocked: !isPicked && !!whyNot({ type: "area", a }), loss: AREA_LOSS[a] };
+    });
+}
+
 /** Whether `g` is a game the player sits in. */
 export function seated(g) {
     return seatOf(g, me) !== -1;
