@@ -1,4 +1,4 @@
-// Lectores ligeros para Office y LibreOffice. Sacan texto, tablas e imágenes; no copian el diseño.
+// Lectores ligeros para Office y LibreOffice. Sacan text, tablas e imágenes; no copian el diseño.
 // Todo se construye con textContent: el archivo puede venir de cualquiera.
 import JSZip from "jszip";
 import * as XLSX from "@e965/xlsx";
