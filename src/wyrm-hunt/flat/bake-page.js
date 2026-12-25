@@ -275,6 +275,8 @@ const CARD_SCALE = 0.75;
 
 /** The card pictures, as the board draws them, the cards' scaled down. */
 async function bakeCards(board, { pictures }) {
+    // cinders glow in their valley, unlike in the flat board's
+    board.weather.effects.embers = true;
     for await (const [kind, url] of board.drawArt(Object.keys(board.art), ART_WIDTHS)) {
         const image = new Image();
         image.src = url;
@@ -284,4 +286,5 @@ async function bakeCards(board, { pictures }) {
         drawSmooth(image, canvas);
         pictures["card-" + kind] = canvas.toDataURL("image/png");
     }
+    board.weather.effects.embers = false;
 }
