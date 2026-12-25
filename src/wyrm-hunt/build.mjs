@@ -30,7 +30,7 @@ import { gunzipSync } from "node:zlib";
 import { NodeIO } from "@gltf-transform/core";
 import { resample } from "@gltf-transform/functions";
 import { minify as swcMinify } from "@swc/core";
-import { transform as transformCss } from "lightningcss";
+import { Features, transform as transformCss } from "lightningcss";
 import { optimize as optimizeSvg } from "svgo";
 import { PropertyBinding } from "three";
 import { packRecording } from "./anim/pack-recording.js";
@@ -295,7 +295,7 @@ function stylesAndPage(inputs, fontUrl, pageFontUrl = fontUrl) {
             fonts.push(path);
             return `url("${addressOf(path)}")`;
         });
-        return transformCss({ code: Buffer.from(source), filename: filenames[0], minify: true }).code.toString();
+        return transformCss({ code: Buffer.from(source), filename: filenames[0], minify: true, include: Features.Nesting }).code.toString();
     };
     const css = readStyles(STYLES, fontUrl);
     const loadingCss = readStyles(["loading.css"], pageFontUrl);

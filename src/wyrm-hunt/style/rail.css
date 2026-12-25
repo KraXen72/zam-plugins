@@ -1,12 +1,12 @@
+/* Everything that stands around the board. Where each part stands comes from board/areas.js. */
+
 /* ==== Game: top bar, status, timer =================================================================== */
 
 /* the player chips sit in the middle column, so they are centred on the screen whatever the
    widths of the back button and the tools */
 .game .topbar {
     position: absolute;
-    left: 12px;
-    right: 12px;
-    top: 10px;
+    inset: var(--topbar);
     display: grid;
     /* long names shrink the middle column instead of pushing the tools out */
     grid-template-columns: 1fr minmax(0, auto) 1fr;
@@ -17,6 +17,10 @@
 .topbar > * {
     pointer-events: auto;
     justify-self: start;
+}
+.topbar .token-btn {
+    width: 44px;
+    height: 44px;
 }
 .topbar .players {
     /* grid shares the room out so that only the long name is cut */
@@ -38,7 +42,7 @@
     display: flex;
     gap: 7px;
 }
-/* the three-dot button shows only on a phone */
+/* the three-dot button shows only on a narrow screen */
 .tools .more {
     display: none;
 }
@@ -132,12 +136,9 @@
    the dwarves' cards still in deck and hand; the fill slides left under the seal as it shrinks */
 .fuse {
     position: absolute;
-    left: 50%;
-    top: 72px;
-    translate: -50% 0;
+    inset: var(--timer);
     display: flex;
     align-items: center;
-    width: min(500px, 60vw);
     pointer-events: auto;
 }
 .fuse .end {
@@ -211,23 +212,11 @@
 
 /* ==== Game: ledgers ================================================================================ */
 
-.ledgers {
-    --edge: 12px;
-    --top: 62px;
-    position: absolute;
-    left: var(--edge);
-    right: var(--edge);
-    top: var(--top);
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-}
-/* taps between the two sheets reach the board; "#app > section > *" would catch them */
-#app > section.game > .ledgers {
-    pointer-events: none;
-}
 .ledger {
-    width: 268px;
+    position: absolute;
+    inset: var(--dragon-ledger);
+    /* as tall as its rows */
+    bottom: auto;
     padding: 11px 14px 12px;
     pointer-events: auto;
 }
@@ -247,6 +236,10 @@
 }
 .ledger.dwarves .ledger-title {
     color: var(--woad-deep);
+}
+.ledger.dwarves {
+    inset: var(--dwarf-ledger);
+    bottom: auto;
 }
 /* a count with its meaning shown by an icon: wounds left, health left */
 .ledger-head .tally {
@@ -396,10 +389,9 @@
    opens them all */
 .game .log {
     position: absolute;
-    left: 14px;
-    /* above the hand, which reaches this far left when it holds seven or eight cards */
-    bottom: calc(var(--cw) * 1.4 + 30px);
-    width: 270px;
+    inset: var(--log);
+    /* the latest move at the bottom, as in a chat */
+    top: auto;
     padding: 0;
     border: 0;
     background: none;
@@ -416,11 +408,6 @@
         0 0 16px rgba(10, 6, 2, 0.85);
     cursor: pointer;
     transition: opacity 0.2s;
-}
-/* the log steps aside while a picked card shows its options, which can rise in front of it */
-.game:has(.hand .choices) .log {
-    opacity: 0;
-    pointer-events: none;
 }
 .log .line {
     display: block;
@@ -464,7 +451,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
     background: rgba(18, 12, 8, 0.45);
 }
 .move-sheet {
@@ -524,8 +511,11 @@
 /* the actions left this turn: two ember orbs on a paper tab, a third on top with Fury */
 .game .actions {
     position: absolute;
-    left: 22px;
-    bottom: 22px;
+    inset: var(--actions);
+    width: fit-content;
+    height: fit-content;
+    /* at the bottom of its area, on the left */
+    margin: auto auto 0 0;
     /* one column per orb, so a single orb sits in the middle; with three, two rows */
     display: grid;
     grid-auto-flow: column;
@@ -548,31 +538,17 @@
     filter: saturate(0.6) brightness(0.9);
 }
 
-/* ==== Prompts above the hand ========================================================================= */
+/* ==== The rail ======================================================================================= */
 
+/* what the player is asked, and the buttons that answer it: always in the same place beside the
+   board, so nothing here covers a hex */
 .game .tray {
     position: absolute;
-    left: 50%;
-    /* clears a hovered card, which reaches 1.82 card widths above the hand's own 14px: it is
-       1.4 tall, grows by 1.14 and rises by 0.22 (view/handLayout.js) */
-    bottom: calc(var(--cw) * 1.82 + 22px);
-    translate: -50% 0;
+    inset: var(--rail);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    pointer-events: none;
-}
-/* while the player picks a hex in a narrow window, the tray stands lower, to cover no hex
-   (freeArea in board/layout.js), and in front of a hovered card */
-.game .tray.aiming {
-    bottom: calc(var(--cw) * 1.4 + 52px);
-    z-index: 2;
-}
-/* while a picked card shows its options, the tray waits above them: the card stands raised
-   (about 1.9 card widths tall) with its option squares on top */
-.game .tray.choosing {
-    bottom: calc(var(--cw) * 2.5 + 24px);
+    gap: 10px;
 }
 .tray > * {
     pointer-events: auto;
@@ -581,32 +557,10 @@
 #app > section.game > .tray {
     pointer-events: none;
 }
-/* while the player picks a hex, the prompt and its buttons stand under the dwarves' ledger,
-   beside the board, so they cover no hex (freeArea in board/layout.js) */
-@media (min-width: 641px) and (min-height: 481px) and (min-aspect-ratio: 7/5) {
-    .game:not(:has(.dragon.choosing)) .tray.aiming {
-        left: auto;
-        right: 12px;
-        top: 270px;
-        bottom: auto;
-        translate: none;
-        width: 268px;
-    }
-    .tray.aiming .buttons {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-}
-/* a warning just above the tray, e.g. why a greyed-out card cannot be played. It floats over
-   the board, so the slips and buttons under it keep their places */
+/* a warning, e.g. why a greyed-out card cannot be played: below the buttons, which keep their places */
 .tray .notice {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 12px);
-    /* centred with translate, so the animations below can use transform freely */
-    translate: -50% 0;
-    width: max-content;
-    max-width: min(440px, 92vw);
+    order: 1;
+    max-width: 100%;
     text-wrap: balance;
     padding: 8px 16px;
     border-radius: 8px;
@@ -645,7 +599,7 @@
 }
 /* what to do now: a quiet dark label above the buttons */
 .tray .prompt {
-    max-width: min(460px, 92vw);
+    max-width: 100%;
     padding: 6px 14px;
     border-radius: 8px;
     background: rgba(16, 12, 9, 0.72);
@@ -654,6 +608,7 @@
     font-size: 16px;
     line-height: 1.3;
     text-align: center;
+    text-wrap: pretty;
     pointer-events: none;
 }
 .tray .prompt .title {
@@ -662,6 +617,8 @@
 }
 .tray .buttons {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 10px;
     animation: slip-in 0.5s var(--ease-paper) both;
 }
@@ -678,7 +635,7 @@
     left: calc(100% + 8px);
     top: 50%;
     translate: 0 -50%;
-    min-height: 30px;
+    min-height: 44px;
     gap: 5px;
     padding: 0 10px 0 5px;
     font-size: 15px;
@@ -687,8 +644,15 @@
     --size: 18px;
 }
 
-@media (max-width: 640px) {
-    /* game: the tools fold into a column under the three-dot button */
+/* the wound choice lies over the moves */
+.tray.wounding ~ .log {
+    visibility: hidden;
+}
+
+/* ==== Small and narrow screens ======================================================================= */
+
+@media (max-width: 719px) {
+    /* the tools fold into a column under the three-dot button */
     .tools .more {
         display: inline-grid;
     }
@@ -734,6 +698,9 @@
         top: 50%;
         margin-top: -1px;
     }
+}
+
+:where([data-shape="tall"], [data-shape="square"]) {
     .topbar .players {
         gap: 6px;
     }
@@ -749,26 +716,14 @@
     .player-tag .wax {
         --size: 24px;
     }
-    .fuse {
-        top: 52px;
-        width: calc(100vw - 28px);
-    }
     .fuse .end {
         --size: 30px;
     }
-    /* the ledgers share a row under the timer, one row per area or dwarf */
-    .ledgers {
-        --edge: 8px;
-        --top: 88px;
-        gap: 6px;
-    }
     /* each ledger lays its rows out in two columns, so it is half as tall */
     .ledger {
-        flex: 1;
         display: grid;
         grid-template-columns: 1fr 1fr;
         column-gap: 6px;
-        width: auto;
         padding: 4px 6px 6px;
     }
     .ledger-head,
@@ -823,10 +778,24 @@
         gap: 3px;
         padding-top: 2px;
     }
-    /* a little larger than the orbs in the cards' corners */
+    /* the net has no row of its own, which would make the sheet taller: it shows beside the dragon's name */
+    .ledger .lrow.netted {
+        position: absolute;
+        top: 4px;
+        right: 48px;
+        display: flex;
+        border: 0;
+        font-size: 13px;
+    }
+    .lrow.netted .name {
+        display: block;
+    }
+    .lrow.netted .slots {
+        display: none;
+    }
+    /* a little larger than the orbs in the cards' corners; in the middle of their area, as Fury beside them is taller */
     .game .actions {
-        left: 10px;
-        bottom: calc(var(--cw) * 1.4 + 30px);
+        margin: auto auto auto 0;
         gap: 4px 5px;
         padding: 5px 7px;
         --paper-radius: 16px;
@@ -835,7 +804,6 @@
         --size: 18px;
     }
     .actions .btn.fury {
-        min-height: 26px;
         padding: 0 8px 0 4px;
         font-size: 13px;
     }
@@ -845,48 +813,97 @@
     .tray .prompt {
         padding: 4px 10px;
         font-size: 13px;
+        line-height: 1.2;
     }
     .tray .prompt .title {
         font-size: 15px;
     }
-    /* the prompt, buttons and attack slips wait under the ledgers, out of the way of the
-       board's middle and the hand. A warning about a tapped card shows just under them */
-    .game .tray {
-        top: 184px;
-        bottom: auto;
-        /* spans the screen, so its content is not squeezed into the half right of centre */
-        left: 10px;
-        right: 10px;
-        translate: none;
+    .tray .btn {
+        min-height: 44px;
+        padding: 0 12px;
+        font-size: 15px;
+        line-height: 1.1;
     }
+    /* a warning stands where the prompt does, in front of it */
     .tray .notice {
-        top: calc(100% + 10px);
-        bottom: auto;
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 1;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 6px 12px;
+        font-size: 14px;
+        line-height: 1.2;
     }
-    .tray .buttons {
-        flex-wrap: wrap;
-        justify-content: center;
+    .tray.warned .prompt {
+        visibility: hidden;
     }
 }
 
-/* On a phone or in a short window only the latest move shows, as one line under the ledgers:
-   beside the board in a wide window, above it on a phone. */
-@media (max-width: 640px), (max-height: 560px) {
-    .game .log,
-    .game:has(.hand .choices) .log {
-        top: 288px;
-        bottom: auto;
-        left: 12px;
-        width: max-content;
-        /* stops short of the board, whose size follows the height */
-        max-width: max(180px, 50vw - 40vh - 24px);
+/* the names of the areas and the dwarves, where the small ledgers have the room */
+@media (min-width: 700px) {
+    :where([data-shape="tall"], [data-shape="square"]) {
+        .ledger .lrow {
+            grid-template-columns: 14px 5em auto;
+            font-size: 14px;
+        }
+        .lrow .name {
+            display: flex;
+        }
+        .ledger .fury-chip {
+            display: none;
+        }
+        .tray .prompt,
+        .tray .notice {
+            font-size: 15px;
+        }
+        .tray .prompt .title {
+            font-size: 17px;
+        }
+    }
+}
+/* Make room for the row names without pushing the dwarves sideways on narrow phones. */
+@media (max-width: 400px) {
+    .lrow.netted .name {
+        display: none;
+    }
+}
+@media (max-width: 360px) {
+    .lrow .slots {
+        gap: 2px;
+    }
+    .lrow .slot {
+        width: 7px;
+        height: 7px;
+    }
+}
+
+:where([data-shape="square"]) {
+    /* narrow columns on either side of the board */
+    .tray .btn {
+        gap: 5px;
+        max-width: 100%;
+        padding: 0 8px;
+        white-space: normal;
+    }
+    .tray .btn .orb {
+        --size: 16px;
+    }
+    .game .log {
+        font-size: 13px;
+        line-height: 1.3;
+    }
+}
+
+/* only the latest move, on one line */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .log .line {
         padding: 2px 10px;
         border-radius: 8px;
         background: rgba(16, 12, 9, 0.72);
         font-size: 13px;
         line-height: 18px;
-        opacity: 1;
-        pointer-events: auto;
+        text-indent: 0;
     }
     .log .line:not(:last-child) {
         display: none;
@@ -898,73 +915,72 @@
     }
 }
 
-@media (max-width: 640px) {
-    .game {
-        --below-ledgers: 172px;
+/* the rail is a strip across the screen: the prompt, and its buttons beside it. The latest move has
+   the strip while nothing is asked */
+:where([data-shape="tall"]) {
+    .topbar .token-btn {
+        width: 36px;
+        height: 36px;
     }
-    /* a netted dragon's sheet is a row taller */
-    .game:has(.lrow.netted) {
-        --netted: 20px;
+    .topbar .token-btn .icon {
+        width: 18px;
+        height: 18px;
     }
-    .game .log,
-    .game:has(.hand .choices) .log {
-        top: calc(var(--below-ledgers) + var(--netted, 0px));
-        left: 50%;
-        translate: -50% 0;
-        max-width: calc(100vw - 20px);
+    .game .tray {
+        flex-direction: row;
+        justify-content: center;
+        gap: 8px;
     }
-    /* the prompt takes this place while a wound is being placed */
-    .game:has(.dragon.choosing) .log {
+    .tray .prompt .title,
+    .tray .prompt .text {
+        display: inline;
+    }
+    .tray .prompt .title::after {
+        content: " ";
+    }
+    .tray .buttons {
+        flex: none;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+    .game .log {
+        inset: var(--rail);
+        bottom: auto;
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 auto;
+        /* a finger's height around one line */
+        padding: 11px 0;
+    }
+    .tray.asks ~ .log {
         visibility: hidden;
     }
-    .game:has(.log) .ledgers {
-        --top: 86px;
-    }
-    .game:has(.log) .tray {
-        top: calc(var(--below-ledgers) + var(--netted, 0px) + 24px);
-    }
-    .game:has(.log) .tray .prompt {
-        padding: 2px 10px;
-        line-height: 1.2;
+    /* below that move, while the other side plays */
+    .tray:not(.asks) {
+        align-items: flex-end;
     }
 }
 
-/* Make room for the row names without pushing the dwarves sideways on narrow phones. */
-@media (max-width: 360px) {
-    .lrow .slots {
-        gap: 2px;
-    }
-    .lrow .slot {
-        width: 7px;
-        height: 7px;
-    }
-}
-
-@media (min-width: 641px) and (max-height: 480px) {
+:where([data-shape="short"]) {
     /* the board begins right under the timer's bar */
     #app > section.game > .fuse {
         pointer-events: none;
     }
-    .game:not(:has(.dragon.choosing)) .tray.aiming {
-        left: calc(50% + 140px);
-        right: 90px;
-        top: 228px;
-        bottom: auto;
-        translate: none;
+    .game .tray {
         gap: 6px;
     }
 }
-
 /* on a small phone on its side the ledgers leave the middle to the board */
-@media (min-width: 641px) and (max-width: 800px) and (max-height: 480px) {
-    .ledger {
-        width: calc(50vw - 142px);
-        padding: 9px 9px 10px;
-    }
-    .ledger .slots {
-        gap: 3px;
-    }
-    .ledger .fury-chip {
-        display: none;
+@media (max-width: 800px) {
+    :where([data-shape="short"]) {
+        .ledger {
+            padding: 9px 9px 10px;
+        }
+        .ledger .slots {
+            gap: 3px;
+        }
+        .ledger .fury-chip {
+            display: none;
+        }
     }
 }

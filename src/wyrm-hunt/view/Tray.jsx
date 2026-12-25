@@ -1,4 +1,4 @@
-// The prompts above the hand: what the player can do now that is not a card. Keep or swap the
+// The prompts in the rail beside the board (board/areas.js): what the player can do now that is not a card. Keep or swap the
 // starting hand, confirm the dwarves' places, pick a card's option, answer an attack, discard,
 // play or cancel a picked play, break free, join, or play again.
 import { createMemo, createSignal, Index, Match, Show, Switch } from "solid-js";
@@ -28,8 +28,11 @@ function trayModel() {
     // while the result shows, it has these buttons
     m.rematch = finished && slot !== -1 && g.players[0] && g.players[1] && !g.cancelled && opened().result !== "shown";
     m.placing = state === "placing" || state === "placed";
-    // the player picks on the board, or has just picked there
-    m.aiming = ON_BOARD.has(state) || state === "wounds";
+    // a card is picked, and the player picks its target on the board, or has just picked it
+    m.aiming = ON_BOARD.has(state) && !m.placing;
+    m.warned = !!flashed();
+    // while the other side plays, the prompt only says so
+    m.asks = m.warned || m.join || m.rematch || (state !== "watching" && !!promptOf(g).text);
     m.isPicked = sel.card !== -1;
     m.playLabel = whyNot({ type: "play" }) ? "" : playLabel();
     m.canDiscard = !whyNot({ type: "discard" });
@@ -62,8 +65,14 @@ function hitsOf(st, blocks, mine) {
 
 export function Tray() {
     const model = createMemo(trayModel, undefined, { equals: false });
+    // what stands around the tray makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
+    const classes = () => {
+        const { choosing, aiming, state, warned, asks } = model();
+        const marking = state === "blocking" || state === "discarding";
+        return { choosing, aiming, marking, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
+    };
     return (
-        <div class="tray" classList={{ choosing: !!model().choosing, placing: model().placing, aiming: model().aiming }}>
+        <div class="tray" classList={classes()}>
             <Notice />
             <Prompt />
             <Switch>
@@ -148,8 +157,7 @@ export function Tray() {
 }
 
 /**
- * A warning, such as why a greyed-out card cannot be played, just above the tray where the
- * player is looking. Each new warning replaces the last one and plays its entrance again.
+ * A warning, such as why a greyed-out card cannot be played, with the prompt. Each new warning replaces the last one and plays its entrance again.
  */
 function Notice() {
     return (
@@ -163,7 +171,7 @@ function Notice() {
     );
 }
 
-/** What to do now, just above the buttons: e.g. "Tap a glowing hex for the Archer." */
+/** What to do now, before the buttons: e.g. "Tap a glowing hex for the Archer." */
 function Prompt() {
     const prompt = createMemo(
         () => {

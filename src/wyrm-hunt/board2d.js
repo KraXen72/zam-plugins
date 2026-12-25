@@ -10,6 +10,7 @@
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
+import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
@@ -132,7 +133,7 @@ class FlatBoard {
         this.rect = this.stage.getBoundingClientRect();
         if (!w || !h) return;
 
-        const { unit, y } = fitBoard(w, h, (x, z, unit) => {
+        const { unit, y } = fitBoard(areasNow(w, h).areas, (x, z, unit) => {
             const at = project(x, 0, z);
             return { x: at.x * unit, y: at.y * unit };
         });

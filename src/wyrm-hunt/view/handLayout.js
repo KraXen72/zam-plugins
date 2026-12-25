@@ -1,6 +1,8 @@
-// Where the cards of the hand sit. On a wide screen they lie on a shallow arc; on a phone, a
+// Where the cards of the hand sit. They lie on a shallow arc; on a tall screen, a
 // hand that does not fit turns into a wheel that a sideways swipe turns. The layout runs once
 // per change and only says where each card belongs; handMotion.js moves it there.
+import { CARD_HEIGHT } from "../board/areas.js";
+import { areasNow } from "../board/areas-page.js";
 import { meaningOf } from "../ui/drag.js";
 import { opened } from "../ui/open-game.js";
 import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, layoutNextFrame, leaveHand, moveCard, placeOf, speedOf, takeOver } from "./handMotion.js";
@@ -9,7 +11,6 @@ import { SETTLE_RATE, arriveFrom, followFinger, forget, holdStill, keepPace, lay
 // of the next card fading out at each edge; `offset` is the index of the leftmost card in full
 // view, and `home` is where it was before a dragged card turned to the middle.
 export const wheel = { offset: 0, drag: null, dragged: false, centred: -1, home: null };
-const CARD_HEIGHT = 1.4; // of its width, as in style/cards.css
 const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
 const WHEEL_STEP = 0.96; // card widths between card centres: neighbours overlap a little, so more of the next card peeks in
 
@@ -18,23 +19,21 @@ const isTaken = (card) => ["sel", "discard", "spend"].some((name) => card.classL
 
 const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 
-// The sizes the layout works from. Reading one makes the browser lay out the page first,
-// which on every hover or swipe step costs whole frames, so they are read only when the cards
-// change or the window resizes (see measureHand). `deck` is the place of a card that lies on the
-// deck, and `middle` and `bottom` say where on the screen the hand stands when it is not lowered.
-const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, phone: false, deck: null };
+// The sizes the layout works from, read again only when the cards change or the window resizes (see
+// measureHand). `deck` is the place of a card that lies on the deck, and `middle` and `bottom` say where on
+// the screen the hand stands when it is not lowered.
+const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
 
 /** Reads the sizes again. */
-function measureHand(hand) {
-    const card = hand.querySelector(":scope > .card");
-    size.card = card ? card.offsetWidth : 0;
-    size.hand = hand.clientWidth;
-    const box = hand.getBoundingClientRect();
-    size.middle = box.left + box.width / 2;
-    size.bottom = box.bottom - sunk;
+function measureHand() {
     size.screen = window.innerHeight;
-    size.phone = window.matchMedia("(max-width: 640px)").matches;
+    const { shape, cardWidth, areas } = areasNow(window.innerWidth, size.screen);
+    size.card = cardWidth;
+    size.hand = areas.hand.right - areas.hand.left;
+    size.middle = (areas.hand.left + areas.hand.right) / 2;
+    size.bottom = areas.hand.bottom;
+    size.isTall = shape === "tall";
     size.deck = deckPlace();
 }
 
@@ -74,7 +73,7 @@ function followSink(hand) {
 /** Lays the hand out again after the window changed. */
 export function resizeHand(hand) {
     followSink(hand);
-    measureHand(hand);
+    measureHand();
     layoutHand(hand, opened().handHover);
 }
 
@@ -97,7 +96,7 @@ export function dealHand(hand, leaving, wayOut) {
     gone.forEach((card, i) => sendOff(card, leaving, wayOut(Number(card.dataset.id)), i));
     followSink(hand);
     if (came.length) {
-        measureHand(hand);
+        measureHand();
         came.forEach((card, i) => {
             // a move taken back: the card turns round on its way out
             const old = leaving.querySelector(`[data-gone="${card.dataset.id}"]`);
@@ -143,9 +142,9 @@ export function clearHand(leaving) {
     Object.assign(wheel, { offset: 0, centred: -1, home: null });
 }
 
-/** Whether the hand should be a wheel: on a phone, when the cards do not fit side by side. */
+/** Whether the hand should be a wheel: on a tall screen, when the cards do not fit side by side. */
 function wheelMode(n) {
-    return size.phone && n * size.card * WHEEL_STEP > size.hand;
+    return size.isTall && n * size.card * WHEEL_STEP > size.hand;
 }
 
 /** Whether a sideways swipe turns the hand. */

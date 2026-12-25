@@ -352,11 +352,7 @@
     position: absolute;
     /* above the deck, so the option squares of a picked card at the right end are not hidden by it */
     z-index: 1;
-    left: 50%;
-    bottom: 14px;
-    width: min(calc(var(--cw) * 7.2), 74vw);
-    height: calc(var(--cw) * 1.4);
-    translate: -50% 0;
+    inset: var(--hand);
     pointer-events: none;
 }
 .hand .card,
@@ -414,9 +410,14 @@
    stays off the board. The cards glide after it (followSink in view/handLayout.js) */
 .game .hand {
     --sink: calc(var(--cw) * 0.48);
+    /* with the option squares on top of the picked card */
+    --sink-options: calc(var(--cw) * 1.06);
 }
-.game:has(.tray.aiming):not(:has(.tray.placing)):not(:has(.dragon.choosing)) .hand {
-    translate: -50% var(--sink);
+.game .tray.aiming ~ .hand {
+    translate: 0 var(--sink);
+}
+.game .tray.choosing ~ .hand {
+    translate: 0 var(--sink-options);
 }
 @media (prefers-reduced-motion: reduce) {
     .card .choices,
@@ -452,8 +453,8 @@
     cursor: grabbing;
 }
 /* the hand sinks for every dragged card, also for one that has yet to ask for its option */
-.game.dragging .hand {
-    translate: -50% var(--sink);
+.game.dragging .tray ~ .hand {
+    translate: 0 var(--sink);
 }
 .hand .empty {
     position: absolute;
@@ -469,17 +470,13 @@
     white-space: nowrap;
 }
 
-/* the deck, the hand count and Fury, bottom right */
+/* the deck, with room for its tab and its tags */
 .game .pile {
     position: absolute;
+    inset: var(--deck);
     /* its own layer, under the hand: the deck's tags must not show through a picked card's options */
     z-index: 0;
-    right: 20px;
-    bottom: 18px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 18px;
+    padding: 14px 10px 8px 0;
 }
 /* the gaps around the deck let taps through to the board; "#app > section > *" would catch them */
 #app > section.game > .pile {
@@ -488,11 +485,11 @@
 .pile > * {
     pointer-events: auto;
 }
-/* above the deck, clear of the tab on its top edge; taken out of the flow, so the deck stays put */
+/* above the hand count */
 .pile .recentre {
     position: absolute;
-    right: 0;
-    bottom: calc(100% + 18px);
+    right: 10px;
+    bottom: calc(100% + 42px);
     animation: recentre-in 0.25s var(--ease-settle);
 }
 @keyframes recentre-in {
@@ -500,6 +497,13 @@
         opacity: 0;
         transform: scale(0.7);
     }
+}
+.game .hand-count {
+    position: absolute;
+    inset: var(--hand-count);
+    width: fit-content;
+    height: fit-content;
+    margin: auto auto 0;
 }
 .hand-count {
     display: flex;
@@ -519,8 +523,8 @@
 }
 .deck {
     position: relative;
-    width: calc(var(--cw) * 0.72);
-    height: calc(var(--cw) * 0.72 * 1.4);
+    width: 100%;
+    height: 100%;
     padding: 0;
     border: 0;
     background: none;
@@ -655,7 +659,7 @@
     user-select: none;
     display: grid;
     place-items: center;
-    padding: 16px;
+    padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
     background: rgba(18, 12, 8, 0.86);
     animation: detail-in 0.2s var(--ease-settle) both;
 }
@@ -732,27 +736,12 @@
     --size: 18px;
 }
 
-@media (max-width: 640px) {
-    /* the hand count stands left of the deck, which keeps the corner low: the board's right
-       side comes down to it */
-    .game .pile {
-        right: 10px;
-        bottom: calc(var(--cw) * 1.4 + 18px);
-        flex-direction: row;
-        align-items: flex-end;
-        gap: 6px;
-    }
-    .deck {
-        width: 54px;
-        height: 76px;
-    }
-    .game .hand {
-        --sink: calc(var(--cw) * 0.24);
-    }
-    .game .hand,
-    .game .leaving {
-        width: calc(100vw - 16px);
-        bottom: 10px;
+/* on a small card its own scale makes the options too small to read: they get a fixed size */
+:where([data-cards="small"]) {
+    /* the option squares stay as wide as a finger */
+    .card .choices {
+        left: -5px;
+        right: -5px;
     }
     .card .choice {
         font-size: 13px;
@@ -760,8 +749,6 @@
     .card .choice .wax {
         --size: 28px;
     }
-    /* at phone size the card's own scale makes the options too small to read: they get a
-       fixed size */
     .card .text {
         padding: 2px 6px;
         font-size: 11px;
@@ -784,13 +771,40 @@
     }
 }
 
-@media (min-width: 641px) and (max-height: 480px) {
+:where([data-shape="tall"], [data-shape="square"]) {
+    .game .pile {
+        padding: 0 12px 2px 0;
+    }
+    .pile .recentre {
+        bottom: calc(100% + 10px);
+        right: 12px;
+    }
+    .game .hand-count {
+        margin: auto 0 0 auto;
+    }
+    /* the hand count and the deck stand right above the hand: it sinks by as much as a card rises that
+       is marked to be thrown away or to block */
+    .game .tray.marking ~ .hand {
+        translate: 0 calc(var(--cw) * 0.15);
+    }
+    .deck .gain {
+        top: -2px;
+    }
+    .deck .count-tag {
+        bottom: -2px;
+    }
+}
+:where([data-shape="tall"]) {
+    /* the wheel lifts a picked card less, and does not make it grow */
+    .game .hand {
+        --sink: calc(var(--cw) * 0.24);
+        --sink-options: calc(var(--cw) * 0.76);
+    }
+}
+:where([data-shape="short"]) {
     /* there is no room for the board above the hand: while the player picks a hex, only the
-       picked card shows its top, and the prompt stands between the board and the deck */
+       picked card shows its top */
     .game .hand {
         --sink: calc(var(--cw) * 1.4 + 14px);
-    }
-    .game:has(.tray.aiming):not(:has(.dragon.choosing)) .hand {
-        translate: -50% var(--sink);
     }
 }
