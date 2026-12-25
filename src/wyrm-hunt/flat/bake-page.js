@@ -269,9 +269,9 @@ function previewOf(sheet, cell, names) {
 
 /* ---- the card pictures ------------------------------------------------------------------------ */
 
-/** How many pixels wide the board draws the pictures, and how much of that a card's keeps. */
-const ART_WIDTHS = { card: 480, side: 720 };
-const CARD_SCALE = 0.75;
+/** How many pixels wide the board draws the pictures, and how much of that a card's keeps: 480 pixels, since phones show an opened card with it (see sharpenCard in ../board/card-art.js). */
+const ART_WIDTHS = { card: 960, side: 720 };
+const CARD_SCALE = 0.5;
 
 /** The card pictures, as the board draws them, the cards' scaled down. */
 async function bakeCards(board, { pictures }) {

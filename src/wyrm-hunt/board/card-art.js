@@ -2,7 +2,8 @@
 // They come ready-made with the widget, as the flat board's: drawing them held up the start of a phone by
 // more than a second. flat/bake.mjs has them drawn here, from the game's own models. Where one shows larger
 // than it was made, a sharper one is drawn: for the lobby on a large, fine screen, once nothing else goes on, and
-// for a card when it is opened.
+// for a card when it is opened. Not on a phone: there each drawing holds the page up for up to half a second,
+// and a single shader of it for longer than a player should wait.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -28,7 +29,7 @@ const SIDE_SHAPE = 1.25;
 /** Shown this many times as large as it is, a ready-made picture looks soft; and the most pixels across for a sharper one. */
 const LOOKS_SOFT = 1.2;
 const WIDEST = 1200;
-/** How wide a card's picture is drawn: it shows at up to about 330 pixels in the hand. */
+/** How wide a card's picture is drawn in a browser that cannot read the ready-made ones, which are as wide. */
 const CARD_WIDTH = 480;
 
 const SIDES = ["side0", "side1"];
@@ -103,16 +104,20 @@ export const cardArtMethods = {
                 this.artDone = await this.redraw(Object.keys(CARD_PICTURES), { side: WIDEST, card: CARD_WIDTH });
                 return;
             }
+            if (this.isPhone) {
+                this.artDone = true;
+                return;
+            }
             const size = this.active ? null : await sizeInLobby();
             if (!size) return;
             this.artDone = size.times <= LOOKS_SOFT || (await this.redraw(SIDES, { side: Math.min(WIDEST, size.width) }, () => this.active));
         });
     },
 
-    /** Draws the picture of a card anew, for a place `width` pixels of the screen wide, if the one it has would look soft there. */
+    /** Draws the picture of a card anew, for a place `width` pixels of the screen wide, if the one it has would look soft there. A phone keeps the one it has. */
     async sharpenCard(kind, width) {
         const shown = this.art[kind];
-        if (!shown) return;
+        if (!shown || this.isPhone) return;
         const picture = Object.assign(new Image(), { src: shown });
         await picture.decode();
         if (width <= picture.naturalWidth * LOOKS_SOFT) return;

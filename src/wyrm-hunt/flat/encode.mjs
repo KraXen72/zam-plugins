@@ -20,7 +20,9 @@ const CODING = {
     dragon: { quality: 57, tune: "ssim", outline: 20 },
     flight: { quality: 57, tune: "ssim", outline: 20 },
     dwarf: { quality: 53, tune: "ssim", outline: 30 },
-    card: { quality: 57, tune: "iq" },
+    // the two large ones of the lobby, then the twelve of the cards
+    "card-side": { quality: 57, tune: "iq" },
+    card: { quality: 55, tune: "iq" },
 };
 // full colour detail: halving it blurs the figures' small gold parts and the dragon's scales, which differ mostly in their red
 const ALWAYS = { effort: 9, chromaSubsampling: "4:4:4" };
