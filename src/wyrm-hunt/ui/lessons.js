@@ -73,17 +73,17 @@ export const LESSONS = [
         text: () => "Fire hits every dwarf in the line, near or far.",
     },
     {
+        id: "line-of-fire",
+        page: "Dragon cards",
+        when: (now) => isMidTurn(now) && !isDragon(now) && couldBurn(now),
+        text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
+    },
+    {
         id: "goal",
         page: "Goal",
         // the dragon has one action only in its first turn
         when: (now) => (isDragon(now) ? isReady(now) : isMidTurn(now)),
         text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your cards run out. The bar at the top shows how many are left."),
-    },
-    {
-        id: "line-of-fire",
-        page: "Dragon cards",
-        when: (now) => isMidTurn(now) && !isDragon(now) && couldBurn(now),
-        text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
     },
     {
         id: "armour",

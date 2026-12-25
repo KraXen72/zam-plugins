@@ -195,7 +195,7 @@ describe("a lesson", () => {
             goOn(g, (st) => (st.turn = DRAGON));
             expect(shown()).toBe(null);
         }
-        expect(inTurns).toEqual([null, "card-details", null, "goal", null, "line-of-fire"]);
+        expect(inTurns).toEqual([null, "card-details", null, "line-of-fire", null, "goal"]);
     });
 
     it("leaves the player alone for the rest of a moment in which they closed one", () => {
@@ -207,7 +207,7 @@ describe("a lesson", () => {
         refresh();
         expect(shown()).toBe(null);
         goOn(g);
-        expect(shown()).toBe("goal");
+        expect(shown()).toBe("line-of-fire");
     });
 
     it("about a new hand is gone once the hand is new", () => {
