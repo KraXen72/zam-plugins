@@ -1,5 +1,5 @@
 // Writes numbers in as few bits as their neighbours let them take, for the models and the recorded
-// clips (see models/pack-model.js and anim/pack-recording.js): better than LZMA, which knows only bytes.
+// clips (see models/pack-model.mjs and anim/pack-recording.js): better than LZMA, which knows only bytes.
 //
 // It is an adaptive binary range coder. Every number becomes a row of yes-or-no questions, and each
 // question has a place in `chances` that learns how often the answer was yes. A likely answer takes
@@ -15,7 +15,7 @@ export const PLACES = 128;
 const LEADING = 24;
 const SIGN = PLACES - 1;
 /** A number has fewer bits than this. */
-const MOST_BITS = 24;
+export const MOST_BITS = 24;
 
 /** What packing and unpacking share: how numbers become questions. */
 export class NumberCoder {

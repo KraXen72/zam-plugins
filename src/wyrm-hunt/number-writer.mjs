@@ -1,5 +1,5 @@
 // The packing side of number-coder.js, which only the build needs.
-import { NumberCoder } from "./number-coder.js";
+import { MOST_BITS, NumberCoder } from "./number-coder.js";
 
 /** Writes numbers for a NumberReader. Call its bit(), evenBits(), number() and signed() in the order in which the reader will. */
 export class NumberWriter extends NumberCoder {
@@ -11,6 +11,11 @@ export class NumberWriter extends NumberCoder {
         this.waiting = 0;
         this.full = 0;
         this.bytes = [];
+    }
+
+    number(kind, value) {
+        if (!(value >= 0 && value < 2 ** (MOST_BITS - 1))) throw new RangeError(`${value} is not a number that fits`);
+        return super.number(kind, value);
     }
 
     bit(place, bit) {
