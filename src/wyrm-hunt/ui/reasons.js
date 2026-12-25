@@ -2,7 +2,7 @@
 // short tag for the spot that was tapped, and a full sentence. refusalOf() answers for every tap
 // and button in every state of the turn machine (turn.js), which takes only what it allows.
 import { AREAS, CARDS, DIRS, DWARVES, HAND_MAX, KIND_NAME, SIDE_DRAGON, blockCards, canFury, defenceKind, hasDefence, hexDist, hk, optName } from "../rules.js";
-import { AT_DRAGON, dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf, waysTo } from "./turn-plays.js";
+import { AT_DRAGON, dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf, waysOf, waysTo } from "./turn-plays.js";
 
 const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
@@ -207,7 +207,7 @@ export function tapRefusal(state, ctx, q, r) {
             if (waysTo(state, ctx, q, r).length) return ask("Pick a use", "Both uses of this card work there. Pick one of them first.");
             // a Step or March gets there, but not before it is clear who goes
             if (ctx.all.some((o) => o.moves?.some((move) => move[1] === q && move[2] === r))) return PICK_DWARF;
-            return because("No use there", "Neither use of this card works there.");
+            return noUseRefusal(state, ctx, q, r);
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);
@@ -218,6 +218,22 @@ export function tapRefusal(state, ctx, q, r) {
         default:
             return first(state);
     }
+}
+
+/** The plays between the dragon and a dwarf next to it. */
+const NEXT_TO_DRAGON = new Set(["bite", "strike", "rally"]);
+
+/** Why neither option of the picked card has a use for hex (q, r): what each has against it, unless all they say is what to tap instead. */
+function noUseRefusal(state, ctx, q, r) {
+    const reasons = waysOf(state, ctx).map(({ state, ctx }) => {
+        const [o] = ctx.cands;
+        // with one target only it is picked already, and yet this one could have been another
+        const no = NEXT_TO_DRAGON.has(o.k) ? targetRefusal(ctx, q, r) : tapRefusal(state, ctx, q, r);
+        return [optName(o), no];
+    });
+    const real = reasons.filter(([, no]) => !no.isAdvice && !no.isQuestion);
+    if (!real.length) return because("No use there", "Neither use of this card works there.");
+    return because(real.length === 1 ? real[0][1].tag : "No use there", aboutAll(real.map(([name, no]) => [name, no.text])));
 }
 
 /** Why the picked card has no use on hex (q, r), on which it was let go. */
@@ -397,6 +413,12 @@ export function movedBlockText({ st, slot, blocks }) {
     const { length } = blocks;
     const defence = KIND_NAME[defenceKind(slot)];
     return length === 1 ? `You have only one ${defence}. It blocks this hit now.` : `You have only ${length} ${defence}s. One of them blocks this hit now.`;
+}
+
+/** What the player is told when a tap on card `id` blocks with another one: the rules pick the card. "" when it is the one. */
+export function otherBlockText({ st, slot, blocks }, id) {
+    const spent = blockCards(st.hands[slot], slot, blocks.length);
+    return spent.includes(id) ? "" : `The game blocks with the card you need least: ${nameOf(spent.at(-1))}.`;
 }
 
 /** Why the player can't do `event` in this state with these picks, or null when they can. See whyNot() in turn.js. */

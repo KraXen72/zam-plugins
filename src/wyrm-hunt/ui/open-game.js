@@ -101,10 +101,10 @@ function live(value) {
 
 /**
  * How far the lessons are in this game (see lessons.js): the ones that have begun, each with the `value` of its `until`
- * and the seconds it still has to stand there to be read (`unread`); the moments that had one; the one that shows, when
- * that was last looked at (`at`); and whether this turn has had one that can wait.
+ * and the seconds it still has to stand there to be read (`unread`); the moments that had one; the one that shows, and when
+ * that was last looked at (`at`).
  */
-export const lessonRecord = () => ({ begun: new Map(), told: new Set(), shown: null, at: 0, hadCalm: false });
+export const lessonRecord = () => ({ begun: new Map(), told: new Set(), shown: null, at: 0 });
 
 /**
  * Everything that belongs to one open game and ends when it closes. What the player has picked lives in

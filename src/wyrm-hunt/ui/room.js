@@ -86,21 +86,22 @@ export function describeMove(sender, act, fx) {
                 ? "blocked " + act.block.length + (act.block.length === 1 ? " hit" : " hits")
                 : "took the hits";
     else if (act.t === "breakfree") s = "broke free of the net";
-    else if (act.t === "fury") s = "used the Warden's Fury";
+    else if (act.t === "fury") s = "used Fury: the Warden takes 1 for a third action";
     else if (act.t === "place") s = "placed the dwarves";
     else if (act.t === "keep") s = "kept the starting hand";
     else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
-    const bits = [];
+    const movers = act.moves?.map(([i]) => DWARVES[i].name);
+    const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
+    const wounded = (fx || []).filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
+    // short, as a phone has one line for it
+    if (wounded.length) bits.push(wounded.length + (wounded.length > 1 ? " wounds" : " wound") + " on " + [...new Set(wounded)].join(" and "));
     for (const f of fx || []) {
         if (f.t === "hit")
             bits.push(DWARVES[f.target].name + " takes " + f.dmg);
         else if (f.t === "dead")
             bits.push(DWARVES[f.target].name + " dies");
-        else if (f.t === "wound")
-            bits.push("the dragon is wounded (" + AREAS[f.area].name + ")");
-        else if (f.t === "block") bits.push("the hit is blocked");
         else if (f.t === "net") bits.push("the dragon is netted");
     }
     const turn = (fx || []).find((f) => f.t === "turn");

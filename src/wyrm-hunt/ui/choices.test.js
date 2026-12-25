@@ -2,8 +2,8 @@ import "./room-stubs.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { reportFailure, say } from "../view/store.js";
-import { boardPick, cardClick, clickDeck, dropCard, press, tapHex, tapHit } from "./choices.js";
+import { reportFailure, say, sentence } from "../view/store.js";
+import { boardPick, cardClick, clickDeck, dropCard, press, pressFury, tapHex, tapHit } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me, ui } from "./state.js";
 import { picks, turnState } from "./turn.js";
@@ -13,7 +13,7 @@ vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex: (q, r) => 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
 vi.mock("../audio.js", () => ({ sound() {}, music() {} }));
 vi.mock("./sound.js", () => ({ playFx() {} }));
-vi.mock("../view/store.js", () => ({ say: vi.fn(), reportFailure: vi.fn(), sentence: () => null, endSentence() {}, endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
+vi.mock("../view/store.js", () => ({ say: vi.fn(), reportFailure: vi.fn(), sentence: vi.fn(() => null), endSentence() {}, endAnswer: vi.fn(), refreshView() {}, showLobbyNote() {}, wantInvite: () => false }));
 vi.mock("./practice.js", async (original) => ({ ...(await original()), botSoon() {} }));
 
 const cardWith = (side, ...kinds) => CARDS.findIndex((c) => c.side === side && c.opts.map((o) => o.k).join() === kinds.join());
@@ -42,6 +42,26 @@ beforeEach(() => {
     vi.restoreAllMocks();
     say.mockClear();
     games.clear();
+});
+
+describe("a press on Fury", () => {
+    it("says what it costs first, and uses it when pressed again while that shows", () => {
+        const g = openDwarves();
+        const health = () => g.state.dwarves[1].hp;
+        let told = null;
+        say.mockImplementation((text) => (told = { text }));
+        sentence.mockImplementation(() => told);
+        pressFury();
+        expect([health(), said()]).toEqual([6, expect.stringMatching(/costs the Warden 1 health/)]);
+        // the sentence has gone since: it asks again
+        told = null;
+        pressFury();
+        expect(health()).toBe(6);
+        pressFury();
+        expect([health(), g.state.actionsMax]).toEqual([5, 3]);
+        pressFury();
+        expect([health(), said()]).toEqual([5, "The dwarves can use Fury only once in a game."]);
+    });
 });
 
 describe("clicks on the deck", () => {
@@ -197,6 +217,20 @@ describe("a tap that is refused", () => {
         tapHit(1);
         expect(picks().blocks).toEqual([1]);
         expect(said()).toBe("You have only one Shield. It blocks this hit now.");
+    });
+
+    it("tells which card blocks when the player tapped another one", () => {
+        const [march, shield] = [cardWith(1, "march", "shield"), cardWith(1, "shield")];
+        openDwarves((st) => {
+            st.hands[1] = [march, shield];
+            st.pending = { attacker: 0, defender: 1, k: "bite", by: [], hits: [{ target: 1, dmg: 2 }], alloc: [] };
+        });
+        cardClick(march);
+        expect([picks().blocks, said()]).toEqual([[0], "The game blocks with the card you need least: Shield."]);
+        press("cancel");
+        say.mockClear();
+        cardClick(shield);
+        expect([picks().blocks, said()]).toEqual([[0], undefined]);
         // taken back and put on the other hit, it moves without a word
         press("cancel");
         say.mockClear();

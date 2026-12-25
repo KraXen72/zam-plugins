@@ -22,11 +22,14 @@ export function statusOf(g) {
     const actor = actorOf(st);
     if (st.phase === "hands") return actor === slot ? ["Keep your starting hand?", "mine"] : ["The dragon is choosing its starting hand.", ""];
     if (st.phase === "setup") return actor === slot ? ["Place your dwarves.", "mine"] : ["Waiting for the dwarves to be placed.", ""];
-    if (st.pending) return actor === slot ? ["Incoming attack!", "warn"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
+    if (st.pending) return actor === slot ? [attackName(st), "warn"] : ["Waiting for " + nameOf(g.players[actor]) + " to answer the attack.", ""];
     if (st.needDiscard) return actor === slot ? ["You have more than six cards.", "warn"] : [nameOf(g.players[actor]) + " is discarding.", ""];
     if (actor === slot) return ["Your move.", "turn"];
     return [nameOf(g.players[actor]) + " to move.", "turn"];
 }
+
+/** The attack that waits for an answer, e.g. "Incoming Bite!". */
+export const attackName = ({ pending }) => `Incoming ${KIND_NAME[pending.k] ?? "attack"}!`;
 
 /** What an undealt game waits for. The deal takes a message from each player, which can take a while. */
 function waitingForDeal(g, slot) {
@@ -112,14 +115,15 @@ export function hintOf(g) {
         case "target":
             return targetHint(st, sel);
         case "more":
-            if (sel.chosen.moves) return "Move another dwarf, or press Play.";
-            return "Tap another dwarf to join the attack, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
+            if (sel.chosen.moves) return "Tap a second dwarf to move him too, or press Play.";
+            return "Tap a second dwarf to strike with both, or " + (asksForWounds(sel) ? "place one wound." : "press Play.");
         case "confirm":
             return "Tap the card again or its target to play it.";
         case "wounds":
             return woundHint(st, sel);
         default:
-            return g.local && actorOf(st) !== slot ? "The computer is thinking." : "";
+            if (!g.local || actorOf(st) === slot) return "";
+            return st.pending ? "The computer decides whether to block." : "The computer is thinking.";
     }
 }
 
@@ -147,7 +151,9 @@ function readyHint(st, slot) {
     const last = ways.at(-1);
     const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
     const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : st.hands[slot].length ? ". None of your cards is of use now" : ". You hold no cards";
-    return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
+    // the dragon opens the game with a single action
+    const left = st.actionsMax === 1 ? "Your first turn has 1 action" : `${actions(st.actionsMax - st.actionsUsed)} left`;
+    return `${left}${why}: ${what}.`;
 }
 
 /* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ----
@@ -169,7 +175,6 @@ export const timerText = (left, isOver) => (isOver ? `The dwarves had ${cards(le
 export function actionsText({ turn, actionsMax, actionsUsed, pending, needDiscard }, slot) {
     const who = turn === slot ? "You have" : turn === SIDE_DRAGON ? "The dragon has" : "The dwarves have";
     const left = actionsMax - actionsUsed;
-    // the orbs are dark until the attack is answered, or the cards are discarded
     const isBusy = pending || needDiscard;
     return `${who} ${left ? actions(left) : "no actions"} left` + (isBusy ? " after this." : ". A card or a draw costs one.");
 }

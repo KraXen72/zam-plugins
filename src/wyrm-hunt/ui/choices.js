@@ -5,11 +5,11 @@
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { picksOfDrop, takesDrop } from "./drag.js";
-import { endAnswer, say } from "../view/store.js";
+import { endAnswer, say, sentence } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
-import { dropRefusal, movedBlockText } from "./reasons.js";
+import { dropRefusal, movedBlockText, otherBlockText } from "./reasons.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
 import { PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
@@ -39,6 +39,10 @@ function sayWhatFollows(event, { state, blocks }) {
     const now = picks().blocks;
     const isMoved = now.length > 0 && now.length === blocks.length && now.some((i) => !blocks.includes(i));
     if (isMoved) tell(movedBlockText(picks()));
+    else if (event.type === "card" && now.length > blocks.length) {
+        const other = otherBlockText(picks(), event.id);
+        if (other) tell(other);
+    }
 }
 /**
  * Tells the player why something is refused (see whyNot): the sentence in the rail, and for a tap or a drop on the
@@ -52,7 +56,7 @@ function explain({ tag, text, isQuestion = false, dwarves, cards }, hex) {
 /** Explains a part of the screen the player has tapped: a readout such as the timer. */
 export function tell(text) {
     takeAnswerBack();
-    say(text, { isCalm: true });
+    return say(text, { isCalm: true });
 }
 /** Takes away what an earlier tap was told, in the rail and on the board. */
 export function takeAnswerBack() {
@@ -63,6 +67,13 @@ export function takeAnswerBack() {
 /** A press on one of the game's buttons; `type` is its name in the turn machine (see whyNot in turn.js). */
 export function press(type) {
     return pick({ type });
+}
+/** What the first press on Fury was told, as long as the rail says it. */
+let furyAsked = null;
+/** A press on Fury, which costs health and comes once in a game: the first one says so, and a second one uses it. */
+export function pressFury() {
+    if (whyNot({ type: "fury" }) || (furyAsked && sentence() === furyAsked)) press("fury");
+    else furyAsked = tell("Fury costs the Warden 1 health and gives a third action this turn, once in a game. Tap Fury again to use it.");
 }
 /** Puts back the picked card and its targets, or whatever else is picked: blocks, or cards to discard. */
 export function cancelPick() {

@@ -5,13 +5,14 @@
 // a target, for example, when the rail has other things to say. It is learned, and never comes again on this device,
 // once it has stood there long enough to be read and the player has made a move, or once they have closed it. One
 // moment has one lesson: when the player closes it, the next one waits for the next move, or for something else to do
-// in this one, such as picking a target. A lesson that can wait (`isCalm`) comes only when the turn has had no other
-// of its kind, so that a first turn is not a page to read.
+// in this one, such as picking a target. A lesson that can wait comes with the second action of a turn (isMidTurn): at
+// its start, the player looks at what the other side has done, and a phone's rail has one place for both.
 //
 // Where the rail has no room for both, a lesson takes the prompt's place. So it brings a `cue`: what to do now, which
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
-import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, rayDwarves } from "../rules.js";
+import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, hasDefence, rayDwarves } from "../rules.js";
+import { attackName } from "../view/model.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
 import { lessonRecord, opened } from "./open-game.js";
@@ -27,18 +28,26 @@ const isDragon = ({ slot }) => slot === SIDE_DRAGON;
 const isReady = (now) => now.state === "ready" && !(isDragon(now) && now.st.dragon.netted);
 /** The first part of the dragon that is full of wounds and lost to it, by its number, or -1. The armour is none. */
 const lostPart = ({ st }) => AREAS.findIndex(({ cap }, a) => a && st.dragon.w[a] >= cap);
-const isArmourFull = ({ st }) => st.dragon.w[0] >= AREAS[0].cap;
 const FIRE = 2;
 const couldBurn = ({ st }) => st.dragon.w[FIRE] < AREAS[FIRE].cap && DIRS.some((_, dir) => rayDwarves(st, dir).length);
+const isMidTurn = (now) => isReady(now) && now.st.actionsUsed === 1;
+const holdsBlock = ({ st, slot }) => st.hands[slot].some((id) => hasDefence(id, slot));
 const hasMouse = () => !window.matchMedia?.("(hover: none)").matches;
 
 /**
  * The lessons, the most urgent first: `when` its moment is, from where the game stands ({ state, st, slot } and the
  * other picks of turn.js); what it says then (`cue` and `text`); and the `page` of the rules that says more. `until`
- * gives a value that changes once the lesson is learned; without it, that is the number of moves. `isCalm` ones are
- * as true in the next turn.
+ * gives a value that changes once the lesson is learned; without it, that is the number of moves.
  */
 export const LESSONS = [
+    {
+        // while the hand is new, and before the first card of it is played
+        id: "card-details",
+        page: "Controls",
+        when: (now) => now.state === "hands" || now.state === "placed" || isMidTurn(now),
+        cue: ({ state }) => ({ hands: "Keep these cards, or swap them once.", placed: "Confirm, or tap a dwarf to lift him." })[state] ?? "",
+        text: () => `${hasMouse() ? "Right-click" : "Hold a finger on"} a card to read it.`,
+    },
     {
         id: "placing",
         page: "Your turn",
@@ -52,15 +61,15 @@ export const LESSONS = [
         id: "blocking",
         page: "Blocking",
         when: ({ state }) => state === "blocking",
-        cue: () => "Incoming attack!",
-        text: ({ slot }) => `Each Block spends a ${KIND_NAME[defenceKind(slot)]}, but no action.`,
+        cue: ({ st }) => attackName(st),
+        text: ({ slot }) => `Each Block spends a ${KIND_NAME[defenceKind(slot)]}, no action.`,
     },
     {
-        id: "armour",
+        id: "wounds",
         page: "Wounds",
-        when: (now) => now.state === "wounds" || (isReady(now) && isDragon(now) && isArmourFull(now)),
-        cue: (now) => (isDragon(now) ? "" : "Tap a part for wounds past the armour."),
-        text: (now) => (isDragon(now) ? "Your armour is full. Wounds now go to Flight, Fire or Move, and you can't use a part that is full." : "The dragon can't use a full part."),
+        when: ({ state }) => state === "wounds",
+        cue: () => "Tap a part for wounds past the armour.",
+        text: () => "The dragon can't use a full part.",
     },
     {
         id: "fire",
@@ -72,9 +81,14 @@ export const LESSONS = [
     {
         id: "goal",
         page: "Goal",
-        isCalm: true,
         when: isReady,
-        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before you run out of cards. The bar at the top shows how many you have left."),
+        text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before your deck and hand run out. The bar at the top shows how many cards are left."),
+    },
+    {
+        id: "armour",
+        page: "Wounds",
+        when: (now) => isReady(now) && now.st.dragon.w[0] > 0,
+        text: (now) => (isDragon(now) ? "Wounds fill your armour first. Then the dwarves choose Flight, Fire or Move, and a full part is lost." : "Wounds fill the armour first. Then you choose Flight, Fire or Move. The dragon can't use a full part."),
     },
     {
         id: "net",
@@ -86,18 +100,19 @@ export const LESSONS = [
     {
         id: "full-row",
         page: "Wounds",
-        when: (now) => isReady(now) && lostPart(now) !== -1,
+        // the dwarves were told as they filled it
+        when: (now) => isReady(now) && isDragon(now) && lostPart(now) !== -1,
         text(now) {
             // a dragon that can't use Move may still fly
             const { name } = AREAS[lostPart(now)];
-            return `${name} is full of wounds: ${isDragon(now) ? "you" : "the dragon"} can't use ${name} for the rest of the game.`;
+            return `${name} is full of wounds: you can't use ${name} for the rest of the game.`;
         },
     },
     {
         id: "line-of-fire",
         page: "Dragon cards",
         when: (now) => isReady(now) && !isDragon(now) && couldBurn(now),
-        text: () => "The dragon's fire hits every dwarf in a straight line from it, near or far. Keep out of its lines.",
+        text: () => "The dragon's fire goes along one straight line and hits every dwarf in it, near or far. Don't line up.",
     },
     {
         id: "hand-limit",
@@ -110,31 +125,34 @@ export const LESSONS = [
     {
         id: "actions",
         page: "Your turn",
-        isCalm: true,
-        // the dragon has one action only in its first turn, and the dwarves three with Fury
-        when: (now) => isReady(now) && now.st.actionsMax === 2,
-        text: () => "The orbs at the bottom left are your two actions. After both, your turn ends by itself.",
+        // the dwarves have three with Fury
+        when: (now) => isMidTurn(now) && now.st.actionsMax === 2,
+        text: () => "The orbs at the bottom left are your two actions. Your turn ends by itself after the second.",
+    },
+    {
+        id: "no-block",
+        page: "Blocking",
+        when: (now) => isMidTurn(now) && !holdsBlock(now),
+        text: ({ slot }) => `You hold no ${KIND_NAME[defenceKind(slot)]}, so you can't block the next attack. A draw may bring you one.`,
     },
     {
         id: "timer",
         page: "Goal",
-        isCalm: true,
-        when: (now) => isReady(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
+        when: (now) => isMidTurn(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
         text: (now) => (isDragon(now) ? "The bar at the top is the dwarves' time. Cards they play, block with or discard shorten it." : "The bar at the top is your time. Cards you play, block with or discard shorten it. A draw does not."),
     },
     {
         id: "fury",
         page: "Wounds",
-        isCalm: true,
-        when: (now) => isReady(now) && !isDragon(now) && canFury(now.st),
+        when: (now) => isMidTurn(now) && !isDragon(now) && canFury(now.st),
         text: () => "Fury, once in a game: the Warden takes a wound, and you get a third action in this turn.",
     },
     {
-        id: "card-details",
+        id: "swipe",
         page: "Controls",
-        isCalm: true,
-        when: isReady,
-        text: () => `To read what a card does, ${hasMouse() ? "right-click" : "hold a finger on"} it.`,
+        // an upright phone shows a part of a full hand
+        when: (now) => isMidTurn(now) && now.st.hands[now.slot].length > 4 && document.documentElement.dataset.shape === "tall",
+        text: () => "Swipe your cards sideways to see them all.",
     },
 ];
 
@@ -167,12 +185,11 @@ export function syncLessons() {
         if (progress.unread <= 0) learn(lesson, record);
         else progress.value = value;
     }
-    if (now.st?.turn !== now.slot) record.hadCalm = false;
 
     const isDue = (lesson) => !learned.has(lesson.id) && lesson.when(now);
     const moment = `${now.st?.n} ${now.state}`;
     let lesson = [...begun.keys()].find(isDue);
-    if (!lesson && !told.has(moment)) lesson = LESSONS.find((lesson) => isDue(lesson) && !(lesson.isCalm && record.hadCalm));
+    if (!lesson && !told.has(moment)) lesson = LESSONS.find(isDue);
     if (!lesson) {
         record.shown = null;
         return;
@@ -181,7 +198,6 @@ export function syncLessons() {
     const text = lesson.text(now);
     record.shown = { lesson, id: lesson.id, page: lesson.page, cue, text };
     told.add(moment);
-    if (lesson.isCalm) record.hadCalm = true;
     if (!begun.has(lesson)) begun.set(lesson, { value: valueOf(lesson, now), unread: readingTime(cue + text) });
 }
 

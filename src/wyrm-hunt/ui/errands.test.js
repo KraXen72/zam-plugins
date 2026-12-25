@@ -19,7 +19,7 @@ vi.hoisted(() => {
     const kept = new Map();
     globalThis.window = { parent: null, addEventListener() {}, localStorage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) } };
     window.parent = window;
-    globalThis.document = { getElementById: () => null };
+    globalThis.document = { getElementById: () => null, documentElement: { dataset: {} } };
     globalThis.location = { search: "" };
     globalThis.requestAnimationFrame = () => 0;
 });

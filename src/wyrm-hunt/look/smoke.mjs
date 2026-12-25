@@ -56,7 +56,7 @@ const MOVES = {
         net: { hand: ["net/step 1"], option: 0, taps: [] },
         shield: { hand: ["shield"], pending: biteOnWarden, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
         "shield by taps on the Warden": { hand: ["shield"], pending: biteOnWarden, press: [[0, 1], [0, 1]], act: { t: "respond", block: [0] } },
-        fury: { hand: ["shield"], press: [".btn.fury"], act: { t: "fury" } },
+        fury: { hand: ["shield"], press: [".btn.fury", ".btn.fury"], act: { t: "fury" } },
         "draw and discard": { hand: ["shield", "march 1", "strike 1", "strike 2", "rally 1", "crossbow 1"], press: DRAW_AND_DISCARD, act: { t: "discard" } },
         "the last strike": { hand: ["strike 1"], taps: [[0, 1]], wounds: [4, 2, 2, 2], wins: true },
     },

@@ -798,7 +798,7 @@
         font-size: 11px;
     }
     .card .opt {
-        gap: 5px;
+        gap: 4px;
     }
     .card .opt .wax,
     .card .text.single .opt .wax {
@@ -807,6 +807,7 @@
     .card .opt .name,
     .card .text.single .opt .name {
         font-size: 12px;
+        letter-spacing: -0.02em;
         white-space: nowrap;
     }
     .card .opt .val,

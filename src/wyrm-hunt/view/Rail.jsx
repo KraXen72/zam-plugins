@@ -177,14 +177,14 @@ export function Rail() {
     );
 }
 
-/** A button of the turn machine that also shows while it does nothing (see whyNot): then it is greyed, and a tap says why. */
+/** A button of the turn machine that also shows while it does nothing (see whyNot): then it is greyed, and a tap says why. `onPress` is for one that asks first. */
 export function ActButton(props) {
     const no = () => {
         watch();
         return whyNot({ type: props.type });
     };
     return (
-        <button type="button" class={"btn " + (props.class || "primary")} aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => press(props.type)}>
+        <button type="button" class={"btn " + (props.class || "primary")} aria-disabled={no() ? "true" : undefined} title={no() ? no().text : props.title} onClick={() => (props.onPress ? props.onPress() : press(props.type))}>
             {props.children}
         </button>
     );
@@ -367,7 +367,7 @@ function Hits(props) {
                             </Show>
                             <span class="stamp">
                                 <Icon name={h().defence} />
-                                Blocked
+                                Blocking
                             </span>
                         </button>
                     )}

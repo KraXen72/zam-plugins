@@ -30,14 +30,15 @@ const PROMISES = [
     [/press Play|place one wound/, () => !whyNot({ type: "play" })],
     [/place one wound/, () => playLabel() === "Place wound"],
     [/press Play/, () => playLabel() === "Play"],
-    [/tap (a|the|another)( glowing)? (hex|line|dwarf|dwarves|dragon)/i, () => pickableHexes().size > 0],
-    [/another dwarf/, () => turnState() === "more"],
+    [/tap (a|the|another)( glowing| second)? (hex|line|dwarf|dwarves|dragon)/i, () => pickableHexes().size > 0],
+    [/second dwarf/, () => turnState() === "more"],
     [/Tap the card again/, () => !whyNot({ type: "card", id: picks().card })],
     [/draw two( and discard (one|two))?[.]$/, (hint) => {
         const { st, slot } = picks();
         const over = st.hands[slot].length + 2 - 6;
         return (slot === 0 && st.dragon.netted) || over <= 0 ? !hint.includes("discard") : hint.includes("discard " + ["one", "two"][over - 1]);
     }],
+    [/^Your first turn has 1 action:/, () => picks().slot === 0 && !picks().st.dragonFirstDone],
     [/^\d actions? left/, (hint) => parseInt(hint) === picks().st.actionsMax - picks().st.actionsUsed],
     [/glowing target/, () => pickableHexes().size > 0],
     [/play a card/i, () => picks().st.hands[picks().slot].some((id) => !whyNot({ type: "card", id }))],
@@ -118,6 +119,14 @@ describe("the prompt", () => {
         expect(promptOf(g).note).toBe("");
     });
 
+    it("names the attack that waits for an answer", () => {
+        const kept = applyAct(initialState(sha256("bites")), { t: "keep" });
+        const st = structuredClone(applyAct(kept, { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+        st.hands[1] = [CARDS.findIndex(({ opts }) => opts[0].k === "shield")];
+        st.pending = { attacker: 0, defender: 1, k: "bite", by: [], hits: [{ target: 1, dmg: 2 }], alloc: [] };
+        expect(promptOf(seat(st, 1)).title).toBe("Incoming Bite!");
+    });
+
     it("does not speak of cards to a player who holds none", () => {
         const st = applyAct(applyAct(initialState(sha256("none")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] });
         expect(promptOf(seat({ ...st, turn: 1, actionsUsed: 0, actionsMax: 2, hands: [st.hands[0], []] }, 1)).text).toBe("2 actions left. You hold no cards: draw two.");
@@ -170,7 +179,6 @@ describe("what the readouts say", () => {
     it("counts the actions of whoever has the turn, and what a draw brings and costs", () => {
         const st = Object.assign(start(), { turn: 1, actionsUsed: 1, actionsMax: 2 });
         expect([actionsText(st, 1), actionsText(st, 0)]).toEqual(["You have 1 action left. A card or a draw costs one.", "The dwarves have 1 action left. A card or a draw costs one."]);
-        // the orbs are dark while an attack waits for its answer
         expect(actionsText({ ...st, pending: {} }, 1)).toBe("You have 1 action left after this.");
         st.hands[1] = [...st.hands[1], ...st.decks[1].splice(0, 5 - st.hands[1].length)];
         expect(deckText(st, 1)).toBe(`Draw two for one action. ${st.decks[1].length} cards left. You hold 5 cards, so you then discard one.`);
