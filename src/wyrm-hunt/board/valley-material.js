@@ -232,14 +232,15 @@ float scorch( inout vec3 paint, inout float high, float burnt, vec4 fine ) {
 	// the same texture out of focus: broad, soft unevenness
 	vec4 drift = textureLod( detailMap, vAt.zx * 0.31 + 0.61, 4.0 ) - 0.45;
 	vec3 plate = crust( vAt.xz + 0.9 * drift.rb + 0.03 * fine.rb );
-	float crack = 1.0 - smoothstep( 0.02, 0.05 + 0.13 * plate.z, plate.x );
+	float lumps = textureLod( detailMap, vAt.xz * 0.83, 2.5 ).r;
 	float black = smoothstep( 0.0, 0.4, burnt + 0.9 * drift.r + 0.45 * ( fine.r - 0.5 ) ) * smoothstep( 0.0, 0.15, burnt );
-	float ashen = smoothstep( 0.52, 0.86, burnt + 1.9 * drift.r + 0.6 * ( fine.r - 0.5 ) + 0.4 * ( plate.y - 0.5 ) );
-	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.38, 0.36, 0.335 ) * ( 0.35 + 0.95 * fine.r ), ashen );
-	paint = mix( paint, left * ( 1.0 - 0.9 * crack ), black );
-	high += 0.02 * smoothstep( 0.0, 0.2, plate.x ) * black;
-	float glows = textureLod( detailMap, vAt.xz * 0.47, 3.0 ).r;
-	return crack * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.6, 0.75, plate.y + drift.b ) * smoothstep( 0.45, 0.58, glows );
+	float ashen = smoothstep( 0.45, 0.95, burnt + 1.8 * drift.r + 1.5 * ( lumps - 0.45 ) + 0.4 * ( fine.r - 0.5 ) + 0.25 * ( plate.y - 0.5 ) );
+	// ash has drifted into the cracks, and lies over them in soft heaps
+	float crack = 1.0 - smoothstep( 0.02, ( 0.05 + 0.13 * plate.z ) * ( 1.0 - 0.45 * ashen ), plate.x );
+	vec3 left = mix( vec3( 0.03, 0.029, 0.03 ) * ( 0.3 + 1.7 * fine.r ), vec3( 0.4, 0.38, 0.355 ) * ( 0.1 + 0.55 * fine.r + 1.1 * lumps ), ashen );
+	paint = mix( paint, left * ( 1.0 - mix( 0.9, 0.6, ashen ) * crack ), black );
+	high += ( 0.02 * smoothstep( 0.0, 0.2, plate.x ) * ( 1.0 - ashen ) + 0.05 * lumps * ashen ) * black;
+	return crack * smoothstep( 0.3, 0.55, burnt ) * smoothstep( 0.55, 0.7, plate.y + drift.b ) * smoothstep( 0.46, 0.58, lumps );
 }
 /** The light of such a cinder. The fires of a burning valley hardly wake it again. */
 vec3 cinderLight( float ember ) { return min( cinders, 0.5 ) * ember * ( 0.7 + 0.5 * gustAt( vAt.xz ) ) * vec3( 3.2, 0.62, 0.07 ); }

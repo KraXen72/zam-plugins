@@ -62,7 +62,7 @@ const shown = (ahead) => THREE.MathUtils.smoothstep(ahead, SHOWS_FROM, SHOWS_ALL
 
 /** How far the game has come when the storm is at its height. */
 const STORM_FULL = 0.9;
-/** Its clouds gather late: half-way through a game they take a fifth of the light they take in the end. If they came evenly, the last third would hardly look darker than the middle. */
+/** Its clouds gather late: half-way through a game they take less than a quarter of the light that they take in the end. If they came evenly, the last third would hardly look darker than the middle. */
 const GATHERS = 2.5;
 /** How hard the wind blows without a storm, of 1 at its height, and how much faster everything drives before it then. */
 const LIGHT_WIND = 0.65;

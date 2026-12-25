@@ -51,7 +51,7 @@ void main() {
 	// the raggedness drifts back through it: the wisp rolls over the ground
 	vRagged = vec2( along * 1.3 - windTime * 0.5, position.y * size.y * mix( 4.5, 3.2, vSmall ) + 0.6 * along ) + lot.xw * 60.0;
 	vThick = smoothstep( 0.0, 0.25, age ) * smoothstep( 1.0, 0.6, age )
-		* ( 0.35 + 0.65 * gustAt( middle ) )
+		* mix( 0.35 + 0.65 * gustAt( middle ), 1.0, 0.4 * vSmall )
 		* mix( mix( 0.24, 0.9, vSmall ), 1.0, smoothstep( - 0.3, 0.9, ground.g ) ) * smoothstep( 0.4, - 0.6, ground.b );
 	for ( int i = 0; i < ${figures.length}; i ++ ) vThick *= smoothstep( 1.0, 2.0, distance( at, figures[ i ].xz ) );
 	// over the pool it stays as high as the bank, which would cut it off
@@ -79,7 +79,9 @@ void main() {
 	float dust = smoothstep( 0.0, 0.5, ragged - 0.64 + 0.4 * edge ) * smoothstep( 0.0, 0.7, edge ) * vThick;
 	// and it has gaps along its length
 	dust *= smoothstep( 0.2, 0.7, noise( vRagged * vec2( 0.8, 0.35 ) + 31.0 ) );
-	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ) * ( 1.0 + 0.25 * vSmall ), mix( 0.7, 0.85, vSmall ) * dust );
+	// where it is thickest it must not come near the lines of the hexes in brightness
+	dust /= 1.0 + 1.4 * vSmall * dust;
+	gl_FragColor = vec4( mix( earth, mistColour, 0.3 ) * ( 1.0 - 0.35 * gloom ) * ( 1.0 + 0.35 * vSmall ), mix( 0.7, 0.9, vSmall ) * dust );
 }`,
         transparent: true,
         depthWrite: false,
