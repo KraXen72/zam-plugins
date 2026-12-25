@@ -139,6 +139,29 @@ describe("the board's resolution", () => {
         }
     });
 
+    it("stays sharp when the page is busy for a moment between smooth turns, again and again", () => {
+        for (const hz of [60, 120, 165]) {
+            const screen = new Screen({ hz, rested: 60, cost: () => 3 });
+            for (let i = 0; i < 12; i++) {
+                screen.hitch = () => 0;
+                screen.play(3);
+                screen.hitch = (n) => (n % 3 ? 30 : 0);
+                screen.play(1.3, false);
+            }
+            expect([screen.changes, screen.res.next]).toEqual([[], Infinity]);
+        }
+    });
+
+    it("goes on down when the camera turns on a phone that was slow at rest already", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(8, 10), first: Infinity }).play(25, false);
+        const { ratio } = phone;
+        phone.play(20);
+
+        expect(ratio).toBeLessThan(1.6);
+        expect(phone.ratio).toBeLessThan(ratio);
+        expect(phone.res.next).toBeLessThan(1.4);
+    });
+
     it("hands nothing on from a game in which the camera has not moved, or it could never get sharp again", () => {
         const screen = new Screen({ hz: 120, rested: 60, cost: () => 30 }).play(8, false);
         expect(screen.ratio).toBeLessThan(2);

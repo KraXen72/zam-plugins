@@ -108,7 +108,7 @@ export class Resolution {
         // how many batches it leaves things as they are, once a lower resolution has not helped, and how many the next time
         this.givenUp = 0;
         this.givesUpFor = GIVES_UP_FOR;
-        // the last change, while it is not known whether it was good: { from, delay, isSecond }, or for a rise { from, isRise, batches }
+        // the last change, while it is not known whether it was good: { from, delay, isAtRest, isSecond }, or for a rise { from, isRise, batches }
         this.trial = null;
     }
 
@@ -141,6 +141,8 @@ export class Resolution {
             this.rested = [];
             const interval = Math.max(this.interval, SIXTY);
             this.slowAtRest = delayOf(frames, interval).isSlow ? this.slowAtRest + 1 : 0;
+            // what was lowered at rest holds there
+            if (!this.slowAtRest && this.trial?.isAtRest) this.trial = null;
             if (this.slowAtRest) return this.slowAtRest < SLOW_AT_REST ? null : this.judge(frames, interval, true);
             // frames at 60 a second do not show whether the board holds a faster screen's pace, only whether it is slower than that
             return this.interval > SIXTY * 0.8 ? this.judge(frames, interval) : null;
@@ -184,6 +186,7 @@ export class Resolution {
         const { missed, delay, isSlow, isHalfRate } = delayOf(frames, interval);
         this.isUrgent = isHalfRate;
         this.slow = isSlow ? this.slow + 1 : 0;
+        if (!isSlow) this.slowAtRest = 0;
         const { trial } = this;
         if (trial?.isRise) {
             if (isSlow) {
@@ -214,13 +217,15 @@ export class Resolution {
      * nothing for the next time, when nobody may move the camera either, without which the board never rises again.
      */
     goDown(delay, isAtRest) {
-        const { trial, ratio } = this;
+        const { ratio } = this;
+        // how late frames come at rest does not compare with a turning camera
+        const trial = this.trial?.isAtRest && !isAtRest ? null : this.trial;
         if (!isAtRest) this.patience = Math.max(PATIENCE, this.patience);
         const hasHelped = !trial || delay < trial.delay * HELPED;
         if (hasHelped && (trial || ratio > this.min)) {
             const next = this.change(ratio * Math.min(STEP_DOWN, Math.sqrt((GOAL - FIXED) / (1 + delay - FIXED))));
             if (next) {
-                this.trial = { from: ratio, delay };
+                this.trial = { from: ratio, delay, isAtRest };
                 // a short game may end before it has shown that this one holds
                 if (!isAtRest) this.handOn(next);
             }
