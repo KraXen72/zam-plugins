@@ -261,6 +261,7 @@ function woundRows(board, name, states) {
     };
     const [, foot] = onCanvas(board, figure, 0);
     const [, crown] = onCanvas(board, figure, 1);
+    // what a figure takes up with all that sticks out of it
     const size = Math.round((foot - crown) * (isDragon ? 5.4 : 2.7));
     const zoom = Math.max(1, Math.round(420 / size));
     const picture = newCanvas(size * zoom * states.length, size * zoom * Object.keys(SIDES).length);
@@ -300,6 +301,17 @@ function woundRows(board, name, states) {
     else board.showHurt(number);
     figure.updateMatrixWorld(true);
     return { picture: picture.toDataURL("image/png"), sides };
+}
+
+/** How each dwarf stands out from the ground (see luma) while all of them have `hp` health left. */
+function hurtLuma(board, hp) {
+    const { view, dwarves } = board;
+    board.view = { ...view, dwarves: view.dwarves.map((d) => ({ ...d, hp })) };
+    dwarves.forEach((_, i) => board.showHurt(i));
+    const { Dragon, ...seen } = luma(board);
+    board.view = view;
+    dwarves.forEach((_, i) => board.showHurt(i));
+    return seen;
 }
 
 /* ---- what the hexes show ------------------------------------------------------------------------- */
@@ -393,4 +405,4 @@ function hexColours(board) {
     return colours;
 }
 
-window.look = { settle, world, turns, frameCost, luma, woundRows, showHexStates, hexColours };
+window.look = { settle, world, turns, frameCost, luma, woundRows, hurtLuma, showHexStates, hexColours };

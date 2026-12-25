@@ -20,10 +20,12 @@ const ENOUGH = {
     move: { back: [1.5] },
     warden: { front: [6], side: [6], "other side": [6], back: [6] },
 };
+/** A hurt dwarf must stand out from the ground as an unhurt one does: at least this much lighter (luma, of 100). */
+const CLEAR_DIFFERENCE = 15;
 
 /**
  * Measures the still game on `page` (see still.mjs), saves a picture of every part in `out`, with a row per side
- * and unhurt at the left, and returns the shares. Prints those that are too small, and has the command fail.
+ * and unhurt at the left, and returns the shares and how the hurt dwarves stand out from the ground. The command fails when something is too faint.
  */
 export async function woundShares(page, out, screen) {
     const all = {};
@@ -35,10 +37,20 @@ export async function woundShares(page, out, screen) {
         all[part] = sides;
         for (const [side, { unhurt }] of Object.entries(sides)) {
             const enough = ENOUGH[part]?.[side] ?? [];
-            const faint = enough.some((least, k) => unhurt[k] < least);
+            const faint = !enough.every((least, k) => unhurt[k] >= least);
             if (faint) process.exitCode = 1;
             console.log(`  ${part}, ${side}, ${screen}: ${unhurt.join("%, ")}% changed${enough.length ? ` (at least ${enough.join("%, ")}%)` : ""}${faint ? ", TOO FAINT" : ""}`);
         }
     }
-    return all;
+    const luma = {};
+    for (const hp of [2, 1]) {
+        luma[`${hp} left`] = await page.evaluate((hp) => window.look.hurtLuma(window.wyrmBoard, hp), hp);
+        const parts = Object.entries(luma[`${hp} left`]).map(([name, { difference }]) => {
+            const clear = difference >= CLEAR_DIFFERENCE;
+            if (!clear) process.exitCode = 1;
+            return `${name} +${difference}${clear ? "" : ", UNCLEAR"}`;
+        });
+        console.log(`  luma with ${hp} left, ${screen}: ${parts.join(", ")}`);
+    }
+    return { shares: all, luma };
 }

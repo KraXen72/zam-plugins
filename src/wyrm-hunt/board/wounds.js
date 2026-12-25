@@ -1,7 +1,8 @@
 // What wounds do to the look of the figures. The dragon shows each area it has lost: missing scales,
 // shredded wings, a burnt throat and torn legs. A dwarf with little health left is dented, sooty
-// and a little bloody. All of it is painted by the figures' own shaders over the models as they
-// are, from uniforms that say how badly each is hurt.
+// and a little bloody. All of it is done by the figures' own shaders, which paint over the models as they
+// are and leave out what is torn off (scales, skin, the tip of the Warden's horn, strips of his coat), from
+// uniforms that say how badly each is hurt.
 
 import * as THREE from "three";
 
@@ -110,7 +111,7 @@ float gash( vec3 p, vec3 a, vec3 b, vec3 across, inout float aside ) {
 
 /**
  * The dragon's wounds, on its colour `diffuseColor` and its scaliness `hScaly` (the alpha of its vertices, see
- * scaleHide in models.js: the wings' skin has 0.18, plates 0.3 and shingles 0.6).
+ * scaleHide in models.js: the wings' skin has 0.18, plates 0.3, shingles 0.6, the wings' bare fingers 0.7 and the hide 1).
  */
 const DRAGON_WOUNDS = /* glsl */ `
 // how much of the dragon a pixel covers
@@ -173,7 +174,7 @@ if ( wounds.x > 0.0 && abs( hScaly - 0.18 ) > 0.02 ) {
 			diffuseColor.rgb = mix( mix( diffuseColor.rgb * 0.68, ${colour("#a88a68")}, 0.35 * wChip ), ${colour("#0f0807")}, max( wSplit, 0.6 * wRim ) );
 		} else {
 			// shingles have come off, and the hide has lost its scales; their print stays
-			if ( abs( hScaly - 0.6 ) < 0.02 ) discard;
+			if ( abs( vColor.a - 0.6 ) < 0.02 ) discard;
 			vec3 wSkin = mix( ${colour("#87624f")}, ${colour("#674637")}, wNoise( vWoundPos * 0.45 + 20.0 ) ) * mix( 0.72, 1.08, smoothstep( 0.05, 0.35, hScale ) );
 			diffuseColor.rgb = mix( wSkin, ${colour("#2b0b08")}, 0.85 * wRim );
 			hScaly = 0.25;
