@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 import { FIRE, VALLEY } from "./palette.js";
-import { NOISE, drawOver, weatherMesh } from "./weather-parts.js";
+import { NOISE, drawOver, noiseMap, weatherMesh } from "./weather-parts.js";
 
 /** At most this many fly at once; another takes the place of the one that is nearest to its end. */
 export const MOST_PARTICLES = 200;
@@ -72,6 +72,7 @@ export class Particles {
         geometry.setAttribute("position", square.attributes.position);
         ["place", "motion", "tint", "form"].forEach((name, n) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, n * 4)));
         this.uniforms = {
+            noiseMap,
             // what falls on it, from the sky and from the dragon's fire: `flames` is where that is and how strong
             daylight: { value: new THREE.Color(1, 1, 1) },
             fire: { value: new THREE.Color(FIRE) },

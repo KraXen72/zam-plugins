@@ -3,7 +3,8 @@
 // body, and each body sent its bones to the graphics card by itself.
 
 import * as THREE from "three";
-import { CREW_BONES, crewMaterial, plainKind } from "./dwarf-model.js";
+import { CREW_BONES, crewMaterials, plainKind } from "./dwarf-model.js";
+import { isTorn } from "./wounds.js";
 
 /**
  * Hides a figure's bones from three.js's search for things to draw, which would otherwise visit each of them
@@ -125,10 +126,12 @@ function coloursOf({ geometry, material }, count) {
  */
 export class Crew extends THREE.SkinnedMesh {
     constructor(shape, seat, isSeeThrough = false) {
-        const material = crewMaterial(shape.parts.length, shape.worn);
-        super(shape.geometry, material);
-        material.transparent = isSeeThrough;
-        this.bind(new CrewSkeleton(shape, seat, material), new THREE.Matrix4());
+        const { whole, tattered } = crewMaterials(shape.parts.length, shape.worn);
+        super(shape.geometry, isSeeThrough ? tattered : whole);
+        // see-through dwarves are few and seldom there: one shader does for all of them
+        this.materials = { whole: this.material, tattered };
+        this.material.transparent = isSeeThrough;
+        this.bind(new CrewSkeleton(shape, seat, this), new THREE.Matrix4());
         // its bones place it in the world
         this.matrixAutoUpdate = false;
         // somebody nearly always shows; and three.js would work out where the shape ends from every vertex
@@ -140,19 +143,21 @@ export class Crew extends THREE.SkinnedMesh {
 const PLACE = new THREE.Matrix4();
 
 class CrewSkeleton extends THREE.Skeleton {
-    constructor(shape, seat, material) {
+    constructor(shape, seat, mesh) {
         const count = shape.parts.length * CREW_BONES;
         // whose bones they are changes: update() goes by the seats
         super(Array(count).fill(null), Array.from({ length: count }, () => new THREE.Matrix4()));
         this.boneMatrices.fill(0);
-        Object.assign(this, { shape, seat, material, seated: shape.parts.map(() => null) });
+        Object.assign(this, { shape, seat, mesh, seated: shape.parts.map(() => null) });
     }
 
     /** Called by three.js before each picture. */
     update() {
-        const { hurts, opacities } = this.material;
+        const { whole, tattered } = this.mesh.materials;
+        const { hurts, opacities } = whole;
         let isMoved = false;
         let isAnyone = false;
+        let isTattered = false;
         for (let i = 0; i < this.seated.length; i++) {
             const who = this.seat(i);
             const isNew = who !== this.seated[i];
@@ -160,6 +165,7 @@ class CrewSkeleton extends THREE.Skeleton {
             if (who) {
                 isAnyone = true;
                 hurts.value[i] = who.hurt.value;
+                isTattered ||= isTorn(i, who.hurt.value);
                 opacities.value[i] = who.opacity;
                 if (!isNew && who.figure.resting) continue;
                 this.place(i, who);
@@ -167,7 +173,8 @@ class CrewSkeleton extends THREE.Skeleton {
             else continue;
             isMoved = true;
         }
-        this.material.visible = isAnyone;
+        whole.visible = tattered.visible = isAnyone;
+        this.mesh.material = isTattered ? tattered : whole;
         if (isMoved && this.boneTexture) this.boneTexture.needsUpdate = true;
     }
 

@@ -48,7 +48,7 @@ function neverDiscard(materials) {
 
 /** Each part switches itself off on `board`, and leaves in `undo` how to switch it on again. */
 const PARTS = {
-    /** All effects after the scene, and the half-float buffer it is drawn into: the scene goes straight to the screen. */
+    /** All effects after the scene, and the buffer it is drawn into: the scene goes straight to the screen. */
     post: ({ composer }) => {
         swap(composer.passes[1], "enabled", false);
         swap(composer.passes[0], "renderToScreen", true);
@@ -64,6 +64,11 @@ const PARTS = {
     },
     /** The smoothing of edges, which the board does only below a resolution of 1.75. On a phone measure it at FIXED=1.7. */
     fxaa: ({ fxaa }) => {
+        if ("isOn" in fxaa) {
+            if (!fxaa.isOn) throw new Error("no smoothing at this resolution");
+            return swap(fxaa, "isOn", false);
+        }
+        // an older build
         const SKIP = 9;
         if (fxaa.blendMode.blendFunction === SKIP) throw new Error("no smoothing at this resolution");
         swap(fxaa.blendMode, "blendFunction", SKIP);
@@ -91,7 +96,7 @@ const PARTS = {
     shadow: ({ sun }) => swap(sun, "castShadow", false),
     /** The holes in the dragon's hide, and those in the dwarves' coats, even while there are none. */
     discard: ({ dragon }) => neverDiscard(dragon.materials),
-    dwarfdiscard: ({ crew }) => neverDiscard([crew.material]),
+    dwarfdiscard: ({ crew }) => neverDiscard(crew.materials ? Object.values(crew.materials) : [crew.material]),
     /**
      * What the wounds paint. Nobody has any as a game starts, so with `camera-game` or `erratic-game` use
      * SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))".

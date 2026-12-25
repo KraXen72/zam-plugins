@@ -137,7 +137,7 @@ function detailTexture() {
     details.magFilter = THREE.LinearFilter;
     details.minFilter = THREE.LinearMipmapLinearFilter;
     details.generateMipmaps = true;
-    details.anisotropy = 4;
+    details.anisotropy = 2;
     details.needsUpdate = true;
     return details;
 }
@@ -177,10 +177,30 @@ class DwarfMaterial extends THREE.MeshStandardMaterial {
         return "dwarf";
     }
 
+    /** Whether parts of the Warden can be torn off, or the shader is spared the question (see DWARF_HURT). */
+    set isTattered(isTattered) {
+        if (isTattered) delete this.defines.WHOLE;
+        else this.defines.WHOLE = "";
+    }
+
     onBeforeCompile(shader) {
         shader.uniforms.detailTex = { value: detailTexture() };
         Object.assign(shader.uniforms, this.hurts ? { hurts: this.hurts, opacities: this.opacities } : { hurt: this.hurt, who: this.who });
         shader.vertexShader = shader.vertexShader
+            .replace(
+                "#include <skinnormal_vertex>",
+                // a part that he carries can be flattened (the net under a dead Netter): its normals follow the other way round
+                `#ifdef CREW
+if (mod(skinIndex.x, ${CREW_BONES.toFixed(1)}) >= float(WORN_BONES)) {
+	mat3 part = mat3(skinWeight.x * boneMatX + skinWeight.y * boneMatY);
+	objectNormal = part * (objectNormal / max(vec3(dot(part[0], part[0]), dot(part[1], part[1]), dot(part[2], part[2])), vec3(1e-9)));
+} else {
+#include <skinnormal_vertex>
+}
+#else
+#include <skinnormal_vertex>
+#endif`,
+            )
             .replace("#include <common>", "#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vWorn;\n#ifdef CREW\nvarying float vWho;\n#endif")
             .replace(
                 "#include <begin_vertex>",
@@ -254,13 +274,19 @@ export function dressDwarf(root) {
     root.traverse((o) => o.isMesh && (o.material = o.isSkinnedMesh ? materials.skin : materials.weapons));
 }
 
-/** The material for a mesh that draws `count` dwarves, each with `worn` bones of his own: how battered they are and how much of them shows are in its `hurts.value` and `opacities.value`. */
-export function crewMaterial(count, worn) {
-    const material = new DwarfMaterial();
-    Object.assign(material.defines, { CREW: count, WORN_BONES: worn });
-    material.hurts = { value: Array(count).fill(0) };
-    material.opacities = { value: Array(count).fill(1) };
-    return material;
+/**
+ * The materials for a mesh that draws `count` dwarves, each with `worn` bones of his own: how battered they are and how much of
+ * them shows are in the `hurts.value` and `opacities.value` that the two share. `whole` is for as long as nobody `isTorn`.
+ */
+export function crewMaterials(count, worn) {
+    const hurts = { value: Array(count).fill(0) };
+    const opacities = { value: Array(count).fill(1) };
+    const [whole, tattered] = [false, true].map((isTattered) => {
+        const material = Object.assign(new DwarfMaterial(), { hurts, opacities, isTattered });
+        Object.assign(material.defines, { CREW: count, WORN_BONES: worn });
+        return material;
+    });
+    return { whole, tattered };
 }
 
 /** Gives dwarf `i`, dressed already, materials that no other dwarf shares, so that he can look hurt by himself. Returns their `hurt` (see DwarfMaterial). */

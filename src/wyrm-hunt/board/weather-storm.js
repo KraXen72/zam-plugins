@@ -105,7 +105,10 @@ export class Lightning {
 const EYE = 0.4;
 const EYE_EDGE = 2.1;
 
-/** For shaders, after WIND and LAND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is. */
+/**
+ * For shaders, after WIND and LAND: the storm's `gloom` from 0 to 1, and its `lightning`: where it comes from (x, z) and how bright it is.
+ * `stormOver(at)` is all of it at the place `at`: how far it lies in the storm, how much of the shade falls on it, and how strongly the lightning lights it.
+ */
 export const STORM = /* glsl */ `
 uniform float gloom;
 uniform vec3 lightning;
@@ -114,17 +117,23 @@ float stormAt( vec2 at ) {
 	float ragged = 0.4 + 0.4 * sin( at.x * 1.3 + 1.7 * sin( at.y * 1.1 ) );
 	return smoothstep( 0.0, 1.0, ( landAt( at ).g - ${EYE.toFixed(1)} - ragged ) / ${EYE_EDGE.toFixed(1)} );
 }
-/** How much of its light the clouds of the storm leave the place. They drive over it with the wind, and between them it is lighter. */
-vec3 gloomAt( vec2 at, float outside ) {
+/** How much of the storm's shade falls on the place, from 0 to 1. Its clouds drive over the valley with the wind, and between them it is lighter. */
+float shadeAt( vec2 at ) {
 	vec2 p = at - downwind * 0.55 * windTime;
 	float clouds = smoothstep( - 0.6, 0.6, sin( p.x * 0.6 + 1.4 * sin( p.y * 0.5 + 0.04 * windTime ) ) * sin( p.y * 0.7 - 0.35 * p.x ) );
-	return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * outside * ( 0.25 + 0.75 * clouds ) );
+	return 0.25 + 0.75 * clouds;
 }
+/** What that much of the shade leaves of the light. */
+vec3 gloomIn( float shade ) { return mix( vec3( 1.0 ), vec3( ${SUNLESS.map((v) => v.toFixed(3)).join(", ")} ), gloom * shade ); }
 /** The colour of a place on which that much lightning falls: it outshines the light of the fires, and nothing stays red. */
 vec3 outshone( vec3 colour, float flash ) { return mix( colour, dot( colour, vec3( 0.2126, 0.7152, 0.0722 ) ) * vec3( 0.86, 1.0, 1.25 ), min( 0.8, 1.2 * flash ) ); }
 /** How strongly the lightning lights the place: most of all the side where it strikes. */
 float flashAt( vec2 at, float outside ) {
 	float near = 0.5 + 0.5 * dot( normalize( at ), lightning.xy );
 	return lightning.z * outside * mix( 0.08, 1.0, near * near * near * near );
+}
+vec3 stormOver( vec2 at ) {
+	float outside = gloom > 0.0 ? stormAt( at ) : 0.0;
+	return outside > 0.0 ? vec3( outside, outside * shadeAt( at ), lightning.z > 0.0 ? flashAt( at, outside ) : 0.0 ) : vec3( 0.0 );
 }
 `;

@@ -1,115 +1,235 @@
 import { describe, expect, it } from "vitest";
 import { Resolution } from "./resolution.js";
 
+/** The CSS pixels of a phone's screen, in millions. */
+const MEGAPIXELS = (461 * 874) / 1e6;
+/** A graphics card that needs `fixed` ms for a frame and `each` more per million pixels. */
+const card = (fixed, each) => (ratio) => fixed + each * MEGAPIXELS * ratio * ratio;
+
 /**
- * Plays `count` frames whose lengths come from `frameAt(ratio, i)`, so a test can make frames
- * faster at a lower resolution, as on a real screen.
+ * A screen with `hz` refreshes a second, of which the browser offers `rested` while nothing moves on it. It shows a
+ * frame at the first refresh after the graphics card, which needs `cost(ratio)` ms for each, has drawn it, one after
+ * the other. The board on it works as in board3d.js.
  */
-function play(res, frameAt, count) {
-    for (let i = 0; i < count; i++) res.sample(frameAt(res.ratio, i));
+class Screen {
+    constructor({ hz, rested = hz, cost, pixelRatio = 2.34, hitch = () => 0 }) {
+        Object.assign(this, { hz, rested, cost, hitch });
+        this.res = new Resolution(pixelRatio);
+        this.time = 0;
+        this.freeAt = 0;
+        /** Every resolution so far, with when it came (ms). */
+        this.changes = [];
+        this.refreshes = 0;
+        this.missed = 0;
+        this.unseen = 0;
+    }
+
+    /** The player moves the camera, or not, for so many `seconds`. */
+    play(seconds, isMoved = true) {
+        const interval = 1000 / (isMoved ? this.hz : this.rested);
+        const until = this.time + seconds * 1000;
+        this.missed = this.refreshes = 0;
+        while (this.time < until) {
+            // the browser lets one more frame wait than the graphics card works on
+            const at = Math.max(this.time + interval, this.freeAt - interval);
+            const next = Math.ceil(at / interval - 1e-6) * interval;
+            const gap = next - this.time;
+            this.time = next;
+            this.refreshes++;
+            if (gap > interval * 1.5) this.missed++;
+            if (this.res.peek(gap, isMoved)) {
+                this.unseen++;
+                continue;
+            }
+            const ratio = this.res.sample(gap, isMoved);
+            if (ratio) this.changes.push([Math.round(this.time), ratio]);
+            this.freeAt = Math.max(this.time, this.freeAt) + this.cost(this.res.ratio) + this.hitch(this.refreshes);
+        }
+        return this;
+    }
+
+    get ratio() {
+        return this.res.ratio;
+    }
+
+    get share() {
+        return 1 - this.missed / this.refreshes;
+    }
 }
 
-/** A 60 Hz screen whose board misses every refresh above `fits` device pixels per CSS pixel. */
-const sixtyHz = (fits) => (ratio) => (ratio > fits ? 30 : 16.7);
+/** What the CMF Phone 1 needs, early and late in a game. */
+const EVEN = card(4.4, 6.4);
+const LATE = card(4.5, 8.8);
 
-/** A 120 Hz screen whose board misses every third refresh above `fits`. */
-const oneTwentyHz = (fits) => (ratio, i) => (ratio > fits && i % 3 === 2 ? 16.7 : 8.3);
-
-describe("Resolution", () => {
+describe("the board's resolution", () => {
     it("starts as sharp as the screen, up to 2 device pixels per CSS pixel", () => {
         expect(new Resolution(2.625).ratio).toBe(2);
         expect(new Resolution(1.25).ratio).toBe(1.25);
     });
 
-    it("steps down after two slow batches in a row, until the frames keep up", () => {
-        const res = new Resolution(2.625);
-        play(res, sixtyHz(1.2), 40);
-        expect(res.ratio).toBe(2);
-        play(res, sixtyHz(1.2), 40);
-        expect(res.ratio).toBe(1.7);
-        play(res, sixtyHz(1.2), 800);
-        expect(res.ratio).toBe(1.2);
-    });
-
-    it("never steps below 1", () => {
-        const res = new Resolution(2);
-        play(res, sixtyHz(0.5), 2000);
-        expect(res.ratio).toBe(1);
-    });
-
-    it("on a 120 Hz screen, steps down when every few frames miss a refresh", () => {
-        const res = new Resolution(2);
-        play(res, oneTwentyHz(1.8), 80);
-        expect(res.ratio).toBe(1.7);
-    });
-
-    it("goes back up when a lower resolution does not make the frames faster", () => {
-        const res = new Resolution(2);
-        play(res, oneTwentyHz(0), 80);
-        expect(res.ratio).toBe(1.7);
-        play(res, oneTwentyHz(0), 80);
-        expect(res.ratio).toBe(2);
-        play(res, oneTwentyHz(0), 800);
-        expect(res.ratio).toBe(2);
-    });
-
-    it("rises again after a run of smooth frames, but not to a resolution that was too slow", () => {
-        const res = new Resolution(2);
-        // the frames keep up at 1.45 until the board gets cheaper (say, a fire burst ends)
-        play(res, sixtyHz(1.45), 40 * 6);
-        expect(res.ratio).toBe(1.45);
-        play(res, () => 16, 40 * 6);
-        expect(res.ratio).toBe(1.6);
-        play(res, () => 16, 40 * 12);
-        expect(res.ratio).toBe(1.65);
-    });
-
-    it("keeps a 60 Hz screen's steady frames", () => {
-        const res = new Resolution(2);
-        play(res, () => 16.7, 400);
-        expect(res.ratio).toBe(2);
-    });
-
-    it("keeps a 120 Hz screen's resolution when idle frames are capped to every other refresh", () => {
-        const res = new Resolution(2);
-        play(res, () => 8.3, 80);
-
-        for (let i = 0; i < 400; i++) res.sample(16.7, true);
-        play(res, () => 8.3, 400);
-
-        expect(res.ratio).toBe(2);
-    });
-
-    it("does not rise again on capped frames, which have twice the time", () => {
-        const res = new Resolution(2);
-        play(res, oneTwentyHz(1.8), 80);
-
-        for (let i = 0; i < 2000; i++) res.sample(8.3, true);
-
-        expect(res.ratio).toBe(1.7);
-    });
-
-    it("steps down on full-rate frames that miss refreshes between capped ones", () => {
-        const res = new Resolution(2);
-        play(res, () => 8.3, 80);
-
-        for (let i = 0; i < 80; i++) {
-            res.sample(16.7, true);
-            res.sample(i % 3 === 2 ? 16.7 : 8.3);
+    it("finds what holds 120 Hz on a slow phone within three seconds and three changes", () => {
+        for (const cost of [EVEN, LATE, card(3.5, 4)]) {
+            const phone = new Screen({ hz: 120, rested: 60, cost }).play(3);
+            const { ratio } = phone;
+            expect(phone.changes.length).toBeLessThanOrEqual(3);
+            phone.play(5);
+            expect(phone.share).toBeGreaterThan(0.94);
+            expect(phone.ratio).toBe(ratio);
         }
-
-        expect(res.ratio).toBe(1.7);
     });
 
-    it("ignores pauses such as a hidden tab", () => {
-        const res = new Resolution(2);
-        play(res, () => 500, 200);
-        expect(res.ratio).toBe(2);
+    it("finds it in quick flicks too, with a finger that hardly rests on the screen", () => {
+        for (const cost of [EVEN, LATE]) {
+            const phone = new Screen({ hz: 120, rested: 60, cost });
+            const flick = () => {
+                phone.play(0.25);
+                phone.play(0.1, false);
+            };
+            for (let i = 0; i < 8; i++) flick();
+            const { ratio } = phone;
+            expect(phone.changes.length).toBeGreaterThan(0);
+            for (let i = 0; i < 20; i++) flick();
+            expect(phone.changes.length).toBeLessThanOrEqual(2);
+            expect(phone.ratio).toBeCloseTo(ratio, 0);
+            expect(phone.play(2).share).toBeGreaterThan(0.94);
+        }
     });
 
-    it("ignores a few long stalls of the page, which a lower resolution would not shorten", () => {
+    it("tells a phone that shows every second refresh from a screen with 60 Hz", () => {
+        // both show a frame every 16.7 ms
+        const phone = new Screen({ hz: 120, rested: 60, cost: () => 14 }).play(1);
+        const sixty = new Screen({ hz: 60, cost: () => 14 }).play(1);
+
+        expect(phone.ratio).toBeLessThan(2);
+        expect(sixty.ratio).toBe(2);
+    });
+
+    it("does not take the 60 Hz of a phone that nobody touches for missed frames", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(3, 1.5) }).play(3);
+        phone.play(20, false);
+        phone.play(3);
+
+        expect(phone.changes).toEqual([]);
+    });
+
+    it("keeps what holds 120 Hz while nobody touches the phone, where more would fit", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: EVEN }).play(4);
+        const { ratio } = phone;
+        phone.play(120, false);
+
+        expect(phone.ratio).toBe(ratio);
+    });
+
+    it("goes down on a phone that does not even hold 60 Hz, also when nobody touches it", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(5, 18) }).play(10, false);
+
+        expect(phone.ratio).toBeLessThan(1.3);
+        expect(phone.play(5, false).share).toBeGreaterThan(0.95);
+    });
+
+    it("leaves a 60 Hz screen that keeps up alone, but for one look at its pace", () => {
+        const screen = new Screen({ hz: 60, cost: card(4, 5) }).play(60);
+
+        expect(screen.changes).toEqual([]);
+        expect(screen.unseen).toBe(3);
+    });
+
+    it("goes down on a 60 Hz screen that does not keep up", () => {
+        const screen = new Screen({ hz: 60, cost: card(6, 11) }).play(6);
+
+        expect(screen.ratio).toBeLessThan(1.6);
+        expect(screen.play(5).share).toBeGreaterThan(0.95);
+    });
+
+    it("holds 165 Hz on a desktop", () => {
+        const fast = new Screen({ hz: 165, cost: () => 3 }).play(20);
+        expect(fast.changes).toEqual([]);
+
+        const slower = new Screen({ hz: 165, cost: card(2, 5) }).play(5);
+        expect(slower.ratio).toBeLessThan(2);
+        expect(slower.play(5).share).toBeGreaterThan(0.95);
+    });
+
+    it("never goes below 1, nor above the screen's own", () => {
+        const slow = new Screen({ hz: 120, cost: card(1, 40) }).play(30);
+        expect(Math.min(...slow.changes.map(([, ratio]) => ratio))).toBeGreaterThanOrEqual(1);
+
+        const plain = new Screen({ hz: 60, cost: () => 40, pixelRatio: 1 }).play(30);
+        expect([plain.ratio, plain.unseen]).toEqual([1, 0]);
+    });
+
+    it("hardly ever leaves out a picture to look at the screen's pace, also on a phone that is only just too slow", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(7.8, 3) }).play(120);
+
+        expect(phone.unseen).toBeLessThanOrEqual(12);
+    });
+
+    it("does not go back and forth between two levels", () => {
+        // every way to be just too slow, for two minutes in which the camera never rests
+        for (let each = 3; each <= 9; each += 0.5) {
+            const phone = new Screen({ hz: 120, rested: 60, cost: card(4.4, each) }).play(120);
+            expect(phone.changes.length).toBeLessThanOrEqual(7);
+            // those at the end are far apart
+            const later = phone.changes.filter(([at]) => at > 60_000);
+            expect(later.length).toBeLessThanOrEqual(2);
+        }
+    });
+
+    it("rises again once the board has got cheaper", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: LATE }).play(5);
+        const { ratio } = phone;
+        phone.cost = card(3, 1);
+        phone.play(90);
+
+        expect(ratio).toBeLessThan(1.2);
+        expect(phone.ratio).toBe(2);
+    });
+
+    it("stays sharp when a lower resolution does not help", () => {
+        // every third frame waits for the page's own work
+        const page = new Screen({ hz: 120, cost: () => 5, hitch: (n) => (n % 3 ? 0 : 9) }).play(20);
+
+        expect(page.ratio).toBe(2);
+        expect(page.changes.length).toBeLessThanOrEqual(4);
+    });
+
+    it("moves on to another screen's pace", () => {
+        const window = new Screen({ hz: 60, cost: () => 5 }).play(5);
+        window.hz = window.rested = 165;
+        window.play(5);
+        window.hz = window.rested = 60;
+        window.play(5);
+
+        expect(window.changes).toEqual([]);
+    });
+
+    it("still watches a phone at rest after a drag that ended in the middle of a look at the screen's pace", () => {
+        for (let refreshes = 8; refreshes < 24; refreshes++) {
+            const phone = new Screen({ hz: 120, rested: 60, cost: card(5, 18) });
+            phone.play(refreshes / 120).play(20, false);
+            expect(phone.play(5, false).share).toBeGreaterThan(0.95);
+        }
+    });
+
+    it("rises again on a slower screen that it would hold with ease", () => {
+        const laptop = new Screen({ hz: 165, cost: card(5.5, 6) }).play(10);
+        expect(laptop.ratio).toBe(1);
+        laptop.hz = laptop.rested = 60;
+        laptop.play(180);
+
+        expect(laptop.ratio).toBe(2);
+    });
+
+    it("ignores pauses such as a hidden tab, and a few long stalls of the page", () => {
         const res = new Resolution(2);
-        play(res, (_, i) => (i % 10 === 9 ? 45 : 8.3), 400);
-        expect(res.ratio).toBe(2);
+        for (let i = 0; i < 400; i++) if (!res.peek(8.3, true)) expect(res.sample(i % 10 === 9 ? 45 : i % 77 === 5 ? 500 : 8.3, true)).toBe(null);
+    });
+
+    it("learns nothing from idle motion, which lets refreshes pass", () => {
+        const phone = new Screen({ hz: 120, cost: LATE }).play(5);
+        const { ratio } = phone;
+        for (let i = 0; i < 5000; i++) expect(phone.res.sample(16.7, false, true)).toBe(null);
+
+        expect(phone.ratio).toBe(ratio);
     });
 });

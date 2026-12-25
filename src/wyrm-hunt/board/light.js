@@ -35,42 +35,79 @@ const GLOOM = new THREE.Color();
 const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
+/**
+ * And how much more where the board is small on the screen: a figure of a few pixels blurs into the dark ground around it. Between so
+ * many CSS pixels for a unit of the board, as the dust goes by (see makeDust). Not the dragon, who stays as dark as he is.
+ */
+const SMALL_LIGHT = 0.09;
+const SMALL_UNIT = [46, 72];
+
+/** Replaces `find` in three's piece of shader `name`. */
+function patch(name, find, replacement) {
+    if (!ShaderChunk[name].includes(find)) throw new Error("three's shaders have changed: update what light.js does to " + name);
+    ShaderChunk[name] = ShaderChunk[name].replace(find, replacement);
+}
 
 /**
  * Three's fog knows only the distance from the camera, so it would also cover the far half of the
  * board. Here it counts only outside the board, and a thin layer of mist that drifts low over the
- * ground joins it there. Nothing on a playable hex is ever in the fog, from wherever the camera looks.
+ * ground joins it there. Nothing on a playable hex is ever in the fog, from wherever the camera looks. How the
+ * mist drifts is worked out at the corners of the meshes: its waves are longer than any of their edges.
  */
 function mistInsteadOfFog() {
-    const patch = (name, find, replacement) => {
-        if (!ShaderChunk[name].includes(find)) throw new Error("three's fog shader has changed: update mistInsteadOfFog");
-        ShaderChunk[name] = ShaderChunk[name].replace(find, replacement);
-    };
-    patch("fog_pars_vertex", "varying float vFogDepth;", "varying float vFogDepth;\nvarying vec3 vFogAt;");
-    // the camera only turns and moves, so its transposed rotation leads back to the world
-    patch("fog_vertex", "vFogDepth = - mvPosition.z;", "vFogDepth = - mvPosition.z;\nvFogAt = transpose( mat3( viewMatrix ) ) * mvPosition.xyz + cameraPosition;");
-    patch(
-        "fog_pars_fragment",
-        "varying float vFogDepth;",
-        `varying float vFogDepth;
+    const shared = `varying float vFogDepth;
 varying vec3 vFogAt;
+varying float vMistDrift;
 struct Mist { float amount; float lifted; float time; };
-uniform Mist mist;`,
+uniform Mist mist;`;
+    patch("fog_pars_vertex", "varying float vFogDepth;", shared);
+    patch("fog_pars_fragment", "varying float vFogDepth;", shared);
+    // the camera only turns and moves, so its transposed rotation leads back to the world
+    patch(
+        "fog_vertex",
+        "vFogDepth = - mvPosition.z;",
+        `vFogDepth = - mvPosition.z;
+	vFogAt = transpose( mat3( viewMatrix ) ) * mvPosition.xyz + cameraPosition;
+	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * - 0.05, mist.time * - 0.02 );
+	vMistDrift = 0.72 + 0.28 * sin( mistAt.x + 1.7 * sin( mistAt.y * 0.8 ) ) * sin( mistAt.y * 1.3 - mistAt.x * 0.4 );`,
     );
     patch(
         "fog_fragment",
         "gl_FragColor.rgb = mix(",
         `float mistOut = smoothstep( 0.0, 1.0, ( length( vFogAt.xz ) - ${MIST_FROM.toFixed(3)} ) / ${MIST_WIDTH.toFixed(1)} );
-	vec2 mistAt = vFogAt.xz * 0.55 + vec2( mist.time * - 0.05, mist.time * - 0.02 );
-	float mistDrift = 0.72 + 0.28 * sin( mistAt.x + 1.7 * sin( mistAt.y * 0.8 ) ) * sin( mistAt.y * 1.3 - mistAt.x * 0.4 );
-	float mistLow = 0.62 * mistDrift * exp( - 0.9 * max( vFogAt.y, 0.0 ) );
-	fogFactor = mistOut * mist.amount * ( 1.0 - mist.lifted ) * max( fogFactor, mistLow );
+	if ( mistOut > 0.0 ) mistOut *= mist.amount * ( 1.0 - mist.lifted ) * max( fogFactor, 0.62 * vMistDrift * exp( - 0.9 * max( vFogAt.y, 0.0 ) ) );
+	fogFactor = mistOut;
 	gl_FragColor.rgb = mix(`,
     );
     // an object is shared, not copied, so one change reaches every material
     for (const { uniforms } of Object.values(ShaderLib)) if (uniforms.fogColor) uniforms.mist = { value: mist };
 }
 mistInsteadOfFog();
+
+// How a flat face lies comes from differences too small for short numbers (see SHORT_NUMBERS in weather-parts.js).
+patch("normal_fragment_begin", "vec3 fdx =", "highp vec3 fdx =");
+patch("normal_fragment_begin", "vec3 fdy =", "highp vec3 fdy =");
+
+// The one light for whatever burns is there all the time, and nearly always dark (see addLights): then nothing works out how it falls.
+patch("lights_fragment_begin", "pointLight = pointLights[ i ];", "pointLight = pointLights[ i ];\n\t\tif ( pointLight.color.r > 0.0 ) {");
+patch(
+    "lights_fragment_begin",
+    `RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+`,
+    `RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		}
+`,
+);
+
+// Whoever knows that no shadow falls on a place says so with SHADOWED, and saves the look at the shadow map.
+patch(
+    "lights_fragment_begin",
+    "directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;",
+    `#ifndef SHADOWED
+			#define SHADOWED true
+		#endif
+		if ( directLight.visible && receiveShadow && SHADOWED ) directLight.color *= getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] );`,
+);
 
 // The figures' own light is the scene's environment (see lightFigures). Three.js gives that to Lambert
 // materials too; without it the valley, which has only those, stays as dark as its weather, and costs less.
@@ -221,7 +258,7 @@ void main() {
             let before = dwarves;
             o.onBeforeRender = () => {
                 before = this.scene.environmentIntensity;
-                this.scene.environmentIntensity = (before * dragon) / dwarves;
+                this.scene.environmentIntensity = (before * dragon) / dwarves / this.smallLight;
             };
             o.onAfterRender = () => (this.scene.environmentIntensity = before);
         });
@@ -245,6 +282,8 @@ void main() {
         this.fireLight.intensity = FIRE_STRENGTH * glow;
         // around them it is brighter then
         const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
-        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
+        const unit = (0.5 * this.height * this.camera.projectionMatrix.elements[5]) / this.camera.position.distanceTo(this.controls.target);
+        this.smallLight = 1 + SMALL_LIGHT * (1 - THREE.MathUtils.smoothstep(unit, ...SMALL_UNIT));
+        this.scene.environmentIntensity = this.figureLight * lead * this.smallLight * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
     },
 };
