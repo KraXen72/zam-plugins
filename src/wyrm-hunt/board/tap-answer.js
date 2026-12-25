@@ -8,7 +8,7 @@ export const OVER_HEX = 1.6;
 /** How tall the tag is, and how tall a figure's own, each with a little air, in px. */
 const HEIGHT = 30;
 const OWN_TAG = 26;
-/** At most so far over the tapped hex its lower edge is, in px: the player looks there. */
+/** At most so far from the middle of the hex the tag stands, in px, also when the player has come close: he looks there. */
 const FARTHEST = 110;
 /** Seconds the answer stays. Its styles (.board-answer) fade the tag out by then. */
 const LASTS = 2.6;
@@ -38,11 +38,11 @@ const SPOTS = [false, true].flatMap((isUnder) => [0, 0.25, -0.25, 0.5, -0.5, 0.7
  * The box of a tag of `width` px in a spot, in px of the screen. `anchor` is the hex: its middle is at (`x`, `foot`), the
  * tag over it `rise` further up, and the tag of the figure on it `tagRise` (0 for an empty hex).
  */
-function boxIn({ isUnder, aside }, width, { x, foot, rise, tagRise }, { board }) {
+export function boxIn({ isUnder, aside }, width, { x, foot, rise, tagRise }, { board }) {
     const left = Math.max(board.left, Math.min(board.right - width, x - width / 2 + aside * width));
     // on a figure's own tag, or on the largest screens under that of the dragon
     const onTag = tagRise + OWN_TAG <= FARTHEST ? tagRise + OWN_TAG : tagRise - HEIGHT;
-    const bottom = isUnder ? foot + rise + HEIGHT : Math.max(board.top + HEIGHT, foot - (tagRise ? onTag : rise));
+    const bottom = isUnder ? foot + Math.min(FARTHEST, rise) + HEIGHT : Math.max(board.top + HEIGHT, foot - Math.min(FARTHEST, tagRise ? onTag : rise));
     return { left, top: bottom - HEIGHT, right: left + width, bottom };
 }
 /** How many times worse it is to hide a pixel of a figure's own tag, with his health, than one of the hex that the answer is about. */

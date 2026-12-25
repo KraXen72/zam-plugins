@@ -83,11 +83,11 @@ export function dropCard(hex) {
     const events = picksOfDrop(turnState(), picks(), hex);
     const no = !hex || takesDrop(turnState(), picks(), hex) ? null : dropRefusal(turnState(), picks(), hex[0], hex[1]);
     opened().hover = -1;
+    takeAnswerBack();
     if (!events) cancelPick();
     // each pick redraws; a card that only waits for its option has to be redrawn too
     else if (!events.map(pick).includes(true)) refresh();
     if (no) explain(no, hex);
-    else takeAnswerBack();
 }
 export function setOpt(oi) {
     // when the option completes the play, its card has just left with a sound of its own

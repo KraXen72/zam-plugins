@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redness, spotFor } from "./tap-answer.js";
+import { boxIn, redness, spotFor } from "./tap-answer.js";
 
 /** How red a hex is in every frame of a 60 Hz screen for three seconds after the tap. */
 const overTime = (isCalm) => Array.from({ length: 180 }, (_, frame) => redness(frame / 60, isCalm));
@@ -32,6 +32,15 @@ describe("the tag at that hex", () => {
     it("stands over the middle of the hex when nothing is in its way", () => {
         expect(spot()).toEqual(OVER);
         expect(spot([{ left: 10, top: 110, right: 50, bottom: 130 }])).toEqual(OVER);
+    });
+
+    it("stays inside the board's area, and near the hex however close the player looks", () => {
+        const over = (hex) => boxIn(OVER, 100, { x: 200, foot: 300, rise: 30, tagRise: 0, ...hex }, areas);
+        expect(over({ x: 5 }).left).toBe(0);
+        expect(over({ x: 390 }).right).toBe(400);
+        expect(over({ foot: 105 }).top).toBe(100);
+        expect(300 - over({ rise: 190 }).bottom).toBeLessThan(120);
+        expect(300 - over({ rise: 120, tagRise: 180 }).bottom).toBeLessThan(120);
     });
 
     it("moves aside from the tag of a figure, and under the hex between two", () => {

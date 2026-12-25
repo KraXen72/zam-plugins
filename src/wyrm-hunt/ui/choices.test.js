@@ -194,6 +194,12 @@ describe("a tap that is refused", () => {
         dropCard([-1, 0]);
         expect(shown.tag).toBe("No dwarf there");
         expect(say).toHaveBeenLastCalledWith(expect.not.stringMatching(/tap/i));
+
+        // on the dragon it stays picked, and the game asks who strikes
+        cardClick(strike);
+        dropCard([0, 0]);
+        expect(turnState()).toBe("target");
+        expect(shown).toEqual({ hex: [0, 0], tag: "Who strikes?", isWrong: false });
     });
 
     it("tells why a greyed card is no use, and keeps the picked one", () => {
