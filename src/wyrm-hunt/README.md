@@ -32,10 +32,34 @@ Zam runs a widget as one self-contained HTML file. This folder is the game's sou
 | `pnpm look:wyrm-hunt counts [part ...]` | Measures the built widget's speed (start, frame times, memory, the hand) and lists its animations' faults in `counts.json`. Needs `WYRM_GPU=1`. |
 | `pnpm flat:wyrm-hunt [picture ...]` | Bakes the flat board's pictures from the built widget's 3D board: `valley`, `dragon`, `dwarves`, `cards`, or all of them. It fails if a pose is cut off, and puts labelled previews in `_artifacts/flat/`. Run it after changing the models, the animations, the valley or the card pictures, then build again. |
 | `pnpm handperf:wyrm-hunt [case ...]` | Plays fixed bursts of erratic swipes, hovers and taps on the built widget's hand, with the CPU slowed to about a phone's speed, and reports frame times and the main-thread tasks that took longer than a frame. Options are in the script's header. |
-| `pnpm phoneperf:wyrm-hunt [case ...]` | The same kind of measurement in the browser of a connected Android phone. The one-time setup is in the script's header. |
+| `pnpm phoneperf:wyrm-hunt [case ...]` | Plays fixed bursts of input on the whole game, in the browser of a connected Android phone or on this computer, and reports how many frames kept up with the screen, what they cost, and how long the board took to start. See [Measuring speed](#measuring-speed). |
 | `pnpm sounds:wyrm-hunt` | Encodes the sounds from their original recordings, listed in `sounds/sources.mjs` (needs ffmpeg). `--compare` writes `sounds/compare.html` to choose bitrates by ear. |
 
 The commands that draw use a software renderer, which works everywhere but needs minutes. `WYRM_GPU=1` draws on the graphics card instead (on Windows). Run `handperf` without it: its budgets are the software renderer's. `WIDGET_FILE=<path>` has the commands that open the built widget open another one; those that draw the models or clips by themselves still show this checkout.
+
+### Measuring speed
+
+`phoneperf.mjs` measures the built widget. On a phone it needs the setup in its header. On this computer it starts a browser by itself: `WYRM_GPU=1 EMULATE=1 pnpm phoneperf:wyrm-hunt camera`, with `WIDGET_FILE=<path>` for another build.
+
+The cases are `idle`, `camera` (turns and pinches with short rests), `erratic` (15 s of flicks, reversals and pinches without a pause), `action` (a fight), `wheel` (swipes and taps on the hand) and `start` (only loads the page). `camera-dwarves`, `erratic-dwarves` and `wheel-dwarves` play the other side.
+
+| Setting | What it does |
+| --- | --- |
+| `EMULATE=1`, `EMULATE=2560x1440@1` | Runs on this computer, as a phone or as a screen of that size and pixel ratio. |
+| `IFRAME=1` | Runs the widget in an iframe with the sandbox of the Zam app (`look/speed-frame.html`). |
+| `FIXED=1.0` | Holds the board at that resolution, and has it draw idle motion at every refresh. |
+| `PARTS=post,ground` | Switches one part of the board off after another within one page and prints what each costs. `PARTS=all` takes every part of `look/speed-parts.js`. |
+| `GPUTIME=1` | Times the graphics card, in browsers that allow it. Chrome on a Mali phone does not. |
+| `VSYNC=0`, `THROTTLE=4`, `ALLOC=1`, `PROFILE=1`, `SETUP='<js>'`, `BOARD=0` | See the header of `phoneperf.mjs`. |
+
+How to read the numbers:
+
+- **Within one refresh** is the share of drawn frames after which the page's next refresh came on time. The tool measures the screen's refresh interval in the lobby, where the board rests. A median at the refresh rate says nothing.
+- **Resolution over time** shows how the board lowered or raised its sharpness. Two builds compare only at the same resolution: use `FIXED`.
+- **Script per drawn frame** is the number that repeats best. Compare builds in turn (A B, B A), and only numbers of the same version of the tool.
+- **Graphics card time** depends on the card's clock, which falls when the card has little to do.
+- **`start`** prints when the board stood and when its pictures were done. Builds with `board/start-marks.js` also print each step, because `?perf` sets a performance mark there. The first page of a new browser compiles every shader, so it takes seconds longer than the next.
+- A line that starts with **`VOID`** (a lost WebGL context, a hidden page, disturbed timers) means that the run counts for nothing. The exit code is then 1.
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
@@ -75,7 +99,7 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `browser.mjs`, `jig.mjs` | What the scripts share: starting Chromium, and opening the built widget in a fixed situation. |
 | `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |
-| `look.mjs`, `look/` | The pictures and measurements of the look. `figures-page.js` shows the figures by themselves, `still.mjs` stops the game at a fixed moment for `board-page.js` to draw and measure, `contacts-page.js` plays and measures the fights, `smoke.mjs` plays every kind of move, `counts.mjs` measures the speed, and `compare.mjs` makes the side by side sheets. |
+| `look.mjs`, `look/` | The pictures and measurements of the look. `figures-page.js` shows the figures by themselves, `still.mjs` stops the game at a fixed moment for `board-page.js` to draw and measure, `contacts-page.js` plays and measures the fights, `smoke.mjs` plays every kind of move, `counts.mjs` measures the speed, `speed-*` are the parts of `phoneperf.mjs` (the devtools client, the recorder in the page, the parts it can switch off, the statistics, the host page with the iframe), and `compare.mjs` makes the side by side sheets. |
 | `design/` | Design mockups. They are not part of the widget. |
 | `ART_DIRECTION.md` | How the game should look and move. |
 | `credits.mjs` | Every third-party asset, library and font in the widget, with its licence. |
