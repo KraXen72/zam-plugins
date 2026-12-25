@@ -64,6 +64,7 @@ class Renderer {
     domElement = element();
     shadowMap = {};
     info = { programs: [] };
+    debug = {};
     setPixelRatio() {}
     getPixelRatio() {
         return 1;
@@ -76,6 +77,9 @@ class Renderer {
     // the test calls the board's loop itself (see step)
     setAnimationLoop() {}
     async compileAsync() {}
+    getContext() {
+        return { fenceSync: () => null, flush() {}, deleteSync() {} };
+    }
 }
 
 /** Draws nothing, but puts every bone where it is in the world, as three.js does with each picture: the board reads that in the next frame. */
@@ -89,6 +93,7 @@ const post = {
             },
         };
     },
+    requestEffectShaders() {},
     useFxaa() {},
 };
 
@@ -121,6 +126,7 @@ const light = {
         this.fireLight = new THREE.PointLight();
     },
     addSky() {},
+    lightFigures() {},
     setTheme() {},
     animateLight() {},
 };
@@ -135,13 +141,8 @@ const weather = {
 };
 
 const cardArt = {
-    *artShots() {
-        yield ["side0", ""];
-        yield ["side1", ""];
-    },
-    bakeCardArt() {
-        this.artDone = true;
-    },
+    addCardArt() {},
+    sharpenLobby() {},
     cardArt: () => null,
 };
 
@@ -208,7 +209,7 @@ vi.doMock("./camera.js", () => ({ cameraMethods: camera }));
 vi.doMock("./light.js", () => ({ lightMethods: light }));
 vi.doMock("./weather.js", () => ({ weatherMethods: weather }));
 vi.doMock("./post.js", () => ({ postMethods: post }));
-vi.doMock("./valley.js", () => ({ valleyMethods: { addValley() {} } }));
+vi.doMock("./valley.js", () => ({ valleyMethods: { addValley() {}, paintValley() {} } }));
 vi.doMock("./card-art.js", () => ({ cardArtMethods: cardArt }));
 vi.doMock("./labels.js", async (original) => ({
     ...(await original()),

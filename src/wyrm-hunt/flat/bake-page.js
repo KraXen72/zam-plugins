@@ -269,16 +269,22 @@ function previewOf(sheet, cell, names) {
 
 /* ---- the card pictures ------------------------------------------------------------------------ */
 
-/** The card pictures, as the board baked them, scaled down. */
+/** How many pixels wide the board draws the pictures, and how much of that a card's keeps. */
+const ART_WIDTHS = { card: 480, side: 720 };
+const CARD_SCALE = 0.75;
+
+/** The card pictures, as the board draws them, the cards' scaled down. */
 async function bakeCards(board, { pictures }) {
-    for (const [kind, url] of Object.entries(board.art)) {
+    // cinders glow in their valley, unlike in the flat board's
+    board.weather.effects.embers = true;
+    for await (const [kind, url] of board.drawArt(Object.keys(board.art), ART_WIDTHS)) {
         const image = new Image();
         image.src = url;
         await image.decode();
-        const widest = kind.startsWith("side") ? 720 : 360;
-        const scale = Math.min(1, widest / image.width);
+        const scale = kind.startsWith("side") ? 1 : CARD_SCALE;
         const canvas = newCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
         drawSmooth(image, canvas);
         pictures["card-" + kind] = canvas.toDataURL("image/png");
     }
+    board.weather.effects.embers = false;
 }

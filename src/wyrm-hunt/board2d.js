@@ -18,7 +18,7 @@ import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
 import { paintMorning } from "./flat/morning.js";
-import { PICTURES } from "./flat/pictures.js";
+import { CARD_PICTURES, PICTURES } from "./flat/pictures.js";
 import { playMethods } from "./flat/play.js";
 import { isDawn } from "./board/tide.js";
 import { createScenes, DRAGON } from "./ui/scenes.js";
@@ -42,7 +42,7 @@ const IDLE_FRAME = 50;
  *   as for the 3D board
  */
 export async function create(stage, options) {
-    const names = Object.keys(PICTURES).filter((name) => !name.startsWith("card-"));
+    const names = Object.keys(PICTURES);
     let loaded = 0;
     const load = async (name) => {
         const image = new Image();
@@ -70,7 +70,7 @@ class FlatBoard {
         this.active = false;
         this.changed = true;
         // the pictures of the cards and sides, by kind as on the 3D board, come ready-made
-        this.art = Object.fromEntries(Object.entries(PICTURES).filter(([name]) => name.startsWith("card-")).map(([name, url]) => [name.slice("card-".length), url]));
+        this.art = CARD_PICTURES;
         this.artDone = true;
         this.scenes = createScenes(this, options.onResult);
         // the effects showing now

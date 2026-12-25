@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { crc32, gunzipSync, gzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 import { afterAll, beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { checksum, decodeText, encodeText, gzipSmallest, packScript } from "./pack.mjs";
@@ -231,6 +231,20 @@ describe("gzipSmallest", () => {
         const packed = await gzipSmallest(text);
 
         expect(packed.length).toBeLessThanOrEqual(gzipSync(text, { level: 9 }).length);
+    });
+});
+
+describe("checksum", () => {
+    it("is zlib's CRC-32, whatever the length and the place in the buffer", () => {
+        const bytes = randomSource(SEED + 6).bytes(10_000);
+
+        // it reads blocks of 4096 bytes, 8 at a time, and then the bytes left over
+        for (const length of [0, 1, 7, 8, 9, 15, 4095, 4096, 4097, 4104, 9990]) {
+            for (const start of [0, 3]) {
+                const part = bytes.subarray(start, start + length);
+                expect(checksum(part), `${length} bytes from ${start}`).toBe(crc32(part));
+            }
+        }
     });
 });
 

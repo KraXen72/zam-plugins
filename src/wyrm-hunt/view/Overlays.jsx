@@ -11,7 +11,7 @@ import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
 import { isOnItsWay } from "./Rail.jsx";
-import { askedPage, detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
+import { askedPage, detailCard, rulesOpen, showCardDetail, toggleRules, turnBand, watch } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */
 export function TurnBand() {
@@ -223,7 +223,13 @@ export function CardDetail() {
     return (
         <Show when={detailCard() !== -1 && CARDS[detailCard()]}>
             {(card) => {
-                const art = ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card().opts[0].k) : null;
+                const kind = card().opts[0].k;
+                const art = () => {
+                    watch();
+                    return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(kind) : null;
+                };
+                // it is larger here than in the hand: the 3D board draws it anew for that
+                const sharpen = (e) => ui.board3d.sharpenCard?.(kind, Math.ceil(e.currentTarget.clientWidth * devicePixelRatio));
                 let pressed = false;
                 const dialog = useDialog(() => showCardDetail(-1));
                 const blocks = card().opts.map((o) => o.k === "guard" || o.k === "shield");
@@ -242,8 +248,8 @@ export function CardDetail() {
                         onClick={() => pressed && showCardDetail(-1)}
                     >
                         <div class={"sheet " + (card().side ? "dwarves" : "dragon")}>
-                            <Show when={art}>
-                                <img class="art" src={art} alt="" />
+                            <Show when={art()}>
+                                <img class="art" src={art()} alt="" onLoad={sharpen} />
                             </Show>
                             <For each={card().opts}>
                                 {(o, i) => (
