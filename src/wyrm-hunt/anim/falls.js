@@ -20,12 +20,12 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  */
 const FALLS = [
     {
-        velocity: vec(0.67, 1.2, -0.32),
-        spin: vec(-4.12, 3.25, -1.19),
-        kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54), upperarmr: vec(-0.63, 0.31, 0.62), lowerarmr: vec(-1.52, 0.12, -0.87) },
+        velocity: vec(0.67, 0.99, -0.04),
+        spin: vec(-4.12, 3.47, -1.11),
+        kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54), upperarmr: vec(-1.97, 1.41, -1.19), lowerarmr: vec(-1.75, -0.49, -0.01) },
         slack: 0.14,
         drops: {
-            handslotr: { at: 0.02, velocity: vec(-0.54, 0.39, -0.01), spin: vec(-0.13, -1.62, 0.8) },
+            handslotr: { at: 0.02, velocity: vec(-1.24, -0.61, 0.21), spin: vec(3.02, 1.25, 0.06) },
         },
     },
     {
@@ -34,7 +34,7 @@ const FALLS = [
         kicks: { head: vec(0.82, -0.1, 0.85), lowerlegl: vec(0.29, 0.26, -0.67), lowerlegr: vec(0.36, 0.1, -0.81) },
         slack: 0.16,
         drops: {
-            handslotr: { at: 0.02, velocity: vec(-1.01, -0.57, -0.33), spin: vec(-2.75, -1.86, 1.99) },
+            handslotr: { at: 0.02, velocity: vec(-1.72, -0.72, -0.48), spin: vec(1.48, -3.03, 3.26) },
             handslotl: { at: 0.15, velocity: vec(0.17, -0.49, 0.44), spin: vec(-3.55, 0.63, 0.61) },
         },
     },
