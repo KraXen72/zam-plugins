@@ -61,6 +61,8 @@ export const playMethods = {
                     need(DRAGON, lengthOf(ROAR));
             }
         }
+        // its own way to another hex can be the move that ends the game
+        const arrives = needed.get(DRAGON) ?? 0;
 
         // the blow falls once its outcome is known: when the defender may still block, that comes with their answer
         const outcomes = fx.filter(({ t }) => t === "hit" || t === "block" || t === "wound");
@@ -72,7 +74,7 @@ export const playMethods = {
             for (const who of [DRAGON, ...attack.by, ...attack.targets]) need(who, ANSWER_AFTER);
         }
         this.playOutcomes(outcomes, after, delay, need);
-        this.playEnding(winner, reason, delay);
+        this.playEnding(winner, reason, Math.max(delay + 1, arrives));
         return needed;
     },
 
@@ -109,11 +111,11 @@ export const playMethods = {
         this.addEffect("net", NET_TIME, { from: { ...netter.at } });
     },
 
-    /** The closing scene: the dwarves cheer, or the dragon roars once its last attack has landed. */
-    playEnding(winner, reason, delay) {
+    /** The closing scene: the dwarves cheer, or the dragon `roars` so many seconds from now, once it has done what it did last. */
+    playEnding(winner, reason, roars) {
         if (winner === DWARVES_SIDE) this.later(1.6, () => this.dwarves.forEach((dwarf) => (dwarf.cheerAt = this.time + dwarf.number * 0.12)));
         if (winner !== DRAGON_SIDE) return;
-        this.later(delay + 1, () => {
+        this.later(roars, () => {
             this.act(this.dragon, ROAR);
             // with every card spent the hunt is over: the dragon flies out of the valley
             if (reason === "time") this.later(1.1, () => this.leave());

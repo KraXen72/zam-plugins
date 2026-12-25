@@ -52,6 +52,8 @@ export const playMethods = {
                 need(DRAGON, this.dragonRoar().over);
             }
         }
+        // its own way to another hex can be the move that ends the game
+        const arrives = needed.get(DRAGON) ?? 0;
 
         // A blow plays out once its outcome is known. When the defender may still block, that comes with
         // their answer, so the dragon rears up (or draws its breath), or the dwarves draw back, and waits.
@@ -67,8 +69,8 @@ export const playMethods = {
         // the dwarves cheer once the dragon lies still
         if (winner === DWARVES_SIDE) this.later(delay + FALL_IMPACT + 0.8, () => this.celebrate());
         if (winner === DRAGON_SIDE)
-            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame)
-            this.later(Math.max(1.0, delay + 0.5), () => {
+            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame), or its last move
+            this.later(Math.max(1.0, delay + 0.5, arrives), () => {
                 const { fades } = this.dragonRoar();
                 // with every card spent, the hunt is over: the dragon leaves the valley once its roar dies away
                 if (reason === "time") this.later(fades, () => this.dragonLeave());
