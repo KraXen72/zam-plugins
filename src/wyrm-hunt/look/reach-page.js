@@ -3,7 +3,7 @@
 // the page what is at a point (elementFromPoint), over a grid of points.
 import { Vector3 } from "three";
 import { SQRT3, hexCentre } from "../board/geometry.js";
-import { ALL_HEXES, hk } from "../rules.js";
+import { ALL_HEXES } from "../rules.js";
 
 const NAMES = ["Archer", "Warden", "Netter"];
 
@@ -225,9 +225,8 @@ function measureButton(el) {
 window.reach = () => {
     const board = window.wyrmBoard;
     const project = projection(board);
-    // builds from before this check don't say what takes a tap
-    const pickable = window.wyrm.pickableHexes?.() ?? new Set();
-    const isPickable = (hex) => !!hex && pickable.has(hk(hex[0], hex[1]));
+    // builds up to 1.24 don't say what takes a tap
+    const isPickable = (hex) => !!hex && window.wyrm.whyNot?.({ type: "tap", q: hex[0], r: hex[1] }) === null;
     const isFaint = faintTest();
 
     const hexes = ALL_HEXES.map(([q, r]) => {

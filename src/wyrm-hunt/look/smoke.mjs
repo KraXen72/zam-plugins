@@ -136,7 +136,7 @@ async function playMove(page, side, { hand, option, taps, press, act, foeHand, w
         if (option !== undefined) await click(page, `.card.sel .choice >> nth=${option}`);
         for (const hex of taps) await clickHex(page, hex);
         // a play that leaves a choice waits for the Play button
-        if ((await page.evaluate(() => window.wyrm.turnState())) === "confirm") await click(page, ".tray .btn.primary");
+        if (await page.evaluate(() => !window.wyrm.whyNot({ type: "play" }))) await click(page, ".tray .btn.primary");
     }
     const moves = await page.evaluate(() => window.smokeMoves);
     if (!moves.length) throw new Error(`the game did not take the move; it waits in "${await page.evaluate(() => window.wyrm.turnState())}"`);

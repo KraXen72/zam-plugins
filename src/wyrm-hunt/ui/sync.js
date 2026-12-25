@@ -6,9 +6,10 @@ import { markGamesRead, refreshView, showLobbyNote } from "../view/store.js";
 import { revealDue } from "./moves.js";
 import { ingestRedaction } from "./redact.js";
 import { sendWaiting } from "./outbox.js";
+import { isOpen, opened } from "./open-game.js";
 import { ingest } from "./room.js";
 import { refresh } from "./screens.js";
-import { games, ui, view } from "./state.js";
+import { games, ui } from "./state.js";
 
 export function applyTheme(name) {
     document.documentElement.setAttribute(
@@ -32,7 +33,7 @@ export function readWholeGame(gid) {
     if (!ZamGames.isV2Id(gid)) return Promise.resolve();
     const running = wholeReads.get(gid);
     if (running) return running;
-    const el = view.gid ? ui.gameEl : ui.lobbyEl;
+    const el = opened() ? ui.gameEl : ui.lobbyEl;
     const bar = el ? ZamGames.loadingBar(el) : null;
     if (bar) bar.set("Loading game...");
     const done = ZamGames.readGame(gid)
@@ -46,7 +47,7 @@ export function readWholeGame(gid) {
             wholeReads.delete(gid);
             if (games.has(gid)) sendWaiting(games.get(gid));
             if (bar) bar.set(null);
-            if (view.gid === gid) refresh();
+            if (isOpen(gid)) refresh();
             refreshView();
         });
     wholeReads.set(gid, done);

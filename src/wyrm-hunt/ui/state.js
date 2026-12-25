@@ -1,4 +1,4 @@
-// Shared state of the Wyrm Hunt widget: protocol constants, the games and events seen so far, the open game (`view`), and the few bindings other modules reassign (`ui`).
+// Shared state of the Wyrm Hunt widget: protocol constants, the games and events seen so far, and the few bindings other modules reassign (`ui`). What belongs to the open game is in its record (open-game.js).
 import { ZamWidget } from "../widget-api.js";
 
 export const EVENT_TYPE = "moe.crafty.wyrmhunt";
@@ -63,18 +63,6 @@ export const newEventGame = new Map();
 export const deleted = new Set();
 export const mySeeds = new Map(); // gid -> my seed, for games I created
 
-// the open game and the screen around it; what the player has picked lives in the turn machine (turn.js)
-export const view = {
-    gid: null,
-    hover: -1, // key of the hex under the pointer, or -1
-    endFor: null, // the game whose result has been shown
-    boardViewed: null, // the finished game whose board the player chose to look at in colour
-    seen: -1, // the last move number stored as seen for the open game
-    since: null, // the open game's "Since you left" list shows moves after this number; null for none
-    resignArmed: false,
-    deleteArmed: false,
-};
-
 /**
  * Bindings that more than one module reassigns. Imported bindings are read-only,
  * so they are properties of this object instead.
@@ -82,14 +70,6 @@ export const view = {
 export const ui = {
     // The board (board3d.js, or board2d.js without WebGL) is ready once its models or pictures are loaded; until then draw() does nothing.
     board3d: null,
-    // The card the pointer is over in the hand, or -1.
-    handHover: -1,
-    // The picked card while it is dragged to its target, or -1.
-    dragged: -1,
-    // When the result of a finished game is due (performance.now() time), set when the winning move is played.
-    endingAt: 0,
-    // A game id from a launch message, waiting for the game to arrive from the room.
-    pendingLaunch: null,
     // The lobby and the game screen elements: where the loading bar and the leaderboard go.
     lobbyEl: null,
     gameEl: null,

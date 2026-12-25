@@ -1,13 +1,15 @@
 // The view's reactive state, and the bridge from the game logic to it.
 //
 // The game logic (ui/) keeps its state in plain objects that it changes in place: the games,
-// the open game (`view`) and the turn machine. After every change it calls refreshView(),
-// which ticks one signal; every component that reads the game calls watch() first, so it
-// recomputes from the current state. The few things only the interface knows (a flashed
-// warning, the lobby's picks, whether the rules are open) are signals of their own here.
+// the open game's record (ui/open-game.js) and the turn machine. After every change it calls
+// refreshView(), which ticks one signal; every component that reads the game calls watch() first,
+// so it recomputes from the current state. A few things have signals of their own: what only the
+// interface knows (the lobby's picks, whether the rules are open) here, and what shows for a moment
+// over a game (a warning, the turn band, a card in full) in that game's record, so it ends with it.
 import { createSignal } from "solid-js";
 import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
+import { isOpen, opened } from "../ui/open-game.js";
 
 const [tick, setTick] = createSignal(0);
 
@@ -23,25 +25,29 @@ export function refreshView() {
 
 /* ---- a warning above the tray for a few seconds ------------------------------------------- */
 
-const [flashed, setFlashed] = createSignal(null);
-let flashTimer = 0;
-export { flashed };
+/** The warning over the open game, { text }, or null. */
+export const flashed = () => opened()?.notice.get() ?? null;
 
 /**
- * Shows `text` above the tray for a few seconds, e.g. "That move is not legal." The notice
- * ends itself when its fade-out finishes; the timer only clears a warning no tray showed.
+ * Shows `text` above the open game's tray for a few seconds, e.g. "That move is not legal." The
+ * notice ends itself when its fade-out finishes; the timer only clears a warning no tray showed.
  */
 export function flash(text) {
-    clearTimeout(flashTimer);
     // a new object each time, so a repeated warning plays its entrance again
     const warning = { text };
-    setFlashed(warning);
-    flashTimer = setTimeout(() => endFlash(warning), 8000);
+    opened()?.notice.set(warning);
+    setTimeout(() => endFlash(warning), 8000);
 }
 
 /** Clears `warning`, unless a newer one has replaced it. */
 export function endFlash(warning) {
-    if (flashed() === warning) setFlashed(null);
+    if (flashed() === warning) opened().notice.set(null);
+}
+
+/** Says what went wrong in game `gid`: over the game while it is open, else in the lobby. */
+export function reportFailure(gid, text) {
+    if (isOpen(gid)) flash(text);
+    else showLobbyNote(text, true);
 }
 
 /* ---- the lobby ------------------------------------------------------------------------------ */
@@ -93,30 +99,17 @@ export function toggleRules() {
 
 /* ---- moments in a game ---------------------------------------------------------------------- */
 
-// whether the pointer is on something that costs an action (a playable card, the deck)
-const [costHovered, setCostHovered] = createSignal(false);
-export { costHovered };
+/** Whether the pointer is on something that costs an action (a playable card, the deck). */
+export const costHovered = () => !!opened()?.cost.get();
 /** Makes the action orb that a play or draw would spend flicker while the pointer is on it. */
 export function showCost(on) {
-    setCostHovered(!!on);
+    opened()?.cost.set(!!on);
 }
 
-// whose turn it now is, shown on a band across the board; `n` restarts the animation
-const [turnBand, setTurnBand] = createSignal(null);
-export { turnBand };
-let bandCount = 0;
+/** Whose turn it now is, on a band across the board: { text, mine }, or null before the first turn. */
+export const turnBand = () => opened()?.band.get() ?? null;
 export function showTurnBand(text, mine) {
-    setTurnBand({ text, mine, n: ++bandCount });
-}
-
-// the result of a finished game, shown once its closing scene has played
-const [ending, setEnding] = createSignal(null);
-export { ending };
-export function showEnding(result) {
-    setEnding(result);
-}
-export function hideEnding() {
-    setEnding(null);
+    opened()?.band.set({ text, mine });
 }
 
 /** Whether the player has slid the 3D board's view off the board's centre. */
@@ -124,9 +117,8 @@ export const [viewPanned, setViewPanned] = createSignal(false);
 
 /* ---- the card a long press opened in full ------------------------------------------------- */
 
-const [detailCard, setDetailCard] = createSignal(-1);
-export { detailCard };
-/** Opens a card's details over the screen; -1 closes them. */
+export const detailCard = () => opened()?.detail.get() ?? -1;
+/** Opens a card's details over the open game; -1 closes them. */
 export function showCardDetail(id) {
-    setDetailCard(id);
+    opened()?.detail.set(id);
 }

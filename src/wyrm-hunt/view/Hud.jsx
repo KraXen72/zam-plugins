@@ -2,18 +2,18 @@
 // ledgers and the action orbs.
 import { createMemo, createSignal, Index, onCleanup, onMount, Show } from "solid-js";
 import { ZamWidget } from "../widget-api.js";
-import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, canFury, cardIds, totalWounds } from "../rules.js";
+import { AREAS, DWARVES, SIDE_DWARVES, WOUNDS, actorOf, cardIds, totalWounds } from "../rules.js";
 import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
-import { pickArea } from "../ui/choices.js";
+import { pickArea, press } from "../ui/choices.js";
 import { nameOf } from "../ui/members.js";
-import { sendAct } from "../ui/moves.js";
+import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { closeGame, curGame } from "../ui/screens.js";
-import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui, view } from "../ui/state.js";
-import { PICKING, picks, turnState } from "../ui/turn.js";
-import { choosingArea, incomingWounds, sendingNote } from "./model.js";
+import { CAP_REDACT, DWARF_LETTER, DWARF_SEAL, me, ui } from "../ui/state.js";
+import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
+import { incomingWounds, sendingNote } from "./model.js";
 import { Icon, MusicToggle, Orb, ShakeToggle, SoundToggle, Token, Wax, torn } from "./parts.jsx";
 import { costHovered, toggleRules, viewPanned, watch } from "./store.js";
 
@@ -46,6 +46,7 @@ export function TopBar() {
             const st = g.state;
             const slot = seatOf(g, me);
             const finished = isDone(g);
+            const { armed } = opened();
             return {
                 players: [0, 1].map((s) => ({
                     side: s,
@@ -57,11 +58,10 @@ export function TopBar() {
                 })),
                 canResign: !finished && slot !== -1,
                 // resigning a game nobody has joined cancels it
-                resignLabel: view.resignArmed ? (g.players[1] ? "Tap again to resign" : "Tap again to cancel") : g.players[1] ? "Resign" : "Cancel game",
+                resignLabel: armed === "resign" ? (g.players[1] ? "Tap again to resign" : "Tap again to cancel") : g.players[1] ? "Resign" : "Cancel game",
                 canDelete: finished && slot !== -1 && (g.local || ZamWidget.hasCapability(CAP_REDACT)),
-                deleteLabel: view.deleteArmed ? "Tap again to delete" + (g.local ? "" : " for both players") : g.local ? "Delete" : "Delete for both",
-                resignArmed: view.resignArmed,
-                deleteArmed: view.deleteArmed,
+                deleteLabel: armed === "delete" ? "Tap again to delete" + (g.local ? "" : " for both players") : g.local ? "Delete" : "Delete for both",
+                armed,
             };
         },
         undefined,
@@ -127,16 +127,16 @@ export function TopBar() {
                             icon="resign"
                             title={model().resignLabel}
                             label={model().resignLabel}
-                            class={model().resignArmed ? "armed" : ""}
+                            class={model().armed === "resign" ? "armed" : ""}
                             onClick={() => {
                                 // the menu stays open on the first tap, which only arms
-                                if (view.resignArmed) setMenuOpen(false);
+                                if (model().armed === "resign") setMenuOpen(false);
                                 resign();
                             }}
                         />
                     </Show>
                     <Show when={model().canDelete}>
-                        <Token icon="delete" title={model().deleteLabel} label={model().deleteLabel} class={model().deleteArmed ? "armed" : ""} onClick={deleteGame} />
+                        <Token icon="delete" title={model().deleteLabel} label={model().deleteLabel} class={model().armed === "delete" ? "armed" : ""} onClick={deleteGame} />
                     </Show>
                 </div>
             </div>
@@ -218,7 +218,7 @@ export function DragonLedger() {
             const g = game();
             const st = g.state;
             const incoming = st ? incomingWounds(st) : null;
-            const choosing = !!st && choosingArea(st);
+            const choosing = turnState() === "wounds";
             return {
                 left: st ? WOUNDS - totalWounds(st) : WOUNDS,
                 netted: !!st && st.dragon.netted,
@@ -370,14 +370,13 @@ export function ActionOrbs() {
 
 /** Fury: the Warden takes a wound for a third action, once a game. It sits beside the action orbs it adds to. */
 export function FuryButton() {
-    const show = () => {
-        const g = game();
-        const st = g.state;
-        return !!st && seatOf(g, me) === 1 && PICKING.has(turnState()) && canFury(st);
+    const canUse = () => {
+        watch();
+        return !whyNot({ type: "fury" });
     };
     return (
-        <Show when={show()}>
-            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => sendAct({ t: "fury" })}>
+        <Show when={canUse()}>
+            <button type="button" class="btn fury" title="The Warden takes a wound, and the dwarves get a third action" onClick={() => press("fury")}>
                 <Orb state="plus" />
                 Fury
             </button>

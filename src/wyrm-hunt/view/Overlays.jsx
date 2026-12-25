@@ -1,8 +1,9 @@
 // What lies over the board for a moment or on request: the turn band, the result of a game,
 // and the rules.
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { viewBoard } from "../ui/actions.js";
+import { shownResult } from "../ui/ending.js";
 import { closeGame } from "../ui/screens.js";
 import { CARDS, KIND_NAME } from "../rules.js";
 import { ui } from "../ui/state.js";
@@ -10,7 +11,7 @@ import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
 import { PlayAgain } from "./Tray.jsx";
-import { detailCard, ending, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
+import { detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */
 export function TurnBand() {
@@ -33,8 +34,9 @@ export function TurnBand() {
 
 /** The result of a finished game, on a band across the board, with the next steps below. */
 export function Ending(props) {
+    const shown = createMemo(shownResult);
     return (
-        <Show when={ending()}>
+        <Show when={shown()}>
             {(result) => (
                 <div class={"ending " + (result().won ? "won" : "lost")}>
                     <div class="band">

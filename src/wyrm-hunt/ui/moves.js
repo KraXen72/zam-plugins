@@ -3,19 +3,20 @@ import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { sha256, randomHex, actorOf } from "../rules.js";
 import { sound } from "../audio.js";
-import { turnSend, turnState } from "./turn.js";
+import { turnState } from "./turn.js";
 import { storeSet } from "./dom.js";
 import { addMention, seal, unseal } from "./host.js";
 import { postInvite } from "./invite.js";
 import { flash, refreshView, showLobbyNote, wantInvite } from "../view/store.js";
 import { nameOf } from "./members.js";
+import { awaited, isOpen, stopWaiting } from "./open-game.js";
 import { applyLocal, botSoon } from "./practice.js";
 import { sendDirect } from "./direct.js";
 import { queueMove } from "./outbox.js";
 import { ingest, playOwnMove, seatOf } from "./room.js";
 import { curGame, refresh, seenKey } from "./screens.js";
 import { playFx } from "./sound.js";
-import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds, view } from "./state.js";
+import { CAP_SEND, EVENT_TYPE, games, HEX32, me, mySeeds } from "./state.js";
 
 export function sendGameEvent(content) {
     return ZamWidget.sendEvent(EVENT_TYPE, content);
@@ -48,11 +49,14 @@ export function sendAct(act) {
     }
     if (!g.local && !ZamWidget.hasCapability(CAP_SEND)) {
         flash("Zam hasn't given this game permission to send moves.");
+        // back to the state the rules call for: the turn machine waits for this move to go
+        refresh();
         return;
     }
 
+    // who plays on here no longer waits for another game
+    stopWaiting(awaited());
     if (!movesCards(act)) sound("lock", { v: 0.9 });
-    turnSend("send");
     const isLegal = g.local ? applyLocal(g, me, act) : playInRoom(g, act);
     if (!isLegal) flash("The rules don't allow that move.");
     refresh();
@@ -168,7 +172,7 @@ export function revealDue() {
                     false,
                 );
                 refreshView();
-                if (view.gid === g.gid) refresh();
+                if (isOpen(g.gid)) refresh();
             })
             .catch(() => {
                 g.revealing = false;

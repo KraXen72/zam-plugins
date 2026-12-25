@@ -3,9 +3,10 @@ import { createEffect, createMemo, onCleanup, onMount, Show } from "solid-js";
 import { syncBoardKeys } from "../ui/board-view.js";
 import { cancelPick } from "../ui/choices.js";
 import { $ } from "../ui/dom.js";
+import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
 import { curGame } from "../ui/screens.js";
-import { me, ui, view } from "../ui/state.js";
+import { me, ui } from "../ui/state.js";
 import { picks } from "../ui/turn.js";
 import { Deck, Hand, HandCount } from "./Hand.jsx";
 import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, RecentreButton, TopBar } from "./Hud.jsx";
@@ -18,7 +19,7 @@ import { watch } from "./store.js";
 export function App() {
     const open = createMemo(() => {
         watch();
-        return view.gid;
+        return opened();
     });
     // the board takes the keyboard only while it has something to pick
     createEffect(() => {
@@ -57,9 +58,9 @@ function Game() {
             const slot = seatOf(g, me);
             return {
                 // the board turns grey once the game is over, unless the player asked to look at it
-                ended: finished && view.boardViewed !== g.gid,
+                ended: finished && opened().result !== "away",
                 canRematch: finished && slot !== -1 && !!g.players[0] && !!g.players[1],
-                isDragging: ui.dragged !== -1,
+                isDragging: opened().dragged !== -1,
             };
         },
         undefined,

@@ -155,7 +155,13 @@ function stage({ side, hand, foeHand, pieces, log, pending, netted, wounds, heal
         // nothing of the scene before is left: neither its cards, nor its result, nor what moves on the board
         window.dealt ??= g.state.decks.map((deck, i) => deck.concat(g.state.hands[i]));
         g.state.decks = window.dealt;
-        w.view.endFor = null;
+        if (w.opened) {
+            const game = w.opened();
+            clearTimeout(game.resultTimer);
+            game.result = null;
+        }
+        // builds up to 1.24
+        else w.view.endFor = null;
         window.wyrmBoard.resetEnding();
         // the last warning goes at once instead of after its few seconds
         for (const el of document.querySelectorAll(".notice")) for (const animation of el.getAnimations()) animation.finish();
