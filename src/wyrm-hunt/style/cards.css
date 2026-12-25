@@ -439,7 +439,8 @@
     animation: none !important;
 }
 /* while the player picks a hex the hand sinks by as much as the picked card rises, so the card
-   stays off the board. The cards glide after it (followSink in view/handLayout.js) */
+   stays off the board. The cards glide after it: followSink in view/handLayout.js, which looks again only when a
+   class of the game or its rail changed, so only those may lower the hand */
 .game .hand {
     --sink: calc(var(--cw) * 0.48);
 }

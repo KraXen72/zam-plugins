@@ -29,6 +29,7 @@ const cardsOf = (hand) => Array.from(hand.querySelectorAll(":scope > .card"));
 // the screen the hand stands when it is not lowered.
 const size = { card: 0, hand: 0, middle: 0, bottom: 0, screen: 0, isTall: false, deck: null };
 let sunk = 0; // how far the hand is lowered, in px (see followSink)
+let sunkFor = null; // the classes of the game and its rail that lowered it so
 
 /** Reads the sizes again. */
 function measureHand() {
@@ -66,9 +67,15 @@ export function cardTop(card) {
 
 /**
  * While the player aims at the board, style/cards.css lowers the hand's box at once. The cards stay
- * where they are and then follow it on their springs, like any other move.
+ * where they are and then follow it on their springs, like any other move. Classes of the game and its
+ * rail say when. Asking for the style makes the browser work it out at once, so that is done only
+ * when they changed.
  */
 function followSink(hand) {
+    const game = hand.parentElement;
+    const classes = `${game.className} ${game.querySelector(":scope > .rail")?.className}`;
+    if (classes === sunkFor) return;
+    sunkFor = classes;
     const now = parseFloat(getComputedStyle(hand).translate.split(" ")[1]) || 0;
     if (now === sunk) return;
     for (const card of held) holdStill(card, now - sunk);
@@ -77,6 +84,7 @@ function followSink(hand) {
 
 /** Lays the hand out again after the window changed. */
 export function resizeHand(hand) {
+    sunkFor = null;
     followSink(hand);
     measureHand();
     layoutHand(hand, opened().handHover);
@@ -144,6 +152,7 @@ export function clearHand(leaving) {
     for (const card of [...held, ...leaving.children]) forget(card);
     held = [];
     sunk = 0;
+    sunkFor = null;
     followFinger(false);
     layoutNextFrame(null);
     Object.assign(wheel, { offset: 0, from: null, centred: -1, home: null, asked: "" });
