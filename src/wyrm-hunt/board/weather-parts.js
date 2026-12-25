@@ -79,7 +79,7 @@ vec3 firesAt( vec2 at ) {
 	float flicker = 0.86 + 0.14 * sin( windTime * 7.3 + at.x * 2.1 ) * sin( windTime * 4.7 + at.y * 2.7 );
 	return vec3( fire.r * flicker, fire.b, fire.a ) * caught;
 }
-float openAt( vec2 at ) { return clearing == 0.0 ? 0.0 : clearing * smoothstep( 0.4 - 0.2 * dawn, 1.3 - 0.5 * dawn, landAt( at ).g ); }
+float openAt( vec2 at ) { return clearing == 0.0 ? 0.0 : clearing * smoothstep( 0.4 - 0.05 * dawn, 1.3 - 0.4 * dawn, landAt( at ).g ); }
 float gapAt( vec2 at ) {
 	vec2 p = 0.88 * ( at - downwind * 0.35 * windTime );
 	float gaps = sin( p.x * 1.1 + 1.3 * sin( p.y * 0.8 + 0.05 * windTime ) ) * sin( p.y * 1.25 - 0.9 * sin( p.x * 0.6 + 1.0 ) );

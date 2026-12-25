@@ -40,7 +40,7 @@ const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
 /** And how much more again on the morning after the dwarves' victory, when the board lies in warmer light too. */
-const DAWN_LIGHT = 0.05;
+const DAWN_LIGHT = 0.07;
 /**
  * And how much more where the board is small on the screen: a figure of a few pixels blurs into the dark ground around it. Between so
  * many CSS pixels for a unit of the board, as the dust goes by (see makeDust). Not the dragon, who stays as dark as he is.
