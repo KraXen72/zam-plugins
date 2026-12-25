@@ -2,7 +2,7 @@
 // against those of another build:
 //
 //   board    draws and triangles of one frame of the board standing still
-//   start    how long the page takes until the board stands, five times
+//   start    how long the page takes until the board stands and has its pictures, and until each step of that, five times
 //   frames   phoneperf.mjs `camera` and `action` on this computer with its CPU slowed, five times
 //   alloc    phoneperf.mjs `action` again, with the memory it allocates, five times
 //   hand     handperf.mjs `wheel` and `fan`, five times
@@ -16,12 +16,13 @@
 // graphics card (WYRM_GPU=1).
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openHarness } from "../anim/run.mjs";
 import { launchBrowser, usesGraphicsCard } from "../browser.mjs";
 import { DESKTOP, root, serveWidget } from "../jig.mjs";
+import { installRecorder } from "./speed-recorder.js";
+import { startLines } from "./speed-stats.js";
 import { eachStill } from "./still.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -77,57 +78,37 @@ async function board() {
 async function start() {
     const { url, close } = await serveWidget();
     const browser = await launchBrowser();
-    const times = [];
+    const runs = [];
     try {
         for (let i = 0; i < STARTS; i++) {
             const context = await browser.newContext(DESKTOP);
-            // `?perf` hands the board to the page once it stands
-            await context.addInitScript(() => {
-                let board;
-                Object.defineProperty(window, "wyrmBoard", {
-                    get: () => board,
-                    set(value) {
-                        board = value;
-                        window.boardStoodAt = performance.now();
-                    },
-                });
-            });
+            await context.addInitScript(installRecorder, { framed: false });
             const page = await context.newPage();
+            // `?perf` hands the board to the page once it stands
             await page.goto(url + "?theme=dark&perf&board=3d");
-            await page.waitForFunction(() => window.boardStoodAt, null, { timeout: 240000 });
-            times.push(Math.round(await page.evaluate(() => window.boardStoodAt)));
+            await page.waitForFunction(() => window.wyrmBoard?.artDone, null, { timeout: 240000 });
+            // the last shaders may take longer than the pictures
+            await page.waitForTimeout(500);
+            runs.push(await page.evaluate(() => window.speed.start()));
+            console.log(startLines(runs.at(-1)).join("\n"));
             await context.close();
         }
     } finally {
         await browser.close();
         close();
     }
-    return { ms: summary(times), runs: times };
-}
-
-function freePort() {
-    return new Promise((resolve) => {
-        const server = createServer().listen(0, "127.0.0.1", () => {
-            const { port } = server.address();
-            server.close(() => resolve(port));
-        });
-    });
+    const times = (of) => runs.map((r) => Math.round(of(r)));
+    const board = times((r) => r.board);
+    const pictures = times((r) => r.art);
+    // when each step of the board's start was over; builds without marks have none
+    const steps = Object.fromEntries(runs[0].marks.map(([name]) => [name, summary(times((r) => r.marks.find(([n]) => n === name)?.[1]))]));
+    return { ms: summary(board), runs: board, pictures: { ms: summary(pictures), runs: pictures }, steps };
 }
 
 /** Runs phoneperf.mjs on `cases` RUNS times, in a browser that draws as fast as it can; returns what each run prints. */
 async function phoneRuns(cases, env) {
-    const { url, close } = await serveWidget();
-    const port = await freePort();
-    // the screen's refresh would hide every frame that is quicker than it
-    const browser = await launchBrowser([`--remote-debugging-port=${port}`, "--disable-gpu-vsync", "--disable-frame-rate-limit"]);
-    const settings = { EMULATE: "1", THROTTLE: "4", REFRESH: "1", PORT: new URL(url).port, CDP: `http://127.0.0.1:${port}`, WIDGET: "widget.html", ...env };
     const texts = [];
-    try {
-        for (let i = 0; i < RUNS; i++) texts.push(await run("phoneperf.mjs", cases, settings));
-    } finally {
-        await browser.close();
-        close();
-    }
+    for (let i = 0; i < RUNS; i++) texts.push(await run("phoneperf.mjs", cases, { EMULATE: "1", THROTTLE: "4", VSYNC: "0", ...env }));
     return texts;
 }
 

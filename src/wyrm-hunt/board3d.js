@@ -28,6 +28,7 @@ import { hexMethods } from "./board/hexes.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
 import { lightMethods } from "./board/light.js";
 import { playMethods } from "./board/play.js";
+import { markStart } from "./board/start-marks.js";
 import { valleyMethods } from "./board/valley.js";
 import { weatherMethods } from "./board/weather.js";
 import { FALL_TIME } from "./anim/dragon-clips.js";
@@ -100,10 +101,14 @@ function usablePowerPreference(allowEmulated) {
  * @param {boolean} [options.allowEmulated] whether WebGL that runs on the processor will do
  */
 export async function create(stage, options) {
+    markStart("lobby built");
     const powerPreference = usablePowerPreference(options.allowEmulated);
     if (!powerPreference) throw new Error("no WebGL 2 on a graphics card");
+    markStart("graphics card checked");
     const m = await loadModels(options.onModel);
+    markStart("models loaded");
     await options.beforeBuild?.();
+    markStart("last step painted");
     return new Board(stage, { ...options, powerPreference }, m);
 }
 
@@ -158,20 +163,25 @@ class Board {
         this.camera = new THREE.PerspectiveCamera(32, 1, 0.5, 200);
         this.raycaster = new THREE.Raycaster();
         this.obstacles = [];
+        markStart("renderer");
         this.addControls();
         this.addLights();
         this.addWind();
         this.addSky();
+        markStart("light and sky");
         this.addValley(m);
         this.addBoardHexes();
+        markStart("valley and hexes");
         this.addDragon(m);
         this.addDwarves(m);
+        markStart("figures");
         this.addWeather();
         this.fire = new FireJet();
         this.scene.add(this.fire.mesh);
         this.bolts = [];
         this.addEffects();
         this.setTheme(true);
+        markStart("weather and effects");
         // the lobby pictures now; the card pictures one per frame afterwards (see bakeCardArt)
         this.art = {};
         const shots = this.artShots(m);
@@ -180,8 +190,10 @@ class Board {
             this.art[kind] = url;
         }
         this.bakeCardArt(shots);
+        markStart("lobby pictures");
         this.addPostprocessing();
         this.precompile();
+        markStart("shaders requested");
         // only the valley casts sun shadows, and it never moves: draw the shadow map once.
         // The figures stand on their own contact shadows instead.
         this.renderer.shadowMap.autoUpdate = false;
@@ -190,6 +202,8 @@ class Board {
         this.resize();
         this.loop = this.loop.bind(this);
         this.setActive(true);
+        // asked for after the loop's own, so it comes when that has drawn
+        requestAnimationFrame(() => markStart("first frame"));
     }
 
     /**
@@ -256,6 +270,7 @@ class Board {
                 program.getUniforms();
                 program.getAttributes();
             }
+            markStart("shaders compiled");
         });
     }
 
