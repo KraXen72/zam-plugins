@@ -6,6 +6,7 @@
 // reaches the one behind him is a matter of how it is aimed (see aim).
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { weatherMesh } from "./weather-parts.js";
 
 /**
@@ -354,7 +355,7 @@ export class FireJet {
         if (guard) front = Math.min(front, MIDDLE.copy(guard.strike).sub(from).dot(ahead));
         at.copy(from).addScaledVector(ahead, mix(Math.min(back, front), front, 0.6));
         at.y += slope * mix(Math.min(back, front), front, 0.6);
-        const flicker = 0.88 + 0.08 * Math.sin(t * 43) + 0.04 * Math.sin(t * 71);
+        const flicker = lessMotion() ? 0.88 : 0.88 + 0.08 * Math.sin(t * 43) + 0.04 * Math.sin(t * 71);
         return Math.min(1, t * 6) * (1 - smooth(t, 0.95 * POUR_TIME, POUR_TIME + 0.65 * this.life)) * flicker;
     }
 }

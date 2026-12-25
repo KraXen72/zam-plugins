@@ -12,6 +12,9 @@ const SHAKE_FADE = 0.35;
 
 const SHAKE_OFFSET = new THREE.Vector3();
 
+/** How high a word about the dragon is held for less motion: over its tag (see placeLabels in board3d.js), which it would cover from below. */
+const OVER_DRAGON_TAG = 2.35;
+
 const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PARTICLES;
 
 /**
@@ -24,13 +27,22 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
  *   larger   how many times their usual size they are, and
  *   lasts    how many times as long as usual they fly
  *   across   how far to either side of the place they start, in metres
+ *   fans     how fast they fly out to one side or the other of that way, on top of all that, half of them to each
  *
  * Numbers in pairs are the least and the most. Dust and stones that a dwarf raises start at the edge of his
  * base, which would hide them.
  */
 export const IMPACTS = {
-    /** Steel, or a bolt, in the dragon's hide. The scales must clear the dragon and its base to show from the game's camera. */
+    /**
+     * Steel in the dragon's hide. To show from the game's camera the scales must clear the dragon and its base, and the
+     * dwarf who strikes: he may stand in front of it all, so most of them fan out past him on either side.
+     */
     hide: [
+        { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
+        { kind: scale, count: 16, speed: [0.7, 3.4], fans: [0, 5], up: [1.6, 3.8], spread: 1.2 },
+    ],
+    /** A bolt in it. The Archer stands too far off to hide the scales, so they fly straight back at him. */
+    bolt: [
         { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
         { kind: scale, count: 16, speed: [1.8, 4.2], up: [1.6, 3.8], spread: 1.9 },
     ],
@@ -170,6 +182,8 @@ export const effectMethods = {
     stepShake(dt) {
         const s = this.shake;
         if (!s) return null;
+        // turned off while it shakes
+        if (this.options.canShake?.() === false) return (this.shake = null);
         s.t += dt;
         const left = 1 - Math.max(0, s.t - s.length) / SHAKE_FADE;
         if (left <= 0) {
@@ -179,11 +193,13 @@ export const effectMethods = {
         return SHAKE_OFFSET.fromArray(SHAKE.map((speed) => Math.sin(s.t * speed) * s.strength * left * left));
     },
 
-    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
+    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". For less motion it stays in its place, above those that show already. */
     popText(figure, height, text, kind) {
+        if (lessMotion() && figure === this.dragon.figure) height = OVER_DRAGON_TAG;
         const el = document.createElement("div");
         el.className = "pop-text " + kind;
         el.textContent = text;
+        el.style.setProperty("--below", this.pops.filter((p) => p.figure === figure).length);
         this.labels.appendChild(el);
         const pop = { el, figure, height };
         this.pops.push(pop);
@@ -208,7 +224,7 @@ export const effectMethods = {
     impact(name, at, toward = null, share = 1) {
         const { particles } = this;
         const isCalm = lessMotion();
-        for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0 } of IMPACTS[name]) {
+        for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0, fans } of IMPACTS[name]) {
             if (isCalm && kind === flash) continue;
             const all = Math.round(count * share * (isCalm ? FEWER : 1));
             const first = Math.PI * particles.between(EITHER_WAY);
@@ -217,8 +233,9 @@ export const effectMethods = {
                 const around = first + ((n + 0.9 * particles.between(EITHER_WAY)) / all) * Math.PI * 2;
                 const wayX = ring ? Math.cos(around) : (toward?.x ?? 0);
                 const wayZ = ring ? Math.sin(around) : (toward?.z ?? 0);
-                const x = wayX * pace + spread * particles.between(EITHER_WAY);
-                const z = wayZ * pace + spread * particles.between(EITHER_WAY);
+                const fan = fans ? (n % 2 ? 1 : -1) * particles.between(fans) : 0;
+                const x = wayX * pace - wayZ * fan + spread * particles.between(EITHER_WAY);
+                const z = wayZ * pace + wayX * fan + spread * particles.between(EITHER_WAY);
                 const aside = across * particles.between(EITHER_WAY);
                 // a little on their way already, or they would all start as one spot
                 particles.add(kind, larger, lasts, at.x + wayX * (ring || 0) - wayZ * aside + AHEAD * x, at.y, at.z + wayZ * (ring || 0) + wayX * aside + AHEAD * z, x, particles.between(up), z);

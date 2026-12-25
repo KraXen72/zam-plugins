@@ -68,6 +68,23 @@ describe("Particles", () => {
     });
 });
 
+describe("the camera's shake", () => {
+    it("stops as soon as it is turned off", () => {
+        let canShake = true;
+        const here = { ...effectMethods, options: { canShake: () => canShake } };
+        here.shakeCamera(0.05, 1);
+        const before = here.stepShake(0.02).length();
+
+        canShake = false;
+        const after = here.stepShake(0.02);
+        canShake = true;
+
+        expect(before).toBeGreaterThan(0);
+        expect(after).toBe(null);
+        expect(here.stepShake(0.02)).toBe(null);
+    });
+});
+
 describe("IMPACTS", () => {
     it.each(Object.keys(IMPACTS))("%s: its parts are gone within 3 seconds, wherever it lands", (name) => {
         const here = board();
@@ -100,6 +117,25 @@ describe("IMPACTS", () => {
             // the flash is by far the largest thing that a guard sends off
             if (IMPACTS[name].some(({ kind }) => kind === PARTICLES.flash)) expect(fewer.largest).toBeLessThan(PARTICLES.flash.size[0]);
         });
+    });
+
+    it("hide: the scales fly out past a dwarf who strikes from between the dragon and the camera, to either side of him", () => {
+        /** Half as wide as the broadest of them is, in metres. */
+        const HALF_WIDTH = 0.4;
+        const { scale } = PARTICLES;
+        for (let blow = 0; blow < 20; blow++) {
+            const here = board();
+            for (let n = 0; n < blow; n++) here.particles.between([0, 1]);
+            here.impact("hide", AT, TOWARD);
+            const shape = (i) => here.particles.data[i * 16 + 12];
+
+            for (let f = 0; f < 9; f++) here.particles.step(1 / 60);
+
+            const aside = places(here.particles).filter((_, i) => shape(i) === scale.shape).map(([x]) => x - AT.x);
+            expect(aside.length).toBeGreaterThan(10);
+            expect(aside.filter((x) => Math.abs(x) > HALF_WIDTH).length / aside.length).toBeGreaterThan(1 / 3);
+            for (const side of [-1, 1]) expect(Math.max(...aside.map((x) => side * x))).toBeGreaterThan(HALF_WIDTH);
+        }
     });
 
     it("lets blood stay a few small drops", () => {

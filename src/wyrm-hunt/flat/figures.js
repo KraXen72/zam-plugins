@@ -1,6 +1,7 @@
 // The figures of the flat board: where they stand and move to, their poses, and which way they
 // look. The methods are copied onto the board (see board2d.js).
 import { glideTime, hexCentre, smooth, SQRT3 } from "../board/geometry.js";
+import { lessMotion } from "../motion.js";
 import { nearness } from "./camera.js";
 import { glidePath } from "./path.js";
 
@@ -137,7 +138,7 @@ export const figureMethods = {
         this.dragon.label.hidden = true;
     },
 
-    /** Where a figure shows now: where it stands, shifted by a lunge, a blow that shakes it, or a hop of joy. */
+    /** Where a figure shows now: where it stands, shifted by a lunge, a blow that shakes it (not for less motion), or a hop of joy. */
     shownAt(figure) {
         let { x, y, z } = figure.at;
 
@@ -149,7 +150,7 @@ export const figureMethods = {
         }
 
         const sinceHurt = (this.time - figure.hurtAt) / HURT_TIME;
-        if (sinceHurt < 1) x += 0.12 * Math.sin(sinceHurt * 6 * Math.PI) * (1 - sinceHurt);
+        if (sinceHurt < 1 && !lessMotion()) x += 0.12 * Math.sin(sinceHurt * 6 * Math.PI) * (1 - sinceHurt);
 
         const sinceCheer = figure.cheerAt ? this.time - figure.cheerAt : -1;
         if (sinceCheer > 0 && !figure.down) y += 0.35 * Math.abs(Math.sin(sinceCheer * 6)) * Math.max(0, 1 - sinceCheer / 3);

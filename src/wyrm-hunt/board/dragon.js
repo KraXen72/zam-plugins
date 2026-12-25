@@ -2,6 +2,7 @@
 // (mixed into Board.prototype by board3d.js).
 
 import * as THREE from "three";
+import { lessMotion } from "../motion.js";
 import { SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, hexCentre } from "./geometry.js";
 import { makeRestable } from "./pacing.js";
 import { FIRE_FRONT, FLAT_REACH, MOUTH_AHEAD, fireReactions, jetSpeed, passing } from "./fire.js";
@@ -366,9 +367,9 @@ export const dragonMethods = {
             }
         }
 
-        // a wound flashes red
+        // a wound flashes red; for less motion only the wound itself shows, and how he reels
         if (D.flash > 0) {
-            D.flash = Math.max(0, D.flash - dt);
+            D.flash = lessMotion() ? 0 : Math.max(0, D.flash - dt);
             const glow = (FLASH * D.flash) / FLASH_TIME;
             for (const mat of D.materials)
                 if (mat.name !== "Eyes")
