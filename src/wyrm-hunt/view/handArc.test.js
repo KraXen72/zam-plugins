@@ -40,6 +40,21 @@ describe("the arc of the hand", () => {
         }
     });
 
+    it("lets a raised card hide no more of the next one, whose name begins at its left, than fits beside that", () => {
+        for (const [w, h] of [[600, 600], [720, 720], [900, 900]]) {
+            const { cardWidth, areas } = areasOf(w, h);
+            for (const n of COUNTS) {
+                const step = stepOf(n, cardWidth, areas.hand.right - areas.hand.left, w);
+                for (let raised = 0; raised < n - 1; raised++) {
+                    const cards = Array.from({ length: n }, (_, i) => ({ isUp: i === raised, lift: 0 }));
+                    const [one, next] = arcPlaces(cards, cardWidth, step).slice(raised, raised + 2);
+                    const hidden = (one.x + (one.size * cardWidth) / 2 - (next.x - cardWidth / 2)) / cardWidth;
+                    expect(hidden, `card ${raised + 1} of ${n} at ${w}x${h}`).toBeLessThan(0.15);
+                }
+            }
+        }
+    });
+
     it("moves only more than six cards closer together, and only where they would reach the edges", () => {
         const stepAt = (n, w, h) => {
             const { cardWidth, areas } = areasOf(w, h);

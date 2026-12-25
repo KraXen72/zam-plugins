@@ -5,6 +5,7 @@ import { HAND_MAX } from "../rules.js";
 
 const RADIUS = 30; // of the arc, in card widths: a shallow one keeps the outer cards on the screen
 export const RAISED_SIZE = 1.14; // how much a hovered or picked card grows
+const TIGHT = 0.7; // card widths between more cards than the player may keep, below which one that grew would hide the name on the next
 export const WHEEL_STEP = 0.96; // card widths between card centres on the wheel: neighbours overlap a little, so more of the next card peeks in
 const ROOM = { raised: 0.2, spent: 0.1 }; // how far the others move away from such a card, in card widths
 const EDGE = 2; // what stays free beside the outermost card of a hand that has to give some up
@@ -28,10 +29,11 @@ export function stepOf(n, w, handWidth, screenWidth) {
 
 /**
  * Where each card belongs, `step` apart. Of each it takes whether it is raised (`isUp`) or would be spent on a block
- * (`isSpent`), and its `lift`. A raised card grows, and nudges its neighbours aside.
+ * (`isSpent`), and its `lift`. A raised card grows where there is room, and nudges its neighbours aside.
  */
 export function arcPlaces(cards, w, step) {
     const radius = w * RADIUS;
+    const raisedSize = cards.length > HAND_MAX && step < w * TIGHT ? 1 : RAISED_SIZE;
     const roomFor = ({ isUp, isSpent }) => (isUp ? ROOM.raised : isSpent ? ROOM.spent : 0);
     return cards.map((card, i) => {
         let x = (i - (cards.length - 1) / 2) * step;
@@ -40,6 +42,6 @@ export function arcPlaces(cards, w, step) {
             if (j !== i && roomFor(other) > roomFor(card)) x += (Math.sign(i - j) * w * roomFor(other)) / Math.abs(i - j) ** 1.5;
         });
         const turn = x / radius;
-        return { x: x + Math.sin(turn) * card.lift, y: radius * (1 - Math.cos(turn)) - Math.cos(turn) * card.lift, turn, size: card.isUp ? RAISED_SIZE : 1 };
+        return { x: x + Math.sin(turn) * card.lift, y: radius * (1 - Math.cos(turn)) - Math.cos(turn) * card.lift, turn, size: card.isUp ? raisedSize : 1 };
     });
 }
