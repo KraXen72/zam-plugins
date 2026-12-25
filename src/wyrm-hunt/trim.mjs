@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync, transformFromAstSync, traverse, types as t } from "@babel/core";
+import * as THREE from "three";
 import { packagePath } from "./attribution.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -454,15 +455,8 @@ function isIdle(node) {
     return t.isIdentifier(node) || t.isLiteral(node) || t.isThisExpression(node);
 }
 
-/** All kinds of things that three.js can tell apart by a property such as `isSprite`. */
-function threeFlags() {
-    const flags = new Set();
-    for (const file of readdirSync(dirname(threeFile), { recursive: true })) {
-        if (!file.endsWith(".js")) continue;
-        for (const [, flag] of readFileSync(join(dirname(threeFile), file), "utf8").matchAll(/\.(is[A-Z]\w*) = true/g)) flags.add(flag);
-    }
-    return flags;
-}
+/** The properties by which three.js tells its classes apart, such as `isSprite`. */
+const FLAGS = new Set(Object.keys(THREE).map((name) => "is" + name));
 
 /** The statements of the bundle, with the file each comes from: esbuild names it in a comment before the first. */
 function statementsByFile(ast) {
@@ -498,7 +492,7 @@ function rewrite(node, visit) {
  * Answers "is this a ...?" where nothing in the bundle makes one, and "is it set to ...?" where nothing sets it to that. The
  * minifier then drops what hangs on the answer.
  */
-function dropIdleQuestions(ast, flags) {
+function dropIdleQuestions(ast) {
     /** The names of all properties that something sets, and of three.js's constants that are more than compared with. */
     const [made, used] = [new Set(), new Set()];
     const constants = new Set();
@@ -515,7 +509,7 @@ function dropIdleQuestions(ast, flags) {
     });
     const isUnset = (node) => t.isIdentifier(node) && constants.has(node.name) && !used.has(node.name);
     rewrite(ast.program, (node, parent, key) => {
-        if (t.isMemberExpression(node) && !node.computed && flags.has(node.property.name) && !made.has(node.property.name) && !isTarget(parent, key)) return t.identifier("undefined");
+        if (t.isMemberExpression(node) && !node.computed && FLAGS.has(node.property.name) && !made.has(node.property.name) && !isTarget(parent, key)) return t.identifier("undefined");
         if (t.isBinaryExpression(node) && /^[!=]==$/.test(node.operator) && (isUnset(node.right) ? isIdle(node.left) : isUnset(node.left) && isIdle(node.right))) return t.booleanLiteral(node.operator === "!==");
     });
 }
@@ -614,7 +608,7 @@ export function toolNames(folder) {
  */
 export function trimBundle(code, names) {
     const ast = parseSync(code, { ...PARSING, sourceType: "script" });
-    dropIdleQuestions(ast, threeFlags());
+    dropIdleQuestions(ast);
     dropUnused(ast, [...names, ...CALLED_FROM_OUTSIDE]);
     trimShaders(ast);
     return generate(ast);
