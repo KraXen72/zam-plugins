@@ -12,6 +12,9 @@ const SHAKE_FADE = 0.35;
 
 const SHAKE_OFFSET = new THREE.Vector3();
 
+/** How high a word about the dragon is held for less motion: over its tag (see placeLabels in board3d.js), which it would cover from below. */
+const OVER_DRAGON_TAG = 2.35;
+
 const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PARTICLES;
 
 /**
@@ -190,11 +193,13 @@ export const effectMethods = {
         return SHAKE_OFFSET.fromArray(SHAKE.map((speed) => Math.sin(s.t * speed) * s.strength * left * left));
     },
 
-    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". */
+    /** A word or number that rises from a figure and fades, e.g. "-2" or "Blocked". For less motion it stays in its place, above those that show already. */
     popText(figure, height, text, kind) {
+        if (lessMotion() && figure === this.dragon.figure) height = OVER_DRAGON_TAG;
         const el = document.createElement("div");
         el.className = "pop-text " + kind;
         el.textContent = text;
+        el.style.setProperty("--below", this.pops.filter((p) => p.figure === figure).length);
         this.labels.appendChild(el);
         const pop = { el, figure, height };
         this.pops.push(pop);
