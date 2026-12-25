@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { lessMotion } from "../motion.js";
 import { AXIS_Y, BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./geometry.js";
+import { tappedHex } from "./tapped-hex.js";
 
 /** How far the middle of a hex is from its edges. */
 const APOTHEM = SQRT3 / 2;
@@ -216,11 +217,7 @@ export const hexMethods = {
         this.hexes.material.uniforms.wrongs.value[number] = tapAnswer.glow;
     },
 
-    /**
-     * The board hex under a pointer, or null. A figure stands in front of the hexes behind
-     * it, so the ground decides when it shows a target hex (a tall dragon would otherwise
-     * hide the hexes behind it). A target dwarf still wins over the ground behind it.
-     */
+    /** The board hex that a pointer means, or null (see tappedHex). */
     hexAt(clientX, clientY) {
         const rect = this.rect;
         const ndc = new THREE.Vector2(
@@ -228,20 +225,12 @@ export const hexMethods = {
             -((clientY - rect.top) / rect.height) * 2 + 1,
         );
         this.raycaster.setFromCamera(ndc, this.camera);
-        const figures = [
-            this.dragon.figure,
-            ...this.dwarves.map((d) => d.figure),
-        ].filter((f) => f.visible);
-        const proxies = figures.map((f) => f.getObjectByName("pick"));
-        const hit = this.raycaster.intersectObjects(proxies, false)[0];
-        const figureHex = hit ? this.hexOf(hit.object.parent.position) : null;
+        const standing = [this.dragon.figure, ...this.dwarves.map((d) => d.figure)];
+        const proxies = standing.filter((f) => f.visible).map((f) => f.getObjectByName("pick"));
+        const figures = this.raycaster.intersectObjects(proxies, false).map(({ object: { parent } }) => ({ number: standing.indexOf(parent) - 1, hex: this.hexOf(parent.position) }));
         const ground = new THREE.Vector3();
         const groundHex = this.raycaster.ray.intersectPlane(new THREE.Plane(AXIS_Y, 0), ground) ? this.hexOf(ground) : null;
-        if (!figureHex) return groundHex;
-        const view = this.view;
-        const targetDwarf = view && this.dwarves.some((d, i) => d.figure === hit.object.parent && view.targetDwarves.includes(i));
-        const groundIsTarget = view && groundHex && view.targetHexes.some((h) => h[0] === groundHex[0] && h[1] === groundHex[1]);
-        return groundIsTarget && !targetDwarf ? groundHex : figureHex;
+        return tappedHex(this.view, figures, groundHex);
     },
 
     /** Where the centre of hex (q, r) shows on screen, in client coordinates. */

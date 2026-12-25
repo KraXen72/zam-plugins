@@ -78,9 +78,13 @@ const LOWERED = 0.4;
 const IN_THE_WAY = 0.9;
 const FROM_THE_FRONT = { x: 1, z: 0 };
 
-/** Notes on every label where others stand right beside its figure, for tagTransform. `figures` are { label, hex }, with no hex ([q, r]) for one without a tag. */
+/**
+ * Notes on every label where others stand right beside its figure, for tagTransform. `figures` are { label, hex, isTall },
+ * with no hex ([q, r]) for one without a tag. The tag of a tall one hangs in front of whoever stands behind it.
+ */
 export function noteNeighbours(figures) {
-    for (const { label, hex } of figures) {
+    for (const { label, hex, isTall } of figures) {
+        label.isTall = !!isTall;
         label.neighbours = figures
             .filter((other) => hex && other.hex && hexDistance(other.hex[0] - hex[0], other.hex[1] - hex[1]) === 1)
             .map((other) => hexCentre(other.hex[0] - hex[0], other.hex[1] - hex[1]));
@@ -88,13 +92,15 @@ export function noteNeighbours(figures) {
 }
 /** Whether somebody stands next to the figure on that `side` of it, 1 or -1, as the screen shows it. */
 const isTaken = (label, side, right) => !!label.neighbours?.some(({ x, z }) => side * (x * right.x + z * right.z) > IN_THE_WAY);
+/** Whether the tag over a tall figure would cover one who stands straight behind it, as the screen shows them. */
+const hidesSomebody = (label, right) => !!label.isTall && label.neighbours.some(({ x, z }) => Math.abs(x * right.x + z * right.z) < IN_THE_WAY && x * right.z - z * right.x > IN_THE_WAY);
 
 /**
  * The CSS transform that holds a tag over the point `x` across the screen, its lower edge `y` down it. A figure on
  * the farthest hex, whose `foot` is that far down, would wear it behind the ledgers: there it comes down to the `top`
  * of the board's area (see areas.js), but never below his foot. Then it would hide him, so the lower it comes, the
- * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there (see
- * noteNeighbours; `right` is the way over the ground that goes right on the screen). With somebody on both sides it
+ * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there. So does a tag that
+ * would hide the one behind (see noteNeighbours; `right` is the way over the ground that goes right on the screen). With somebody on both sides it
  * stays over him: a tag that covers a figure can be read, one under another tag can't. With `staysOver`, for a word
  * that is gone soon, it does too. The side is kept on the `label`: a figure on the middle hex would else change it with
  * every shake.
@@ -103,7 +109,7 @@ export function tagTransform(label, { x, y, foot, top, middle, staysOver, right 
     if (!label.side || (x - middle) * label.side < -ACROSS) label.side = x < middle - ACROSS ? -1 : 1;
     const lowered = Math.max(y, Math.min(foot, top + TAG_HEIGHT));
     const height = foot - y;
-    const share = staysOver || lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
+    const share = staysOver ? 0 : hidesSomebody(label, right) ? 1 : lowered === y ? 0 : Math.min(1, (lowered - y) / (LOWERED * height));
     const side = !share || !isTaken(label, label.side, right) ? label.side : isTaken(label, -label.side, right) ? 0 : -label.side;
     const aside = share * side;
     return `translate(${(x + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;

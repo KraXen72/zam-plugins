@@ -87,7 +87,7 @@ export const playMethods = {
                 // the guard is up just before the blow lands
                 const raised = Math.max(0, delay - 0.15);
                 this.later(raised, () => this.act(figure, GUARD));
-                this.later(delay, () => this.popText(figure, who === DRAGON ? "Guarded" : "Blocked", "blocked"));
+                this.later(delay, () => this.popText(figure, "Blocked", "blocked"));
                 need(who, raised + lengthOf(GUARD));
                 continue;
             }

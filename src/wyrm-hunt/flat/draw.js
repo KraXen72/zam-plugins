@@ -40,6 +40,9 @@ function glowPicture(colour, edge, depth) {
     return picture;
 }
 
+/** How solid a dwarf still is on the hex he is about to leave. */
+const LEAVING = 0.3;
+
 export const drawMethods = {
     /** Draws a frame: the lit hexes and the shadows on the ground, then everything that stands on it. */
     draw() {
@@ -48,7 +51,7 @@ export const drawMethods = {
         c.clearRect(0, 0, this.width, this.height);
         c.imageSmoothingQuality = "high";
 
-        const standing = [...this.plannedDwarves(), ...this.figures().map((figure) => ({ figure, opacity: this.isGhost(figure) ? 0.75 : 1 }))];
+        const standing = [...this.plannedDwarves(), ...this.figures().map((figure) => ({ figure, opacity: this.opacityOf(figure) }))];
         this.drawHexes(c);
         for (const effect of this.effects) if (effect.kind === "ring") this.drawPulse(c, effect, this.progressOf(effect));
         for (const { figure, opacity } of standing) this.drawShadow(c, figure, opacity);
@@ -65,18 +68,20 @@ export const drawMethods = {
         return (this.time - effect.start) / effect.length;
     },
 
-    /** Whether a figure is a dwarf shown on the hovered hex, before the player places him there. */
-    isGhost(figure) {
-        return figure !== this.dragon && this.view.dwarves[figure.number].ghost;
+    /** How solid a figure is: a dwarf on the hovered hex, before the player places him there, and one whose move is picked are fainter. */
+    opacityOf(figure) {
+        if (figure === this.dragon) return 1;
+        const { ghost, leaves } = this.view.dwarves[figure.number];
+        return leaves ? LEAVING : ghost ? 0.75 : 1;
     },
 
     /** The plan of a move: a fainter copy of each moving dwarf where it would take him. */
     plannedDwarves() {
-        return this.view.dwarves.flatMap(({ pos, preview }, i) => {
+        return this.view.dwarves.flatMap(({ pos, preview, leaves }, i) => {
             if (!pos || !preview) return [];
             const { x, z } = hexCentre(preview[0], preview[1]);
             const figure = { ...this.dwarves[i], ...newState(), at: { x, y: 0, z }, visible: true };
-            return [{ figure, opacity: 0.55 }];
+            return [{ figure, opacity: leaves ? 0.8 : 0.55 }];
         });
     },
 

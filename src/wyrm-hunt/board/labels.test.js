@@ -31,6 +31,24 @@ describe("the tag of a figure on the farthest hex", () => {
         expect(sideWith([null])).toBe(1);
     });
 
+    it("goes aside for a dwarf right behind a tall dragon, whom it would hide", () => {
+        const low = { y: 200, foot: 260 };
+        const sideOf = (hexes, over, isTall = true) => {
+            const label = {};
+            noteNeighbours([{ label, hex: [0, 0], isTall }, ...hexes.map((hex) => ({ label: {}, hex }))]);
+            return Math.sign(across(at(label, 200, { ...low, ...over })) - 200);
+        };
+        expect(sideOf([[0, -1]])).toBe(1);
+        expect(sideOf([[0, -1], [1, -1]])).toBe(-1);
+        expect(sideOf([[0, -1], [1, -1], [-1, 0]])).toBe(0);
+        // in front of it or beside it he is not hidden, nor by a tag that hangs as low as a dwarf's
+        expect(sideOf([[0, 1], [1, -1]])).toBe(0);
+        expect(sideOf([[0, -1]], {}, false)).toBe(0);
+        // seen from the other side, who stood behind it stands in front
+        expect(sideOf([[0, -1]], { right: { x: -1, z: 0 } })).toBe(0);
+        expect(sideOf([[0, 1]], { right: { x: -1, z: 0 } })).toBe(1);
+    });
+
     it("goes by where they stand on the screen when the camera has been turned", () => {
         // seen from the other side, who stood on his right is on his left
         expect(sideWith([[1, -2]], { right: { x: -1, z: 0 } })).toBe(1);

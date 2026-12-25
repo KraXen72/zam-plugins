@@ -14,6 +14,7 @@ import { fillLabel, makeLabel, noteNeighbours, setHidden, tagHeightOn, tagTransf
 import { areasNow } from "./board/areas-page.js";
 import { fitBoard } from "./board/layout.js";
 import { OVER_HEX, TapAnswer } from "./board/tap-answer.js";
+import { tappedHex } from "./board/tapped-hex.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
 import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
@@ -221,10 +222,7 @@ class FlatBoard {
         return [this.rect.left + at.x, this.rect.top + at.y];
     }
 
-    /**
-     * The board hex under a pointer, or null. A figure stands in front of the hexes behind it,
-     * but the ground wins when it shows a target hex, unless the figure is a target itself.
-     */
+    /** The board hex that a pointer means, or null (see tappedHex). */
     hexAt(clientX, clientY) {
         const x = clientX - this.rect.left;
         const y = clientY - this.rect.top;
@@ -233,7 +231,7 @@ class FlatBoard {
         const groundHex = hexRound(q, ground.z / SQRT3 - q / 2);
         const onGround = hexDistance(groundHex[0], groundHex[1]) <= BOARD_RADIUS ? groundHex : null;
 
-        const front = this.figures()
+        const figures = this.figures()
             .filter((figure) => {
                 const isDragon = figure === this.dragon;
                 const foot = this.toScreen(figure.at.x, 0, figure.at.z);
@@ -241,11 +239,9 @@ class FlatBoard {
                 const head = this.toScreen(figure.at.x, isDragon ? 1.5 : 1.15, figure.at.z);
                 return Math.abs(x - foot.x) <= halfWidth && y <= foot.y + halfWidth * 0.7 && y >= head.y;
             })
-            .pop();
-        if (!front || !this.view) return onGround;
-        const isTarget = this.view.targetDwarves.includes(front.number);
-        const groundIsTarget = onGround && this.view.targetHexes.some((h) => h[0] === onGround[0] && h[1] === onGround[1]);
-        return groundIsTarget && !isTarget ? onGround : front.hex;
+            .map((figure) => ({ number: figure === this.dragon ? DRAGON : figure.number, hex: figure.hex }))
+            .reverse();
+        return tappedHex(this.view, figures, onGround);
     }
 
     /* ---- what the game shows --------------------------------------------------------------------- */
@@ -387,12 +383,16 @@ class FlatBoard {
         const { view, dragon, dwarves } = this;
         if (this.hasLookedAround || !view || !this.scenes.hasPlayedOut) return;
         this.hasLookedAround = true;
-        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos, isTall: true }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
     }
 
     placeLabels() {
         this.lookAround();
-        for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
+        this.dwarves.forEach(({ label, at }, i) => {
+            // a dwarf whose move is picked shows on the hex he goes to
+            const { leaves, preview } = this.view?.dwarves[i] ?? {};
+            this.placeLabel(label, leaves ? hexCentre(...preview) : at, DWARF_TAG_HEIGHT);
+        });
         this.placeLabel(this.dragon.label, this.dragon.at, this.dragonTagHeight(), this.dragonTagShift());
         for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT, 0, true);
         this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5, 0, true);

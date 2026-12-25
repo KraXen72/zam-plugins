@@ -253,6 +253,8 @@ export function draw() {
                 pos: setup ? sel.place[i] || ghost || null : d.pos,
                 ghost: !!ghost && !sel.place[i],
                 preview: setup ? null : movePreview(i, T, sel),
+                // his move is picked: he is as good as gone from here
+                leaves: !setup && sel.seq.some(([mover]) => mover === i),
             };
         }),
         targetHexes: ALL_HEXES.filter(([q, r]) => T.hexes.has(hk(q, r))),

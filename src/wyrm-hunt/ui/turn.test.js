@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CARDS, actorOf, applyAct, hk, initialState, keyOf, legalActions, playOptions, sha256 } from "../rules.js";
-import { game, pickingState, tapsFor } from "./turn-fixture.js";
+import { game, pickingState, staysPut, tapsFor } from "./turn-fixture.js";
 import { cardReach, fireOver, pickableHexes, picks, syncTurn, targetsNow, turnSend, turnState, whyNot } from "./turn.js";
 
 describe("turn machine", () => {
@@ -164,6 +164,12 @@ describe("turn machine", () => {
         }
         const tap = (q, r) => turnSend({ type: "tap", q, r });
 
+        it("on the dragon itself plays no Move that stays where it is", () => {
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            expect(tap(0, 0)).toBe(false);
+            expect(turnState()).toBe("option");
+        });
+
         it("plays the one option that has a use for the target", () => {
             choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
             tap(1, 0);
@@ -196,6 +202,12 @@ describe("turn machine", () => {
             choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
             expect(whyNot({ type: "tap", q: 1, r: 0 })).toMatchObject({ tag: "Pick a use", isQuestion: true });
             expect(whyNot({ type: "tap", q: 2, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            // where a use has a reason of its own, that is said
+            choosing(1, "strike,step", [[1, 0], [0, 2], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 0, r: 2 })).toBe(null);
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 0, r: 2 })).toEqual({ tag: "No use there", text: "Bite 2: the Warden is not next to your dragon, so it can't bite there. Move 2: the Warden stands there." });
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
             // the Archer could step there, but nobody has said yet that he goes
             expect(whyNot({ type: "tap", q: 2, r: 0 })).toMatchObject({ tag: "Pick a dwarf", text: "First tap the dwarf who should move." });
             expect(tap(1, 0)).toBe(false);
@@ -376,8 +388,7 @@ describe("turn machine", () => {
             const slot = actorOf(st);
             for (const o of legalActions(st)) {
                 if (o.t !== "play") continue;
-                // tapping the dwarf being moved puts him down, so staying put is not a tap
-                if (o.moves && o.moves.some(([i, q, r]) => st.dwarves[i].pos[0] === q && st.dwarves[i].pos[1] === r)) continue;
+                if (staysPut(st, o)) continue;
                 syncTurn(game(st, "plays" + s + ":" + checked), slot);
                 expect(turnState()).toBe("ready");
                 turnSend({ type: "card", id: o.card });

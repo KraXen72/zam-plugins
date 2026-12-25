@@ -85,7 +85,7 @@ function pointsOnFlat(board, figure, project) {
     const alone = Object.create(board, {
         figures: { value: () => [marked] },
         dragon: { value: figure === board.dragon ? marked : board.dragon },
-        view: { value: { ...board.view, targetHexes: [], targetDwarves: [] } },
+        view: { value: { ...board.view, targetHexes: [], targetDwarves: [], threats: [], dragonRing: null } },
     });
     const { x, z } = figure.at;
     const around = boxOf([project(x - 2, 0, z), project(x + 2, 0, z), project(x, 0, z + 2), project(x, 3, z)]);

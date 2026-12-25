@@ -394,7 +394,8 @@ class Board {
             setHidden(d.label, !v.pos || !v.alive);
             this.showPreview(i, v.pos && v.preview);
             if (!v.pos) return;
-            this.setGhost(d, !!v.ghost);
+            this.setLeaving(d, !!v.leaves);
+            if (!v.leaves) this.setGhost(d, !!v.ghost);
             const info = this.options.dwarves[i];
             fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
             const target = view.targetDwarves.includes(i) && !picked.includes(i);
@@ -515,14 +516,14 @@ class Board {
         const { view, dragon, dwarves } = this;
         if (this.hasLookedAround || !view || !this.scenes.hasPlayedOut) return;
         this.hasLookedAround = true;
-        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
+        noteNeighbours([{ label: dragon.label, hex: view.dragon?.pos, isTall: true }, ...view.dwarves.map((v, i) => ({ label: dwarves[i].label, hex: v.alive ? v.pos : null }))]);
     }
 
     placeLabels() {
         this.lookAround();
         this.placeLabel(this.dragon.label, this.dragon.figure.position, DRAGON_TAG_HEIGHT);
         for (const p of this.pops) this.placeLabel(p.el, p.figure.position, p.height, true);
-        for (const d of this.dwarves) this.placeLabel(d.label, d.figure.position, DWARF_TAG_HEIGHT);
+        for (const d of this.dwarves) this.placeLabel(d.label, (d.leaves ? d.preview : d).figure.position, DWARF_TAG_HEIGHT);
         if (this.hint && this.hint.at) this.placeLabel(this.hint.el, this.hint.at, DWARF_HEIGHT + 0.75, true);
         if (this.tapAnswer.el) this.placeAnswer();
     }

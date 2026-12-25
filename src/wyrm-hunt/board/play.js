@@ -129,7 +129,7 @@ export const playMethods = {
                     this.dwarfReels(i, DWARF_BLOWS.repelled);
                     this.weaponLands(i, "wings");
                 }
-            this.popText(this.dragon.figure, 1.7, "Guarded", "blocked");
+            this.popText(this.dragon.figure, 1.7, "Blocked", "blocked");
             this.cue("thud", 0.5);
         });
     },

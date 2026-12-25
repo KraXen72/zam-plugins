@@ -34,10 +34,13 @@ export function fireLine(st, dir) {
 
 /**
  * The plays of card `id` the player can pick. The rules also let a dwarf "move" to the hex he
- * stands on; that is no pick, as a tap on a dwarf who is up puts him down.
+ * stands on; that is no pick, as a tap on a dwarf who is up puts him down. Nor is a Move of the dragon to its own hex,
+ * which a tap beside a dwarf behind it would play: only when the card has no other use left, so nobody is ever stuck.
  */
 export function playsOf(st, slot, id) {
-    return playOptions(st, slot, id).filter((o) => !o.moves || o.moves.every(([i, q, r]) => !isAt(st.dwarves[i].pos, q, r)));
+    const plays = playOptions(st, slot, id).filter((o) => !o.moves || o.moves.every(([i, q, r]) => !isAt(st.dwarves[i].pos, q, r)));
+    const real = plays.filter((o) => !o.to || !isAt(st.dragon.pos, ...o.to));
+    return real.length ? real : plays;
 }
 
 /* ---- picking ------------------------------------------------------------------------------- */
