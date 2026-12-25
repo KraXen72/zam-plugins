@@ -93,8 +93,6 @@ export function describeMove(sender, act, fx) {
     else if (act.t === "redraw") s = "exchanged the starting hand";
     // the option played is what counts; the card's other option is no news
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
-    // the blow of an attack lands at once when the other side has no card to block it with
-    if (act.t === "play" && outcomes.length) s += ", no card to block";
     const movers = act.moves?.map(([i]) => DWARVES[i].name);
     const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
     const wounded = (fx || []).filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
@@ -107,6 +105,8 @@ export function describeMove(sender, act, fx) {
             bits.push(DWARVES[f.target].name + " dies");
         else if (f.t === "net") bits.push("the Netter catches the dragon");
     }
+    // the blow of an attack lands at once when the other side has no card to block it with. It comes last, as a phone may cut it off
+    if (act.t === "play" && outcomes.length) bits.push("no card to block");
     const turn = (fx || []).find((f) => f.t === "turn");
     return {
         sender,

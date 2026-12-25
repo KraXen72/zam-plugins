@@ -107,7 +107,8 @@ const hidesSomebody = (label, right) => !!label.isTall && label.neighbours.some(
  * further it goes aside, away from the `middle` of the board, or towards it when somebody stands there (see
  * noteNeighbours; `right` is the way over the ground that goes right on the screen). A tag that would hide the one
  * behind goes aside too, but first towards the middle, where there is room; it starts from his foot, at `footX`, as a
- * tag can be held over his head instead. With somebody on both sides it stays over him: a tag that covers a figure
+ * tag can be held over his head instead, and hangs lower by its own height, as the tag of the one behind may have come
+ * down to the same side. With somebody on both sides it stays over him: a tag that covers a figure
  * can be read, one under another tag can't. With `staysOver`, for a word that is gone soon, it does too. The side is kept
  * on the `label`: a figure on the middle hex would else change it with every shake.
  */
@@ -124,8 +125,10 @@ export function tagTransform(label, { x, y, foot, footX = x, top, middle, staysO
     const first = isHiding ? -label.side : label.side;
     const side = !share || hasRoom(first) ? first : hasRoom(-first) ? -first : 0;
     const aside = share * side;
-    const from = isHiding && side ? footX : x;
-    return `translate(${(from + aside * ASIDE * height).toFixed(1)}px, ${lowered.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
+    const isBeside = isHiding && side !== 0;
+    const from = isBeside ? footX : x;
+    const down = isBeside ? Math.max(lowered, Math.min(foot, y + TAG_HEIGHT)) : lowered;
+    return `translate(${(from + aside * ASIDE * height).toFixed(1)}px, ${down.toFixed(1)}px) translate(${(50 * aside - 50).toFixed(1)}%, -100%)`;
 }
 
 /** How high the tag of the figure on hex (q, r) of a board's `view` is held, given how high the `dragon` and the `dwarf`s wear theirs; 0 when nobody with a tag stands there. */
