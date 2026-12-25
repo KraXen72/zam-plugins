@@ -45,6 +45,10 @@ describe("the tag of a figure on the farthest hex", () => {
         };
         expect(sideOf([[0, -1]])).toBe(-1);
         expect(sideOf([[0, -1], [-1, 0]])).toBe(1);
+        // the flat board holds it over the head, which may be on either side of the foot
+        const label = {};
+        noteNeighbours([{ label, hex: [0, 0], isTall: true }, { label: {}, hex: [0, -1] }]);
+        expect(across(at(label, 230, { ...low, footX: 200 }))).toBeLessThan(180);
         // at the edge of the screen it goes inwards, or stays
         expect(sideOf([[0, -1]], {}, true, 360)).toBe(-1);
         expect(sideOf([[0, -1]], {}, true, 40)).toBe(1);

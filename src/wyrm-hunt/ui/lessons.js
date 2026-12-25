@@ -187,9 +187,9 @@ export function syncLessons() {
     const { begun, told, shown } = record;
     const now = { ...picks(), state: turnState() };
     const time = performance.now();
-    // news of a move that is slow to reach the room stands in its place (see lessonNow in view/Rail.jsx)
-    if (shown && !sendingNote(games.get(opened().gid))) begun.get(shown.lesson).unread -= (time - record.at) / 1000;
+    if (shown && !record.isCovered) begun.get(shown.lesson).unread -= (time - record.at) / 1000;
     record.at = time;
+    record.isCovered = !!sendingNote(games.get(opened().gid));
     for (const [lesson, progress] of begun) {
         const value = valueOf(lesson, now);
         if (progress.value === value) continue;

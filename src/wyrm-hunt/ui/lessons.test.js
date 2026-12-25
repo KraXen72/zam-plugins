@@ -3,7 +3,7 @@ import "./room-stubs.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, actorOf, applyAct, initialState, keyOf, legalActions, rng, sha256, wireAct } from "../rules.js";
 import { cancelPick, cardClick, press, setOpt, tapHex, tapHit } from "./choices.js";
-import { LESSONS, closeLesson, repeatLessons, shownLesson, skipLessons } from "./lessons.js";
+import { LESSONS, closeLesson, repeatLessons, shownLesson, skipLessons, syncLessons } from "./lessons.js";
 import { opened } from "./open-game.js";
 import { BOT } from "./practice.js";
 import { closeGame, openGame, refresh } from "./screens.js";
@@ -171,6 +171,22 @@ describe("a lesson", () => {
         goOn(g);
         expect(shown()).toBe("actions");
         pass(6);
+        goOn(g);
+        expect(shown()).toBe(null);
+    });
+
+    it("is not read while news of a slow move stands in its place", () => {
+        const g = inPlay(DRAGON, halfway);
+        skipLessons("actions");
+        pass(1);
+        g.outbox = [{ errand: { trouble: "slow" } }];
+        syncLessons();
+        pass(60);
+        g.outbox = [];
+        goOn(g);
+        expect(shown()).toBe("actions");
+        // with the second before the news it is enough
+        pass(4.5);
         goOn(g);
         expect(shown()).toBe(null);
     });

@@ -2,8 +2,6 @@
 import {
     sha256,
     AREAS,
-    KIND_NAME,
-    defenceKind,
     DWARVES,
     CARDS,
     optName,
@@ -96,7 +94,7 @@ export function describeMove(sender, act, fx) {
     // the option played is what counts; the card's other option is no news
     else s = "played " + optName(CARDS[act.card].opts[act.opt]);
     // the blow of an attack lands at once when the other side has no card to block it with
-    if (act.t === "play" && outcomes.length) s += ", no " + KIND_NAME[defenceKind(1 - CARDS[act.card].side)];
+    if (act.t === "play" && outcomes.length) s += ", no card to block";
     const movers = act.moves?.map(([i]) => DWARVES[i].name);
     const bits = movers ? [movers.join(" and ") + (movers.length > 1 ? " move" : " moves")] : [];
     const wounded = (fx || []).filter((f) => f.t === "wound").map((f) => AREAS[f.area].name);
