@@ -274,7 +274,6 @@ describe("a random visit", () => {
         let screen = null; // the record of the open game
         let wanted = null; // { gid } or { made: true }: what the player waits for
         let since; // when the game opened, whether it was over then, when it was won last, and what can have shown in it
-        const sentIn = new Set(); // the games the player has sent something in: a failed send may be reported there later
         const seen = { opened: 0, cameByItself: 0, results: 0 };
         const at = () => performance.now();
         /** The player did something of their own: the screen may change to what it changed to. */
@@ -312,7 +311,6 @@ describe("a random visit", () => {
                 if (!g?.state || turnState() === "watching") return;
                 wanted = null;
                 since.played = true;
-                sentIn.add(g.gid);
                 const act = pick(legalActions(g.state));
                 sendAct(act.t === "play" ? wireAct(act) : act);
             },
@@ -338,7 +336,6 @@ describe("a random visit", () => {
                 showCost(true);
                 flash("Hello");
                 opened().hover = opened().handHover = 1;
-                sentIn.add(opened().gid);
                 if (random() % 2) resign();
             },
             deleted() {
@@ -380,7 +377,9 @@ describe("a random visit", () => {
             if (!since.looked) expect([detailCard(), costHovered(), open.hover, open.handHover, open.armed], say("something of another game")).toEqual([-1, false, -1, -1, null]);
             // the computer plays on in practice games
             if (!since.played && !g.local && turnBand()) throw new Error(say("the turn band of another game"));
-            if (!since.played && !since.looked && !since.warned && !sentIn.has(open.gid) && flashed()) throw new Error(say(`"${flashed().text}" from another game`));
+            // a send of this game that failed after the player had left it and come back is news of its own
+            const isOwnNews = /(wasn't|couldn't be) sent/.test(flashed()?.text);
+            if (!since.played && !since.looked && !since.warned && !isOwnNews && flashed()) throw new Error(say(`"${flashed().text}" from another game`));
             if (shown) seen.results++;
             if (shown && (!isDone(g) || g.cancelled)) throw new Error(say("a result while the game goes on"));
             if (shown && since.wonAt && at() < since.wonAt + 5000) throw new Error(say("the result came before the end of its scene"));
