@@ -96,7 +96,7 @@ const PARTS = {
     shadow: ({ sun }) => swap(sun, "castShadow", false),
     /** The holes in the dragon's hide, and those in the dwarves' coats, even while there are none. */
     discard: ({ dragon }) => neverDiscard(dragon.materials),
-    dwarfdiscard: ({ crew }) => neverDiscard([crew.material]),
+    dwarfdiscard: ({ crew }) => neverDiscard(crew.materials ? Object.values(crew.materials) : [crew.material]),
     /**
      * What the wounds paint. Nobody has any as a game starts, so with `camera-game` or `erratic-game` use
      * SETUP="wyrmBoard.dragon.wounds.value.set(3, 1, 2, 2); wyrmBoard.dwarves.forEach((d) => (d.hurt.value = 1))".

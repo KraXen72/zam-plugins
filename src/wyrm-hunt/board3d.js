@@ -247,6 +247,13 @@ class Board {
         const target = this.renderer.getRenderTarget();
         this.renderer.setRenderTarget(this.composer.inputBuffer);
         const compiled = this.renderer.compileAsync(this.scene, this.camera);
+        for (const crew of [this.crew, this.ghosts]) {
+            // the look of a Warden with his coat in shreds
+            const { material } = crew;
+            crew.material = crew.materials.tattered;
+            this.renderer.compile(crew, this.camera, this.scene);
+            crew.material = material;
+        }
         this.renderer.setRenderTarget(target);
         // A shader's first use asks the GPU for its inputs and waits for the answer, behind
         // everything the frame has drawn so far. Asked now, the wait delays no frame of play.
