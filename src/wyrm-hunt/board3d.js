@@ -153,9 +153,9 @@ class Board {
         });
         // asking each shader whether it has errors makes the page wait for the graphics card
         this.renderer.debug.checkShaderErrors = !!options.allowEmulated;
-        const isPhone = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
+        this.isPhone = !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
         this.nextStart = Number(storeGet(SHARPNESS_KEY)) || 0;
-        this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.nextStart, isPhone));
+        this.resolution = new Resolution(window.devicePixelRatio, firstRatio(this.nextStart, this.isPhone));
         this.renderer.setPixelRatio(this.resolution.ratio);
         this.renderer.toneMapping = THREE.NoToneMapping;
         this.renderer.shadowMap.enabled = true;
