@@ -10,65 +10,11 @@ import type {
 } from "../../../zam-api/plugins/types";
 import type * as Compressor from "./compress";
 import { type CompressSettings, shouldCompress } from "./plan";
+import { readSettings, SETTINGS } from "./settings";
 
 const COMPRESSOR = "assets/compress.js";
 
-const DEFAULTS: CompressSettings = {
-    enabled: true,
-    minMegabytes: 10,
-    quality: "balanced",
-    uploadMbps: 20,
-};
-
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
-
-function defineSettings(zam: ZamPluginApi) {
-    zam.settings.define([
-        {
-            key: "enabled",
-            type: "toggle",
-            label: "Compress videos before uploading",
-            default: DEFAULTS.enabled,
-        },
-        {
-            key: "minMegabytes",
-            type: "number",
-            label: "Only videos larger than (MB)",
-            default: DEFAULTS.minMegabytes,
-            min: 0,
-        },
-        {
-            key: "quality",
-            type: "select",
-            label: "Quality",
-            default: DEFAULTS.quality,
-            options: [
-                { value: "small", label: "Smallest file" },
-                { value: "balanced", label: "Balanced" },
-                { value: "sharp", label: "Sharpest" },
-            ],
-        },
-        {
-            key: "uploadMbps",
-            type: "number",
-            label: "Your upload speed (Mbit/s)",
-            description:
-                "If compressing would take longer than uploading the original at this speed, the original is sent. 0 always compresses.",
-            default: DEFAULTS.uploadMbps,
-            min: 0,
-        },
-    ]);
-}
-
-function readSettings(zam: ZamPluginApi): CompressSettings {
-    const { get } = zam.settings;
-    return {
-        enabled: get("enabled", DEFAULTS.enabled),
-        minMegabytes: get("minMegabytes", DEFAULTS.minMegabytes),
-        quality: get("quality", DEFAULTS.quality),
-        uploadMbps: get("uploadMbps", DEFAULTS.uploadMbps),
-    };
-}
 
 async function loadCompressor(zam: ZamPluginApi): Promise<typeof Compressor> {
     const url = await zam.assets.url(COMPRESSOR, "text/javascript");
@@ -77,7 +23,7 @@ async function loadCompressor(zam: ZamPluginApi): Promise<typeof Compressor> {
 
 const plugin: PluginModule = {
     onload(zam) {
-        defineSettings(zam);
+        zam.settings.define(SETTINGS);
 
         let compressor: Promise<typeof Compressor> | undefined;
         // one at a time: videos would only compete for the encoder

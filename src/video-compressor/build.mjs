@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SETTINGS } from "./src/settings.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
@@ -28,7 +29,7 @@ const nodeModules = join(root, "node_modules");
 const PLUGIN = {
     id: "org.zam.community.video-compressor",
     name: "Video compressor",
-    version: "1.0.0",
+    version: "1.0.1",
     description:
         "Shrinks large videos on your device before they upload, so screen recordings send and load faster. Makes H.264 MP4s of up to 1080p at 30 fps.",
     author: "KraXen72",
@@ -91,6 +92,7 @@ const manifest = {
     minAppVersion,
     capabilities: ["messages:send"],
     assets: [compressor],
+    settings: SETTINGS,
 };
 writeJson(join(out, "manifest.json"), manifest, 2);
 
