@@ -378,7 +378,7 @@ class Board {
 
     /** Shows figure `who` as it is in `cast` (see ui/scenes.js), at once. */
     stand(who, cast) {
-        if (who === DRAGON) this.standDragon(cast.dragon);
+        if (who === DRAGON) this.standDragon(cast);
         else this.standDwarf(who, cast.dwarves[who]);
     }
 

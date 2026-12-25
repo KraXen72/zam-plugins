@@ -34,9 +34,10 @@ const BEAT_SURGE = 1.3;
 /** How long the dragon takes to walk `distance`, in seconds: slowly for a hex, faster on a longer way. It gathers speed and slows down over WALK_EASE of that time at either end. */
 export const walkTime = (distance) => 0.75 + (0.95 * distance) / SQRT3;
 const WALK_EASE = 0.22;
-/** About how long the dragon takes to turn to something, in seconds; to a blow it means to guard against it turns faster, so that it faces it squarely as it lands. It steps round when it has TURN_STEPS radians or more to go. */
+/** About how long the dragon takes to turn to something, in seconds; to whom it bites and to a blow it means to guard against it turns faster, so that it faces them squarely as the blow lands. It steps round when it has TURN_STEPS radians or more to go. */
 const TURN_TIME = 0.42;
 const GUARD_TURN_TIME = 0.15;
+const BITE_TURN_TIME = 0.22;
 const TURN_STEPS = 0.3;
 /** How long the dragon's clips crossfade, in seconds, by the clip that takes over: a blow shows at once, and it settles into its watch slowly. */
 const FADES = { idle: 0.5, netted: 0.4, walk: 0.3, turn: 0.3, rear: 0.25, breathe: 0.25, hurt: 0.12, guard: 0.14, fall: 0.3, takeoff: 0.3 };
@@ -159,8 +160,7 @@ export const dragonMethods = {
             blender: new Blender(actions.idle),
             neck: new LateBones(DRAGON_NECK.map((name) => bones[name])),
             reaction: new Reaction(model, bones, DRAGON_BODY),
-            // a breath goes on from its brace in the clip that plays already
-            states: dragonStates((to, from, at) => (from === "brace" && to === "breathe") || this.playDragon(clipOf(to), at), CLIP_START_AFTER),
+            states: dragonStates((to, from, at) => this.playDragon(clipOf(to), at), CLIP_START_AFTER),
             // the second action of a clip, by the first, and the other way round (see freshAction)
             twins: new Map(),
             clip: "idle",
@@ -221,7 +221,7 @@ export const dragonMethods = {
         D.fadeUntil = this.time + fade;
     },
 
-    /** An action that plays the clip of `action` and does not show yet. A clip can only fade into itself as two of them: a second bite begins while the first ends. */
+    /** An action that plays the clip of `action` and does not show yet. A clip can only fade into itself as two of them: a second bite begins while the first ends, and a breath goes on from its brace. */
     freshAction(action) {
         const { blender, mixer, twins } = this.dragon;
         if (!blender.weightOf(action)) return action;
@@ -265,8 +265,8 @@ export const dragonMethods = {
         D.states.send("reset");
     },
 
-    /** Shows the dragon as it is in a cast (see ui/scenes.js), at once; null for none. */
-    standDragon(dragon) {
+    /** Shows the dragon as it is in a cast (see ui/scenes.js), at once. */
+    standDragon({ dragon, dwarves }) {
         const D = this.dragon;
         D.figure.visible = !!dragon;
         if (!dragon) return;
@@ -275,8 +275,11 @@ export const dragonMethods = {
         D.figure.position.copy(D.pos);
         D.wounds.value.fromArray(dragon.wounds);
         D.netted = D.net.visible = dragon.netted;
-        // it lies there already
-        if (dragon.left <= 0) this.fellDragon(FALL_TIME);
+        if (dragon.left > 0) return;
+        // it lies there already, turned to the dwarf who stands nearest
+        const [nearest] = dwarves.filter(({ alive }) => alive).map(({ pos }) => hexCentre(...pos)).sort((a, b) => a.distanceTo(D.pos) - b.distanceTo(D.pos));
+        D.yaw = D.targetYaw = yawTowards(D.pos, nearest);
+        this.fellDragon(FALL_TIME);
     },
 
     animateDragon(dt) {
@@ -355,7 +358,9 @@ export const dragonMethods = {
                     best.d.figure.position,
                 );
         }
-        D.yaw = steer(D, D.yaw, D.targetYaw, D.alert || D.states.current === "guard" ? GUARD_TURN_TIME : TURN_TIME, dt);
+        const { current } = D.states;
+        const isBiting = current === "bite" || current === "biteBlocked";
+        D.yaw = steer(D, D.yaw, D.targetYaw, D.alert || current === "guard" ? GUARD_TURN_TIME : isBiting ? BITE_TURN_TIME : TURN_TIME, dt);
         D.model.rotation.y = D.yaw;
         D.base.position.y = -D.figure.position.y - sink * 0.12;
         for (const mat of D.baseMaterials) mat.opacity = 1 - sink;
@@ -677,24 +682,6 @@ export const dragonMethods = {
     },
 
     /**
-     * Makes the breathe state play the breath `name`: "far" (breathe) or "close" (breatheClose).
-     * The brace for a fire goes on in the other one from the same moment, which looks the same
-     * until the strike, as both open alike.
-     */
-    useBreath(name) {
-        const D = this.dragon;
-        D.breaths ??= { far: D.actions.breathe, close: D.actions.breatheClose };
-        const playing = D.actions.breathe;
-        if (D.breaths[name].getClip().name === playing.getClip().name) return;
-        const next = (D.actions.breathe = this.freshAction(D.breaths[name]));
-        if (D.states.current !== "brace") return;
-        next.reset();
-        next.time = playing.time;
-        next.play();
-        D.blender.fadeTo(next, 0.1);
-    },
-
-    /**
      * Breathes fire in direction `dir`. `answers` say how each of the dwarves in the line meets
      * it (see resolveAttack in play.js): he reacts when the flames reach him (see fireReactions). A dwarf
      * with others behind him lies flat before the first flame passes over him, and until the last
@@ -724,7 +711,9 @@ export const dragonMethods = {
         // the first dwarf in the line, if he stands on the next hex and does not dive flat (one
         // who does lies under the jaws, and the far breath passes over him)
         const near = line.length && reactions[0] !== "duck" && line[0].d.figure.position.distanceTo(D.figure.position) < NEAR_HEX ? line[0] : null;
-        this.useBreath(near ? "close" : "far");
+        // the state plays one of two clips, which open alike: a breath goes on from its brace in either
+        D.breaths ??= { far: D.actions.breathe, close: D.actions.breatheClose };
+        D.actions.breathe = near ? D.breaths.close : D.breaths.far;
         this.dragonActs("breathe", this.stompDust(BREATHE_STOMPS));
         need(DRAGON, this.clipLength("breathe") - skip - CROSSFADE);
         // how each meets the flames, and where they strike him

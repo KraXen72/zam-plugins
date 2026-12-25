@@ -1,5 +1,5 @@
-// What the dragon's body is doing, as a state machine (robot3): each state is the clip it
-// plays, and the board's events move it between them. A move that does not fit the current
+// What the dragon's body is doing, as a state machine (robot3): each state plays one clip (see
+// clipOf), and the board's events move it between them. A move that does not fit the current
 // state is ignored, e.g. a guard while flying.
 //
 //   idle         watching its prey (walk, turn, netted)

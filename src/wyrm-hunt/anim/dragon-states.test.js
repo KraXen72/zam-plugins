@@ -112,51 +112,66 @@ describe("dragon states", () => {
         const seen = new Set();
 
         let begun = 0;
+        // how many acts had an event that sent another
+        let cutShort = 0;
         const states = dragonStates(() => begun++);
         // what the dragon should be doing, as the test has followed it: { state, id, t, length, due }
         let doing = null;
         let id = 0;
         const fail = (what) => expect.fail(`step ${step}, ${states.current}: ${what}`);
         let step = 0;
+
+        /** Sends any event, and follows what the dragon should do then. */
+        const send = () => {
+            const isAct = random() % 3 > 0;
+            const type = (isAct ? ACTS : OTHERS)[random() % (isAct ? ACTS : OTHERS).length];
+            // the dead stay down
+            const length = type === "fall" ? Infinity : 0.2 + (random() % 30) / 10;
+            const mine = ++id;
+            const events = [0, 1, 2].map(() => ({ at: (random() % 100) / 50 })).filter(({ at }) => at < length);
+            for (const event of events)
+                event.run = () => {
+                    if (doing?.id !== mine) fail(`an event of ${type} happens without it`);
+                    if (event.at !== Math.min(...doing.due)) fail("an event is out of turn");
+                    doing.due.splice(doing.due.indexOf(event.at), 1);
+                    // some have the dragon do something else, as the end of the brace does
+                    if (random() % 4 === 0) send();
+                };
+            const from = states.current;
+            const at = states.startOf(type);
+            const before = begun;
+            const { act } = states;
+            if (states.send(type, isAct ? { length, events } : undefined)) {
+                if (begun !== before + 1) fail("a state began without its clip");
+                if (type !== "finished" && states.current !== (LEADS_TO[type] ?? type)) fail(`${type} led there`);
+                doing = isAct ? { state: states.current, id: mine, t: at, length, due: events.map((e) => e.at).filter((due) => due >= at) } : null;
+                seen.add(from + ">" + states.current);
+            } else if (begun !== before || states.current !== from || states.act !== act) fail(`${type} was refused and changed something`);
+        };
+
         for (; step < 100_000; step++) {
             const from = states.current;
             if (random() % 2) {
                 const dt = (random() % 40) / 100;
+                const was = doing;
+                const latest = id;
+                if (doing) doing.t += dt;
                 states.tick(dt);
-                if (doing) {
-                    doing.t += dt;
+                if (!was && states.current !== from) fail("time alone changed what the dragon does");
+                // unless one of its events began something else, or ended it
+                if (was && doing === was) {
                     if (doing.due.some((at) => at <= doing.t)) fail("something due has not happened");
                     if (doing.t >= doing.length) {
                         if (states.current !== "idle") fail("the act does not end");
                         doing = null;
                     }
-                } else if (states.current !== from) fail("time alone changed what the dragon does");
-            } else {
-                const isAct = random() % 3 > 0;
-                const type = (isAct ? ACTS : OTHERS)[random() % (isAct ? ACTS : OTHERS).length];
-                // the dead stay down
-                const length = type === "fall" ? Infinity : 0.2 + (random() % 30) / 10;
-                const mine = ++id;
-                const events = [0, 1, 2].map(() => ({ at: (random() % 100) / 50 })).filter(({ at }) => at < length);
-                for (const event of events)
-                    event.run = () => {
-                        if (doing?.id !== mine) fail(`an event of ${type} happens without it`);
-                        if (event.at !== Math.min(...doing.due)) fail("an event is out of turn");
-                        doing.due.splice(doing.due.indexOf(event.at), 1);
-                    };
-                const at = states.startOf(type);
-                const before = begun;
-                const act = states.act;
-                if (states.send(type, isAct ? { length, events } : undefined)) {
-                    if (begun !== before + 1) fail("a state began without its clip");
-                    if (type !== "finished" && states.current !== (LEADS_TO[type] ?? type)) fail(`${type} led there`);
-                    doing = isAct ? { state: states.current, id: mine, t: at, length, due: events.map((e) => e.at).filter((due) => due >= at) } : null;
-                    seen.add(from + ">" + states.current);
-                } else if (begun !== before || states.current !== from || states.act !== act) fail(`${type} was refused and changed something`);
-            }
+                }
+                if (id > latest) cutShort++;
+            } else send();
             if (!!states.act !== !!doing) fail(doing ? "its act is gone" : "an act is left over");
             if (doing && (doing.state !== states.current || Math.abs(states.act.t - doing.t) > 1e-9)) fail("another act runs");
         }
+        expect(cutShort).toBeGreaterThan(1000);
         expect(seen.size).toBeGreaterThan(130);
     });
 });
