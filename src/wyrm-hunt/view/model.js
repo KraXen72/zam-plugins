@@ -1,7 +1,8 @@
 // What the game screen says and shows, worked out from the game and the turn machine.
 // Plain functions of the current state: the components call them after watch().
-import { AREAS, CARDS, DWARVES, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, optName, SIDE_DRAGON, woundPlan } from "../rules.js";
+import { AREAS, CARDS, DWARVES, HAND_MAX, KIND_NAME, actorOf, defenceKind, hasDefence, hitPreview, hk, optName, SIDE_DRAGON, WOUNDS, totalWounds, woundPlan } from "../rules.js";
 import { nameOf } from "../ui/members.js";
+import { otherOptionReason } from "../ui/reasons.js";
 import { canJoin, hasJoined, resultText, seatOf } from "../ui/room.js";
 import { me } from "../ui/state.js";
 import { asksForWounds } from "../ui/turn-plays.js";
@@ -55,19 +56,22 @@ const isResigning = (g) => !!g.errands?.resign?.isRunning;
 
 /**
  * The prompt above the player's buttons: an optional title for something that needs an
- * answer (an attack, a hand over six, the wounds of the card that they lie over), and one line
- * on what to do now. A plain "whose move" status is left out.
+ * answer (an attack, a hand over six, the wounds of the card that they lie over), one line
+ * on what to do now, and a `note` beside it: why the card has gone on without its other option, or
+ * that the last move is still on its way. A plain "whose move" status is left out.
  */
 export function promptOf(g) {
     // until the room has it the game goes on, but the player is done with it
-    if (isResigning(g)) return { title: "", text: sendingNote(g) };
+    if (isResigning(g)) return { title: "", text: sendingNote(g), note: "" };
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
     const { card, opt } = picks();
     const title = kind === "warn" ? status : turnState() === "wounds" ? optName(CARDS[card].opts[opt]) : "";
     const text = hint || sendingNote(g) || (kind === "turn" || kind === "warn" ? "" : status);
-    return { title, text };
+    return { title, text, note: turnState() === "ready" ? sendingNote(g) : isJustPicked() ? otherOptionReason(picks()) : "" };
 }
+/** Whether a card is picked, and nothing for it yet by the player. */
+const isJustPicked = () => turnState() === "confirm" || (turnState() === "target" && !picks().picks.length && !picks().seq.length);
 
 /** The name of the button that plays the picked card, or goes on to its wounds. */
 export function playLabel() {
@@ -104,7 +108,7 @@ export function hintOf(g) {
         case "ready":
             return readyHint(st, slot);
         case "option":
-            return "Pick what to use the card for.";
+            return pickableHexes().size ? "Pick a use above the card, or tap a glowing target." : "Pick a use above the card.";
         case "target":
             return targetHint(st, sel);
         case "more":
@@ -119,18 +123,75 @@ export function hintOf(g) {
     }
 }
 
-/** What to do with nothing picked, when it is not plain from the cards: in a net, and when only the deck is left. */
+const actions = (n) => n + (n === 1 ? " action" : " actions");
+const cards = (n) => n + (n === 1 ? " card" : " cards");
+const IN_WORDS = ["no", "one", "two"];
+
+/** What a draw gives the player now: the number of cards, and of those to discard after it. */
+function drawOf(st, slot) {
+    const drawn = Math.min(2, st.decks[slot].length);
+    return { drawn, over: Math.max(0, st.hands[slot].length + drawn - HAND_MAX) };
+}
+/** With nothing picked: how many actions are left, and what the player can do with one. */
 function readyHint(st, slot) {
     const canPlay = st.hands[slot].some((id) => !whyNot({ type: "card", id }));
-    if (slot === SIDE_DRAGON && st.dragon.netted) {
-        const ways = [];
-        if (!whyNot({ type: "breakfree" })) ways.push("break free");
-        if (canPlay) ways.push("play a card");
-        if (!whyNot({ type: "draw" })) ways.push("draw two");
-        const text = ways.length > 1 ? ways.slice(0, -1).join(", ") + " or " + ways.at(-1) : ways[0];
-        return "Your dragon is caught in a net. " + text[0].toUpperCase() + text.slice(1) + ".";
+    const isNetted = slot === SIDE_DRAGON && st.dragon.netted;
+    const ways = [];
+    if (!whyNot({ type: "breakfree" })) ways.push("break free");
+    if (canPlay) ways.push("play a card");
+    if (!whyNot({ type: "draw" })) {
+        const { drawn, over } = drawOf(st, slot);
+        // beside the button that frees the dragon there is no room for more
+        ways.push(`draw ${IN_WORDS[drawn]}` + (over && !isNetted ? ` and discard ${IN_WORDS[over]}` : ""));
     }
-    return canPlay ? "" : "None of your cards is of use now. Tap your deck to draw two.";
+    const last = ways.at(-1);
+    const what = ways.length > 1 ? ways.slice(0, -1).join(", ") + (last.includes(" and ") ? ", or " : " or ") + last : last;
+    const why = isNetted ? ". Your dragon is netted" : canPlay ? "" : st.hands[slot].length ? ". None of your cards is of use now" : ". You hold no cards";
+    return `${actions(st.actionsMax - st.actionsUsed)} left${why}: ${what}.`;
+}
+
+/* ---- what the readouts mean: for a pointer that rests on one, for a screen reader, and in the rail after a tap ----
+   Under an attack a phone has one line for it, so they are short. */
+
+/** The figures as they are before the cards are dealt, when the ledgers show already. */
+export const UNDEALT = { dragon: { w: AREAS.map(() => 0), netted: false }, dwarves: DWARVES.map(({ hp }) => ({ hp, alive: true })), furyUsed: false };
+
+/** The deck of the player in seat `slot`, on their turn. */
+export function deckText(st, slot) {
+    const { drawn, over } = drawOf(st, slot);
+    const then = over ? ` You hold ${cards(st.hands[slot].length)}, so you then discard ${IN_WORDS[over]}.` : "";
+    return `Draw ${IN_WORDS[drawn]} for one action. ${cards(st.decks[slot].length)} left.${then}`;
+}
+export const handText = (held) => `You hold ${cards(held)}. With more than ${HAND_MAX} you have to discard.`;
+
+export const timerText = (left, isOver) => (isOver ? `The dwarves had ${cards(left)} left.` : `The dwarves have ${cards(left)} left. At zero, the dragon wins.`);
+
+export function actionsText({ turn, actionsMax, actionsUsed, pending, needDiscard }, slot) {
+    const who = turn === slot ? "You have" : turn === SIDE_DRAGON ? "The dragon has" : "The dwarves have";
+    const left = actionsMax - actionsUsed;
+    // the orbs are dark until the attack is answered, or the cards are discarded
+    const isBusy = pending || needDiscard;
+    return `${who} ${left ? actions(left) : "no actions"} left` + (isBusy ? " after this." : ". A card or a draw costs one.");
+}
+
+/** The dragon as a whole, and row `a` of its wounds. */
+export const dragonText = (st) => `The dragon has ${WOUNDS - totalWounds(st)} of ${WOUNDS} health left. At zero, the dwarves win.`;
+export function areaText(st, a) {
+    const { name, cap } = AREAS[a];
+    const wounds = st.dragon.w[a];
+    if (a && wounds === cap) return `${name} is full of wounds: the dragon ${AREA_LOSS[a]}.`;
+    return `${name}: ${wounds} of ${cap} wounds. ` + (a ? `When full, the dragon ${AREA_LOSS[a]}.` : `The dragon's first ${cap} wounds go here.`);
+}
+export const NET_TEXT = "The dragon is netted: no Move or Flight until it breaks free.";
+
+/** The dwarves as a whole, and dwarf i. */
+export const dwarvesText = (st) => `The dwarves have ${st.dwarves.reduce((sum, { hp }) => sum + hp, 0)} health left. At zero, the dragon wins.`;
+export function dwarfText(st, i) {
+    const { name, hp } = DWARVES[i];
+    const { alive, hp: left } = st.dwarves[i];
+    if (!alive) return `The ${name} is dead, so ` + ["nobody can shoot the Crossbow.", "the dwarves have no Fury.", "nobody can throw the Net."][i];
+    const fury = st.furyUsed ? "The dwarves have used their Fury." : "Fury costs him 1 and gives an action.";
+    return `${name}: ${left} of ${hp} health. ` + ["Only he can shoot the Crossbow.", fury, "Only he can throw the Net."][i];
 }
 
 /** Where the wounds past the armour land now: they start on a part of the dragon, and a tap moves them. */

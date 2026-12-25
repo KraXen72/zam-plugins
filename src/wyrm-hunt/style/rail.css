@@ -405,6 +405,11 @@
     opacity: 0.6;
 }
 
+/* the timer, the rows of the ledgers, the orbs and the hand count say what they mean when tapped (Readout in view/parts.jsx) */
+[data-readout] {
+    cursor: help;
+}
+
 /* the last moves: plain text over the board, like a game's chat; older lines fade. A tap
    opens them all */
 .game .log {
@@ -621,6 +626,11 @@
 .rail .lesson {
     pointer-events: auto;
 }
+/* why the other use of the picked card is out */
+.rail .prompt .note {
+    margin-top: 3px;
+    color: #e2cfa4;
+}
 /* e.g. why a greyed card cannot be played */
 .rail .notice {
     background: rgba(16, 12, 9, 0.86);
@@ -630,6 +640,15 @@
     animation:
         notice-in 0.25s var(--ease-settle) both,
         notice-shake 0.4s 0.1s,
+        notice-out 0.4s 4.5s forwards;
+}
+/* a question, or what a readout means: nothing is wrong */
+.rail .notice.calm {
+    box-shadow:
+        0 0 0 1px rgba(255, 211, 110, 0.4),
+        0 6px 18px rgba(0, 0, 0, 0.45);
+    animation:
+        notice-in 0.25s var(--ease-settle) both,
         notice-out 0.4s 4.5s forwards;
 }
 @keyframes notice-in {
@@ -655,7 +674,7 @@
     min-height: 44px;
 }
 /* it does nothing now, and says why when tapped */
-.rail .btn[aria-disabled="true"] {
+.game .btn[aria-disabled="true"] {
     cursor: not-allowed;
     filter: grayscale(0.85) brightness(0.72);
 }
@@ -993,8 +1012,11 @@
         font-size: 12px;
         line-height: 1.15;
     }
-    .rail .prompt :is(.title, .text) {
+    .rail .prompt :is(.title, .text, .note) {
         display: inline;
+    }
+    .rail .prompt .note::before {
+        content: " ";
     }
     .rail .prompt .title::after {
         content: " ";

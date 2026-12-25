@@ -9,30 +9,50 @@ import { endAnswer, say } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { draggedCard } from "./press.js";
-import { dropRefusal } from "./reasons.js";
+import { dropRefusal, movedBlockText } from "./reasons.js";
 import { curGame, refresh } from "./screens.js";
 import { ui } from "./state.js";
 import { PICKING, picks, turnSend, turnState, whyNot } from "./turn.js";
 
 /** Sends `event` to the turn machine, and a move it completes to the game. Returns whether it was allowed. */
 function pick(event) {
+    const before = { state: turnState(), blocks: picks().blocks };
     if (!turnSend(event)) {
         explain(whyNot(event), event.type === "tap" ? [event.q, event.r] : null);
         return false;
     }
     takeAnswerBack();
     if (turnState() === "sent") sendAct(picks().act);
-    else refresh();
+    else {
+        refresh();
+        sayWhatFollows(event, before);
+    }
     return true;
+}
+/** Tells the player what a pick has done that the screen does not make plain. `before` is what was picked before it. */
+function sayWhatFollows(event, { state, blocks }) {
+    // a tap on the dragon picked what the card is used for, and leaves open who goes at him
+    if (state === "option" && event.type === "tap") {
+        const open = whyNot(event);
+        if (open?.isQuestion) explain(open, [event.q, event.r]);
+    }
+    const now = picks().blocks;
+    const isMoved = now.length > 0 && now.length === blocks.length && now.some((i) => !blocks.includes(i));
+    if (isMoved) tell(movedBlockText(picks()));
 }
 /**
  * Tells the player why something is refused (see whyNot): the sentence in the rail, and for a tap or a drop on the
- * board the tag over its `hex`. That turns red, unless the game only asks which dwarves are meant.
+ * board the tag over its `hex`. That turns red, unless the game only asks what is meant.
  */
-function explain({ tag, text, ask }, hex) {
-    if (ask) ui.board3d?.pulseDwarves(ask);
-    ui.board3d?.answer(hex, tag, !ask);
-    say(text);
+function explain({ tag, text, isQuestion = false, dwarves, cards }, hex) {
+    if (dwarves?.length) ui.board3d?.pulseDwarves(dwarves);
+    ui.board3d?.answer(hex, tag, !isQuestion);
+    say(text, { isCalm: isQuestion, cards });
+}
+/** Explains a part of the screen the player has tapped: a readout such as the timer. */
+export function tell(text) {
+    takeAnswerBack();
+    say(text, { isCalm: true });
 }
 /** Takes away what an earlier tap was told, in the rail and on the board. */
 export function takeAnswerBack() {

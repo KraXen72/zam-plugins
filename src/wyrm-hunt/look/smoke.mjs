@@ -34,7 +34,8 @@ const MOVES = {
         move: { hand: ["move 2"], taps: [[1, 0]] },
         flight: { hand: ["flight"], taps: [[-2, 0]] },
         bite: { hand: ["bite 3"], taps: [[0, 1]] },
-        "bite with an answer": { hand: ["bite 2/move 2"], option: 0, taps: [[0, 1]], foeHand: ["shield", "strike 2"] },
+        // the Warden can be bitten only, so a tap on him picks the option too
+        "bite with an answer": { hand: ["bite 2/move 2"], taps: [[0, 1]], foeHand: ["shield", "strike 2"] },
         fire: { hand: ["fire 2"], taps: [[0, 1]] },
         "fire with an answer": { hand: ["fire 1"], taps: [[1, -1]], foeHand: ["shield", "strike 2"] },
         guard: { hand: ["guard"], pending: strikeOnDragon, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },

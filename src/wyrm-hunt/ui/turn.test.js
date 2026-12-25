@@ -136,8 +136,9 @@ describe("turn machine", () => {
             const both = cardReach(-1);
             expect(both.dragon).toBe(true);
             expect([...both.dwarves].sort()).toEqual([0, 1, 2]);
-            // they are only shown: the option comes first
-            expect(pickableHexes().size).toBe(0);
+            // the Archer and the Warden could strike as well as step: a tap on them would not be clear
+            expect(targetsNow()).toEqual({ hexes: new Set(), dwarves: new Set([2]), dragon: true });
+            expect([...pickableHexes()].sort()).toEqual([hk(-2, 0), hk(0, 0)].sort());
         });
 
         it("the whole line of the fire that a hex stands for", () => {
@@ -145,6 +146,60 @@ describe("turn machine", () => {
             expect(fireOver(0, 1)).toEqual([[0, 1], [0, 2]]);
             expect(fireOver(2, 0)).toEqual([[1, 0], [2, 0]]);
             expect(fireOver(-1, 0)).toEqual([]);
+        });
+    });
+
+    describe("a tap on the board while a card waits for its option", () => {
+        /** The turn of `slot` with one card, whose options are `kinds`, picked, and the dwarves on the hexes `pos`. */
+        function choosing(slot, kinds, pos, wounds = [0, 0, 0, 0]) {
+            const st = structuredClone(applyAct(applyAct(initialState(sha256("either")), { t: "keep" }), { t: "place", pos: [[2, 0], [0, 2], [-2, 0]] }));
+            const card = CARDS.findIndex((c) => c.side === slot && c.opts.map((o) => o.k).join() === kinds);
+            Object.assign(st, { turn: slot, actionsUsed: 0, actionsMax: 2 });
+            st.hands[slot] = [card];
+            st.dragon.w = wounds;
+            st.dwarves.forEach((d, i) => (d.pos = pos[i]));
+            syncTurn(game(st, "either:" + Math.random()), slot);
+            turnSend({ type: "card", id: card });
+            expect(turnState()).toBe("option");
+        }
+        const tap = (q, r) => turnSend({ type: "tap", q, r });
+
+        it("plays the one option that has a use for the target", () => {
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            tap(1, 0);
+            expect([turnState(), picks().chosen]).toMatchObject(["sent", { k: "bite", target: 0 }]);
+
+            choosing(0, "bite,move", [[1, 0], [0, 2], [-2, 0]]);
+            tap(-1, 0);
+            expect([turnState(), picks().chosen]).toMatchObject(["sent", { k: "move", to: [-1, 0] }]);
+        });
+
+        it("goes on with what the option still needs", () => {
+            // only a Step moves the Netter, who is then up
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            tap(-2, 0);
+            expect([turnState(), picks().cands[0].k, picks().cur]).toEqual(["target", "step", 2]);
+
+            // only a strike goes at the dragon, and two could make it
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            tap(0, 0);
+            expect([turnState(), picks().cands[0].k]).toEqual(["target", "strike"]);
+            expect(whyNot({ type: "tap", q: 0, r: 0 })).toMatchObject({ isQuestion: true, dwarves: [0, 1] });
+
+            // one can, and the armour is full
+            choosing(1, "strike,step", [[1, 0], [0, 2], [-2, 0]], [4, 0, 0, 0]);
+            tap(0, 0);
+            expect([turnState(), picks().chosen.k]).toEqual(["wounds", "strike"]);
+        });
+
+        it("asks when both could be meant, and says so when none is", () => {
+            choosing(1, "strike,step", [[1, 0], [0, 1], [-2, 0]]);
+            expect(whyNot({ type: "tap", q: 1, r: 0 })).toMatchObject({ tag: "Pick a use", isQuestion: true });
+            expect(whyNot({ type: "tap", q: 2, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            // the Archer could step there, but nobody has said yet that he goes
+            expect(whyNot({ type: "tap", q: 2, r: 0 })).toMatchObject({ tag: "Pick a dwarf", text: "First tap the dwarf who should move." });
+            expect(tap(1, 0)).toBe(false);
+            expect(turnState()).toBe("option");
         });
     });
 

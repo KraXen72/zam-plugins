@@ -11,9 +11,9 @@ const OWN_TAG = 26;
 /** At most so far from the middle of the hex the tag stands, in px, also when the player has come close: he looks there. */
 const FARTHEST = 110;
 /** Seconds the answer stays. Its styles (.board-answer) fade the tag out by then. */
-const LASTS = 2.6;
+const LASTS = 2;
 /** Seconds until the red is at its height, until the flash has sunk to its glow, and until that fades and is gone. */
-const FLASH = { up: 0.06, down: 0.32, fades: 2.2, gone: LASTS };
+const FLASH = { up: 0.06, down: 0.32, fades: 1.6, gone: LASTS };
 /** How strong that glow is, and for less motion all of it. */
 const GLOW = 0.6;
 /** For less motion the hex turns red as slowly as this, in seconds. */

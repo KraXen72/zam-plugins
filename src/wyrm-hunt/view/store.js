@@ -27,18 +27,19 @@ export function refreshView() {
 
 /* ---- a sentence in the rail for a few seconds --------------------------------------------- */
 
-/** What the rail beside the board says now, { text, isNews }, or null. */
+/** What the rail beside the board says now, { text, isNews, isCalm, cards } (see say), or null. */
 export const sentence = () => opened()?.sentence.get() ?? null;
 
 /**
  * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
  * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
  * can't be played, goes as soon as the player is asked something else; `isNews`, such as a move that could not
- * be sent, stays its time. Returns what endSentence takes to end it sooner.
+ * be sent, stays its time. `isCalm` is a question or an explanation: nothing is wrong. The hand raises `cards`
+ * as long as it stands. Returns what endSentence takes to end it sooner.
  */
-export function say(text, isNews = false) {
+export function say(text, { isNews = false, isCalm = false, cards = [] } = {}) {
     // a new object each time, so a repeated sentence plays its entrance again
-    const said = { text, isNews };
+    const said = { text, isNews, isCalm, cards };
     opened()?.sentence.set(said);
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
     setTimeout(() => endSentence(said), 8000);
@@ -62,7 +63,7 @@ export function endAnswer() {
  */
 export function reportFailure(gid, text) {
     if (isOpen(gid)) {
-        const said = say(text, true);
+        const said = say(text, { isNews: true });
         return () => endSentence(said);
     }
     const other = games.get(gid)?.players.find((player) => player && player !== me);

@@ -210,7 +210,7 @@ export function stateAfterPlay(ctx) {
 const PICKS_TARGETS = new Set(["target", "more"]);
 
 /** The plays that go at the dragon. */
-const AT_DRAGON = new Set(["strike", "rally", "crossbow", "net"]);
+export const AT_DRAGON = new Set(["strike", "rally", "crossbow", "net"]);
 
 /** What a complete play is aimed at. */
 function aimOf(st, o) {
@@ -244,6 +244,7 @@ export function fireAt(state, ctx, q, r) {
  * { hexes, dwarves, dragon }, with hk keys and dwarf numbers.
  */
 export function targetsIn(state, ctx) {
+    if (state === "option") return clearTargets(ctx);
     const { st, cands, picks, seq, cur, chosen, place } = ctx;
     const t = { hexes: new Set(), dwarves: new Set(), dragon: (PICKS_TARGETS.has(state) || state === "wounds") && AT_DRAGON.has(cands[0].k) };
     if (state === "placing") for (const [q, r] of ALL_HEXES) if (setupHexOk(st, q, r)) t.hexes.add(hk(q, r));
@@ -268,12 +269,13 @@ export function targetsIn(state, ctx) {
 
 /**
  * Every hex that takes a tap, as hk keys. During an attack: the hexes of whoever is hit, while the player has a
- * card to block with. Else: the targets, the hexes the target dwarves stand on, the dragon's while it is clear who
- * strikes it in a Rally, and, while a dwarf is up, his own hex, which puts him down, and those of the others who
- * could move instead.
+ * card to block with. While a card waits for its option: those that only one option has a use for. Else: the targets,
+ * the hexes the target dwarves stand on, the dragon's while it is clear who strikes it in a Rally, and, while a dwarf
+ * is up, his own hex, which puts him down, and those of the others who could move instead.
  */
 export function pickableIn(state, ctx) {
     if (state === "blocking") return hitHexes(ctx);
+    if (state === "option") return clearHexes(ctx);
     const { hexes, dwarves } = targetsIn(state, ctx);
     const { st, cands, cur, seq } = ctx;
     for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
@@ -303,14 +305,60 @@ export function waysOf(state, ctx) {
         return { state: stateAfterCard(next), ctx: next };
     });
 }
-/** What the picked card can be aimed at, over all its ways, as targetsIn() says it. A play whose wounds are being placed has its aim already. */
+/** What one way of the picked card is aimed at, as targetsIn() says it. A play whose wounds are being placed has its aim already. */
+const aimOfWay = ({ state, ctx }) => (state === "wounds" ? aimOf(ctx.st, ctx.chosen) : targetsIn(state, ctx));
+
+/** What the picked card can be aimed at, over all its ways. */
 export function aimsOf(state, ctx) {
     const all = { hexes: new Set(), dwarves: new Set(), dragon: false };
     for (const way of waysOf(state, ctx)) {
-        const { hexes, dwarves, dragon } = way.state === "wounds" ? aimOf(way.ctx.st, way.ctx.chosen) : targetsIn(way.state, way.ctx);
+        const { hexes, dwarves, dragon } = aimOfWay(way);
         all.dragon ||= dragon;
         hexes.forEach((key) => all.hexes.add(key));
         dwarves.forEach((i) => all.dwarves.add(i));
     }
     return all;
+}
+
+/**
+ * The hexes, as hk keys, that say that this way is meant: those that take its next pick, that of the dwarf who is up
+ * already, and the dragon's, also while it is open which dwarf goes at him.
+ */
+export function hexesOfWay(way) {
+    const { st, cur } = way.ctx;
+    const { hexes, dwarves, dragon } = aimOfWay(way);
+    for (const i of dwarves) hexes.add(keyAt(st.dwarves[i].pos));
+    if (way.state !== "wounds") for (const key of pickableIn(way.state, way.ctx)) hexes.add(key);
+    if (cur !== -1) hexes.add(keyAt(st.dwarves[cur].pos));
+    if (dragon) hexes.add(keyAt(st.dragon.pos));
+    return hexes;
+}
+/** The ways of the picked card that have a use for hex (q, r). */
+export const waysTo = (state, ctx, q, r) => waysOf(state, ctx).filter((way) => hexesOfWay(way).has(hk(q, r)));
+
+/** The hexes, as hk keys, that only one of the picked card's options has a use for: a tap there picks that option. */
+function clearHexes(ctx) {
+    const clear = new Set();
+    // a card has two options at most: a hex that comes up again goes with both
+    for (const way of waysOf("option", ctx)) for (const key of hexesOfWay(way)) if (!clear.delete(key)) clear.add(key);
+    return clear;
+}
+/** What of the options' targets those hexes are. */
+function clearTargets(ctx) {
+    const { st } = ctx;
+    const clear = clearHexes(ctx);
+    const { hexes, dwarves, dragon } = aimsOf("option", ctx);
+    return {
+        hexes: new Set([...hexes].filter((key) => clear.has(key))),
+        dwarves: new Set([...dwarves].filter((i) => clear.has(keyAt(st.dwarves[i].pos)))),
+        dragon: dragon && clear.has(keyAt(st.dragon.pos)),
+    };
+}
+/**
+ * Picks the one option that has a use for hex (q, r), and what the tap there says beyond that: its target, unless
+ * the option alone was enough or leaves a question open.
+ */
+export function pickThrough(ctx, { q, r }) {
+    const [way] = waysTo("option", ctx, q, r);
+    return PICKS_TARGETS.has(way.state) && pickableIn(way.state, way.ctx).has(hk(q, r)) ? pickTarget(way.ctx, { q, r }) : way.ctx;
 }

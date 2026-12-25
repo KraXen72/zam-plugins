@@ -88,7 +88,7 @@ export function ingestRedaction(ev) {
     group.forEach(closeDeleted);
     if (wasWanted) {
         const news = nameOf(ev.sender) + " deleted that game.";
-        if (opened()) say(news, true);
+        if (opened()) say(news, { isNews: true });
         else showLobbyNote(news);
     }
     if (!opened()) refreshView();
