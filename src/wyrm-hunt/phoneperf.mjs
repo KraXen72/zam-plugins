@@ -281,7 +281,8 @@ async function load(page, name) {
 
 /** Starts a practice game on the loaded page and sets it up as the settings say. */
 async function startGame(page, scene) {
-    if (scene.side === "dwarves") await page.tapText("The Dwarves");
+    // the lobby remembers the side of the last game
+    await page.tapText(scene.side === "dwarves" ? "The Dwarves" : "The Dragon");
     await page.tapText("Practice");
     await page.waitFor("window.wyrm && window.wyrm.curGame() && window.wyrm.curGame().state", 20000);
     await sleep(2500);

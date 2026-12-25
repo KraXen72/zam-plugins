@@ -62,6 +62,12 @@ const PARTS = {
         bloom.blendMode.blendFunction = SKIP;
         swap(bloom, "update", nothing);
     },
+    /** The smoothing of edges, which the board does only below a resolution of 1.75. */
+    fxaa: ({ fxaa }) => {
+        const SKIP = 9;
+        if (fxaa.blendMode.blendFunction === SKIP) throw new Error("no smoothing at this resolution");
+        swap(fxaa.blendMode, "blendFunction", SKIP);
+    },
     /** What paints the ground: it keeps its light and shadow, in one colour. */
     ground: ({ land }) => swap(land.ground, "material", new land.ground.material.constructor({ color: "#332d26" })),
     cliffs: ({ land }) => swap(land.cliffs, "visible", false),
