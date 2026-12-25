@@ -17,10 +17,10 @@
 //     PAGES=<number>          so many games at once (8),
 //     TRACE=1                 prints each step.
 //
-// The number of a game says all about it: the side, the size, the strength of the computer, the cards and every tap. The
-// game's own time runs as fast as the computer can (see playClock), so a game takes seconds, and goes the same way each
-// time but for what the browser does in its own time. What was wrong goes to play.json, with the last steps of that
-// game, and a picture of each game with a fault.
+// The number of a game fixes the side, the size, the strength of the computer, the cards and what the player tries. The
+// game's own time runs as fast as the computer can (see playClock), so a game takes seconds. Most games go the same way
+// each time, but in about one of three something that the browser does in its own time leads to other moves. What was
+// wrong goes to play.json, with the last steps of that game, and a picture of each game with a fault.
 import { join } from "node:path";
 import { DESKTOP, DRAGON, SIZES, deviceOf, serveWidget, setDrawing } from "../jig.mjs";
 import { rng, sha256 } from "../rules.js";
