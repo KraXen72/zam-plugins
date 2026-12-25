@@ -1,5 +1,5 @@
 // Practice games against the computer.
-import { AREAS, CARDS, DWARVES, actorOf, applyAct, hk, initialState, legalActions, onBoard, randomHex } from "../rules.js";
+import { AREAS, CARDS, DWARVES, actorOf, applyAct, hk, initialState, legalActions, onBoard, randomHex, wireAct } from "../rules.js";
 import { LEVELS, thinkMove } from "../ai.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
@@ -83,7 +83,16 @@ export function botSoon(g) {
     const started = performance.now();
     const timer = setTimeout(async () => {
         const state = g.state;
-        const act = await thinkMove(state, g.level);
+        let act;
+        try {
+            act = await thinkMove(state, g.level);
+        } catch (err) {
+            // an error in the thinking must not stop the game: play a simple legal move instead
+            console.warn("Wyrm Hunt: the computer failed to think, it plays a simple move", err);
+            const legal = legalActions(state);
+            const simple = legal.find((a) => a.t !== "redraw") ?? legal[0];
+            act = simple && (simple.t === "play" ? wireAct(simple) : simple);
+        }
         const left = started + BOT_MOVE_AFTER_MS - performance.now();
         if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
         await boardPlayedOut(g, started + BOT_WAITS_FOR_BOARD_MS);

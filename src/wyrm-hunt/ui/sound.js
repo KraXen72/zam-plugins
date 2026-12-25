@@ -2,8 +2,6 @@
 import { Sfx } from "../sfx.js";
 import { cardSound, sound } from "../audio.js";
 import { showTurnBand } from "../view/store.js";
-import { endingDelay } from "./ending.js";
-import { opened } from "./open-game.js";
 import { seatOf } from "./room.js";
 import { curGame } from "./screens.js";
 import { FX_SOUND, me, ui } from "./state.js";
@@ -13,26 +11,22 @@ const BOARD_CUES = new Set(["fire", "net", "hit", "wound", "dead", "block", "fur
 
 /** Plays the effects `fx` of a move in the open game. `winner` is the side that just won, if any. */
 export function playFx(fx, winner) {
-    const open = opened();
     const list = fx || [];
     const won = winner !== undefined && winner !== null && winner !== -1;
-    // the pieces move on the board at once; the rest of the move waits while the dragon is in the air (see Board.play), and so do its sounds
+    // a piece is heard as it is put down; what else a move does sounds as it plays on the board, which may have to wait for its figures (see scenes.js)
     const moves = list.filter((f) => f.t === "dragon" || f.t === "dwarves");
     playSounds(moves);
     const g = curGame();
     const reason = g && g.state ? g.state.reason : undefined;
     const turn = list.find((f) => f.t === "turn");
     if (turn && g && !won) turnSplash(g, turn.side);
-    if (won) open.resultDue = performance.now() + endingDelay(winner);
     const start = (boardCues = false) => {
         playSounds(list.filter((f) => !moves.includes(f) && !(boardCues && BOARD_CUES.has(f.t))));
         if (!won) return;
         const mine = seatOf(curGame() || { players: [] }, me);
         Sfx.later(250, mine === -1 || winner === mine ? "win" : "lose");
-        // the closing scene starts now, so the result waits for it (see scheduleResult)
-        open.resultDue = performance.now() + endingDelay(winner);
     };
-    if (ui.board3d) ui.board3d.play(fx, winner === -1 ? undefined : winner, reason, start);
+    if (ui.board3d) ui.board3d.play(fx, won ? winner : undefined, reason, start);
     else start();
 }
 

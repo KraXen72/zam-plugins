@@ -4,12 +4,13 @@ import { legalActions, rng, sha256, wireAct } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { costHovered, detailCard, flash, flashed, lobbyNote, showCardDetail, showCost, turnBand } from "../view/store.js";
 import { joinOpenGame, rematch, resign, startPractice, startRoomGame, viewBoard } from "./actions.js";
-import { shownResult } from "./ending.js";
+import { showResult, shownResult } from "./ending.js";
 import { launch, openLaunched } from "./launch.js";
 import { sendAct } from "./moves.js";
 import { opened, openState } from "./open-game.js";
 import { ingestRedaction } from "./redact.js";
 import { ingest, isDone } from "./room.js";
+import { createScenes, figuresOf } from "./scenes.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
 import { playFx } from "./sound.js";
 import { deleted, EVENT_TYPE, gameEvents, games, me, newEventGame, seenEvents, ui } from "./state.js";
@@ -25,7 +26,7 @@ vi.hoisted(() => {
 });
 vi.mock("../audio.js", () => ({ sound() {}, music() {}, cardSound() {} }));
 vi.mock("../sfx.js", () => ({ Sfx: { play() {}, cancel() {}, later() {} } }));
-vi.mock("./board-view.js", () => ({ draw() {}, resize() {}, worldHex() {} }));
+vi.mock("./board-view.js", () => ({ draw: () => showOnBoard(), resize() {}, worldHex() {} }));
 vi.mock("./members.js", () => ({ nameOf: (user) => user }));
 vi.mock("./sync.js", () => ({ loadRoom: async () => {}, readWholeGame: async () => {} }));
 vi.mock("../ai.js", async () => {
@@ -63,6 +64,32 @@ function win(g) {
     refresh();
 }
 
+/** A board without a picture, on which every scene is over at once but the last. */
+function plainBoard() {
+    const board = { time: 0, reset() {}, stand() {}, hold() {}, mark() {}, perform: () => new Map(), isMoving: () => false };
+    const scenes = createScenes(board, showResult);
+    let clock = 0;
+    const step = (seconds) => {
+        board.time += seconds;
+        scenes.run();
+    };
+    return {
+        play: (fx, winner, reason, onStart) => scenes.play({ fx, winner, reason, onStart }),
+        update: (view) => scenes.show(view),
+        hasPlayedOut: () => scenes.hasPlayedOut,
+        resetEnding: () => scenes.reset(),
+        setActive(isOn) {
+            clearInterval(clock);
+            if (isOn) clock = setInterval(() => scenes.advance(0.05, step), 50);
+        },
+    };
+}
+/** Shows the open game on the board (see draw in board-view.js). */
+function showOnBoard() {
+    const g = curGame();
+    if (g?.state) ui.board3d.update({ ...figuresOf(g.state), over: !!isDone(g) && !g.cancelled });
+}
+
 /** Back to a lobby without games. */
 function startOver() {
     closeGame();
@@ -75,7 +102,7 @@ beforeEach(() => {
     startOver();
     ZamWidget.hasCapability = () => true;
     ZamWidget.sendEvent = vi.fn(async () => ({ event_id: "$sent" + ++eventCount }));
-    ui.board3d = { play: (fx, winner, reason, onStart) => onStart(true), dragonWaiting: () => false, hasPlayedOut: () => true, resetEnding() {}, setActive() {} };
+    ui.board3d = plainBoard();
 });
 afterEach(() => vi.useRealTimers());
 

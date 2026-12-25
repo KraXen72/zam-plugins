@@ -197,11 +197,19 @@ async function stageAction(page) {
 
 /** Bites, fire, a flight and a blow on the dragon. */
 async function playAction(page) {
-    const play = (effects) => page.eval(`window.wyrmBoard.play(${JSON.stringify(effects)}, undefined, undefined, () => {})`);
+    // as in the game, the view after a move comes right behind it; `change` is code that makes it from the last `view`
+    const play = (effects, change = "") =>
+        page.eval(`(() => {
+            const board = window.wyrmBoard;
+            const { attack, ...view } = structuredClone(board.view);
+            ${change}
+            board.play(${JSON.stringify(effects)}, undefined, undefined, () => {});
+            board.update(view);
+        })()`);
     // a bite that lands, and one that meets a shield
     await play([{ t: "attack", k: "bite", targets: [1], by: [] }]);
     await sleep(900);
-    await play([{ t: "hit", target: 1, dmg: 2 }]);
+    await play([{ t: "hit", target: 1, dmg: 2 }], "view.dwarves[1].hp -= 2;");
     await sleep(2500);
     await play([{ t: "attack", k: "bite", targets: [1], by: [] }]);
     await sleep(900);
@@ -215,16 +223,10 @@ async function playAction(page) {
     // the dwarves strike and the dragon is wounded
     await play([{ t: "attack", k: "strike", targets: [-1], by: [1] }]);
     await sleep(700);
-    await play([{ t: "wound", area: 0 }]);
+    await play([{ t: "wound", area: 0 }], "view.dragon.wounds[0]++; view.dragon.left--;");
     await sleep(1800);
     // a flight across the valley
-    await page.eval(`(() => {
-        const b = window.wyrmBoard;
-        const view = structuredClone(b.view);
-        view.dragon.pos = [-2, 0];
-        b.play([{ t: "dragon", fly: true }], undefined, undefined, () => {});
-        b.update(view);
-    })()`);
+    await play([{ t: "dragon", to: [-2, 0], fly: true }], "view.dragon.pos = [-2, 0];");
     await sleep(4000);
 }
 

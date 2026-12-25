@@ -6,16 +6,18 @@
 // know which of the two it has.
 //
 // The parts live in flat/: camera.js (the camera and the pictures' layout), pictures.js, and the
-// board's methods by topic in figures.js, play.js and draw.js.
+// board's methods by topic in figures.js, play.js and draw.js. When the figures play what is up to the
+// scene director (ui/scenes.js), as on the 3D board.
 
 import { BOARD_RADIUS, hexCentre, hexDistance, hexRound, SQRT3 } from "./board/geometry.js";
 import { fillLabel, makeLabel, setHidden } from "./board/labels.js";
 import { fitBoard } from "./board/layout.js";
 import { project, unproject, VALLEY } from "./flat/camera.js";
 import { drawMethods, isMirrored } from "./flat/draw.js";
-import { DRAGON, figureMethods, HURT_TIME, newState } from "./flat/figures.js";
+import { figureMethods, HURT_TIME, newState } from "./flat/figures.js";
 import { PICTURES } from "./flat/pictures.js";
 import { playMethods } from "./flat/play.js";
+import { createScenes, DRAGON } from "./ui/scenes.js";
 
 const DRAGON_TAG_HEIGHT = 1.9;
 const DRAGON_TAG_SHIFT = 0.75;
@@ -32,7 +34,8 @@ const IDLE_FRAME = 50;
  * Creates the board inside `stage` and resolves once its pictures are loaded.
  *
  * @param {HTMLElement} stage element to fill; the board adds its canvases and a label layer to it
- * @param {{dwarves: {name: string, letter: string, colour: string}[], onModel?: (loaded: number, total: number) => void}} options
+ * @param {{dwarves: {name: string, letter: string, colour: string}[], onModel?: (loaded: number, total: number) => void, onResult?: () => void}} options
+ *   as for the 3D board
  */
 export async function create(stage, options) {
     const names = Object.keys(PICTURES).filter((name) => !name.startsWith("card-"));
@@ -63,14 +66,12 @@ class FlatBoard {
         // the pictures of the cards and sides, by kind as on the 3D board, come ready-made
         this.art = Object.fromEntries(Object.entries(PICTURES).filter(([name]) => name.startsWith("card-")).map(([name, url]) => [name.slice("card-".length), url]));
         this.artDone = true;
-        // effects still to come, and the ones showing now
-        this.timers = [];
+        this.scenes = createScenes(this, options.onResult);
+        // the effects showing now
         this.effects = [];
         this.pops = [];
-        this.pendingAttack = null;
-        this.landsAt = 0;
-        this.nettedAt = 0;
-        this.nextFly = false;
+        // whether the net lies on the dragon
+        this.netted = false;
 
         // the valley never changes, so it has a canvas of its own under the figures'
         this.valley = this.addCanvas();
@@ -214,34 +215,52 @@ class FlatBoard {
 
     /** Shows a game state; takes what the 3D board's update() takes. */
     update(view) {
-        const first = !this.view || view.snap;
+        this.scenes.show(view);
+    }
+
+    /** Plays a move (see the 3D board's play). */
+    play(fx, winner, reason, onStart) {
+        // no blow has a sound of its own here: they all sound as the scene starts
+        this.scenes.play({ fx: fx || [], winner, reason, onStart: () => onStart?.() });
+    }
+
+    /** Whether the moves so far have played out (see the 3D board's hasPlayedOut). */
+    hasPlayedOut() {
+        return this.scenes.hasPlayedOut;
+    }
+
+    /** The figure with number `who`. */
+    figure(who) {
+        return who === DRAGON ? this.dragon : this.dwarves[who];
+    }
+
+    /** Whether figure `who` is on its way, or leaps at another. */
+    isMoving(who) {
+        const { move, lunge } = this.figure(who);
+        return !!(move || lunge);
+    }
+
+    /** Shows figure `who` as it is in `cast` (see ui/scenes.js), at once. */
+    stand(who, { dragon, dwarves }) {
+        if (who !== DRAGON) return this.placeFigure(this.dwarves[who], dwarves[who].pos, !dwarves[who].alive);
+        this.placeFigure(this.dragon, dragon && dragon.pos, !!dragon && dragon.left <= 0);
+        this.netted = !!dragon && dragon.netted;
+    }
+
+    /** What shows at once, whatever still plays: the tags, and what draw() reads from the view. */
+    mark(view) {
         const threats = view.threats || [];
         this.view = view;
         this.changed = true;
-
-        const D = this.dragon;
-        D.visible = !!view.dragon;
-        if (view.dragon) {
-            const { left } = view.dragon;
-            this.placeFigure(D, view.dragon.pos, { atOnce: first, fly: this.nextFly, taken: takenHexes(view, DRAGON) });
-            this.nextFly = false;
-            this.setDown(D, left <= 0, first, 0.9);
-            fillLabel(D.label, { text: String(left), title: left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
-        }
-        setHidden(D.label, !view.dragon);
-
+        const { dragon } = view;
+        if (dragon) fillLabel(this.dragon.label, { text: String(dragon.left), title: dragon.left + " wounds until the dragon falls", threats: threats.filter((t) => t.target === DRAGON) });
+        setHidden(this.dragon.label, !dragon);
         view.dwarves.forEach((v, i) => {
-            const d = this.dwarves[i];
-            d.visible = !!v.pos;
-            setHidden(d.label, !v.pos || !v.alive);
-            if (!v.pos) {
-                d.at = d.hex = null;
-                return;
-            }
-            this.placeFigure(d, v.pos, { atOnce: first || v.ghost, taken: takenHexes(view, i) });
-            this.setDown(d, !v.alive, first, 0.6);
+            const { label } = this.dwarves[i];
+            setHidden(label, !v.pos || !v.alive);
+            if (!v.pos) return;
             const info = this.options.dwarves[i];
-            fillLabel(d.label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
+            fillLabel(label, { letter: info.letter, text: String(v.hp), title: info.name + ": " + v.hp + " health", threats: threats.filter((t) => t.target === i) });
         });
     }
 
@@ -263,50 +282,58 @@ class FlatBoard {
         this.changed = true;
     }
 
-    /** Drops whatever the last game left on the board, so the next update() shows its game as it stands. */
+    /** Forgets the game, so the next update() shows its game as it stands. */
     resetEnding() {
         this.view = null;
-        this.timers = [];
+        this.scenes.reset();
+    }
+
+    /** Drops everything that moves, flies or shows for a moment. */
+    reset() {
         this.effects = [];
-        this.pendingAttack = null;
-        this.landsAt = 0;
-        this.nettedAt = 0;
-        this.nextFly = false;
+        this.netted = false;
         for (const p of this.pops) p.el.remove();
         this.pops = [];
         for (const figure of [this.dragon, ...this.dwarves]) Object.assign(figure, newState());
     }
 
-    /** Runs `fn` after `seconds` of the board's clock, which stops while the board does. */
+    /** Runs `fn` after `seconds` of the board's clock, unless the board jumps to another position before. */
     later(seconds, fn) {
-        this.timers.push({ at: this.time + seconds, fn });
-        this.timers.sort((a, b) => a.at - b.at);
+        this.scenes.later(seconds, fn);
     }
 
     /* ---- frames ---------------------------------------------------------------------------------- */
 
     loop(now) {
         this.frame = requestAnimationFrame(this.loop);
-        // a page that was hidden goes on from where it stopped
-        this.time += Math.min((now - this.lastTick) / 1000, 0.1);
+        // a page that was hidden goes on from where it stopped; the figures hurry while a move waits for them
+        this.scenes.advance(Math.min((now - this.lastTick) / 1000, 0.1), (seconds) => this.playOn(seconds));
         this.lastTick = now;
-        while (this.timers.length && this.timers[0].at <= this.time) this.timers.shift().fn();
         if (!this.view || !this.width) return;
 
-        this.effects = this.effects.filter((e) => this.time < e.start + e.length);
-        const isBusy = (f) => f.move || f.lunge || f.act || this.time < f.hurtAt + HURT_TIME || f.cheerAt;
-        const moving = this.effects.length > 0 || this.timers.length > 0 || this.figures().some(isBusy);
+        const moving = this.effects.length > 0 || this.scenes.isBusy;
         if (!this.changed && !moving && now - this.lastDrawn < IDLE_FRAME) return;
         this.changed = false;
         this.lastDrawn = now;
-        for (const figure of this.figures()) this.moveFigure(figure);
         this.draw();
         this.placeLabels();
     }
 
+    /** Moves the board's clock on by `dt` seconds, and with it all that the figures do. */
+    playOn(dt) {
+        this.time += dt;
+        this.scenes.run();
+        this.effects = this.effects.filter((e) => this.time < e.start + e.length);
+        for (const figure of [this.dragon, ...this.dwarves]) {
+            if (!figure.visible || !figure.at) continue;
+            if (figure.move || figure.lunge || figure.act || this.time < figure.hurtAt + HURT_TIME || figure.cheerAt) this.changed = true;
+            this.moveFigure(figure);
+        }
+    }
+
     placeLabels() {
         for (const dwarf of this.dwarves) this.placeLabel(dwarf.label, dwarf.at, DWARF_TAG_HEIGHT);
-        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.isUnderNet() ? NET_HEIGHT : 0), this.dragonTagShift());
+        this.placeLabel(this.dragon.label, this.dragon.at, DRAGON_TAG_HEIGHT + (this.netted ? NET_HEIGHT : 0), this.dragonTagShift());
         for (const { el, figure } of this.pops) this.placeLabel(el, figure.at, figure === this.dragon ? DRAGON_TAG_HEIGHT : DWARF_TAG_HEIGHT);
         this.placeLabel(this.hint.el, this.hint.at, DWARF_TAG_HEIGHT + 0.5);
     }
@@ -332,12 +359,6 @@ class FlatBoard {
         if (!looksUp) return 0;
         return isMirrored(angle) ? -DRAGON_TAG_SHIFT : DRAGON_TAG_SHIFT;
     }
-}
-
-/** The hexes that figures other than number `moving` stand on in a view. Nobody walks around the fallen. */
-function takenHexes(view, moving) {
-    const dwarves = view.dwarves.filter((dwarf, i) => i !== moving && dwarf.alive && dwarf.pos).map((dwarf) => dwarf.pos);
-    return moving === DRAGON || !view.dragon ? dwarves : [...dwarves, view.dragon.pos];
 }
 
 // The board's methods are split by topic into the flat/ modules and copied onto the class.

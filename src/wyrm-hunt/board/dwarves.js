@@ -52,10 +52,14 @@ const THROWN = 0.32;
 const THROWN_AIR = 0.32;
 const THROWN_CROUCH = 0.38;
 const THROWN_BACK = 0.45;
+export const THROWN_TIME = THROWN_AIR + THROWN_CROUCH + THROWN_BACK;
 // shoved back behind his guard: he skids SHOVED on his heels, leaning into it, and steps up again
 const SHOVED = 0.2;
 const SHOVED_HOLD = 0.45;
 const SHOVED_BACK = 0.4;
+export const SHOVED_TIME = SHOVED_HOLD + SHOVED_BACK;
+// a guard is up and down again within PARRY_TIME, besides the time it is held against fire
+export const PARRY_TIME = 1;
 // held in the dragon's jaws he swings this far to either side
 const BITTEN_SWING = 0.12;
 // celebrating, the dwarves stand this far from the point where they meet, which is at least
@@ -71,7 +75,7 @@ const PALM = 0.045;
 const MEETING_LEAN = [0.12, 0.3];
 // a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
 export const DIVE_DOWN = 0.28;
-const DIVE_UP = 0.85;
+export const DIVE_UP = 0.85;
 // lying flat: a little short of a right angle, so the head stays off the ground, and his feet so far
 // behind the middle of his base that he lies on it
 const DIVE_ANGLE = 1.5;
@@ -293,8 +297,6 @@ export const dwarfMethods = {
                 // how far his head has turned to the dragon's, and how much his chest turns along
                 gaze: { yaw: 0, up: 0, chest: 1 },
                 dead: false,
-                // how many blows are on their way that will hurt him (see showHurt)
-                blowsDue: 0,
                 move: null,
                 label: this.makeLabel("dwarf", info),
             });
@@ -359,7 +361,7 @@ export const dwarfMethods = {
         this.dwarves.forEach((d, i) => {
             d.move = d.knock = d.shake = d.lunge = d.swing = d.blow = d.duck = d.parry = d.guardTurn = d.brace = d.meet = d.highFive = null;
             d.dead = d.stepping = false;
-            d.turnSpeed = d.blowsDue = 0;
+            d.turnSpeed = 0;
             d.pulseT = -1;
             d.pulse.visible = false;
             d.fadeUntil = 0;
@@ -379,10 +381,21 @@ export const dwarfMethods = {
         });
     },
 
-    /** Shows on dwarf i how little health he has left, unless a blow is still on its way: then he shows it when that lands. */
-    showHurt(i) {
+    /** Shows dwarf i as he is in a cast (see ui/scenes.js), at once. */
+    standDwarf(i, { pos, hp, alive }) {
         const d = this.dwarves[i];
-        if (!d.blowsDue && this.view) d.hurt.value = d.preview.hurt.value = hurtOf(this.view.dwarves[i].hp);
+        d.figure.visible = !!pos;
+        d.pos = pos && hexCentre(...pos);
+        if (!pos) return;
+        d.figure.position.copy(d.pos);
+        this.showHurt(i, hp);
+        if (!alive) this.fellDwarf(i, true);
+    },
+
+    /** Shows on dwarf i that he has `hp` health left. */
+    showHurt(i, hp) {
+        const d = this.dwarves[i];
+        d.hurt.value = d.preview.hurt.value = hurtOf(hp);
     },
 
     faceDragon(i, now) {
@@ -406,7 +419,7 @@ export const dwarfMethods = {
         const d = this.dwarves[i];
         d.brace = { raised: this.time, meets: this.time + meets, holds: hold };
         if (!DWARF_SHIELD[i]) {
-            d.parry = { t: 0, len: 1 + hold, cross: bite || hold > 0 };
+            d.parry = { t: 0, len: PARRY_TIME + hold, cross: bite || hold > 0 };
             return;
         }
         if (bite) {
@@ -674,12 +687,14 @@ export const dwarfMethods = {
     /**
      * Dwarf i leaps in at the dragon, `reach` far and turning by `turn` (see strikeReach), and lands
      * as his blow does, at `hit` seconds;
-     * then he hops back to the middle of his hex, at once if the dragon guarded (`guarded`).
+     * then he hops back to the middle of his hex, at once if the dragon guarded (`guarded`). Returns
+     * the seconds until he stands there.
      */
     lungeDwarf(i, { reach, turn }, hit, guarded) {
         const d = this.dwarves[i];
         d.lunge = { t: 0, reach, turn, hit, toward: this.awayFromDragon(d).negate(), leave: hit + (guarded ? 0.12 : 0.3), hopping: false };
         if (d.blow) d.blow.blocked = guarded;
+        return d.lunge.leave + HOP_TIME;
     },
 
     animateDwarves(dt, idleDue) {
@@ -749,14 +764,17 @@ export const dwarfMethods = {
         }
     },
 
-    /** Sends dwarf i running to `to`. */
-    moveDwarf(i, to) {
+    /** Sends dwarf i running to hex `hex` ([q, r]). Returns the seconds until he is there. */
+    moveDwarf(i, hex) {
         const d = this.dwarves[i];
+        const to = hexCentre(...hex);
+        d.pos = to;
         const from = d.figure.position.clone();
         const distance = from.distanceTo(to);
         d.move = { from, to, distance, back: from.clone().sub(to).normalize(), t: 0, length: RUN_TIME * Math.max(1, distance / SQRT3) };
         d.yaw = yawTowards(from, to);
         this.playDwarf(i, "Running_A", { loop: true, fade: 0.15 });
+        return d.move.length;
     },
 
     /** One frame of a run: he gathers speed, runs and slows down, his feet keeping pace with the ground. */
@@ -923,6 +941,7 @@ export const dwarfMethods = {
     fellDwarf(i, now = false) {
         const d = this.dwarves[i];
         if (d.lie) return;
+        d.dead = true;
         const duration = d.actions.Fall.getClip().duration;
         if (this.dragon.pos) d.yaw = yawTowards(d.figure.position, this.dragon.figure.position);
         d.move = d.knock = d.shake = d.lunge = d.swing = d.blow = d.duck = d.parry = d.guardTurn = d.brace = null;

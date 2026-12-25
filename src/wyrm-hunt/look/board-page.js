@@ -22,7 +22,8 @@ function settle(board) {
     board.resize();
     board.useFxaa();
 
-    board.timers.length = 0;
+    // builds up to 1.24 keep what is still to come here; later ones end it with the scenes that play out below
+    if (board.timers) board.timers.length = 0;
     board.time = MOMENT;
     // games from before the weather have none; lightning would strike in some pictures and not in others
     if (board.weather) Object.assign(board.weather, { time: MOMENT, flash: board.weather.flash ?? 0 });
@@ -257,7 +258,7 @@ function woundRows(board, name, states) {
     const show = (state) => {
         if (isDragon) return being.wounds.value.fromArray(state);
         board.view = { ...board.view, dwarves: board.view.dwarves.map((d, i) => (i === number ? { ...d, hp: state } : d)) };
-        board.showHurt(number);
+        board.showHurt(number, state);
     };
     const [, foot] = onCanvas(board, figure, 0);
     const [, crown] = onCanvas(board, figure, 1);
@@ -298,7 +299,7 @@ function woundRows(board, name, states) {
     turning.rotation.y = undo.yaw;
     board.view = undo.view;
     if (isDragon) being.wounds.value.fromArray(board.view.dragon.wounds);
-    else board.showHurt(number);
+    else board.showHurt(number, board.view.dwarves[number].hp);
     figure.updateMatrixWorld(true);
     return { picture: picture.toDataURL("image/png"), sides };
 }
@@ -307,10 +308,10 @@ function woundRows(board, name, states) {
 function hurtLuma(board, hp) {
     const { view, dwarves } = board;
     board.view = { ...view, dwarves: view.dwarves.map((d) => ({ ...d, hp })) };
-    dwarves.forEach((_, i) => board.showHurt(i));
+    dwarves.forEach((_, i) => board.showHurt(i, hp));
     const { Dragon, ...seen } = luma(board);
     board.view = view;
-    dwarves.forEach((_, i) => board.showHurt(i));
+    dwarves.forEach((_, i) => board.showHurt(i, view.dwarves[i].hp));
     return seen;
 }
 
