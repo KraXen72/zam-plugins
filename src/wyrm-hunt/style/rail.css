@@ -978,7 +978,7 @@
         gap: 6px;
     }
     /* the hand lies over the rail unless it makes way for a pick: then the tray stands above it, over the board */
-    .game .tray:not(.aiming, .choosing) {
+    .game .tray:not(.aiming) {
         inset: auto 150px calc(var(--cw) * 1.4 + 24px + var(--safe-bottom));
         flex-flow: row wrap;
         justify-content: center;

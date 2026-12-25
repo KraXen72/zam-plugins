@@ -67,8 +67,8 @@ export function Tray() {
     const model = createMemo(trayModel, undefined, { equals: false });
     // what stands around the tray makes way for it by these classes: the hand and the latest move (style/cards.css, rail.css)
     const classes = () => {
-        const { choosing, aiming, state, warned, asks } = model();
-        return { choosing, aiming, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
+        const { aiming, state, warned, asks } = model();
+        return { aiming, wounding: state === "wounds", attacked: !!model().hits, warned, asks: !!asks };
     };
     return (
         <div class="tray" classList={classes()}>

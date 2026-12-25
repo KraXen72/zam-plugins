@@ -493,6 +493,12 @@ button.lrow.pick[aria-pressed="true"] {
     .tray.attacked .prompt .title {
         display: none;
     }
+    /* a warning takes the line of the prompt */
+    .tray.attacked .notice {
+        flex: 0 0 100%;
+        padding: 0;
+        line-height: 12px;
+    }
     .hits {
         display: flex;
         width: auto;
@@ -532,7 +538,7 @@ button.lrow.pick[aria-pressed="true"] {
         padding: 0 6px;
         font-size: 13px;
     }
-    /* beside "Cancel" and "Confirm block", or with a third slip, there is no room for a word on each */
+    /* with a third slip there is no room for the names */
     .hits:has(> :nth-child(3)) .name {
         display: none;
     }
@@ -585,7 +591,7 @@ button.lrow.pick[aria-pressed="true"] {
 /* where a slip has no room for a word, a small shield at the seal says that a tap blocks the hit, and a blue
    ring that it is blocked */
 @media (max-width: 699px) {
-    :where([data-shape="tall"], [data-shape="square"]) {
+    :where([data-shape="tall"], [data-shape="square"], [data-shape="short"]) {
         .hit .stamp,
         .hits:has(> :nth-child(3)) .hit .call,
         .hits:has(.blocked) .hit .call {
@@ -648,7 +654,6 @@ button.lrow.pick[aria-pressed="true"] {
         }
     }
 }
-
 
 :where([data-shape="short"]) {
     /* Leave the confirmation buttons on screen in a short window or landscape phone. */
