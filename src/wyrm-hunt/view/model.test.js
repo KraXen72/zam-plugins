@@ -24,6 +24,7 @@ const PROMISES = [
     [/draw two/, () => !whyNot({ type: "draw" })],
     [/swap them all/, () => !whyNot({ type: "redraw" }) && !whyNot({ type: "keep" })],
     [/Confirm the placement/, () => !whyNot({ type: "place" })],
+    [/Block another hit/, () => !whyNot({ type: "respond" }) && picks().st.pending.hits.some((_, i) => !picks().blocks.includes(i) && !whyNot({ type: "block", i }))],
     [/Confirm the block/, () => !whyNot({ type: "respond" })],
     [/^Discard/, () => !whyNot({ type: "discard" })],
     [/press Play|place one wound/, () => !whyNot({ type: "play" })],

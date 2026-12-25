@@ -83,6 +83,7 @@ export function hintOf(g) {
             const defence = KIND_NAME[defenceKind(slot)];
             const held = st.hands[slot].filter((id) => hasDefence(id, slot)).length;
             if (!held) return "You have no " + defence + " to block with.";
+            if (sel.blocks.length && sel.blocks.length < Math.min(held, st.pending.hits.length)) return "Block another hit, or confirm.";
             if (sel.blocks.length) return "Confirm the block, or cancel it.";
             return "You have " + (held === 1 ? "a " + defence : held + " " + defence + "s") + ". Tap a hit to block it.";
         }

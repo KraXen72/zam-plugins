@@ -523,7 +523,7 @@ class Board {
         at.project(this.camera);
         const down = (y) => ((1 - y) / 2) * this.height;
         const x = ((base.x + 1) / 2) * this.width;
-        const transform = tagTransform({ x, y: down(at.y), foot: down(base.y), top: this.areaTop, middle: this.width / 2, staysOver });
+        const transform = tagTransform(label, { x, y: down(at.y), foot: down(base.y), top: this.areaTop, middle: this.width / 2, staysOver });
         // a still camera and figure leave the label where it is, and the page unstyled
         if (label.placedAt === transform) return;
         label.placedAt = transform;

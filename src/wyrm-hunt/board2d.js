@@ -347,7 +347,7 @@ class FlatBoard {
         // the figures' pictures were taken on the middle hex, so what is above one's foot is where it would be there
         const foot = this.toScreen(at.x, at.y || 0, at.z);
         const above = project(shift, height, 0);
-        const transform = tagTransform({ x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.areaTop, middle: this.width / 2, staysOver });
+        const transform = tagTransform(label, { x: foot.x + above.x * foot.unit, y: foot.y + above.y * foot.unit, foot: foot.y, top: this.areaTop, middle: this.width / 2, staysOver });
         // compared with what was set: the browser rewrites the style's text
         if (label.placedAt === transform) return;
         label.placedAt = transform;

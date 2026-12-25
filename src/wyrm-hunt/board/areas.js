@@ -168,7 +168,7 @@ function tall(w, h) {
         rail: box(8, headBottom, w - 8, railBottom),
         board: box(margin, railBottom + GAP, w - margin, handTop - GAP),
         ...corners,
-        // over the board's own hexes: it shows only once the player has slid them away
+        // it shows only once the player has slid the view, and may then cover a corner of a hex; a tap on it frees it again
         recentre: onDeck(corners.deck),
         hand: box(8, handTop, w - 8, h - 10),
     };

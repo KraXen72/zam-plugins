@@ -5,7 +5,7 @@
 import { sound } from "../audio.js";
 import { worldHex } from "./board-view.js";
 import { picksOfDrop } from "./drag.js";
-import { say } from "../view/store.js";
+import { endAnswer, say } from "../view/store.js";
 import { sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { curGame, refresh } from "./screens.js";
@@ -18,6 +18,7 @@ function pick(event) {
         explain(event);
         return false;
     }
+    endAnswer();
     if (turnState() === "sent") sendAct(picks().act);
     else refresh();
     return true;
@@ -35,7 +36,9 @@ export function press(type) {
 }
 /** Puts back the picked card and its targets, or the picked blocks. */
 export function cancelPick() {
-    if (turnSend("cancel")) refresh();
+    if (!turnSend("cancel")) return;
+    endAnswer();
+    refresh();
 }
 
 const DOUBLE_CLICK_MS = 400;

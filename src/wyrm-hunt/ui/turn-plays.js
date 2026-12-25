@@ -249,10 +249,10 @@ export function targetsIn(state, ctx) {
 }
 
 /**
- * Every hex that takes a tap, as hk keys: the hexes of the figures an attack hits, while the player has a card to
- * block with, or the targets, the hexes the target dwarves stand on, the
- * dragon's while it is clear who strikes it in a Rally, and, while a dwarf is up, his own hex, which
- * puts him down, and those of the others who could move instead.
+ * Every hex that takes a tap, as hk keys. During an attack: the hexes of whoever is hit, while the player has a
+ * card to block with. Else: the targets, the hexes the target dwarves stand on, the dragon's while it is clear who
+ * strikes it in a Rally, and, while a dwarf is up, his own hex, which puts him down, and those of the others who
+ * could move instead.
  */
 export function pickableIn(state, ctx) {
     if (state === "blocking") return hitHexes(ctx);

@@ -602,7 +602,7 @@
     max-width: 100%;
     padding: 6px 14px;
     border-radius: 8px;
-    text-wrap: pretty;
+    text-wrap: balance;
 }
 .rail :is(.prompt, .lesson) {
     background: rgba(16, 12, 9, 0.72);
@@ -613,7 +613,8 @@
 }
 .rail .prompt .title {
     font: 400 19px/1.15 "Almendra SC", serif;
-    color: var(--crimson-hi);
+    /* the crimson of the paper is too dark to read on this label */
+    color: #ff9a6a;
 }
 /* the extra sentence of a Rail (its children) stands under the prompt, or in its place where there is no room for both */
 .rail .lesson {
@@ -869,8 +870,9 @@
     :is([data-shape="tall"] .rail, .rail.attacked).warned .lesson {
         visibility: hidden;
     }
+    /* on one line in the narrowest column */
     .rail .prompt .title {
-        font-size: 15px;
+        font-size: 14px;
     }
     .rail .btn {
         padding: 0 12px;
@@ -1006,14 +1008,14 @@
         flex-wrap: nowrap;
         gap: 6px;
     }
+    /* its line stands right above the rail's words, with a finger's height around it */
     .game .log {
         inset: var(--rail);
-        bottom: auto;
         width: fit-content;
         max-width: 100%;
-        margin: 0 auto;
-        /* a finger's height around one line, which stands clear of the words below it */
-        padding: 3px 0 19px;
+        height: fit-content;
+        margin: auto auto 12px;
+        padding: 10px 0 12px;
     }
     .rail:is(.asks, :has(.lesson)) ~ .log {
         visibility: hidden;

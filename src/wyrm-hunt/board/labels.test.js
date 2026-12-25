@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { tagTransform } from "./labels.js";
+
+/** Where a tag stands over a figure at `x` whose foot is 60 px under the top of the board's area; the board's middle is at 200. */
+const at = (label, x, over = {}) => tagTransform(label, { x, y: 90, foot: 160, top: 100, middle: 200, ...over });
+/** How far across the screen a transform puts a tag. */
+const across = (transform) => parseFloat(transform.match(/translate\(([-\d.]+)px/)[1]);
+
+describe("the tag of a figure on the farthest hex", () => {
+    it("stands beside him, away from the middle, and over him where there is room", () => {
+        expect(across(at({}, 300))).toBeGreaterThan(320);
+        expect(across(at({}, 100))).toBeLessThan(80);
+        expect(at({}, 300, { y: 140, foot: 210 })).toBe("translate(300.0px, 140.0px) translate(-50.0%, -100%)");
+        expect(across(at({}, 300, { staysOver: true }))).toBe(300);
+    });
+
+    it("keeps its side while the camera shakes around the middle, and changes it when he goes across", () => {
+        const label = {};
+        for (const shake of [0, -8, 8, -5, 3, -8]) expect(across(at(label, 200 + shake))).toBeGreaterThan(200 + shake + 20);
+
+        expect(across(at(label, 150))).toBeLessThan(130);
+        for (const shake of [0, 8, -8]) expect(across(at(label, 200 + shake))).toBeLessThan(200 + shake - 20);
+    });
+});

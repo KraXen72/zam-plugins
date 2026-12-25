@@ -393,9 +393,9 @@ button.lrow.pick[aria-pressed="true"] {
     .hit {
         grid-template-columns: auto minmax(0, 1fr);
         align-content: center;
-        gap: 1px 10px;
+        gap: 0 10px;
         min-height: 44px;
-        padding: 3px 6px 3px 5px;
+        padding: 2px 6px 3px 5px;
     }
     .hit .face {
         --size: 30px;
@@ -407,38 +407,50 @@ button.lrow.pick[aria-pressed="true"] {
     }
     .hit .name {
         font-size: 14px;
-        line-height: 16px;
+        line-height: 15px;
         letter-spacing: 0;
     }
     .hit .by {
         font-size: 12px;
     }
-    .hit.blockable .by,
+    .hit.blockable .by .icon,
+    .hit.blockable:not(.struck) .by,
+    .hit.blockable.struck .name,
     .hit :is(.call, .stamp) .icon,
     .rail.attacked .btn.block .icon {
         display: none;
     }
+    /* two hits on the dragon differ only in who strikes, and his seal says who is hit */
+    .hit.blockable.struck .by {
+        grid-area: 1 / 2;
+        align-self: end;
+        font-weight: 700;
+        line-height: 15px;
+        white-space: nowrap;
+    }
     .hit .call,
     .hit .stamp {
         grid-area: 2 / 2;
-        justify-self: start;
-        min-height: 0;
-        padding: 0 7px;
-        border-width: 1px;
-        border-radius: 4px;
-        font: 700 13px/17px "Almendra", serif;
+        justify-content: center;
+        min-height: 23px;
+        padding: 0 4px;
+        border-radius: 5px;
+        font: 700 13px/16px "Almendra", serif;
         letter-spacing: 0;
-        rotate: none;
     }
     .hit .stamp {
-        padding: 0 3px;
+        min-height: 20px;
+        border-width: 1.5px;
+        background: none;
+        font-size: 12px;
+        rotate: -4deg;
     }
     .rail.attacked .buttons {
         flex-wrap: nowrap;
         gap: 4px;
     }
 }
-:where([data-shape="square"]) .rail.attacked .btn {
+:where([data-shape="square"]) .rail.attacked .buttons .btn {
     padding: 0 5px;
 }
 /* three rows and the buttons have to fit in the column of the smallest window */
@@ -447,20 +459,19 @@ button.lrow.pick[aria-pressed="true"] {
         .rail.attacked {
             gap: 3px;
         }
-        .rail.attacked .words {
-            min-height: 39px;
-            font-size: 12px;
-            line-height: 13px;
-        }
-        .rail.attacked .words > * {
-            padding: 0 2px;
-        }
-        .rail.attacked .prompt .title {
-            font-size: 14px;
-            line-height: 13px;
-        }
-        .rail:not(:has(.hit:nth-child(3))) .words {
-            min-height: 66px;
+        .rail.attacked:has(.hit:nth-child(3)) {
+            .words {
+                min-height: 39px;
+                font-size: 12px;
+                line-height: 13px;
+            }
+            .words > * {
+                padding: 0 2px;
+            }
+            .prompt .title {
+                font-size: 14px;
+                line-height: 13px;
+            }
         }
         .hits {
             gap: 2px;
@@ -471,10 +482,10 @@ button.lrow.pick[aria-pressed="true"] {
 :where([data-shape="tall"], [data-shape="short"]) {
     .game .rail.attacked {
         display: grid;
-        grid-template-columns: minmax(0, auto) auto;
-        justify-content: center;
+        /* the line of text above spans the free columns too, so its length does not widen the slips */
+        grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto minmax(0, 1fr);
         align-content: end;
-        gap: 0 4px;
+        gap: 2px 0;
     }
     /* a sentence of two lines grows upwards, over the edge of the ledgers and not over a hex */
     .rail.attacked .words {
@@ -493,9 +504,17 @@ button.lrow.pick[aria-pressed="true"] {
         line-height: 14px;
     }
     .hits {
+        grid-column: 2;
         grid-auto-flow: column;
         width: auto;
         min-width: 0;
+    }
+    .rail.attacked .buttons {
+        grid-column: 3;
+        margin-left: 4px;
+    }
+    .hits:not(:has(.hit:nth-child(3))) ~ .buttons {
+        margin-left: 8px;
     }
     .hit {
         height: 44px;
@@ -512,26 +531,24 @@ button.lrow.pick[aria-pressed="true"] {
             --size: 26px;
         }
         .hit .dmg {
-            --size: 18px;
-            right: -6px;
+            --size: 17px;
+            right: -7px;
+            bottom: -6px;
         }
         .hit .name {
-            font: 700 13px/16px "Almendra", serif;
+            font: 700 13px/15px "Almendra", serif;
         }
-        .hit .call {
-            padding: 0 4px;
-            font-size: 12px;
-        }
+        .hit .call,
         .hit .stamp {
             padding: 0 2px;
-            font-size: 11px;
+            font-size: 12px;
         }
-        .rail.attacked .btn {
+        .rail.attacked .buttons .btn {
             padding: 0 7px;
             font-size: 14px;
         }
         /* the longest words go in two lines */
-        .rail.attacked .btn.block:not(.call) {
+        .rail.attacked .buttons .btn.block {
             width: min-content;
             white-space: normal;
         }
@@ -548,10 +565,10 @@ button.lrow.pick[aria-pressed="true"] {
         .hit .face {
             --size: 24px;
         }
-        .hit .name {
+        .hit :is(.name, .stamp) {
             font-size: 12px;
         }
-        .rail.attacked .btn {
+        .rail.attacked .buttons .btn {
             padding: 0 5px;
             font-size: 13px;
         }

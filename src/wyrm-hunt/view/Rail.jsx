@@ -67,8 +67,27 @@ export function Rail(props) {
         const { aiming, state, isWarned, asks, hits } = model();
         return { aiming, wounding: state === "wounds", attacked: !!hits, warned: isWarned, asks: !!asks };
     };
+    let rail;
+    let isByKeyboard = false;
+    // a button that a key pressed may go with what it did: the focus moves on, and does not fall off the page
+    createEffect(() => {
+        model();
+        if (!isByKeyboard || document.activeElement !== document.body) return;
+        isByKeyboard = false;
+        (rail.querySelector("button") || document.querySelector(".hand .card-press"))?.focus();
+    });
     return (
-        <div class="rail" classList={classes()} role="group" aria-label="What you can do">
+        <div
+            class="rail"
+            classList={classes()}
+            role="group"
+            aria-label="What you can do"
+            ref={rail}
+            // a click without a pointer came from the keyboard
+            onClick={(e) => (isByKeyboard = e.detail === 0)}
+            // a held key must not press the button that comes next
+            onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
+        >
             <div class="words">
                 <Prompt />
                 <Sentence />
@@ -271,7 +290,7 @@ function Hits(props) {
                         <button
                             type="button"
                             class="paper dark hit"
-                            classList={{ blocked: h().blocked, blockable: h().canBlock }}
+                            classList={{ blocked: h().blocked, blockable: h().canBlock, struck: h().target === -1 }}
                             ref={torn("tb", 3, 70 + n)}
                             style={{ "animation-delay": n * 70 + "ms, " + (400 + n * 200) + "ms" }}
                             // a tap on it still says why it can't be blocked
