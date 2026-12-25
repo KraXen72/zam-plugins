@@ -222,6 +222,86 @@ function widen(set, width, height, reach) {
     return along(rows, width, height, width, 1);
 }
 
+/* ---- how clearly wounds show --------------------------------------------------------------------- */
+
+/** A pixel has changed when its luma differs by this much (of 100), or its hue by this many degrees. */
+const CHANGED = { luma: 12, hue: 20 };
+/** A colour this near to grey has no hue that anyone sees (the range of its red, green and blue, of 100). */
+const GREYISH = 5;
+/** Which side of a figure the player sees, and how far it is turned from facing the camera. */
+const SIDES = { front: 0, side: Math.PI / 2, "other side": -Math.PI / 2, back: Math.PI };
+
+/** The luma (0 to 100) and the hue (degrees, or null) of the pixel at `p` in RGBA bytes. */
+function toneOf(picture, p) {
+    const [r, g, b] = [picture[p] / 2.55, picture[p + 1] / 2.55, picture[p + 2] / 2.55];
+    const most = Math.max(r, g, b);
+    const range = most - Math.min(r, g, b);
+    const sixth = most === r ? (g - b) / range : most === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+    return { luma: 0.2126 * r + 0.7152 * g + 0.0722 * b, hue: range < GREYISH ? null : (sixth * 60 + 360) % 360 };
+}
+
+/**
+ * The figure `name` as the game's camera sees it from each of the SIDES, in each of `states`: the dragon's
+ * wounds by area, or a dwarf's health; the first is unhurt. `sides` has, for every state after it, how many percent of
+ * the figure's pixels differ from `unhurt`, and how many from the state `before`; `picture` has a row per side.
+ */
+function woundRows(board, name, states) {
+    const { canvas, camera, dragon, dwarves, composer } = board;
+    const isDragon = name === "Dragon";
+    const number = isDragon ? DWARVES.length : DWARVES.indexOf(name);
+    const being = isDragon ? dragon : dwarves[number];
+    const { figure } = being;
+    const turning = isDragon ? being.model : being.root;
+    const undo = { yaw: turning.rotation.y, view: board.view };
+    // the board itself knows how a dwarf with so much health looks
+    const show = (state) => {
+        if (isDragon) return being.wounds.value.fromArray(state);
+        board.view = { ...board.view, dwarves: board.view.dwarves.map((d, i) => (i === number ? { ...d, hp: state } : d)) };
+        board.showHurt(number);
+    };
+    const [, foot] = onCanvas(board, figure, 0);
+    const [, crown] = onCanvas(board, figure, 1);
+    const size = Math.round((foot - crown) * (isDragon ? 5.4 : 2.7));
+    const zoom = Math.max(1, Math.round(420 / size));
+    const picture = newCanvas(size * zoom * states.length, size * zoom * Object.keys(SIDES).length);
+    const g = picture.getContext("2d");
+    g.imageSmoothingEnabled = false;
+
+    const share = (from, to, mine) => {
+        let [all, changed] = [0, 0];
+        for (let p = 0; p < mine.length; p++) {
+            if (!mine[p]) continue;
+            all++;
+            const [a, b] = [toneOf(from, p * 4), toneOf(to, p * 4)];
+            const turn = a.hue === null || b.hue === null ? 0 : Math.abs(a.hue - b.hue);
+            if (Math.abs(a.luma - b.luma) >= CHANGED.luma || Math.min(turn, 360 - turn) >= CHANGED.hue) changed++;
+        }
+        return +((100 * changed) / all).toFixed(1);
+    };
+    const sides = {};
+    Object.entries(SIDES).forEach(([side, turn], row) => {
+        const { x, z } = figure.position;
+        turning.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z) - turn;
+        figure.resting = false;
+        turning.updateMatrixWorld(true);
+        const mine = figurePixels(figureMask(board), number + 1);
+        const [left, top] = onCanvas(board, figure, 0.45).map((at) => Math.round(at - size / 2));
+        const seen = states.map((state, k) => {
+            show(state);
+            composer.render(0);
+            g.drawImage(canvas, left, top, size, size, k * size * zoom, row * size * zoom, size * zoom, size * zoom);
+            return readPixels(canvas);
+        });
+        sides[side] = { unhurt: seen.slice(1).map((to) => share(seen[0], to, mine)), before: seen.slice(1).map((to, k) => share(seen[k], to, mine)) };
+    });
+    turning.rotation.y = undo.yaw;
+    board.view = undo.view;
+    if (isDragon) being.wounds.value.fromArray(board.view.dragon.wounds);
+    else board.showHurt(number);
+    figure.updateMatrixWorld(true);
+    return { picture: picture.toDataURL("image/png"), sides };
+}
+
 /* ---- what the hexes show ------------------------------------------------------------------------- */
 
 /** Everything a hex can show, as the marks of its tile (see update in board3d.js). */
@@ -313,4 +393,4 @@ function hexColours(board) {
     return colours;
 }
 
-window.look = { settle, world, turns, frameCost, luma, showHexStates, hexColours };
+window.look = { settle, world, turns, frameCost, luma, woundRows, showHexStates, hexColours };

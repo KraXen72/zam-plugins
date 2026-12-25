@@ -8,7 +8,8 @@
 //   node src/wyrm-hunt/look.mjs hexes      every state of a hex at once, and how the states differ from each other (hexes.json); fails when two are too alike
 //   node src/wyrm-hunt/look.mjs world      the game as the world shows who is winning, from the dwarves (tide -1) to the dragon (1), early and late in the game,
 //                                          and how the storm grows from the start to the end of a game, without and with a flash of lightning
-//   node src/wyrm-hunt/look.mjs wounds     how the dragon and the dwarves show their wounds: every state close up, and in the game on a desktop and a phone
+//   node src/wyrm-hunt/look.mjs wounds     how the dragon and the dwarves show their wounds: every state close up, and in the game on a desktop and a phone;
+//                                          and which share of a figure's pixels each wound changes from the game's camera (wounds.json); fails when it is too small
 //   node src/wyrm-hunt/look.mjs cards      the card pictures
 //   node src/wyrm-hunt/look.mjs lobby      the lobby on a desktop and a phone, and the invite card
 //   node src/wyrm-hunt/look.mjs measure    proportions, triangles, draws and how the figures stand out from the ground (measure.json)
@@ -40,6 +41,7 @@ import { compare } from "./look/compare.mjs";
 import { COUNTS, counts } from "./look/counts.mjs";
 import { smoke } from "./look/smoke.mjs";
 import { DEVICES, eachStill } from "./look/still.mjs";
+import { woundShares } from "./look/wound-shares.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const looks = join(root, "_artifacts", "look");
@@ -203,13 +205,16 @@ async function wounds(browser, out) {
     // with both its wings lost it no longer flies, but for its leaving a valley it has won
     for (const state of LOST.flight) savePicture(out, `dragon-flying-${state.join("")}.png`, await page.evaluate((w) => window.woundedDragonSheet(w, true), state));
     for (const [i, name] of DWARVES.entries()) for (const hp of [3, 2, 1]) savePicture(out, `${name}-${hp}-left.png`, await page.evaluate(([i, hp]) => window.hurtDwarfSheet(i, hp), [i, hp]));
+    const shares = {};
     await eachStill(browser, async (page, device, theme) => {
+        shares[`${device} ${theme}`] = await woundShares(page, out, `${device} ${theme}`);
         for (const [name, [lost, health]] of Object.entries(HURT_GAMES)) {
             await stageScene(page, { side: DRAGON, hand: DRAGON_HAND, wounds: lost, health });
             await page.evaluate(() => window.look.settle(window.wyrmBoard));
             await screenshot(page, out, `game-${device}-${theme}-${name}.png`);
         }
     });
+    saveJson(out, "wounds.json", shares);
 }
 
 /** Opens the lobby on `device` and calls `visit(page)`. */
