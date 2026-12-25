@@ -162,8 +162,9 @@ describe("a message the room does not take at once", () => {
         refuse(1);
         resign();
         resign();
+        expect(sentence().text).toBe("Sending your resignation...");
         await seconds(5);
-        expect([isDone(resigned), resigned.resignedBy]).toEqual([true, 0]);
+        expect([isDone(resigned), resigned.resignedBy, sentence()]).toEqual([true, 0, null]);
 
         const left = dealt(OTHER);
         openGame(OTHER);
@@ -232,7 +233,7 @@ describe("a message the room does not take at once", () => {
         refuse(Infinity);
         sendAct({ t: "keep" });
         await seconds(64);
-        expect(sentence().text).toMatch(/taken back.*Check your connection/);
+        expect(sentence().text).toBe("Your move wasn't sent. Check your connection and try again.");
         expect(turnState()).toBe("hands");
     });
 

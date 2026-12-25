@@ -32,7 +32,7 @@ export const sentence = () => opened()?.sentence.get() ?? null;
  * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
  * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
  * can't be played, goes as soon as the player is asked something else; `isNews`, such as a move that could not
- * be sent, stays its time.
+ * be sent, stays its time. Returns what endSentence takes to end it sooner.
  */
 export function say(text, isNews = false) {
     // a new object each time, so a repeated sentence plays its entrance again
@@ -40,6 +40,7 @@ export function say(text, isNews = false) {
     opened()?.sentence.set(said);
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
     setTimeout(() => endSentence(said), 8000);
+    return said;
 }
 
 /** Clears `said`, unless a newer sentence has replaced it. */

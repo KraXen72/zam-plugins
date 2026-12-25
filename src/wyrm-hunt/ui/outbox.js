@@ -43,8 +43,8 @@ function giveUp(g, n) {
         Sfx.cancel();
         Sfx.play("error");
     }
-    const news = "Your move wasn't sent, so it was taken back.";
-    // the other player may have resigned meanwhile: then there is no move to make any more
-    reportFailure(g.gid, isDone(g) ? news : news + " Check your connection, then play it again.");
+    // the other player may have resigned meanwhile: then there is no move to make any more. During an attack a
+    // phone's rail has room for two lines
+    reportFailure(g.gid, isDone(g) ? "Your move wasn't sent, so it was taken back." : "Your move wasn't sent. Check your connection and try again.");
     refresh();
 }
