@@ -35,6 +35,12 @@ const GLOOM = new THREE.Color();
 const LIGHTNING_ON_FIGURES = 0.08;
 /** How much more light the figures get while the world around them burns or lies in the sun, so that they stay the clearest thing on the board. */
 const LEAD_LIGHT = 0.12;
+/**
+ * And how much more where the board is small on the screen: a figure of a few pixels blurs into the dark ground around it. Between so
+ * many CSS pixels for a unit of the board, as the dust goes by (see makeDust). Not the dragon, who stays as dark as he is.
+ */
+const SMALL_LIGHT = 0.09;
+const SMALL_UNIT = [46, 72];
 
 /** Replaces `find` in three's piece of shader `name`. */
 function patch(name, find, replacement) {
@@ -248,7 +254,7 @@ void main() {
             let before = dwarves;
             o.onBeforeRender = () => {
                 before = this.scene.environmentIntensity;
-                this.scene.environmentIntensity = (before * dragon) / dwarves;
+                this.scene.environmentIntensity = (before * dragon) / dwarves / this.smallLight;
             };
             o.onAfterRender = () => (this.scene.environmentIntensity = before);
         });
@@ -272,6 +278,8 @@ void main() {
         this.fireLight.intensity = FIRE_STRENGTH * glow;
         // around them it is brighter then
         const lead = 1 + LEAD_LIGHT * Math.max(burning.value, clearing.value);
-        this.scene.environmentIntensity = this.figureLight * lead * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
+        const unit = (0.5 * this.height * this.camera.projectionMatrix.elements[5]) / this.camera.position.distanceTo(this.controls.target);
+        this.smallLight = 1 + SMALL_LIGHT * (1 - THREE.MathUtils.smoothstep(unit, ...SMALL_UNIT));
+        this.scene.environmentIntensity = this.figureLight * lead * this.smallLight * (1 - FIRE_GLARE * glow) * (1 + LIGHTNING_ON_FIGURES * lightning.value.z);
     },
 };
