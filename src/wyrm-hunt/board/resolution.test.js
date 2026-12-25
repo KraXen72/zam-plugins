@@ -158,6 +158,12 @@ describe("the board's resolution", () => {
         expect([plain.ratio, plain.unseen]).toEqual([1, 0]);
     });
 
+    it("hardly ever leaves out a picture to look at the screen's pace, also on a phone that is only just too slow", () => {
+        const phone = new Screen({ hz: 120, rested: 60, cost: card(7.8, 3) }).play(120);
+
+        expect(phone.unseen).toBeLessThanOrEqual(12);
+    });
+
     it("does not go back and forth between two levels", () => {
         // every way to be just too slow, for two minutes in which the camera never rests
         for (let each = 3; each <= 9; each += 0.5) {
@@ -206,7 +212,7 @@ describe("the board's resolution", () => {
     });
 
     it("rises again on a slower screen that it would hold with ease", () => {
-        const laptop = new Screen({ hz: 165, cost: card(5.2, 5) }).play(10);
+        const laptop = new Screen({ hz: 165, cost: card(5.5, 6) }).play(10);
         expect(laptop.ratio).toBe(1);
         laptop.hz = laptop.rested = 60;
         laptop.play(180);

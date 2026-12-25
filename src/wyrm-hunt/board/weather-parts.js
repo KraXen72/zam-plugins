@@ -106,6 +106,7 @@ float clearOfHexes( vec3 place ) {
 /**
  * For fragment shaders, right before main(): colours and shares do with numbers of half the length, which a phone's graphics card
  * works out two at a time. Whatever is a place, goes into a texture as one, or is measured for its slope, has to be highp there.
+ * So do uniforms that the vertex shader has too, or Firefox does not link the two.
  */
 export const SHORT_NUMBERS = "precision mediump float;\n";
 

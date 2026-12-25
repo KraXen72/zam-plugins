@@ -5,7 +5,7 @@
 //
 // A 120 Hz screen leaves a frame 8.3 ms, a 60 Hz one 16.7 ms. Which of them this is cannot be told from
 // slow frames: a phone that needs 14 ms for each shows it at every second refresh, just as a 60 Hz screen would.
-// So before it goes down the board leaves a few refreshes without a picture (see peek), and
+// So the board leaves a few refreshes without a picture when it does not know the pace, or most frames seem late (see peek):
 // their pace is the screen's. A browser on a phone refreshes that often only while a finger moves; without one it
 // offers 60 frames a second, and more are not asked of the board then on any screen.
 //
@@ -126,8 +126,8 @@ export class Resolution {
         // a batch quicker than the screen was thought to be: the board has moved to another one
         const pace = [...frames].sort((a, b) => a - b)[frames.length / 10];
         if (pace < this.interval * 0.8) this.interval = pace;
-        // before it goes down, it looks whether the board has moved to a slower one
-        const isSure = this.interval && (this.hasPeeked || this.givenUp || !delayOf(frames, this.interval).isSlow || (this.ratio === this.min && ++this.unsure < LOOKS_AGAIN));
+        // before it goes down, it looks whether the board has moved to a slower one: then most frames seem late
+        const isSure = this.interval && (this.hasPeeked || this.givenUp || !delayOf(frames, this.interval).isHalfRate || (this.ratio === this.min && ++this.unsure < LOOKS_AGAIN));
         if (isSure) return this.judge(frames, this.interval);
         this.waiting = frames;
         this.gaps = [];
