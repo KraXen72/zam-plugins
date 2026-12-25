@@ -7,6 +7,7 @@ import { sound } from "../audio.js";
 import { Sfx } from "../sfx.js";
 import { deleteGame, resign } from "../ui/actions.js";
 import { tell } from "../ui/choices.js";
+import { repeatLessons } from "../ui/lessons.js";
 import { nameOf } from "../ui/members.js";
 import { opened } from "../ui/open-game.js";
 import { isDone, seatOf } from "../ui/room.js";
@@ -30,6 +31,10 @@ const MORE_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill=
 /** A ring with a dot in the middle and four ticks, as on the button of a map that returns to your place. */
 const RECENTRE_ICON =
     '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></g><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>';
+
+/** A light bulb. */
+const TIPS_ICON =
+    '<svg viewBox="0 0 24 24"><path d="M12 2.6a6.6 6.6 0 0 0-3.8 12c.6.5 1 1.1 1.1 1.8h5.4c.1-.7.5-1.3 1.1-1.8a6.6 6.6 0 0 0-3.8-12z" fill="currentColor"/><path d="M9.3 18.3h5.4M10.2 20.9h3.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 /** Slides the 3D board back to the middle; it shows only while the player has slid the view away. */
 export function RecentreButton() {
@@ -118,6 +123,16 @@ export function TopBar() {
                         onClick={() => {
                             setMenuOpen(false);
                             toggleRules();
+                        }}
+                    />
+                    <Token
+                        svg={TIPS_ICON}
+                        title="Show tips again"
+                        label="Show tips again"
+                        onClick={() => {
+                            setMenuOpen(false);
+                            // most of them wait for their moment
+                            if (!repeatLessons()) tell("The tips will show again as you play.");
                         }}
                     />
                     <MusicToggle />
@@ -279,7 +294,7 @@ export function DwarfLedger() {
                 const coming = incoming ? incoming.dwarves[i] : 0;
                 return { i, name: info.name, max: info.hp, hp: d.hp, alive: d.alive, coming, losing: coming > 0 && coming >= d.hp, text: dwarfText(st, i) };
             });
-            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: dwarvesText(st), hasFury: !st.furyUsed && st.dwarves[1].alive };
+            return { dwarves, health: dwarves.reduce((n, d) => n + d.hp, 0), text: dwarvesText(st), hasFury: !st.furyUsed && st.dwarves[1].hp > 1 };
         },
         undefined,
         { equals: false },

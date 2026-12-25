@@ -287,6 +287,36 @@ describe("a message the room does not take at once", () => {
         expect(turnState()).toBe("hands");
     });
 
+    it("takes the lobby's line about an unsent move back once the player has moved again", async () => {
+        dealt(GID);
+        openGame(GID);
+        refuse(Infinity);
+        sendAct({ t: "keep" });
+        closeGame();
+        await seconds(64);
+        expect(lobbyNote().text).toMatch(/Your move wasn't sent/);
+        openGame(GID);
+        refuse(0);
+        sendAct({ t: "keep" });
+        closeGame();
+        expect(lobbyNote()).toBe(null);
+    });
+
+    it("takes it back too when the room has the message after all", async () => {
+        for (const [content, send] of [[{ kind: "move", n: 1, act: { t: "keep" } }, () => sendAct({ t: "keep" })], [{ kind: "resign" }, () => (resign(), resign())]]) {
+            startOver();
+            dealt(GID);
+            openGame(GID);
+            refuse(Infinity);
+            send();
+            closeGame();
+            await seconds(64);
+            expect(lobbyNote().text).toMatch(/Check your connection/);
+            receive(me, GID, content);
+            expect(lobbyNote()).toBe(null);
+        }
+    });
+
     it("says in the game that its rematch could not be posted (R4)", async () => {
         const g = dealt(GID);
         receive(FOE, GID, { kind: "resign" });

@@ -1,6 +1,6 @@
 // What lies over the game screen for a moment or on request: the turn band, the result of a game,
 // and the rules.
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, onMount, Show } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { rematch } from "../ui/actions.js";
 import { shownResult } from "../ui/ending.js";
@@ -11,7 +11,7 @@ import { optionText } from "./cardText.js";
 import { useDialog } from "./dialog.js";
 import { Icon, Orb, Token, Wax, torn } from "./parts.jsx";
 import { isOnItsWay } from "./Rail.jsx";
-import { detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
+import { askedPage, detailCard, rulesOpen, showCardDetail, toggleRules, turnBand } from "./store.js";
 
 /** Whose turn it now is: a dark band across the board that opens, holds and fades. */
 export function TurnBand() {
@@ -85,16 +85,16 @@ const kw = (icon, text) => (
 
 /** The rules on torn pages, and the credits from the build. */
 const PAGES = [
-    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>]],
+    ["Goal", "dragon", "", () => [<>The dwarves win when the dragon has 11 wounds.</>, <>The dragon wins when all three dwarves are dead, or when the dwarves run out of cards. The bar with the hourglass shows how many they have left.</>, <>Cards that the dwarves play, block with or discard shorten the bar. Cards that they draw don't.</>]],
     [
         "Your turn",
         "wait",
         "",
         () => [
             <>You have two actions each turn, shown as glowing orbs. The dragon has only one on its first turn.</>,
-            <>For one action you can draw two cards from your deck or play a card.</>,
+            <>For one action you can draw two cards from your deck or play a card. After the last action your turn ends by itself.</>,
             <>If you have more than six cards after an action, you discard down to six.</>,
-            <>Before the first turn, each player can swap their whole starting hand once.</>,
+            <>Before the first turn, the dwarves take their places, at least two hexes away from the dragon, and each player can swap their whole starting hand once.</>,
         ],
     ],
     [
@@ -171,6 +171,8 @@ export function Rules() {
 function RulesDialog() {
     const credits = document.getElementById("credits");
     const dialog = useDialog(toggleRules);
+    let asked;
+    onMount(() => asked?.scrollIntoView());
     return (
         <section class="rules" ref={dialog} role="dialog" aria-modal="true" aria-label="How to play" tabindex="-1">
             <header>
@@ -180,7 +182,15 @@ function RulesDialog() {
             <div class="rule-pages">
                 <For each={PAGES}>
                     {([title, icon, cls, items], n) => (
-                        <article class={"paper burnt rule-page " + cls} ref={torn("tblr", 5, 80 + n())} style={{ "animation-delay": n() * 60 + "ms" }}>
+                        <article
+                            class={"paper burnt rule-page " + cls}
+                            classList={{ asked: title === askedPage() }}
+                            ref={(el) => {
+                                torn("tblr", 5, 80 + n())(el);
+                                if (title === askedPage()) asked = el;
+                            }}
+                            style={{ "animation-delay": n() * 60 + "ms" }}
+                        >
                             <h3>
                                 <Icon name={icon} />
                                 {title}

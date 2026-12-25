@@ -6,6 +6,7 @@ import { draw, resize } from "./board-view.js";
 import { syncTurn } from "./turn.js";
 import { storeGet, storeSet } from "./dom.js";
 import { awaitResult } from "./ending.js";
+import { syncLessons } from "./lessons.js";
 import { ZamGames } from "../zam-games.js";
 import { joinGame } from "./moves.js";
 import { gameRecord, opened, openSend } from "./open-game.js";
@@ -90,6 +91,7 @@ export function refresh() {
     const g = curGame();
     if (g) markSeen(g);
     syncTurn(g, g ? seatOf(g, me) : -1, g ? isDone(g) : true);
+    syncLessons();
     if (g) awaitResult(g);
     refreshView();
     draw();

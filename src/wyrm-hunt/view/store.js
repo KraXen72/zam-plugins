@@ -27,22 +27,25 @@ export function refreshView() {
 
 /* ---- a sentence in the rail for a few seconds --------------------------------------------- */
 
-/** What the rail beside the board says now, { text, isNews, isCalm, cards } (see say), or null. */
+/** What the rail beside the board says now, { text, isNews, isCalm, cards, seconds } (see say), or null. */
 export const sentence = () => opened()?.sentence.get() ?? null;
+
+/** So many characters a second a player reads who also has to find the thing on the board that the sentence is about. */
+const READ_PER_SECOND = 17;
 
 /**
  * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
  * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
  * can't be played, goes as soon as the player is asked something else; `isNews`, such as a move that could not
  * be sent, stays its time. `isCalm` is a question or an explanation: nothing is wrong. The hand raises `cards`
- * as long as it stands. Returns what endSentence takes to end it sooner.
+ * as long as it stands. A long sentence stays longer. Returns what endSentence takes to end it sooner.
  */
 export function say(text, { isNews = false, isCalm = false, cards = [] } = {}) {
     // a new object each time, so a repeated sentence plays its entrance again
-    const said = { text, isNews, isCalm, cards };
+    const said = { text, isNews, isCalm, cards, seconds: Math.max(4.5, text.length / READ_PER_SECOND) };
     opened()?.sentence.set(said);
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
-    setTimeout(() => endSentence(said), 8000);
+    setTimeout(() => endSentence(said), (said.seconds + 3.5) * 1000);
     return said;
 }
 
@@ -113,13 +116,23 @@ export const [wantInvite, setWantInvite] = stored("wyrmhunt.invite", (s) => s !=
 
 const [rulesOpen, setRulesOpen] = createSignal(false);
 export { rulesOpen };
+/** The title of the page that the rules opened at, or "" for the first. */
+let rulesPage = "";
+export const askedPage = () => rulesPage;
 
 /** Opens or closes the rules, with the sound of a book. */
 export function toggleRules() {
-    const open = !rulesOpen();
-    setRulesOpen(open);
-    sound(open ? "bookOpen" : "bookClose", { v: 0.8 });
-    if (open) setTimeout(() => sound("page", { v: 0.5 }), 120);
+    if (rulesOpen()) {
+        setRulesOpen(false);
+        sound("bookClose", { v: 0.8 });
+    } else openRules();
+}
+/** Opens the rules at the page with this title. */
+export function openRules(page = "") {
+    rulesPage = page;
+    setRulesOpen(true);
+    sound("bookOpen", { v: 0.8 });
+    setTimeout(() => sound("page", { v: 0.5 }), 120);
 }
 
 /* ---- moments in a game ---------------------------------------------------------------------- */

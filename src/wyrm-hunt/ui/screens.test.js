@@ -136,6 +136,18 @@ describe("nothing of a game shows in the next one", () => {
         expect(detailCard()).toBe(-1);
     });
 
+    it("lets a sentence stay longer the longer it is", async () => {
+        openGame(dealt(GID).gid);
+        const short = say("Taken.");
+        const long = say("Strike 1 and Rally 1: none of your dwarves is next to the dragon. Crossbow 2: your Archer isn't in a straight line with the dragon. Net: the dragon is already caught.");
+        expect([short.seconds, long.seconds > 9, long.seconds < 11]).toEqual([4.5, true, true]);
+        // the timer clears what no rail shows, but not before its time
+        await seconds(9);
+        expect(sentence()).toBe(long);
+        await seconds(6);
+        expect(sentence()).toBe(null);
+    });
+
     it("leaves warnings, the hovered cost and an armed button behind", async () => {
         openGame(dealt(GID).gid);
         say("It's not your turn.");

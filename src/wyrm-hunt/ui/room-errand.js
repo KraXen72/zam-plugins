@@ -43,12 +43,12 @@ function redrawSoon() {
  * @param {(...args) => object} options.prepare makes the event's content, from what go() was given
  * @param {(eventId: string) => void} [options.onTaken] the room has it, and the game has taken it in
  * @param {() => (() => void) | void} options.onFailed the room did not take it. May return what takes the news of that
- *   back (see reportFailure): it is called when the message is sent anew
+ *   back (see reportFailure): it is called when the message is sent anew, or turns out to have arrived
  * @param {number[]} [options.retryAfter] see createErrand
  */
 export function roomErrand({ prepare, onTaken = () => {}, onFailed, retryAfter }) {
     let takeBackNews;
-    return createErrand({
+    const errand = createErrand({
         prepare(...args) {
             takeBackNews?.();
             takeBackNews = null;
@@ -68,7 +68,11 @@ export function roomErrand({ prepare, onTaken = () => {}, onFailed, retryAfter }
             refresh();
         },
         onFailed: () => (takeBackNews = onFailed()),
-        onChange: redrawSoon,
+        onChange() {
+            if (errand.state === "done") takeBackNews?.();
+            redrawSoon();
+        },
         retryAfter,
     });
+    return errand;
 }

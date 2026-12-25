@@ -604,13 +604,13 @@
     grid-area: 1 / 1;
     align-self: end;
 }
-.rail :is(.prompt, .notice, .lesson) {
+.rail :is(.prompt, .notice) {
     max-width: 100%;
     padding: 6px 14px;
     border-radius: 8px;
     text-wrap: balance;
 }
-.rail :is(.prompt, .lesson) {
+.rail .prompt {
     background: rgba(16, 12, 9, 0.72);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
@@ -622,9 +622,105 @@
     /* the crimson of the paper is too dark to read on this label */
     color: #ff9a6a;
 }
-/* the extra sentence of a Rail (its children) stands under the prompt, or in its place where there is no room for both */
+/* what the game teaches now: under everything else, so that it moves no button when it comes or goes. Its own two
+   buttons stand below its sentence */
 .rail .lesson {
-    pointer-events: auto;
+    position: relative;
+    order: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    max-width: 100%;
+    padding: 8px 6px 0 14px;
+    border-radius: 8px;
+    background: rgba(16, 12, 9, 0.8);
+    box-shadow:
+        0 0 0 1px rgba(214, 166, 70, 0.55),
+        0 4px 14px rgba(0, 0, 0, 0.35);
+    color: var(--paper-1);
+    font-size: 16px;
+    line-height: 1.3;
+    animation: slip-in 0.4s var(--ease-paper) both;
+}
+.lesson p {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding-right: 6px;
+    text-wrap: pretty;
+}
+.lesson button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--gilt-hi);
+    font: inherit;
+    cursor: pointer;
+}
+.lesson .more {
+    justify-self: start;
+    text-align: left;
+}
+.lesson .more span,
+.lesson .more-word {
+    text-decoration: underline 1px;
+    text-underline-offset: 3px;
+}
+.lesson button:hover {
+    color: var(--paper-0);
+}
+/* in a strip the word stands at the end of the sentence, and all of it is the button (see below) */
+.lesson .more-word {
+    display: none;
+    color: var(--gilt-hi);
+}
+.lesson .close .icon {
+    width: 16px;
+    height: 16px;
+}
+/* what the prompt says, for where the lesson takes its place (see below) */
+.lesson .cue {
+    display: none;
+}
+.rail.attacked .lesson .cue {
+    /* as the title of the prompt */
+    font-family: "Almendra SC", serif;
+    color: #ff9a6a;
+}
+/* while there is no room for both, it takes the place of the prompt, but never that of a button */
+@media (max-height: 699px) {
+    .rail.teaches:has(.buttons):not(.warned) .words,
+    .rail.teaches.warned .lesson {
+        display: none;
+    }
+    .rail.teaches:has(.buttons) .lesson {
+        order: 0;
+    }
+    .rail:has(.buttons) .lesson .cue {
+        display: inline;
+    }
+}
+/* the hits of an attack leave no room for both but in a tall window. In a low one there is none for the tip's own
+   buttons either: it goes when the attack is answered */
+@media (max-height: 899px) {
+    .rail.attacked.teaches:not(.warned) .words,
+    .rail.attacked.warned .lesson {
+        display: none;
+    }
+    .rail.attacked .lesson {
+        order: 0;
+    }
+    .rail.attacked .lesson .cue {
+        display: inline;
+    }
+}
+@media (max-height: 699px) {
+    .rail.attacked .lesson {
+        padding-block: 3px;
+        button {
+            display: none;
+        }
+    }
 }
 /* why the other use of the picked card is out */
 .rail .prompt .note {
@@ -640,7 +736,7 @@
     animation:
         notice-in 0.25s var(--ease-settle) both,
         notice-shake 0.4s 0.1s,
-        notice-out 0.4s 4.5s forwards;
+        notice-out 0.4s var(--stays) forwards;
 }
 /* a question, or what a readout means: nothing is wrong */
 .rail .notice.calm {
@@ -649,7 +745,7 @@
         0 6px 18px rgba(0, 0, 0, 0.45);
     animation:
         notice-in 0.25s var(--ease-settle) both,
-        notice-out 0.4s 4.5s forwards;
+        notice-out 0.4s var(--stays) forwards;
 }
 @keyframes notice-in {
     from {
@@ -876,14 +972,13 @@
         font-size: 13px;
         line-height: 1.2;
     }
-    .rail :is(.prompt, .notice, .lesson) {
+    .rail :is(.prompt, .notice) {
         padding: 4px 8px;
     }
-    :is([data-shape="tall"] .rail, .rail.attacked) .words:has(.lesson) .prompt {
-        display: none;
-    }
-    :is([data-shape="tall"] .rail, .rail.attacked).warned .lesson {
-        visibility: hidden;
+    .rail .lesson {
+        padding: 5px 0 0 8px;
+        font-size: 13px;
+        line-height: 1.2;
     }
     /* on one line in the narrowest column */
     .rail .prompt .title {
@@ -913,7 +1008,7 @@
 }
 @media (min-width: 840px) {
     :where([data-shape="tall"], [data-shape="square"]) {
-        .rail .words {
+        .rail :is(.words, .lesson) {
             font-size: 15px;
         }
         .rail .prompt .title {
@@ -1035,7 +1130,7 @@
         margin: auto auto 12px;
         padding: 10px 0 12px;
     }
-    .rail:is(.asks, :has(.lesson)) ~ .log {
+    .rail:is(.asks, .teaches) ~ .log {
         visibility: hidden;
     }
     /* below that move, while the other side plays */
@@ -1044,7 +1139,115 @@
     }
 }
 
+/* a strip: the lesson stands beside the buttons in the prompt's place, or under the prompt while there are none */
+:where([data-shape="tall"], [data-shape="short"]) {
+    .rail.teaches:not(.warned) .words,
+    .rail.teaches.warned .lesson {
+        display: none;
+    }
+    .rail.teaches:not(.asks) {
+        flex-flow: column;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0;
+        .words {
+            display: grid;
+            margin-bottom: 4px;
+        }
+        .prompt {
+            padding-block: 0;
+        }
+    }
+    .rail.asks .lesson .cue {
+        display: inline;
+    }
+    .rail .lesson {
+        order: 0;
+        grid-template-columns: 1fr 44px;
+        align-items: center;
+        max-width: 440px;
+        padding: 0 0 0 8px;
+    }
+    .lesson p {
+        grid-column: 1;
+        padding: 2px 0;
+    }
+    .lesson .more-word {
+        display: inline;
+    }
+    /* the words of the button say enough, and leave more room for the sentence */
+    .rail.teaches:not(.warned) .buttons .icon {
+        display: none;
+    }
+    .lesson .more {
+        position: absolute;
+        inset: 0 44px 0 0;
+        span {
+            visibility: hidden;
+        }
+    }
+    /* two lines of text are lower than a finger: the buttons reach over their edges, where nothing takes taps */
+    .rail.teaches:not(.asks) .lesson {
+        .close {
+            margin-block: -5px;
+        }
+        .more {
+            inset-block: -5px;
+        }
+    }
+    .rail.attacked .lesson {
+        grid-column: 1 / -1;
+        display: block;
+        height: 14px;
+        padding: 0 8px;
+        border-radius: 5px;
+        box-shadow: none;
+        line-height: 14px;
+        white-space: nowrap;
+    }
+    .rail.attacked .lesson p {
+        padding: 0;
+    }
+    .rail.attacked .lesson :is(button, .more-word) {
+        display: none;
+    }
+}
 :where([data-shape="short"]) {
+    /* the rail lies over the board here: one box is enough, and it lets taps through to the hexes. Its buttons stand at
+       its right end, beside them */
+    .rail.teaches:not(.asks, .warned) .words {
+        display: none;
+    }
+    .game .rail .lesson {
+        width: 440px;
+        grid-template-columns: 1fr 44px 44px;
+        pointer-events: none;
+    }
+    .lesson button {
+        pointer-events: auto;
+    }
+    .lesson .more-word {
+        display: none;
+    }
+    /* beside the board, where the rail is while the player picks a target, there is room for the sentence only */
+    .game .rail.aiming .lesson {
+        width: auto;
+        max-width: 100%;
+        grid-template-columns: 1fr;
+        padding-right: 8px;
+        font-size: 13px;
+        line-height: 1.2;
+        button {
+            display: none;
+        }
+    }
+    .rail.teaches .lesson .more {
+        position: static;
+        margin-block: -5px;
+        span {
+            visibility: visible;
+        }
+    }
     /* the board begins right under the timer's bar */
     #app > section.game > .fuse {
         pointer-events: none;

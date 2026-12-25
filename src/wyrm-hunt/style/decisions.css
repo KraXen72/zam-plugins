@@ -216,6 +216,13 @@
     height: 14px;
     color: #ff9a6a;
 }
+/* the words need its room: what with, and by whom */
+.hit .by:has(b) .icon {
+    display: none;
+}
+.hit .by {
+    white-space: nowrap;
+}
 /* the slip itself is the button; this label shows that a tap blocks the hit */
 .hit .call {
     grid-area: 1 / 3 / span 2;
@@ -493,18 +500,25 @@
     }
     .hit.blockable .by .icon,
     .hit.blockable:not(.struck) .by,
-    .hit.blockable.struck .name,
+    .hit.struck .name,
     .hit :is(.call, .stamp) .icon,
     .rail.attacked .btn.block .icon {
         display: none;
     }
     /* two hits on the dragon differ only in who strikes, and his seal says who is hit */
+    .hit.struck .by {
+        grid-area: 1 / 2 / span 2;
+        align-self: center;
+        font-weight: 700;
+        line-height: 15px;
+    }
     .hit.blockable.struck .by {
         grid-area: 1 / 2;
         align-self: end;
-        font-weight: 700;
-        line-height: 15px;
-        white-space: nowrap;
+    }
+    /* there is room for who strikes, or for the only one of them also for what with */
+    .hit.struck:not(:only-child) .kind {
+        display: none;
     }
     .hit .call,
     .hit .stamp {
@@ -530,8 +544,13 @@
         gap: 4px;
     }
 }
-:where([data-shape="square"]) .rail.attacked .buttons .btn {
-    padding: 0 5px;
+:where([data-shape="square"]) {
+    .rail.attacked .buttons .btn {
+        padding: 0 5px;
+    }
+    .hit.struck .kind {
+        display: none;
+    }
 }
 /* three rows and the buttons have to fit in the column of the smallest window */
 @media (max-width: 699px) {
@@ -540,13 +559,21 @@
             gap: 3px;
         }
         .rail.attacked:has(.hit:nth-child(3)) {
-            .words {
+            :is(.words, .lesson) {
                 min-height: 39px;
                 font-size: 12px;
                 line-height: 13px;
             }
             .words > * {
                 padding: 0 2px;
+            }
+            /* like the prompt it stands for: a frame would take room from the words */
+            .lesson {
+                padding: 0 2px;
+                box-shadow: none;
+            }
+            .lesson p {
+                padding: 0;
             }
             .prompt .title {
                 font-size: 14px;

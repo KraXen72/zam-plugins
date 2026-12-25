@@ -190,7 +190,8 @@ export function dwarfText(st, i) {
     const { name, hp } = DWARVES[i];
     const { alive, hp: left } = st.dwarves[i];
     if (!alive) return `The ${name} is dead, so ` + ["nobody can shoot the Crossbow.", "the dwarves have no Fury.", "nobody can throw the Net."][i];
-    const fury = st.furyUsed ? "The dwarves have used their Fury." : "Fury costs him 1 and gives an action.";
+    // the rules do not let him die of it
+    const fury = st.furyUsed ? "The dwarves have used their Fury." : left === 1 ? "Fury costs 1, so he has too little left for it." : "Fury costs him 1 and gives an action.";
     return `${name}: ${left} of ${hp} health. ` + ["Only he can shoot the Crossbow.", fury, "Only he can throw the Net."][i];
 }
 

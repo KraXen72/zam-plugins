@@ -9,6 +9,7 @@ import { cursorHex, hoverHex, placeCursor, resize, startBoard, stepCursor, world
 import { boardPick, cardClick, press as pressButton, setOpt, tapHex } from "./ui/choices.js";
 import { ON_BOARD, pickableHexes, picks, turnState, whyNot } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
+import { shownLesson, skipLessons } from "./ui/lessons.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, openLaunched, parseLaunch } from "./ui/launch.js";
 import { lobbyReady } from "./ui/loading.js";
@@ -46,7 +47,7 @@ import { App } from "./view/App.jsx";
 
 // ?perf exposes the games and the selection for profiling and scripted tests from the console
 if (new URLSearchParams(location.search).has("perf"))
-    window.wyrm = { games, opened, ui, refresh, curGame, playFx, turnState, picks, whyNot, cardClick, setOpt, tapHex, press: pressButton, sendAct, botChoose };
+    window.wyrm = { games, opened, ui, refresh, curGame, playFx, turnState, picks, whyNot, cardClick, setOpt, tapHex, press: pressButton, sendAct, botChoose, shownLesson, skipLessons };
 
 displayNames.set(BOT, "Computer");
 if (!ZamWidget.userId) displayNames.set(me, "You");

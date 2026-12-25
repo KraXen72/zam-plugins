@@ -58,7 +58,7 @@
     .rail .notice {
         animation:
             notice-in 0.25s var(--ease-settle) both,
-            notice-out 0.4s 4.5s forwards;
+            notice-out 0.4s var(--stays) forwards;
     }
     .hit:not(.blocked) {
         animation: slip-in 0.5s var(--ease-paper) both;
