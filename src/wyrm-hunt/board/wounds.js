@@ -29,13 +29,13 @@ const vec3Of = ({ r, g, b }) => `vec3(${[r, g, b].map((x) => x.toFixed(4)).join(
 /**
  * Where each wound to the armour strips the scales: the middle of each patch and how large it is, in the
  * units the dragon is sculpted in (see ../models/sculpt.mjs; its left is on +X). The patches of one
- * wound lie on different sides, so that one shows from wherever the player looks. They keep clear of the GASHES.
+ * wound lie on different sides, so that one shows from wherever the player looks. They keep clear of the GASHES as far as there is room.
  */
 const STRIPPED = [
     [[5.5, 4, 23, 5.5], [-7, 0, 12, 5], [-33, 7, 24, 5.5], [1, 1, -17, 4]],
     [[-6, 3.5, 30, 5], [6.5, 1, 8, 4.5], [54, 5, 31, 4], [-2, 0.5, -30, 3.5]],
     [[-3.5, 4, 4, 5], [9, -5, 28, 5], [-54, 5, 31, 4], [4.5, 6, 41, 4.5]],
-    [[2.5, 4, 14, 5], [-9, -6, 29, 5.5], [3, 3, -8, 5], [-4, 9, 45, 4.5]],
+    [[17, 5, 23, 5.5], [-15, 5, 23, 5], [3, 3, -8, 5], [-4, 9, 45, 4.5]],
 ];
 const PATCHES = STRIPPED.flat();
 const PATCHES_EACH = STRIPPED[0].length;
@@ -47,7 +47,7 @@ const PATCHES_EACH = STRIPPED[0].length;
  */
 const HAUNCH = { from: [9, -0.5, 9.5], to: [10.5, -14, 0], across: [0, 0.58, -0.82] };
 /** Two for the player who sees the dragon from behind, with `coarse` lips on both sides, since little else shows there: over the top of the haunch, which goes with the HAUNCH of the other side, and along the back of the arm. */
-const RUMP = { from: [4.6, 1.8, 5.5], to: [10.8, -10, 1.5], across: [0.56, -0.03, 0.83], coarse: 1.8 };
+const RUMP = { from: [4.8, 1.6, 7], to: [11.3, -11, 1.8], across: [0.56, -0.03, 0.83], coarse: 2.6 };
 const ARM_BACK = { from: [11, 4, 23.5], to: [23.5, 5, 19.5], across: [0.18, 0.69, 0.7], coarse: 1.4 };
 const UPPER_ARM = { from: [11, 4.5, 29], to: [23, 8, 21.5], across: [0.53, 0, 0.85] };
 const FOREARM = { from: [29.7, 7.4, 23.8], to: [43.7, 5.2, 30.6], across: [-0.4, -0.7, 0.59] };
@@ -55,13 +55,13 @@ const GASHES = [
     { ...FOREARM, wound: 0, side: 1 },
     { ...HAUNCH, wound: 0, side: 1 },
     { ...RUMP, wound: 0, side: -1 },
-    { ...ARM_BACK, wound: 0, side: 1 },
     { ...FOREARM, wound: 1, side: -1 },
     { ...HAUNCH, wound: 1, side: -1 },
     { ...RUMP, wound: 1, side: 1 },
+    { ...ARM_BACK, wound: 1, side: 1 },
     { ...UPPER_ARM, wound: 2, side: 1 },
     { ...UPPER_ARM, wound: 2, side: -1 },
-    { ...ARM_BACK, wound: 2, side: -1 },
+    { ...ARM_BACK, from: [13.5, 4, 23.5], wound: 2, side: -1 },
     { from: [8.5, -14, 6], to: [9.5, -22, 0], across: [0, 0.6, -0.8], wound: 2, side: 1 },
 ];
 
@@ -145,9 +145,9 @@ if ( wounds.y > 0.0 && hScaly > 0.65 ) {
 		wShred = mix( - 8.0, 3.5, wPoint ) + ( wGone ? 1.2 : - 0.4 ) - wBehind;
 	}
 	if ( wShred > - 1.2 ) {
-		// blood has dried round each
-		diffuseColor.rgb = mix( diffuseColor.rgb, ${colour("#24090a")}, 0.75 * smoothstep( - 1.2, - 0.2, wShred ) );
-		vec3 wSkin = mix( ${colour("#4f342a")}, ${colour("#94705c")}, wNoise( vWoundPos * vec3( 1.3, 1.3, 0.5 ) + 33.0 ) );
+		// blood has dried round each, which would only be specks from afar
+		diffuseColor.rgb = mix( diffuseColor.rgb, ${colour("#24090a")}, mix( 0.75, 0.3, smoothstep( 0.15, 0.6, wPixel ) ) * smoothstep( - 1.2, - 0.2, wShred ) );
+		vec3 wSkin = mix( ${colour("#483830")}, ${colour("#8c7667")}, wNoise( vWoundPos * vec3( 1.3, 1.3, 0.5 ) + 33.0 ) );
 		diffuseColor.rgb = mix( diffuseColor.rgb, wSkin, smoothstep( 0.0, 0.3, wShred ) );
 		hScaly = mix( hScaly, 0.25, smoothstep( 0.0, 0.3, wShred ) );
 	}
@@ -188,12 +188,12 @@ if ( wounds.z > 0.0 ) {
 	// and has blackened its nose and lips
 	wChar = max( wChar, 0.75 - distance( vWoundPos, vec3( 0.0, 16.0, 73.0 ) ) / ( wAll ? 13.0 : 9.0 ) );
 	float wBurnt = smoothstep( 0.0, 0.2, wChar + 0.4 * ( wNoise( vWoundPos * 0.5 + 7.0 ) - 0.5 ) + 0.2 * ( wNoise( vWoundPos * 1.7 ) - 0.5 ) );
-	// the crust has cracked into flakes, grey with ash on top; the cracks still glow like embers
+	// the crust has cracked into flakes, grey with ash on top; the cracks still glow like embers, but hardly once its fire is out
 	float wFlake = dot( hAxis, vec3( texture2D( hideTex, hAt.zy * 0.2 ).r, texture2D( hideTex, hAt.xz * 0.2 ).r, texture2D( hideTex, hAt.xy * 0.2 ).r ) );
 	vec3 wCrust = mix( ${colour("#0e0a09")}, ${colour("#6b615a")}, smoothstep( 0.4, 0.9, wFlake ) * wNoise( vWoundPos * 0.6 ) );
 	wCrust *= mix( 0.6, 1.2, hScale );
 	float wCrack = smoothstep( 0.17, 0.04, wFlake );
-	wCrust = mix( wCrust, mix( ${colour("#4a1008")}, ${colour("#bb4820")}, smoothstep( 0.3, 0.9, wCrack ) ), smoothstep( 0.0, 0.4, wCrack ) * smoothstep( 0.1, 0.4, wChar ) );
+	wCrust = mix( wCrust, mix( ${colour("#4a1008")}, wAll ? ${colour("#7a2a14")} : ${colour("#bb4820")}, smoothstep( 0.3, 0.9, wCrack ) ), smoothstep( 0.0, 0.4, wCrack ) * smoothstep( 0.1, 0.4, wChar ) );
 	diffuseColor.rgb = mix( diffuseColor.rgb, wCrust, wBurnt );
 	hScaly = mix( hScaly, 0.3, wBurnt );
 }
@@ -241,22 +241,22 @@ const CLOTH = 4;
  */
 const BLEEDS = [
     [[-0.15, 0.73, 0.04, 0.085], [0.06, 0.95, 0.09, 0.06]],
-    [[0.18, 0.77, 0.01, 0.08], [-0.05, 1.01, 0.0, 0.08]],
-    [[-0.16, 0.74, 0.0, 0.09], [0.09, 0.88, 0.03, 0.065]],
+    [[0.18, 0.77, 0.01, 0.08], [-0.05, 1.0, -0.03, 0.085]],
+    [[-0.16, 0.74, 0.0, 0.09], [0.06, 0.91, -0.09, 0.08]],
 ];
 
 /** The dents in each dwarf's armour, on his helmet, on a shoulder and, with one health left, on his chest; the Netter has only a shoulder plate. As for BLEEDS. */
 const DENTS = [
     [[0.06, 1.0, 0.06, 0.055], [-0.19, 0.75, 0.03, 0.05], [0.12, 0.62, 0.133, 0.055]],
-    [[0.06, 1.01, 0.05, 0.06], [-0.2, 0.77, 0.03, 0.06], [0.12, 0.62, 0.127, 0.06]],
+    [[0.06, 1.01, 0.05, 0.06], [-0.2, 0.77, 0.03, 0.075], [0.12, 0.62, 0.127, 0.06]],
     [[0.16, 0.785, 0.01, 0.05], [0.17, 0.76, -0.05, 0.03], [0.17, 0.75, 0.05, 0.03]],
 ];
 
-/** Where the dragon's claws have torn the Warden's armour, as the player sees him from above: the middle of three marks side by side, half their length, which way they run and which way his armour faces there. */
+/** Where the dragon's claws have torn the Warden's armour, as the player sees him from above: the middle of three marks side by side, half the length of the longest, which way they run and which way his armour faces there. */
 const CLAWED = [
-    { at: [-0.055, 1.02, 0.02, 0.12], along: [0.35, 0, 1], facing: [-0.4, 1, 0] },
-    { at: [0.2, 0.78, 0, 0.1], along: [0.8, 0, 0.6], facing: [0.2, 1, 0] },
-    { at: [-0.02, 0.66, -0.14, 0.12], along: [0.7, -0.7, 0], facing: [0, 0.3, -1] },
+    { at: [-0.05, 1.02, 0.01, 0.14], along: [0.35, 0, 1], facing: [-0.4, 1, 0] },
+    { at: [0.2, 0.78, 0, 0.12], along: [0.8, 0, 0.6], facing: [0.2, 1, 0] },
+    { at: [-0.02, 0.66, -0.14, 0.14], along: [0.7, -0.7, 0], facing: [0, 0.3, -1] },
 ].map(({ at, along, facing }) => {
     const run = new THREE.Vector3(...along).normalize();
     return { at, along: run.toArray(), across: new THREE.Vector3(...facing).cross(run).normalize().toArray() };
@@ -279,13 +279,14 @@ vec2 clawed( vec3 p, int k ) {
 	vec3 away = ( p - CLAWED[ k ].xyz ) / CLAWED[ k ].w;
 	if ( dot( away, away ) > 1.8 ) return vec2( 0.0 );
 	float t = dot( away, CLAWED_ALONG[ k ] );
-	float off = dot( away, CLAWED_ACROSS[ k ] ) + 0.12 * t * t;
-	float mark = clamp( floor( off / 0.45 + 0.5 ), - 1.0, 1.0 );
-	// the middle one is the longest, and each begins wide and runs out thin
-	float along = t * ( 1.0 + 0.25 * abs( mark ) ) + 0.15 * mark;
-	float wide = 0.14 * sqrt( max( 0.0, 1.0 - along * along ) ) * ( 1.0 - 0.4 * along );
-	off -= 0.45 * mark;
-	return wide > 0.0 ? vec2( smoothstep( wide, 0.5 * wide, abs( off ) ), smoothstep( 0.08, 0.02, abs( off - wide - 0.04 ) ) ) : vec2( 0.0 );
+	float off = dot( away, CLAWED_ACROSS[ k ] ) + 0.15 * t * t + 0.16 * ( wNoise( p * 45.0 ) - 0.5 );
+	// one deep, one shorter beside it, and on the other side only a scratch: where each lies, how much shorter it is, where its middle is and how wide it is
+	vec4 mark = off < - 0.3 ? vec4( - 0.55 + 0.12 * t, 1.6, 0.45, 0.11 ) : off < 0.22 ? vec4( 0.0, 1.0, 0.0, 0.2 ) : vec4( 0.45 - 0.2 * t, 1.3, - 0.4, 0.06 );
+	// each begins wide and runs out thin
+	float along = t * mark.y + mark.z;
+	float wide = mark.w * sqrt( max( 0.0, 1.0 - along * along ) ) * ( 1.0 - 0.5 * along );
+	off -= mark.x;
+	return wide > 0.0 ? vec2( smoothstep( wide, 0.5 * wide, abs( off ) ), 5.0 * mark.w * smoothstep( 0.08, 0.02, abs( off - wide - 0.04 ) ) ) : vec2( 0.0 );
 }
 /** How much of \`p\` a patch of blood round \`at\` covers that has run down from there. */
 float bleeding( vec3 p, vec4 at ) {
@@ -307,7 +308,7 @@ if ( hurt > 0.0 ) {
 		// a horn of the Warden's helmet has broken off, and his coat hangs in burnt shreds
 		float dLeft = 1.0;
 		if ( vDetailPos.x > 0.17 && vDetailPos.x < 0.26 && vDetailPos.y > 0.9 ) dLeft = 1.01 + 0.03 * wNoise( vDetailPos * 50.0 ) - vDetailPos.y;
-		else if ( dKind == ${CLOTH} && vDetailPos.y < 0.34 ) dLeft = vDetailPos.y - 0.14 - 0.2 * wNoise( vec3( vDetailPos.x * 32.0, vDetailPos.z * 4.0, 3.0 ) );
+		else if ( dKind == ${CLOTH} && vDetailPos.y < 0.34 ) dLeft = vDetailPos.y - 0.12 - 0.15 * wNoise( vec3( vDetailPos.x * 17.0, vDetailPos.z * 4.0, 5.0 ) ) - 0.09 * wNoise( vec3( vDetailPos.x * 60.0, vDetailPos.y * 12.0, 3.0 ) );
 		if ( dLeft < 0.0 ) discard;
 		diffuseColor.rgb *= gl_FrontFacing ? mix( 0.25, 1.0, smoothstep( 0.0, 0.035, dLeft ) ) : 0.25;
 	}
@@ -335,14 +336,14 @@ if ( hurt > 0.0 ) {
 	float dSoot = smoothstep( 0.54 - 0.1 * hurt, 0.72 - 0.1 * hurt, dSmoke ) * ( 0.5 + 0.35 * hurt ) * mix( 0.25, 1.0, vWorn ) * ( dKind == 0 ? 0.4 : 1.0 );
 	float dDust = mix( 0.1, 0.48, dWarm );
 	diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 + dDust * hurt ) + 0.012 * hurt, ${colour("#14110f")}, dSoot );
-	// a little blood: a few smears below his head, and with one health left also from his shoulder and his head
+	// a little blood: a few smears below his head, and also from his shoulder and his head (see BLEEDS)
 	float dSmear = 0.75 * wNoise( vec3( vDetailPos.x * 26.0, vDetailPos.y * 8.0, vDetailPos.z * 26.0 ) + 50.0 ) + 0.25 * wNoise( vDetailPos * 60.0 );
 	dBlood = smoothstep( 0.62, 0.74, dSmear ) * smoothstep( 0.66, 0.74, wNoise( vDetailPos * 6.5 + 31.0 + 9.0 * who ) ) * mix( 0.5, 1.0, vWorn ) * smoothstep( 0.8, 0.76, vDetailPos.y );
 	if ( hurt > 0.9 || who == 1.0 ) {
-		vec4 dSize = vec4( 1.0, 1.0, 1.0, hurt > 0.9 ? 1.0 : 0.65 );
+		vec4 dSize = vec4( 1.0, 1.0, 1.0, hurt > 0.9 ? 1.0 : 0.8 );
 		dBlood = max( dBlood, vWorn * max( bleeding( vDetailPos, dSize * BLEEDS[ int( who ) * 2 ] ), bleeding( vDetailPos, dSize * BLEEDS[ int( who ) * 2 + 1 ] ) ) );
 	}
-	diffuseColor.rgb = mix( diffuseColor.rgb, ${colour("#4e0f0b")}, 0.9 * dBlood );
+	diffuseColor.rgb = mix( diffuseColor.rgb, ${colour("#4e0f0b")} * ( 0.55 + 0.7 * dHeight ), 0.9 * dBlood );
 	// the marks of the claws show through soot and blood
 	diffuseColor.rgb = mix( mix( diffuseColor.rgb, ${colour("#8a857d")}, dClaw.y * ( 1.0 - dBlood ) ), ${colour("#0b0908")}, dClaw.x * ( 1.0 - 0.4 * dBlood ) );
 }`;
