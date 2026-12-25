@@ -119,13 +119,16 @@ function openContext(allowEmulated) {
  */
 export async function create(stage, options) {
     markStart("lobby built");
-    const drawing = openContext(options.allowEmulated);
+    let drawing = openContext(options.allowEmulated);
     if (!drawing) throw new Error("no WebGL 2 on a graphics card");
     markStart("graphics card checked");
     const m = await loadModels(options.onModel);
     markStart("models loaded");
     await options.beforeBuild?.();
     markStart("last step painted");
+    // a phone can take it away while the models load, when the player looks at another app
+    if (drawing.context.isContextLost()) drawing = openContext(options.allowEmulated);
+    if (!drawing) throw new Error("no WebGL 2 on a graphics card");
     return new Board(stage, { ...options, drawing }, m);
 }
 

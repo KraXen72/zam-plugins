@@ -41,6 +41,8 @@ export async function writePage(entry, file) {
         write: false,
         format: "esm",
         target: "es2022",
+        // the ready-made pictures of the cards
+        loader: { ".avif": "dataurl" },
         plugins: [
             {
                 name: "wyrm-assets",

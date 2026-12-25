@@ -57,7 +57,7 @@ function element() {
         addEventListener() {},
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 700 }),
         // for the check of the graphics card, and for the soft shadow under each figure
-        getContext: () => ({ getExtension: () => null, getParameter: () => "none", createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }),
+        getContext: () => ({ isContextLost: () => false, getExtension: () => null, getParameter: () => "none", createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }),
     };
 }
 

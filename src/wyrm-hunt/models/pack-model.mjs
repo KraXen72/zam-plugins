@@ -38,6 +38,13 @@ function unitsOf(skin) {
     return short(all[0].map((_, i) => all.reduce((sum, matrix) => sum + matrix[i], 0) / all.length));
 }
 
+/** What the game takes from a material. It gives the figures colours of their own, by vertex. */
+function readMaterial(material) {
+    const [colour, glow] = [material.getBaseColorFactor(), material.getEmissiveFactor()];
+    if (material.getAlphaMode() !== "OPAQUE" || colour.some((x) => x !== 1) || glow.some(Boolean) || material.getBaseColorTexture()) throw new Error(`the material ${material.getName()} has more than packed-model.js knows`);
+    return { name: material.getName(), roughness: material.getRoughnessFactor(), metalness: material.getMetallicFactor(), isTwoSided: material.getDoubleSided() };
+}
+
 /** The model in a .glb file, as packed-model.js describes it. */
 export async function readGlb(bytes) {
     await MeshoptDecoder.ready;
@@ -51,7 +58,7 @@ export async function readGlb(bytes) {
                 name: node.getName(),
                 ...(node.listChildren().length && { children: node.listChildren().map((child) => nodes.indexOf(child)) }),
                 ...(position.some(Boolean) && { position }),
-                ...(rotation[3] !== 1 && { rotation }),
+                ...(rotation.slice(0, 3).some(Boolean) && { rotation }),
                 ...(scale.some((x) => x !== 1) && { scale }),
                 ...(node.getMesh() && { mesh: meshes.indexOf(node.getMesh()) }),
                 ...(node.getSkin() && { joints: node.getSkin().listJoints().map((bone) => nodes.indexOf(bone)) }),
@@ -59,7 +66,7 @@ export async function readGlb(bytes) {
         }),
         roots: root.listScenes()[0].listChildren().map((node) => nodes.indexOf(node)),
         ...(skins.length && { units: unitsOf(skins[0]) }),
-        materials: materials.map((material) => ({ name: material.getName(), roughness: material.getRoughnessFactor(), metalness: material.getMetallicFactor(), isTwoSided: material.getDoubleSided() })),
+        materials: materials.map(readMaterial),
         meshes: meshes.map((mesh) =>
             mesh.listPrimitives().map((primitive) => ({
                 corners: Uint16Array.from(primitive.getIndices()?.getArray() ?? []),
@@ -93,10 +100,11 @@ function flattenNormals(normal) {
 
 /** The fewest bits that the positions can have without changing (see widen), and the numbers with so many. */
 function narrow(position) {
-    for (let bits = 8; ; bits++) {
+    for (let bits = 8; bits <= 15; bits++) {
         const small = position.map((x) => Math.sign(x) * (Math.abs(x) >> (15 - bits)));
         if (small.every((x, i) => widen(x, bits) === position[i])) return { bits, small };
     }
+    throw new Error("a position is -32768, which stands for less than -1");
 }
 
 /**
@@ -153,8 +161,20 @@ const pick = (numbers, size, order) => numbers && numbers.constructor.from(order
 /** What packing tries for each mesh (see codeMesh). */
 const REACHES = [0.2, 0.4, 0.6, 0.8, 0.9, 1];
 
+/** Stops the build when a mesh is not as mesh-coder.js takes it to be: it would come back as another one. */
+function checkPart({ position, joints, weights }) {
+    // WebGL takes the number after that for the start of another strip
+    if (position.length / 4 > 65535) throw new Error("a mesh can have at most 65535 vertices");
+    for (let i = 0; i < (weights?.length ?? 0); i += 4) {
+        const slots = [i, i + 1, i + 2, i + 3].filter((slot) => weights[slot]);
+        if (slots.reduce((sum, slot) => sum + weights[slot], 0) !== 255) throw new Error("the weights of a vertex are not 255 together");
+        if (new Set(slots.map((slot) => joints[slot])).size < slots.length) throw new Error("a vertex names a bone twice");
+    }
+}
+
 /** Writes one part of a mesh and returns what its reader has to know first. */
 function packPart(coder, part) {
+    checkPart(part);
     const { corners, material } = part;
     const vertices = part.position.length / 4;
     const { bits, small } = narrow(part.position);

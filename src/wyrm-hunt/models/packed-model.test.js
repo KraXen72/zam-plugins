@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { modelScene } from "../board/model-scene.js";
 import { packModel, readGlb } from "./pack-model.mjs";
 import { unpackModel } from "./packed-model.js";
+import { valleyModel } from "./valley.mjs";
 
 // packing takes a busy computer more than the usual 5 s
 vi.setConfig({ testTimeout: 60_000 });
@@ -80,5 +81,38 @@ describe.each(NAMES)("the packed %s", (name) => {
         const both = placesOf(packedSkin).filter(({ corner }) => wanted.has(corner));
         expect(both.length).toBeGreaterThan(50);
         for (const { corner, at } of both) expect(at.distanceTo(wanted.get(corner))).toBeLessThan(1e-4 * size);
+    });
+});
+
+describe("the packed valley", () => {
+    it("has the shapes, points and places of its file", async () => {
+        const model = await readGlb(await valleyModel());
+
+        const unpacked = unpackModel(packModel(model));
+
+        expect({ ...unpacked, meshes: [] }).toEqual({ ...model, meshes: [] });
+        unpacked.meshes.forEach(([part], i) => {
+            const [wanted] = model.meshes[i];
+            const saysAt = ({ position, colour, uv }, v) => [...position.subarray(v * 4, v * 4 + 3), ...colour.subarray(v * 4, v * 4 + 4), ...(uv?.subarray(v * 2, v * 2 + 2) ?? [])].join();
+            const cornersOf = (from) => (from.corners.length ? [...from.corners] : Array.from({ length: from.position.length / 4 }, (_, v) => v)).map((v) => saysAt(from, v));
+            // a triangle may begin with another of its corners
+            const inTriples = (corners) => corners.map((_, c) => corners.slice(c - (c % 3), c - (c % 3) + 3).sort().join("/"));
+            const [own, others] = [part, wanted].map(cornersOf).map(wanted.corners.length ? inTriples : (corners) => corners);
+            expect(own.length).toBe(others.length);
+            expect(own.filter((corner, c) => corner !== others[c])).toEqual([]);
+        });
+    });
+});
+
+describe("packModel", () => {
+    const part = (changes) => ({ corners: Uint16Array.of(0, 1, 2), material: -1, position: Int16Array.of(0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0), ...changes });
+    const pack = (changes) => () => packModel({ nodes: [], roots: [], materials: [], meshes: [[part(changes)]] });
+
+    it("refuses a mesh that would come back as another one", () => {
+        expect(pack({})).not.toThrow();
+        expect(pack({ position: new Int16Array(65536 * 4) })).toThrow(/65535/);
+        expect(pack({ joints: new Uint8Array(12), weights: new Uint8Array(12).fill(1) })).toThrow(/255 together/);
+        expect(pack({ joints: new Uint8Array(12), weights: Uint8Array.of(200, 55, 0, 0, 200, 55, 0, 0, 200, 55, 0, 0) })).toThrow(/twice/);
+        expect(pack({ position: new Int16Array(12).fill(-32768) })).toThrow(/-32768/);
     });
 });

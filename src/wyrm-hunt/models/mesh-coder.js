@@ -323,7 +323,7 @@ function codeNormals(coder, corners, place, position, normal) {
             out[v * 2 + c] = guess[c] + by;
             off = c ? off + Math.abs(by) : by;
         }
-        last = sizeOf(Math.abs(off), 5);
+        last = sizeOf(off, 5);
     }
     return out;
 }
