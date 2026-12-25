@@ -57,7 +57,7 @@ afterEach(() => {
 describe("joinLoop", () => {
     it("lets the end of a loop run on into its start, although the coding shaped the two differently", () => {
         const [start, length, fade] = [100, 1000, 50];
-        // a wave that fits the loop five times, a little louder after the loop's end than before its start
+        // a wave that fits the loop five times, louder at the loop's end than at its start
         const wave = (i) => Math.sin((i / length) * 10 * Math.PI + 1);
         const samples = Float32Array.from({ length: 1200 }, (_, i) => wave(i - start) * (i < 600 ? 1 : 1.4));
         const largestStep = (list) => Math.max(...list.slice(1).map((x, i) => Math.abs(x - list[i])));
