@@ -70,12 +70,14 @@ const MEETING_HEIGHT = 0.98;
 const PALM = 0.045;
 const MEETING_LEAN = [0.12, 0.3];
 // a dwarf diving under fire is flat after DIVE_DOWN seconds, and takes DIVE_UP to stand again
-const DIVE_DOWN = 0.28;
+export const DIVE_DOWN = 0.28;
 const DIVE_UP = 0.85;
 // lying flat: a little short of a right angle, so the head stays off the ground, and his feet so far
 // behind the middle of his base that he lies on it
 const DIVE_ANGLE = 1.5;
 const DIVE_BACK = 0.5;
+/** How high each dwarf is lying flat, his helmet's crest and the net on his back included (metres, measured). */
+export const FLAT_TOP = [0.65, 0.65, 0.74];
 // against a bite the Warden's Block starts this far into its clip, past the slow start of its
 // swing, so the shield is up and still within the 0.2 s crossfade; he turns his shield shoulder
 // in by BITE_GUARD_TURN (radians, to his right), so the shield sits square in front of the jaws,

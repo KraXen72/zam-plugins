@@ -18,7 +18,7 @@ import { Pacer, figureStep } from "./board/pacing.js";
 import { BlendFunction, BloomEffect, EffectComposer, EffectPass, RenderPass, FXAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { hexCentre } from "./board/geometry.js";
 import { loadModels, DWARF_HEIGHT } from "./board/models.js";
-import { fireTexture, FireBurst } from "./board/fire.js";
+import { FireJet } from "./board/fire.js";
 import { cameraMethods } from "./board/camera.js";
 import { cardArtMethods } from "./board/card-art.js";
 import { dragonMethods } from "./board/dragon.js";
@@ -167,7 +167,8 @@ class Board {
         this.addDragon(m);
         this.addDwarves(m);
         this.addWeather();
-        this.fire = new FireBurst(this.scene, fireTexture());
+        this.fire = new FireJet();
+        this.scene.add(this.fire.mesh);
         this.bolts = [];
         this.addEffects();
         this.setTheme(true);

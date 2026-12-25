@@ -27,6 +27,19 @@ const struckBy = (i) => [
     { at: 0.4, fx: [strike([i])] },
     { at: 1.4, fx: [{ t: "wound", area: 0 }], change: (g) => (g.dragon.left = 10) },
 ];
+/** The dragon breathes along a line of hexes. The `lined` dwarves, nearest to it first, answer with `fx`. */
+const breath = (lined, fx) => [
+    { at: 0.4, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: lined }] },
+    { at: 2.4, fx },
+];
+/** From the side, from behind the dwarves, and from about where the game's camera stands, on a desktop and on a phone. */
+const FIRE_VIEWS = {
+    side: { eye: [7.4, 2.4, -0.3], at: [0, 0.55, 0.1] },
+    dwarf: { eye: [2.6, 1.8, 5.4], at: [0, 0.55, 0.2] },
+    game: { eye: [0, 10.4, 8.3], at: [0, 0, 0.4] },
+    phone: { eye: [0, 14, 10.8], at: [0, 0, 0.4] },
+};
+
 const STRUCK_VIEWS = { front: { eye: [0, 2.6, 5.6], at: [0, 0.8, 0] }, side: { eye: [-4.6, 2, 1.8], at: [0, 0.8, 0.3] }, game: GAME };
 
 export const SCENES = {
@@ -77,7 +90,35 @@ export const SCENES = {
             { at: 2.6, fx: [{ t: "block", target: 1 }, { t: "hit", target: 0, dmg: 2 }] },
         ],
         length: 6.2,
-        views: { side: { eye: [6.6, 2.6, 1.4], at: [0, 0.7, 0.9] }, dwarf: { eye: [2.8, 1.7, 5.6], at: [0, 0.5, 2.3] } },
+        views: { side: { eye: [6.6, 2.6, 1.4], at: [0, 0.7, 0.9] }, dwarf: { eye: [2.8, 1.7, 5.6], at: [0, 0.5, 2.3] }, game: FIRE_VIEWS.game, phone: FIRE_VIEWS.phone },
+    },
+    "fire-ducks": {
+        reel: false,
+        game: { dragon: { pos: [0, -2] }, dwarves: [{ pos: [0, 1] }, { pos: [0, 0] }, { pos: [0, -1] }] },
+        moves: breath([2, 1, 0], [{ t: "block", target: 2 }, { t: "block", target: 1 }, { t: "block", target: 0 }]),
+        length: 5.6,
+        views: { ...FIRE_VIEWS, side: { eye: [7.6, 2.4, -0.9], at: [0, 0.55, -0.7] } },
+    },
+    "fire-far": {
+        reel: false,
+        game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [2, -1] }, { pos: [0, 1] }, { pos: [-2, 1] }] },
+        moves: breath([1], [{ t: "block", target: 1 }]),
+        length: 5.6,
+        views: FIRE_VIEWS,
+    },
+    "fire-hits": {
+        reel: false,
+        game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [0, 2] }, { pos: [2, -2] }, { pos: [0, 0] }] },
+        moves: breath([2, 0], [{ t: "hit", target: 2, dmg: 1 }, { t: "hit", target: 0, dmg: 1 }]),
+        length: 5.6,
+        views: FIRE_VIEWS,
+    },
+    "fire-nobody": {
+        reel: false,
+        game: { dragon: { pos: [0, -1] }, dwarves: [{ pos: [2, -1] }, { pos: [-2, 1] }, { pos: [2, 0] }] },
+        moves: [{ at: 0.4, fx: [{ t: "fire", dir: 5 }, { t: "attack", k: "fire", by: [], targets: [] }] }],
+        length: 3.8,
+        views: FIRE_VIEWS,
     },
     "fire-close": {
         title: "Fire on a raised shield",
@@ -87,7 +128,7 @@ export const SCENES = {
             { at: 2.4, fx: [{ t: "block", target: 1 }] },
         ],
         length: 5.6,
-        views: { side: SIDE, front: FRONT, dwarf: DWARF, game: GAME },
+        views: { side: SIDE, front: FRONT, dwarf: DWARF, game: GAME, phone: FIRE_VIEWS.phone },
     },
     flight: {
         title: "Flight",

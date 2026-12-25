@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { DWARF_IDLE, boundsOf, buildDwarf, mouthTip } from "./models.js";
-import { fireTexture } from "./fire.js";
+import { FireJet } from "./fire.js";
 import { CARD_SKIES, FIRE, MOODS, SKYLIGHT, SUN } from "./palette.js";
 import { noWounds } from "./wounds.js";
 
@@ -86,25 +86,15 @@ export const cardArtMethods = {
             mixer.setTime(t);
             return o;
         };
-        /** A cone of flame from the mouth at `from`, forward (+Z) and down towards the ground: white-hot at the mouth, redder and wider further out. */
+        /** The game's jet of fire from the mouth at `from`, forward (+Z) and down towards the ground, short enough for the dragon to stay large in the picture. */
         const flames = (from) => {
-            const points = [];
-            const colours = [];
-            const colour = new THREE.Color();
-            for (let i = 0; i < 260; i++) {
-                const t = Math.sqrt(Math.random());
-                points.push(from.x + (Math.random() - 0.5) * t * 0.8, from.y - t * from.y * 0.8 + (Math.random() - 0.5) * t * 0.35, from.z + 0.05 + t * 1.8);
-                colour.setRGB(1, 1 - 0.55 * t, 0.75 - 0.7 * Math.min(1, t * 1.6));
-                colours.push(colour.r, colour.g, colour.b);
-            }
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-            geo.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
-            const material = new THREE.PointsMaterial({ map: fireTexture(), size: 0.75, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+            const jet = new FireJet();
+            jet.start({ mouth: (out) => out.copy(from), end: new THREE.Vector3(from.x, 0, from.z + 2.1), speed: 4.6, life: 0.5 });
+            for (let frame = 0; frame < 42; frame++) jet.tick(1 / 60);
             // the flames light the ground under them and the dragon behind them
             glow.position.set(from.x, from.y * 0.5 + 0.35, from.z + 1.1);
             glow.intensity = 14;
-            return new THREE.Points(geo, material);
+            return jet.mesh;
         };
         const breathing = () => {
             const d = dragon("breathe", 1.0);
