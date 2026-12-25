@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { CARDS, applyAct, initialState, legalActions, sha256 } from "../rules.js";
 import * as THREE from "three";
-import { COUNT, FLAT_CLEAR, FireJet, POUR_TIME, fireReactions, jetSpeed } from "./fire.js";
+import { COUNT, FIRE_FRONT, FLAT_CLEAR, FireJet, MOUTH_AHEAD, POUR_TIME, fireReactions, jetSpeed, passing } from "./fire.js";
 
 const FIRE = CARDS.findIndex((c) => c.opts.length === 1 && c.opts[0].k === "fire");
 const SHIELD = CARDS.findIndex((c) => c.opts.length === 1 && c.opts[0].k === "shield");
@@ -70,8 +70,6 @@ describe("fire through a line of dwarves", () => {
 });
 
 const HEX = Math.sqrt(3);
-/** Metres a second at which a blow of fire runs down its line (see resolveFire). */
-const FRONT = 8.73;
 /** The size of a dwarf lying flat, about the middle of his hex: half his length, half his width, and the height of the highest of the three. */
 const FLAT = { long: 0.6, wide: 0.35, top: 0.74 };
 /** How far before the dwarf his guard's face is, or the chest of one who has none, and their heights. */
@@ -106,20 +104,22 @@ const degrees = (a, b) => {
 function measure({ name, how, hexes }, turns) {
     // it breathes from close at one on the next hex who stands
     const close = hexes[0] === 1 && how[0] !== "duck";
-    const [out, high] = close ? [0.8, 0.98] : [1.46, 1.0];
+    const [out, high] = close ? [MOUTH_AHEAD.close, 0.98] : [MOUTH_AHEAD.far, 1.0];
     let now = 0;
     const mouth = (at) => at.set(turns ? 0.25 * Math.sin(now * 5) : 0, high + (turns ? 0.05 * Math.sin(now * 7) : 0), out + (turns ? 0.05 * Math.sin(now * 9) : 0));
     const line = hexes.map((n, k) => ({ pos: new THREE.Vector3(0, 0, n * HEX), how: how[k], top: FLAT.top, strike: how[k] === "duck" ? null : new THREE.Vector3(0, FACE[how[k]][1], n * HEX - FACE[how[k]][0]) }));
     const last = line.at(-1);
     const guard = last?.how === "deflect" ? last.strike.z : Infinity;
     const at = hexes.length ? hexes.at(-1) * HEX : 3 * HEX;
+    const speed = jetSpeed((last?.strike.z ?? at) - out, (close && hexes.length === 1 ? last.strike.z - out : at) / FIRE_FRONT);
     const jet = new FireJet();
-    jet.start({ mouth, end: new THREE.Vector3(0, 0, 3 * HEX), line, speed: jetSpeed((last?.strike.z ?? at) - out, close && hexes.length === 1 ? 0.06 : at / FRONT) });
+    jet.start({ mouth, end: new THREE.Vector3(0, 0, 3 * HEX), line, speed });
 
     const found = { name, turns, flights: new Map(), perFrame: 0, inAll: 0, lowest: Infinity, struck: line.filter((x) => x.how !== "duck").map((x) => ({ x, heights: new Map() })), through: 0, gap: 0 };
     // it is aimed at most this high at the last of them
     if (last) found.aim = jet.from.y + jet.slope * (last.pos.z - jet.from.z);
-    const flats = line.filter((x) => x.how === "duck");
+    const flats = line.filter((x) => x.how === "duck").map(({ pos }) => ({ pos, lies: passing(pos.z - FLAT.long - out, pos.z + FLAT.long - out, speed), missed: 0 }));
+    found.flats = flats;
     while (jet.t >= 0 && now < 5) {
         now += 1 / 60;
         jet.tick(1 / 60);
@@ -147,8 +147,13 @@ function measure({ name, how, hexes }, turns) {
                 }
                 flight.at = middle;
             }
-            for (const { pos } of flats)
-                for (const [x, y, z] of [[tx, ty, tz], middle, [hx, hy, hz]]) if (Math.abs(z - pos.z) < FLAT.long && Math.abs(x) < FLAT.wide) found.lowest = Math.min(found.lowest, y);
+            for (const flat of flats)
+                for (const [x, y, z] of [[tx, ty, tz], middle, [hx, hy, hz]]) {
+                    if (Math.abs(z - flat.pos.z) > FLAT.long || Math.abs(x) > FLAT.wide) continue;
+                    found.lowest = Math.min(found.lowest, y);
+                    // embers and smoke may still be about above him as he gets up
+                    if (form === 0) flat.missed = Math.max(flat.missed, flat.lies[0] - now, now - flat.lies[1]);
+                }
             if (form !== 0) continue;
             for (const { x, heights } of found.struck) {
                 if (Math.abs(hx) < 0.3 && tz <= x.strike.z && hz >= x.strike.z - 0.001) heights.set(own, hy);
@@ -180,22 +185,25 @@ describe("the jet of fire", () => {
 
     it("flies straight from the jaws to what stops it, whoever stands in the line and however the head turns", () => {
         each(({ flights, perFrame, inAll }, label) => {
-            expect(flights, label).toBeGreaterThan(200);
+            expect(flights, label).toBeGreaterThan(150);
             expect(perFrame, label).toBeLessThan(3);
             expect(inAll, label).toBeLessThan(12);
         });
     });
 
-    it("passes clear over everyone who lies flat", () => {
-        each(({ lowest }, label) => expect(lowest, label).toBeGreaterThan(FLAT.top + FLAT_CLEAR - 0.001));
+    it("passes clear over everyone who lies flat, and only while he does", () => {
+        each(({ lowest, flats, turns }, label) => {
+            expect(lowest, label).toBeGreaterThan(FLAT.top + FLAT_CLEAR - 0.001);
+            // resolveFire has him flat 0.04 s before and after these times
+            if (!turns) for (const { missed } of flats) expect(missed, label).toBeLessThan(0.04);
+        });
     });
 
     it("strikes everyone who stands, before it gets to the ground, and goes through no guard", () => {
-        each(({ struck, aim, through, turns }, label) => {
-            if (turns) return;
+        each(({ struck, aim, through }, label) => {
             if (struck.length) expect(aim, label).toBeLessThan(0.95);
             for (const { heights } of struck) {
-                expect(heights.size, label).toBeGreaterThan(60);
+                expect(heights.size, label).toBeGreaterThan(30);
                 const middle = [...heights.values()].sort((a, b) => a - b)[heights.size >> 1];
                 expect(middle, label).toBeGreaterThan(0.25);
                 expect(middle, label).toBeLessThan(1.05);
@@ -205,7 +213,7 @@ describe("the jet of fire", () => {
     });
 
     it("is one stream without a gap from the jaws to its front for as long as it pours", () => {
-        each(({ gap, turns }, label) => turns || expect(gap, label).toBeLessThan(0.12));
+        each(({ gap }, label) => expect(gap, label).toBeLessThan(0.12));
     });
 
     it("needs no more than 300 particles, and ends", () => {

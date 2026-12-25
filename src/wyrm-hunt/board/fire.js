@@ -6,7 +6,7 @@
 // reaches the one behind him is a matter of how it is aimed (see aim).
 
 import * as THREE from "three";
-import { drawOver, weatherMesh } from "./weather-parts.js";
+import { weatherMesh } from "./weather-parts.js";
 
 /**
  * How each dwarf in a line of fire meets the flames, nearest the dragon first. `blocked[i]`
@@ -37,14 +37,17 @@ const EMPTY_HEIGHT = 0.12;
 /** What a guard stops: so far to either side of its middle, and so high above the ground (metres). The rest of the jet flies past him. */
 const GUARD_WIDE = 0.36;
 const GUARD_HIGH = 1.2;
-/** Before a guard further away than this, the share `OUTER` of the flames flies wide enough to pass him on either side: so far from his middle at least and at most (metres). */
+/** Before a guard further away than this the jet opens so wide that its outer flames pass him on either side: so far from his middle at most (metres). */
 const FAR_GUARD = 1.1;
-const OUTER = 0.2;
-const PASSES = [0.42, 0.66];
+const PASSES = 0.7;
 /** How long those live, as a share of the flames' life: long enough to get well past him. */
 const PASSING_LIFE = 1.3;
 /** They are aimed this much higher (radians), or they would be on the ground behind him at once. */
 const PASSING_CLIMB = 0.05;
+/** How far back between the jaws the flames begin (metres). */
+const THROAT = 0.1;
+/** The last flames, from this share of the time on, are smaller, cooler and sooner gone. */
+const LAST_FROM = 0.55;
 /** This near the ground a flame spreads out along it. */
 const SKIM = 0.1;
 
@@ -52,7 +55,8 @@ const SKIM = 0.1;
 const SPREAD = { side: 0.15, down: 0.07, up: 0.1 };
 
 /**
- * What flies in the jet, in the order it is drawn; together at most 300.
+ * What flies in the jet, in the order it is drawn; together at most 300. Few and large would look like
+ * leaves, many cost the phone pixels: the squares of all together cover no more of the screen than before 1.25.
  *
  *   count   how many
  *   form    how the shader draws it
@@ -65,14 +69,14 @@ const SPREAD = { side: 0.15, down: 0.07, up: 0.1 };
  */
 const [FLAME, SMOKE, EMBER] = [0, 1, 2];
 const KINDS = [
-    { count: 30, form: SMOKE, spread: 1, speed: [0.75, 1], drag: 1.5, life: [1.3, 1.6], rise: 0.035, wide: [0.08, 0.42], long: [0.1, 0.46] },
-    { count: 226, form: FLAME, spread: 1, speed: [0.86, 1], drag: 0.6, life: [0.8, 1.12], rise: 0.06, wide: [0.05, 0.22], long: [0.16, 0.5] },
-    { count: 44, form: EMBER, spread: 1.7, speed: [0.7, 1.05], drag: 0.9, life: [0.8, 1.4], rise: 0.025, wide: [0.011, 0.007], long: [0.035, 0.015] },
+    { count: 14, form: SMOKE, spread: 1, speed: [0.75, 1], drag: 1.5, life: [1.3, 1.6], rise: 0.035, wide: [0.06, 0.36], long: [0.1, 0.4] },
+    { count: 130, form: FLAME, spread: 1, speed: [0.86, 1], drag: 0.6, life: [0.8, 1.12], rise: 0.06, wide: [0.06, 0.18], long: [0.16, 0.42] },
+    { count: 34, form: EMBER, spread: 1.7, speed: [0.7, 1.05], drag: 0.9, life: [0.8, 1.4], rise: 0.025, wide: [0.011, 0.007], long: [0.035, 0.015] },
 ];
 const DRAG = KINDS[1].drag;
 export const COUNT = KINDS.reduce((sum, { count }) => sum + count, 0);
 /** The first flames burst out together, wider than the rest, and slower ones among them. */
-const BURST = { flames: 26, time: 0.05, spread: 1.7, slowest: 0.6 };
+const BURST = { flames: 18, time: 0.05, spread: 1.7, slowest: 0.6 };
 
 /** How fast the jet leaves the jaws, in metres a second, to be `distance` metres on after `time` seconds; the least and the most it does. */
 const SPEEDS = [6.2, 9];
@@ -81,14 +85,28 @@ export const jetSpeed = (distance, time) => THREE.MathUtils.clamp((distance * DR
 export const jetTime = (distance, speed) => -Math.log(1 - (DRAG * Math.max(0, distance)) / speed) / DRAG;
 /** How long the flames live at least, and how much longer than the front needs to the last dwarf. */
 const LIFE = 0.5;
-const LIFE_BEYOND = 0.14;
+const LIFE_BEYOND = 0.24;
+/** How fast the slowest flame of the stream flies, as a share of the jet's speed. */
+const SLOWEST = KINDS[1].speed[0];
+
+/** How fast a blow of fire runs down its line, in metres a second from the dragon's centre: each dwarf feels it that much later the further he stands. */
+export const FIRE_FRONT = 8.73;
+/** About how far ahead of the dragon's centre breathe ("far") and breatheClose ("close") hold its jaws (measured on the clips). */
+export const MOUTH_AHEAD = { far: 1.46, close: 0.76 };
+
+/** From when to when flames pass something from `near` to `away` metres from the jaws, in seconds after the first leaves them. */
+export const passing = (near, away, speed) => [jetTime(near, speed), POUR_TIME + jetTime(away, SLOWEST * speed)];
 
 /** What is settled as a flame leaves: from where, which way, how fast, how far it gets before something stops it and when that is, how it goes on from there, and how long it lives. */
 const OWN = 14;
-/** What the shader reads of each: its tail and half its width, its head and its form, then its age (0 to 1), how hot it is, how solid, and a number of its own. */
+/** What the shader reads of each: its tail and half its width, its head and its form, then its age (0 to 1), how hot it is, how much nearer to the viewer it is drawn, and a number of its own. */
 const STRIDE = 12;
-/** How many numbers by chance each has. */
+/** The outline of a tongue: how wide it is from its tail to its head. */
+const OUTLINE = [[-1, 0.28], [-0.6, 0.62], [0.1, 0.98], [0.6, 0.86], [1, 0.4]];
+/** How many numbers by chance each has. The first says how far to the side it flies, from -1 to 1 and mostly near 0. */
 const LOTS = 6;
+/** The flames are drawn over what stands up to so many metres before them; over one they hit, further, so that he is in the fire and not a hole in it. */
+const DRAWN_OVER = [0.2, 0.5];
 
 // scratch points: nothing is allocated while the fire burns
 const FROM = new THREE.Vector3();
@@ -97,6 +115,9 @@ const mix = THREE.MathUtils.lerp;
 /** The number `share` of the way from the first to the second of `range`. */
 const within = (range, share) => mix(range[0], range[1], share);
 const smooth = THREE.MathUtils.smoothstep;
+
+/** How far `at` lies from `from` in the direction `ahead`, along the ground: at least so far that a slope to it makes sense. */
+const distanceTo = (at, from, ahead) => Math.max(0.3, (at.x - from.x) * ahead.x + (at.z - from.z) * ahead.z);
 
 /** How far something gets in `t` seconds that starts at `speed` and loses the share `drag` of it a second. */
 const travelled = (speed, drag, t) => (speed * (1 - Math.exp(-drag * t))) / drag;
@@ -113,6 +134,8 @@ export class FireJet {
         const chance = makeChance();
         this.kinds = KINDS.flatMap((kind) => Array.from({ length: kind.count }, () => kind));
         this.lots = Float32Array.from({ length: COUNT * LOTS }, chance);
+        // to the sides in an even order, left and right in turn: no side runs dry before the other
+        for (let i = 0; i < COUNT; i++) this.lots[i * LOTS] = (i % 2 ? 1 : -1) * ((i * 0.618034) % 1) ** 1.6;
         // when each leaves the jaws: evenly, and fewer and fewer towards the end
         this.births = Float32Array.from(this.kinds, (kind, i) => {
             const nth = i - this.kinds.indexOf(kind);
@@ -124,10 +147,10 @@ export class FireJet {
         this.own = new Float32Array(COUNT * OWN);
         this.data = new Float32Array(COUNT * STRIDE);
         this.buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE).setUsage(THREE.DynamicDrawUsage);
-        const square = new THREE.PlaneGeometry(2, 2);
         const geometry = new THREE.InstancedBufferGeometry();
-        geometry.index = square.index;
-        geometry.setAttribute("position", square.attributes.position);
+        // the shape of a tongue, drawn from its tail (-1) to its head (1): a square would fill a third more pixels
+        geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(OUTLINE.flatMap(([x, y]) => [x, y, 0, x, -y, 0])), 3));
+        geometry.setIndex(OUTLINE.slice(1).flatMap((_, k) => [2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 2, 2 * k + 1, 2 * k + 3]));
         ["tail", "head", "state"].forEach((name, n) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(this.buffer, 4, n * 4)));
         // over what else is see-through
         this.mesh = weatherMesh(geometry, flameMaterial(), 5);
@@ -144,20 +167,21 @@ export class FireJet {
      * place between the jaws into `out`: each flame leaves from where that is then. `line` are the dwarves in it,
      * nearest first, as { pos, how, strike, top }: how he meets the fire (see fireReactions), where it
      * strikes him who stands (his guard's face, or his chest), and how high he is lying flat. `speed` is the jet's
-     * (see jetSpeed), `life` that of its flames in seconds.
+     * (see jetSpeed), `life` that of its flames in seconds, and it may do without `smoke`.
      */
-    start({ mouth, end, line = [], speed = SPEEDS[0], life }) {
+    start({ mouth, end, line = [], speed = SPEEDS[0], life, smoke = true }) {
         this.mouth = mouth;
         this.end = end;
         this.speed = speed;
+        this.smoke = smoke;
         this.flats = line.filter((x) => x.how === "duck");
         const standing = line.filter((x) => x.how !== "duck");
         this.first = standing[0];
         this.last = standing.at(-1);
         this.guard = this.last?.how === "deflect" ? this.last : null;
-        mouth(this.from);
-        this.before.copy(this.from);
+        this.over = DRAWN_OVER[this.first?.how === "hit" && !this.guard ? 1 : 0];
         this.aim();
+        this.before.copy(this.from);
         const farthest = this.last ? this.last.pos : end;
         this.life = life ?? Math.max(LIFE, jetTime(MIDDLE.copy(farthest).sub(this.from).dot(this.ahead), speed) + LIFE_BEYOND);
         this.t = 0;
@@ -176,7 +200,6 @@ export class FireJet {
         this.t += dt;
         if (before < POUR_TIME) {
             this.before.copy(this.from);
-            this.mouth(this.from);
             this.aim();
         }
         this.fill(before);
@@ -190,20 +213,25 @@ export class FireJet {
      */
     aim() {
         const { from, ahead, end, first, last } = this;
+        this.mouth(from);
         ahead.subVectors(end, from).setY(0).normalize();
         this.side.set(-ahead.z, 0, ahead.x);
-        const far = (at) => Math.max(0.3, (at.x - from.x) * ahead.x + (at.z - from.z) * ahead.z);
-        const slopeTo = (height, distance) => (height - from.y) / distance;
-        if (!last) this.slope = slopeTo(EMPTY_HEIGHT, far(end));
-        else if (first === last) this.slope = slopeTo(last.strike.y, far(last.strike));
-        else this.slope = Math.max(slopeTo(THROUGH_HEIGHT, far(first.pos)), slopeTo(LAST_HEIGHT, far(last.pos)));
+        // metres up a metre: `least` is what everyone lying flat needs, whichever of his ends is harder to clear; the near one may lie under the jaws
+        const high = from.y;
         this.least = -Infinity;
-        for (const { pos, top } of this.flats) {
-            // whichever of his ends is harder to clear; the near one may lie under the jaws
-            const [near, away] = [far(pos) - FLAT_REACH, far(pos) + FLAT_REACH];
-            this.least = Math.max(this.least, slopeTo(top + FLAT_CLEAR, away), near > 0.05 ? slopeTo(top + FLAT_CLEAR, near) : -Infinity);
+        for (let k = 0; k < this.flats.length; k++) {
+            const over = this.flats[k].top + FLAT_CLEAR - high;
+            const middle = distanceTo(this.flats[k].pos, from, ahead);
+            this.least = Math.max(this.least, over / (middle + FLAT_REACH));
+            if (middle - FLAT_REACH > 0.05) this.least = Math.max(this.least, over / (middle - FLAT_REACH));
         }
+        if (!last) this.slope = (EMPTY_HEIGHT - high) / distanceTo(end, from, ahead);
+        else if (first === last) this.slope = (last.strike.y - high) / distanceTo(last.strike, from, ahead);
+        else this.slope = Math.max((THROUGH_HEIGHT - high) / distanceTo(first.pos, from, ahead), (LAST_HEIGHT - high) / distanceTo(last.pos, from, ahead));
         this.slope = Math.max(this.slope, this.least + 0.015);
+        // on the same line
+        from.addScaledVector(ahead, -THROAT);
+        from.y -= this.slope * THROAT;
     }
 
     /** Settles the flight of particle `i`, which leaves now from `from`. */
@@ -213,19 +241,23 @@ export class FireJet {
         const l = i * LOTS;
         const bursts = kind.form === FLAME && this.births[i] < BURST.time;
         const spread = kind.spread * (bursts ? BURST.spread : 1);
-        // most fly near the middle
-        let wide = (lots[l] + lots[l + 1] - 1) * SPREAD.side * spread;
+        const late = smooth(this.births[i], LAST_FROM * POUR_TIME, POUR_TIME);
+        let wide = SPREAD.side * spread;
         const high = lots[l + 2] + lots[l + 3] - 1;
         let climb = slope + high * (high < 0 ? Math.min(SPREAD.down * spread, slope - least) : Math.min(SPREAD.up * spread, 2 * (slope - least) + 0.04));
         let lasts = within(kind.life, lots[l + 5]);
-        if (guard && lots[l + 5] < OUTER) {
+        if (guard) {
             const distance = MIDDLE.copy(guard.strike).sub(from).dot(ahead);
             if (distance > FAR_GUARD) {
-                wide = Math.sign(wide) * Math.atan(within(PASSES, lots[l + 4]) / distance);
-                climb += PASSING_CLIMB;
-                lasts = PASSING_LIFE;
+                wide = Math.max(wide, Math.atan(PASSES / distance)) * (1 - 0.6 * late);
+                if (Math.abs(lots[l]) * wide * distance > GUARD_WIDE) {
+                    climb += PASSING_CLIMB;
+                    lasts = PASSING_LIFE;
+                }
             }
         }
+        wide *= lots[l];
+        lasts *= 1 - 0.3 * late;
         const flat = 1 / Math.hypot(1, climb);
         const on = Math.cos(wide) * flat;
         const off = Math.sin(wide) * flat;
@@ -242,14 +274,15 @@ export class FireJet {
             const beside = off * face - ((strike.x - from.x) * side.x + (strike.z - from.z) * side.z);
             if (face > 0 && face < stop && Math.abs(beside) < GUARD_WIDE && from.y + climb * flat * face < GUARD_HIGH) {
                 stop = face;
-                turn = Math.sign(beside || 1) * mix(1, 1.35, lots[l + 5]);
-                up = mix(0.08, 0.75, lots[l + 1] * lots[l + 1]);
-                keeps = mix(0.28, 0.62, lots[l + 2]);
+                // in the plane of his guard, from level to steeply up, and a little on past him
+                turn = Math.sign(beside || 1) * mix(0.95, 1.5, lots[l + 5]);
+                up = mix(-0.1, 1.2, lots[l + 1] ** 1.7);
+                keeps = mix(0.3, 0.85, lots[l + 2]);
             }
         }
         const left = 1 - (stop * kind.drag) / speed;
         const at = left > 0 ? -Math.log(left) / kind.drag : Infinity;
-        const life = Math.min(this.life * lasts, at + this.life * mix(0.45, 0.75, lots[l + 4]));
+        const life = Math.min(this.life * lasts, at + this.life * mix(0.45, 0.8, lots[l + 4]));
         const o = i * OWN;
         own[o] = from.x;
         own[o + 1] = from.y;
@@ -274,15 +307,18 @@ export class FireJet {
         for (let i = 0; i < COUNT; i++) {
             const age = t - births[i];
             if (age < 0) continue;
+            const kind = this.kinds[i];
+            if (kind.form === SMOKE && !this.smoke) continue;
             // from where the jaws were at its own moment, or a slow frame would let it off in clumps
             if (births[i] > before) this.launch(i, FROM.copy(this.before).lerp(this.from, t > 0 ? THREE.MathUtils.clamp((births[i] - before) / (t - before), 0, 1) : 1));
             const o = i * OWN;
             const u = age / own[o + 13];
             if (u >= 1) continue;
-            const kind = this.kinds[i];
             const grown = Math.sqrt(u);
-            const long = within(kind.long, grown);
             const struck = age > own[o + 8];
+            const late = kind.form === FLAME ? smooth(births[i], LAST_FROM * POUR_TIME, POUR_TIME) : 0;
+            // it breaks up into shorter ones as it burns out, and off a guard
+            const long = within(kind.long, grown) * (struck ? 0.6 : 1 - 0.4 * smooth(u, 0.6, 1)) * (1 - 0.35 * late);
             const far = struck ? travelled(own[o + 12], 3, age - own[o + 8]) : travelled(own[o + 6], kind.drag, age);
             // a tongue is drawn from its tail to its head: it slides out of the jaws, and flattens against what stops it
             const tail = Math.max(0, far - long);
@@ -295,13 +331,13 @@ export class FireJet {
                 data[d + k] = start + way * tail;
                 data[d + 4 + k] = start + way * head;
             }
-            // splashed off, it is thinner (and burns out sooner, see below); the last to leave are thin too, so that the stream runs out
-            data[d + 3] = within(kind.wide, grown) * (struck ? 0.72 : 1) * (1 - 0.55 * smooth(births[i], 0.6 * POUR_TIME, POUR_TIME));
+            data[d + 3] = within(kind.wide, grown) * (struck ? 0.54 : 1) * (1 - 0.5 * late);
             data[d + 7] = kind.form;
-            data[d + 8] = struck ? 1 - (1 - u) * (1 - 0.4 * Math.min(1, 6 * (age - own[o + 8]))) : u;
+            // off a guard it reddens and burns out sooner
+            data[d + 8] = struck ? 1 - (1 - u) * (1 - 0.45 * Math.min(1, 7 * (age - own[o + 8]))) : u;
             // the middle of the jet is the hottest
-            data[d + 9] = 1 - 1.4 * Math.abs(this.lots[i * LOTS] + this.lots[i * LOTS + 1] - 1) * u;
-            data[d + 10] = 1;
+            data[d + 9] = (1 - Math.abs(this.lots[i * LOTS]) * u) * (1 - 0.3 * late);
+            data[d + 10] = this.over;
             data[d + 11] = this.lots[i * LOTS + 4];
         }
         this.mesh.visible = n > 0;
@@ -319,7 +355,7 @@ export class FireJet {
         at.copy(from).addScaledVector(ahead, mix(Math.min(back, front), front, 0.6));
         at.y += slope * mix(Math.min(back, front), front, 0.6);
         const flicker = 0.88 + 0.08 * Math.sin(t * 43) + 0.04 * Math.sin(t * 71);
-        return Math.min(1, t * 6) * (1 - smooth(t, POUR_TIME, POUR_TIME + 0.9 * this.life)) * flicker;
+        return Math.min(1, t * 6) * (1 - smooth(t, 0.95 * POUR_TIME, POUR_TIME + 0.65 * this.life)) * flicker;
     }
 }
 
@@ -366,7 +402,7 @@ attribute vec4 head;
 attribute vec4 state;
 varying vec2 vOn;
 varying vec2 vPlace;
-varying vec3 vState;
+varying vec2 vState;
 varying float vHigh;
 flat varying float vForm;
 void main() {
@@ -381,17 +417,19 @@ void main() {
 	vOn = position.xy;
 	// in metres, so that long tongues are not torn more coarsely than short ones
 	vPlace = vec2( position.x * ( 0.5 * far + wide ), position.y * wide );
-	vPlace = vPlace * vec2( 0.7, 1.1 ) + vec2( state.w * 7.0 - 1.2 * state.x, state.w * 13.0 );
-	vState = state.xyz;
+	vPlace = vPlace * vec2( 0.9, 1.5 ) + vec2( state.w * 7.0 - 1.2 * state.x, state.w * 13.0 );
+	vState = state.xy;
 	vForm = head.w;
 	vHigh = cameraPosition.y + dot( viewMatrix[ 1 ].xyz, seen.xyz );
-	${drawOver(0.2)}
+	gl_Position = projectionMatrix * seen;
+	vec4 nearer = projectionMatrix * vec4( seen.xyz * ( 1.0 - state.z / length( seen.xyz ) ), 1.0 );
+	gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }`,
         fragmentShader: /* glsl */ `
 uniform sampler2D rough;
 varying vec2 vOn;
 varying vec2 vPlace;
-varying vec3 vState;
+varying vec2 vState;
 varying float vHigh;
 flat varying float vForm;
 void main() {
@@ -404,22 +442,23 @@ void main() {
 	} else {
 		vec2 torn = texture2D( rough, vPlace ).rg;
 		// a tongue is broad at its head and thin at its tail
-		float across = vOn.y / ( vForm == ${FLAME}.0 ? 0.62 + 0.38 * smoothstep( - 1.0, 0.3, vOn.x ) : 1.0 );
+		float across = vOn.y / ( 0.62 + 0.38 * smoothstep( - 1.0, 0.3, vOn.x ) );
 		float body = 1.0 - vOn.x * vOn.x - across * across;
 		float tears = 0.55 * torn.r + 0.45 * torn.g - 0.5;
 		// the ground would cut it off along a straight line
 		float ground = smoothstep( 0.0, 0.16, vHigh );
 		if ( vForm == ${FLAME}.0 ) {
-			float solid = smoothstep( 0.0, 0.3 + 0.45 * age, body * 0.9 - 0.14 - 0.5 * age * age + tears * ( 2.4 + 3.4 * age ) ) * smoothstep( 0.0, 0.3, body );
-			float hot = heat * ( 1.15 - 1.55 * age ) * ( 0.5 + 0.5 * body + 2.6 * tears ) + 0.35 * age * tears;
+			float solid = smoothstep( 0.0, 0.3 + 0.45 * age, body * 0.9 + 0.02 - 0.5 * age * age - 1.5 * smoothstep( 0.6, 1.0, age ) + tears * ( 2.8 + 3.0 * age ) ) * smoothstep( 0.0, 0.3, body );
+			float hot = heat * ( 1.15 - 1.7 * age ) * ( 0.5 + 0.5 * body + 2.6 * tears ) + 0.35 * age * tears;
 			vec3 burn = mix( vec3( 0.2, 0.018, 0.004 ), vec3( 1.3, 0.36, 0.03 ), smoothstep( - 0.05, 0.34, hot ) );
 			burn = mix( burn, vec3( 1.7, 0.82, 0.15 ), smoothstep( 0.32, 0.78, hot ) );
 			burn = mix( burn, vec3( 2.2, 1.7, 0.95 ), smoothstep( 0.75, 1.1, hot ) );
-			solid *= vState.z * smoothstep( 1.0, 0.7, age );
+			// it burns out in holes, and does not fade
+			solid *= smoothstep( 1.0, 0.92, age );
 			colour = vec4( burn * solid, mix( 0.7, 0.45, age ) * solid );
 		} else {
 			float solid = smoothstep( 0.0, 0.8, body + tears * 1.6 ) * smoothstep( 0.0, 0.4, body );
-			solid *= 0.42 * smoothstep( 0.2, 0.5, age ) * smoothstep( 1.0, 0.55, age );
+			solid *= 0.5 * smoothstep( 0.2, 0.5, age ) * smoothstep( 1.0, 0.55, age );
 			colour = vec4( mix( vec3( 0.16, 0.07, 0.035 ), vec3( 0.07, 0.06, 0.055 ), age ) * solid, solid );
 		}
 		colour *= ground;
@@ -431,5 +470,7 @@ void main() {
         transparent: true,
         premultipliedAlpha: true,
         depthWrite: false,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
     });
 }
