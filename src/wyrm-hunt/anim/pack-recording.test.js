@@ -80,6 +80,7 @@ describe("recordClip", () => {
         const recording = recordClip(clip, { rotation: slack, value: 0 });
 
         const track = readClip("turn", recording).tracks[0];
+        for (let k = 0; k < track.times.length; k++) expect(Math.hypot(...track.values.slice(4 * k, 4 * k + 4))).toBeCloseTo(1, 6);
         const at = track.createInterpolant();
         const strayed = times.map((t, k) => new THREE.Quaternion().fromArray(at.evaluate(t)).normalize().angleTo(turns[k]));
         expect(track.times.length).toBeLessThan(times.length);

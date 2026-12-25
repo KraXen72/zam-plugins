@@ -114,6 +114,12 @@ export function readClip(name, { duration, tracks }) {
             const whole = numbersOf(values, Int16Array);
             const numbers = new Float32Array(whole.length);
             for (let i = 0; i < whole.length; i++) numbers[i] = (whole[i] / LARGEST) * range;
+            // rounding leaves a rotation a little longer or shorter than 1, which three.js takes for a part of the turn
+            if (type === "quaternion")
+                for (let i = 0; i < numbers.length; i += 4) {
+                    const length = Math.sqrt(numbers[i] ** 2 + numbers[i + 1] ** 2 + numbers[i + 2] ** 2 + numbers[i + 3] ** 2);
+                    for (let c = 0; c < 4; c++) numbers[i + c] /= length;
+                }
             return new TRACKS[type](target, times, numbers);
         }),
     );
