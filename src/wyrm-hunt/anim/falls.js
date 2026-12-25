@@ -18,8 +18,8 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
  */
 const FALLS = [
     {
-        velocity: vec(0.3, 1.2, -0.17),
-        spin: vec(-3.73, 2.82, -0.68),
+        velocity: vec(0.33, 1.21, -0.21),
+        spin: vec(-3.94, 2.96, -0.6),
         kicks: { head: vec(-0.14, 0.89, 1.05), lowerlegl: vec(-0.32, 0.02, 0.79), lowerlegr: vec(-1, 0.87, 0.54) },
         slack: 0.14,
         drops: {
