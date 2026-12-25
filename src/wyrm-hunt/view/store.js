@@ -11,6 +11,7 @@ import { sound } from "../audio.js";
 import { storeGet, storeSet } from "../ui/dom.js";
 import { nameOf } from "../ui/members.js";
 import { isOpen, opened } from "../ui/open-game.js";
+import { readingTime } from "../ui/reading.js";
 import { games, me } from "../ui/state.js";
 
 const [tick, setTick] = createSignal(0);
@@ -30,9 +31,6 @@ export function refreshView() {
 /** What the rail beside the board says now, { text, isNews, isCalm, cards, seconds } (see say), or null. */
 export const sentence = () => opened()?.sentence.get() ?? null;
 
-/** So many characters a second a player reads who also has to find the thing on the board that the sentence is about. */
-const READ_PER_SECOND = 17;
-
 /**
  * Puts the sentence `text` into the open game's rail for a few seconds, in the prompt's place, and has screen
  * readers read it out. This is the one way to say something in a game. An answer to a tap, such as why a card
@@ -42,7 +40,7 @@ const READ_PER_SECOND = 17;
  */
 export function say(text, { isNews = false, isCalm = false, cards = [] } = {}) {
     // a new object each time, so a repeated sentence plays its entrance again
-    const said = { text, isNews, isCalm, cards, seconds: Math.max(4.5, text.length / READ_PER_SECOND) };
+    const said = { text, isNews, isCalm, cards, seconds: Math.max(4.5, readingTime(text)) };
     opened()?.sentence.set(said);
     // it ends itself when its fade-out finishes; the timer only clears one that no rail showed
     setTimeout(() => endSentence(said), (said.seconds + 3.5) * 1000);

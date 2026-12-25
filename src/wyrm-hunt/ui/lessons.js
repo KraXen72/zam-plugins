@@ -3,16 +3,19 @@
 //
 // A lesson begins the first time its moment comes, and shows as long as the moment lasts: not while the player picks
 // a target, for example, when the rail has other things to say. It is learned, and never comes again on this device,
-// once the player has made a move after it began, or has closed it. One moment has one lesson: when the player closes
-// it, the next one waits for the next move, or for something else to do in this one, such as picking a target.
+// once it has stood there long enough to be read and the player has made a move, or once they have closed it. One
+// moment has one lesson: when the player closes it, the next one waits for the next move, or for something else to do
+// in this one, such as picking a target. A lesson that can wait (`isCalm`) comes only when the turn has had no other
+// of its kind, so that a first turn is not a page to read.
 //
 // Where the rail has no room for both, a lesson takes the prompt's place. So it brings a `cue`: what to do now, which
 // shows only there. The two have to fit beside the buttons of a small phone's rail (style/rail.css): about 100
 // characters in the player's turn, 90 beside buttons, and 60 in an attack.
-import { AREAS, DIRS, HAND_MAX, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, rayDwarves } from "../rules.js";
+import { AREAS, DIRS, KIND_NAME, SIDE_DRAGON, SIDE_DWARVES, canFury, cardIds, defenceKind, rayDwarves } from "../rules.js";
 import { refreshView } from "../view/store.js";
 import { storeGet, storeSet } from "./dom.js";
 import { lessonRecord, opened } from "./open-game.js";
+import { readingTime } from "./reading.js";
 import { picks, turnState } from "./turn.js";
 
 const STORE_KEY = "wyrmhunt.lessons";
@@ -27,13 +30,13 @@ const lostPart = ({ st }) => AREAS.findIndex(({ cap }, a) => a && st.dragon.w[a]
 const isArmourFull = ({ st }) => st.dragon.w[0] >= AREAS[0].cap;
 const FIRE = 2;
 const couldBurn = ({ st }) => st.dragon.w[FIRE] < AREAS[FIRE].cap && DIRS.some((_, dir) => rayDwarves(st, dir).length);
-const drawsTooMany = ({ st, slot }) => st.hands[slot].length + Math.min(2, st.decks[slot].length) > HAND_MAX;
 const hasMouse = () => !window.matchMedia?.("(hover: none)").matches;
 
 /**
  * The lessons, the most urgent first: `when` its moment is, from where the game stands ({ state, st, slot } and the
  * other picks of turn.js); what it says then (`cue` and `text`); and the `page` of the rules that says more. `until`
- * gives a value that changes once the lesson is learned; without it, that is the number of moves.
+ * gives a value that changes once the lesson is learned; without it, that is the number of moves. `isCalm` ones are
+ * as true in the next turn.
  */
 export const LESSONS = [
     {
@@ -69,6 +72,7 @@ export const LESSONS = [
     {
         id: "goal",
         page: "Goal",
+        isCalm: true,
         when: isReady,
         text: (now) => (isDragon(now) ? "Kill all three dwarves, or survive until their cards run out. The bar at the top shows how many are left." : "Kill the dragon before you run out of cards. The bar at the top shows how many you have left."),
     },
@@ -90,46 +94,45 @@ export const LESSONS = [
         },
     },
     {
-        id: "hand-limit",
-        page: "Your turn",
-        when: (now) => now.state === "discarding" || (isReady(now) && drawsTooMany(now)),
-        cue: ({ state }) => (state === "discarding" ? "Tap the cards to discard." : ""),
-        text: ({ state }) => (state === "discarding" ? "You can hold no more than six." : "You can hold six cards. If you draw now, you discard down to six."),
-    },
-    {
-        id: "actions",
-        page: "Your turn",
-        // the dragon has one action only in its first turn, and the dwarves three with Fury
-        when: (now) => isReady(now) && now.st.actionsMax === 2,
-        text: () => "The orbs at the bottom left are your actions, two in each turn. A card or a draw costs one.",
-    },
-    {
-        id: "turn-end",
-        page: "Your turn",
-        when: (now) => isReady(now) && now.st.actionsMax > 1 && now.st.actionsMax - now.st.actionsUsed === 1,
-        text: () => "After your last action the turn ends by itself, and the other side plays.",
-    },
-    {
-        id: "timer",
-        page: "Goal",
-        when: (now) => isReady(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
-        text: (now) => (isDragon(now) ? "The bar at the top is the dwarves' time. Cards they play, block with or discard shorten it." : "The bar at the top is your time. Cards you play, block with or discard shorten it. A draw does not."),
-    },
-    {
         id: "line-of-fire",
         page: "Dragon cards",
         when: (now) => isReady(now) && !isDragon(now) && couldBurn(now),
         text: () => "The dragon's fire hits every dwarf in a straight line from it, near or far. Keep out of its lines.",
     },
     {
+        id: "hand-limit",
+        page: "Your turn",
+        // before that, the prompt says what a draw will cost
+        when: ({ state }) => state === "discarding",
+        cue: () => "Tap the cards to discard.",
+        text: () => "You can hold no more than six.",
+    },
+    {
+        id: "actions",
+        page: "Your turn",
+        isCalm: true,
+        // the dragon has one action only in its first turn, and the dwarves three with Fury
+        when: (now) => isReady(now) && now.st.actionsMax === 2,
+        text: () => "The orbs at the bottom left are your two actions. After both, your turn ends by itself.",
+    },
+    {
+        id: "timer",
+        page: "Goal",
+        isCalm: true,
+        when: (now) => isReady(now) && now.st.decks[SIDE_DWARVES].length + now.st.hands[SIDE_DWARVES].length < DWARF_DECK_SIZE,
+        text: (now) => (isDragon(now) ? "The bar at the top is the dwarves' time. Cards they play, block with or discard shorten it." : "The bar at the top is your time. Cards you play, block with or discard shorten it. A draw does not."),
+    },
+    {
         id: "fury",
         page: "Wounds",
+        isCalm: true,
         when: (now) => isReady(now) && !isDragon(now) && canFury(now.st),
         text: () => "Fury, once in a game: the Warden takes a wound, and you get a third action in this turn.",
     },
     {
         id: "card-details",
         page: "Controls",
+        isCalm: true,
         when: isReady,
         text: () => `To read what a card does, ${hasMouse() ? "right-click" : "hold a finger on"} it.`,
     },
@@ -152,18 +155,34 @@ function learn(lesson, { begun }) {
 export function syncLessons() {
     const record = opened()?.lessons;
     if (!record) return;
-    const { begun, told } = record;
+    const { begun, told, shown } = record;
     const now = { ...picks(), state: turnState() };
-    for (const [lesson, value] of begun) if (valueOf(lesson, now) !== value) learn(lesson, record);
+    const time = performance.now();
+    if (shown) begun.get(shown.lesson).unread -= (time - record.at) / 1000;
+    record.at = time;
+    for (const [lesson, progress] of begun) {
+        const value = valueOf(lesson, now);
+        if (progress.value === value) continue;
+        // a quick move came before the player could have read it
+        if (progress.unread <= 0) learn(lesson, record);
+        else progress.value = value;
+    }
+    if (now.st?.turn !== now.slot) record.hadCalm = false;
 
     const isDue = (lesson) => !learned.has(lesson.id) && lesson.when(now);
     const moment = `${now.st?.n} ${now.state}`;
     let lesson = [...begun.keys()].find(isDue);
-    if (!lesson && !told.has(moment)) lesson = LESSONS.find(isDue);
-    record.shown = lesson ? { lesson, id: lesson.id, page: lesson.page, cue: lesson.cue?.(now) ?? "", text: lesson.text(now) } : null;
-    if (!lesson) return;
+    if (!lesson && !told.has(moment)) lesson = LESSONS.find((lesson) => isDue(lesson) && !(lesson.isCalm && record.hadCalm));
+    if (!lesson) {
+        record.shown = null;
+        return;
+    }
+    const cue = lesson.cue?.(now) ?? "";
+    const text = lesson.text(now);
+    record.shown = { lesson, id: lesson.id, page: lesson.page, cue, text };
     told.add(moment);
-    if (!begun.has(lesson)) begun.set(lesson, valueOf(lesson, now));
+    if (lesson.isCalm) record.hadCalm = true;
+    if (!begun.has(lesson)) begun.set(lesson, { value: valueOf(lesson, now), unread: readingTime(cue + text) });
 }
 
 /** The lesson that the rail shows now, { id, cue, text, page }, or null. */
@@ -174,6 +193,7 @@ export function closeLesson() {
     const { lessons } = opened();
     if (!lessons.shown) return;
     learn(lessons.shown.lesson, lessons);
+    lessons.shown = null;
     syncLessons();
     refreshView();
 }
