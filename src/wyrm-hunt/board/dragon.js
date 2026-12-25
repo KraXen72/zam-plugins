@@ -245,6 +245,12 @@ export const dragonMethods = {
         return (D.clip !== "idle" && D.clip !== "netted") || Math.abs(angleBetween(D.yaw, D.targetYaw)) > 0.01;
     },
 
+    /** Whether the dragon has drawn back to bite, or breathed in, and holds that until the dwarves have answered. */
+    isDragonWaiting() {
+        const { current, act } = this.dragon.states;
+        return !this.scenes.isBusy && (current === "inhale" || (current === "rear" && act.t > this.clipLength("rear")));
+    },
+
     /** Stands the dragon on its base again with nothing playing, before another game is shown. */
     resetDragon() {
         const D = this.dragon;

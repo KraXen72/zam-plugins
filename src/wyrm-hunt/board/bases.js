@@ -8,6 +8,9 @@ import { SUN_AT } from "./palette.js";
 /** How high a base stands. */
 const HEIGHT = 0.09;
 const STONE = "#26221f";
+/** The band round it: where it begins and ends, and how much of the picture it is wide at least, in drawn pixels. Any thinner and it breaks into dashes. */
+const BAND = [0.0425, 0.0775];
+const BAND_PIXELS = 1.5;
 /** How much longer than wide a figure's shadow is, in the low sun, and how far it reaches out from under the base. */
 const SHADOW_STRETCH = 1.35;
 const SHADOW_WIDTH = 1.7;
@@ -46,8 +49,14 @@ export class Bases extends THREE.Object3D {
         this.shadows = this.drawAll(shadowGeometry(), shadowMaterial());
         this.shadows.name = "contact-shadow";
         this.shadows.renderOrder = 1;
-        this.stones = this.drawAll(stoneGeometry(), stoneMaterial());
+        // how large a drawn pixel is, one unit away from the camera
+        const pixel = { value: 0 };
+        this.stones = this.drawAll(stoneGeometry(), stoneMaterial(pixel));
         this.stones.receiveShadow = true;
+        this.stones.onBeforeRender = (renderer, scene, camera) => {
+            const { height } = renderer.getRenderTarget() || renderer.domElement;
+            pixel.value = 2 / (camera.projectionMatrix.elements[5] * height);
+        };
         this.add(this.shadows, this.stones);
         // only the bases in it move
         for (const o of [this, ...this.children]) o.matrixAutoUpdate = false;
@@ -122,7 +131,7 @@ function stoneGeometry() {
     };
     return mergeGeometries([
         part(new THREE.CylinderGeometry(1, 1.06, HEIGHT, 40), HEIGHT / 2, 0),
-        part(new THREE.CylinderGeometry(1.065, 1.075, 0.035, 40, 1, true), 0.06, 1),
+        part(new THREE.CylinderGeometry(1.065, 1.075, BAND[1] - BAND[0], 40, 1, true), (BAND[0] + BAND[1]) / 2, 1),
     ]);
 }
 
@@ -132,12 +141,25 @@ function passLook(shader) {
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vLook;");
 }
 
-/** Dull stone. The band glows a little in its colour. */
-function stoneMaterial() {
+/** On a small board drawn with few pixels the band's lower edge reaches further out: from above it is seen more of then. Behind the base it stays hidden. */
+const WIDEN_BAND = /* glsl */ `
+if ( band > 0.5 && position.y < 0.06 ) {
+	vec4 middle = modelViewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+	float high = dot( normalize( ( modelViewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), normalize( - middle.xyz ) );
+	float seen = ${(BAND[1] - BAND[0]).toFixed(4)} * sqrt( max( 0.0, 1.0 - high * high ) );
+	float wider = max( 0.0, - ${BAND_PIXELS.toFixed(1)} * pixel * middle.z - seen ) / max( high, 0.3 );
+	vec2 toViewer = cameraPosition.xz - ( modelMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 ) ).xz;
+	wider *= smoothstep( - 0.35, 0.1, dot( normalize( toViewer + 1e-4 ), normalize( position.xz ) ) );
+	transformed.xz *= 1.0 + wider / ( 1.075 * length( instanceMatrix[ 0 ].xyz ) );
+}`;
+
+/** Dull stone. The band glows a little in its colour. `pixel` is the uniform with the size of a drawn pixel. */
+function stoneMaterial(pixel) {
     const material = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.85, metalness: 0.2 });
     material.onBeforeCompile = (shader) => {
         passLook(shader);
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float band;\nvarying float vBand;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBand = band;");
+        shader.uniforms.pixel = pixel;
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float pixel;\nattribute float band;\nvarying float vBand;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBand = band;" + WIDEN_BAND);
         shader.fragmentShader = shader.fragmentShader
             .replace("#include <common>", "#include <common>\nvarying float vBand;")
             .replace("#include <color_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, vLook.rgb, vBand);")
