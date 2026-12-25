@@ -553,10 +553,13 @@ export function buildDragon(m) {
 }
 
 /** A copy of a geometry's attribute with numbers of its own, in an array of the kind `Numbers`. */
-function plainAttribute(attribute, Numbers) {
-    const { count, itemSize } = attribute;
+function plainAttribute({ count, itemSize, normalized, array, data, offset = 0 }, Numbers) {
+    const step = data ? data.stride : itemSize;
     const out = new Numbers(count * itemSize);
-    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = attribute.getComponent(i, c);
+    // read here and not with getComponent(), which asks for the kind of the numbers at each of them
+    const whole = normalized ? THREE.MathUtils.normalize(1, array) : 1;
+    const least = normalized ? -1 : -Infinity;
+    for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = Math.max(least, array[offset + i * step + c] / whole);
     return new THREE.BufferAttribute(out, itemSize);
 }
 

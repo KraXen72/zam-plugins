@@ -67,6 +67,7 @@ class Renderer {
     info = { programs: [] };
     debug = {};
     setPixelRatio() {}
+    setClearAlpha() {}
     getPixelRatio() {
         return 1;
     }
