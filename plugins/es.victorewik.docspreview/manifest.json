@@ -1,0 +1,9 @@
+{
+  "id": "es.victorewik.docspreview",
+  "name": "Documents preview",
+  "version": "0.6.0",
+  "description": "Cards and preview for PDF, Office, LibreOffice, and text files.",
+  "author": "victorewik",
+  "entry": "main.js",
+  "capabilities": ["ui", "messages:read", "messages:send", "rooms:read"]
+}
