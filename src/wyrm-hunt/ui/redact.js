@@ -3,7 +3,7 @@ import { ZamWidget } from "../widget-api.js";
 import { ZamGames } from "../zam-games.js";
 import { storeGet, storeSet } from "./dom.js";
 import { addMention } from "./host.js";
-import { flash, refreshView, showLobbyNote } from "../view/store.js";
+import { refreshView, say, showLobbyNote } from "../view/store.js";
 import { nameOf } from "./members.js";
 import { sendGameEvent } from "./moves.js";
 import { mergeRematches, seatOf } from "./room.js";
@@ -84,7 +84,11 @@ export function ingestRedaction(ev) {
     const wasWanted = group.some((id) => isOpen(id) || awaited()?.gid === id);
     group.forEach(dropGame);
     group.forEach(closeDeleted);
-    if (wasWanted) (opened() ? flash : showLobbyNote)(nameOf(ev.sender) + " deleted that game.");
+    if (wasWanted) {
+        const news = nameOf(ev.sender) + " deleted that game.";
+        if (opened()) say(news, true);
+        else showLobbyNote(news);
+    }
     if (!opened()) refreshView();
     if (wasMine && ZamWidget.hasCapability(CAP_REDACT))
         group.forEach((id) => redactMine(id, false).catch(() => {}));

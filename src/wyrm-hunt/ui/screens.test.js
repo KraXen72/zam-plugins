@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalActions, rng, sha256, wireAct } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
-import { costHovered, detailCard, flash, flashed, lobbyNote, showCardDetail, showCost, turnBand } from "../view/store.js";
+import { costHovered, detailCard, lobbyNote, say, sentence, showCardDetail, showCost, turnBand } from "../view/store.js";
 import { joinOpenGame, rematch, resign, startPractice, startRoomGame, viewBoard } from "./actions.js";
 import { showResult, shownResult } from "./ending.js";
 import { launch, openLaunched } from "./launch.js";
@@ -138,12 +138,12 @@ describe("nothing of a game shows in the next one", () => {
 
     it("leaves warnings, the hovered cost and an armed button behind", async () => {
         openGame(dealt(GID).gid);
-        flash("It's not your turn.");
+        say("It's not your turn.");
         showCost(true);
         resign();
         await seconds(2);
         openGame(dealt(OTHER).gid);
-        expect([flashed(), costHovered(), opened().armed]).toEqual([null, false, null]);
+        expect([sentence(), costHovered(), opened().armed]).toEqual([null, false, null]);
         // the first game's timer must not disarm this one's button
         resign();
         await seconds(2);
@@ -159,7 +159,7 @@ describe("nothing of a game shows in the next one", () => {
         resign();
         openGame(dealt(OTHER).gid);
         await seconds(2);
-        expect(flashed()).toBe(null);
+        expect(sentence()).toBe(null);
         expect(lobbyNote().text).toMatch(/resignation wasn't sent/);
     });
 });
@@ -266,7 +266,7 @@ describe("only a game the player still waits for opens", () => {
         launch(OTHER);
         deleteByFoe(OTHER);
         expect([openState(), curGame().gid]).toEqual(["game", GID]);
-        expect(flashed().text).toBe(FOE + " deleted that game.");
+        expect(sentence().text).toBe(FOE + " deleted that game.");
     });
 
     it("stops waiting for a game that is deleted, and says so", () => {
@@ -361,7 +361,7 @@ describe("a random visit", () => {
                 since.looked = true;
                 showCardDetail(random() % 5);
                 showCost(true);
-                flash("Hello");
+                say("Hello");
                 opened().hover = opened().handHover = 1;
                 if (random() % 2) resign();
             },
@@ -377,41 +377,41 @@ describe("a random visit", () => {
         /** Compares the screen with what the player asked for. */
         function check(name) {
             const open = opened();
-            const say = (what) => `${seed}, ${name}: ${what}`;
+            const place = (what) => `${seed}, ${name}: ${what}`;
             if (open !== screen) {
                 if (open && !["practice", "tap", "rematch", "message"].includes(name)) {
                     // it came by itself: then it is the one the player waited for
                     const isWanted = wanted && (wanted.made ? curGame().creator === me && !curGame().local : wanted.gid === open.gid || games.get(wanted.gid)?.merged === open.gid);
-                    if (!isWanted) throw new Error(say(`${open.gid} opened, the player waits for ${JSON.stringify(wanted)}`));
+                    if (!isWanted) throw new Error(place(`${open.gid} opened, the player waits for ${JSON.stringify(wanted)}`));
                     seen.cameByItself++;
                 }
                 if (open) seen.opened++;
-                if (!open && !["leave", "deleted"].includes(name)) throw new Error(say("the game closed"));
+                if (!open && !["leave", "deleted"].includes(name)) throw new Error(place("the game closed"));
                 if (open) wanted = null;
                 screen = open;
                 since = { openedAt: at(), wasOver: open && isDone(curGame()), wonAt: 0, played: false, looked: name === "looksAround" };
             }
             // a challenge or rematch that could not be sent
             if (wanted?.made && openState() !== "opening") wanted = null;
-            if (openState() !== (wanted ? "opening" : open ? "game" : "lobby")) throw new Error(say(`the player waits for ${JSON.stringify(wanted)}, and the state is ${openState()}`));
+            if (openState() !== (wanted ? "opening" : open ? "game" : "lobby")) throw new Error(place(`the player waits for ${JSON.stringify(wanted)}, and the state is ${openState()}`));
 
             const shown = shownResult();
             if (!open) {
-                expect([flashed(), detailCard(), turnBand(), costHovered(), shown], say("something shows in the lobby")).toEqual([null, -1, null, false, null]);
+                expect([sentence(), detailCard(), turnBand(), costHovered(), shown], place("something shows in the lobby")).toEqual([null, -1, null, false, null]);
                 return;
             }
             const g = curGame();
-            if (!since.looked) expect([detailCard(), costHovered(), open.hover, open.handHover, open.armed], say("something of another game")).toEqual([-1, false, -1, -1, null]);
+            if (!since.looked) expect([detailCard(), costHovered(), open.hover, open.handHover, open.armed], place("something of another game")).toEqual([-1, false, -1, -1, null]);
             // the computer plays on in practice games
-            if (!since.played && !g.local && turnBand()) throw new Error(say("the turn band of another game"));
+            if (!since.played && !g.local && turnBand()) throw new Error(place("the turn band of another game"));
             // a send of this game that failed after the player had left it and come back is news of its own
-            const isOwnNews = /(wasn't|couldn't be) sent/.test(flashed()?.text);
-            if (!since.played && !since.looked && !since.warned && !isOwnNews && flashed()) throw new Error(say(`"${flashed().text}" from another game`));
+            const isOwnNews = /(wasn't|couldn't be) sent/.test(sentence()?.text);
+            if (!since.played && !since.looked && !since.warned && !isOwnNews && sentence()) throw new Error(place(`"${sentence().text}" from another game`));
             if (shown) seen.results++;
-            if (shown && (!isDone(g) || g.cancelled)) throw new Error(say("a result while the game goes on"));
-            if (shown && since.wonAt && at() < since.wonAt + 5000) throw new Error(say("the result came before the end of its scene"));
-            if (since.wasOver && !g.cancelled && open.result !== "shown" && at() > since.openedAt + 600) throw new Error(say("the result of a finished game waits"));
-            if (since.wonAt && isDone(g) && open.result !== "shown" && at() > since.wonAt + 5600) throw new Error(say("the result never came"));
+            if (shown && (!isDone(g) || g.cancelled)) throw new Error(place("a result while the game goes on"));
+            if (shown && since.wonAt && at() < since.wonAt + 5000) throw new Error(place("the result came before the end of its scene"));
+            if (since.wasOver && !g.cancelled && open.result !== "shown" && at() > since.openedAt + 600) throw new Error(place("the result of a finished game waits"));
+            if (since.wonAt && isDone(g) && open.result !== "shown" && at() > since.wonAt + 5600) throw new Error(place("the result never came"));
         }
         for (let i = 0; i < steps; i++) {
             const name = pick(names);

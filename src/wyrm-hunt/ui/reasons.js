@@ -2,7 +2,7 @@
 // short tag for the spot that was tapped, and a full sentence. refusalOf() answers for every tap
 // and button in every state of the turn machine (turn.js), which takes only what it allows.
 import { AREAS, CARDS, DIRS, DWARVES, HAND_MAX, KIND_NAME, SIDE_DRAGON, blockCards, canFury, defenceKind, hasDefence, hexDist, hk } from "../rules.js";
-import { dragonAt, dwarfAt, fireLine, pickableIn, playsOf } from "./turn-plays.js";
+import { dragonAt, dwarfAt, fireLine, hitAt, pickableIn, playsOf } from "./turn-plays.js";
 
 const [ARMOUR, FLIGHT, FIRE, MOVE] = AREAS.keys();
 
@@ -119,6 +119,8 @@ export function tapRefusal(state, ctx, q, r) {
         case "target":
         case "more":
             return targetRefusal(ctx, q, r);
+        case "blocking":
+            return hitRefusal(ctx, q, r);
         case "confirm":
             return targetsNothing(ctx)
                 ? because("No target", "This card needs no target. Tap it again or press Play.")
@@ -192,6 +194,14 @@ function blockRefusal(state, { st, slot }) {
     if (st.hands[slot].some((id) => hasDefence(id, slot))) return null;
     const defence = KIND_NAME[defenceKind(slot)];
     return because("No " + defence, `You have no ${defence} to block with.`);
+}
+
+/** Why a tap on hex (q, r) blocks no hit. */
+function hitRefusal(ctx, q, r) {
+    if (hitAt(ctx, q, r) !== -1) return blockRefusal("blocking", ctx);
+    const i = dwarfAt(ctx.st, q, r);
+    if (i === -1 && !dragonAt(ctx.st, q, r)) return first("blocking");
+    return because("Not hit", `The ${i === -1 ? "dragon" : DWARVES[i].name} is not hit by this attack.`);
 }
 
 function areaRefusal(state, { st, alloc }, a) {

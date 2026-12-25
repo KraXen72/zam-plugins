@@ -7,7 +7,7 @@ import { picks, pickableHexes, syncTurn, turnSend, turnState, whyNot } from "../
 import { hintOf, playLabel, promptOf } from "./model.js";
 
 vi.mock("../sfx.js", () => ({ Sfx: { cancel() {}, play() {} } }));
-vi.mock("./store.js", () => ({ flash() {}, refreshView() {} }));
+vi.mock("./store.js", () => ({ say() {}, refreshView() {} }));
 vi.mock("../ui/screens.js", () => ({ refresh() {} }));
 
 /** `state` as a game in which the player has seat `slot`. */

@@ -96,7 +96,7 @@ export function syncBoardKeys() {
     if (document.activeElement === stage) {
         // the pick is over: on to Play, or back to the hand
         const next =
-            (picks().chosen && document.querySelector(".tray .btn.primary")) ||
+            (picks().chosen && document.querySelector(".rail .btn.primary")) ||
             document.querySelector(".hand .card-press[aria-pressed=true]") ||
             document.querySelector(".hand .card-press");
         if (next) next.focus();

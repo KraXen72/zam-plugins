@@ -13,7 +13,7 @@ import { ActionOrbs, DragonLedger, DwarfLedger, HuntTimer, RecentreButton, TopBa
 import { Lobby } from "./Lobby.jsx";
 import { MoveLog, SinceYouLeft } from "./MoveLog.jsx";
 import { CardDetail, Ending, Rules, TurnBand } from "./Overlays.jsx";
-import { Tray } from "./Tray.jsx";
+import { Rail } from "./Rail.jsx";
 import { watch } from "./store.js";
 
 export function App() {
@@ -41,7 +41,7 @@ export function App() {
 function cancelOnEscape(e) {
     if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[aria-modal=true]")) return;
     const card = picks().card;
-    const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .tray");
+    const inPlay = document.activeElement === $("stage") || !!document.activeElement.closest(".hand, .rail");
     cancelPick();
     // the focus goes back to the card that was put back
     if (inPlay && card !== -1) document.querySelector(`.hand .card[data-id="${card}"] .card-press`)?.focus();
@@ -80,14 +80,14 @@ function Game() {
             </div>
             <ActionOrbs />
             {/* before the moves and the hand: both make way for what it asks (its classes) */}
-            <Tray />
+            <Rail />
             <MoveLog />
             <Hand />
             <HandCount />
             <div class="pile">
-                <RecentreButton />
                 <Deck />
             </div>
+            <RecentreButton />
             <TurnBand />
             <CardDetail />
             <Ending canRematch={model().canRematch} />

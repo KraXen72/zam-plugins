@@ -45,7 +45,7 @@
     .preselected .lrow[aria-pressed="true"]::after {
         opacity: 1;
     }
-    .tray .notice {
+    .rail .notice {
         animation:
             notice-in 0.25s var(--ease-settle) both,
             notice-out 0.4s 4.5s forwards;

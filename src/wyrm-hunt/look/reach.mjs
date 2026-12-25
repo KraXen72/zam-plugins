@@ -37,7 +37,7 @@ const EVERY_READOUT = ["the timer's number", "the timer's hourglass", "the actio
 const ABSENT = { hands: ["the action orbs", "the hand count"], placing: ["the action orbs", "the hand count"], placed: ["the action orbs", "the hand count"], "dragon-wins": EVERY_READOUT, "dwarves-win": EVERY_READOUT };
 
 /** What is wrong in one moment of `side`, as faults (see faults.mjs). */
-function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readouts, smallestHex }) {
+function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readouts, words, smallestHex }) {
     const faults = [];
     const fault = (what, detail, amount, kind) => faults.push({ at, what, detail, amount, kind });
     // broken, not only wrong: what is not there can't be measured, and an earlier run does not excuse it
@@ -67,6 +67,7 @@ function faultsOf(at, side, moment, { hexes, figures, buttons, controls, readout
             if (!ABSENT[moment]?.includes(name)) isGone(name, "");
         } else if (free < FREE) fault(`${name} can't be seen`, percent(free), 1 - free);
     }
+    if (words < FREE) fault("the words in the rail can't be read", percent(words), 1 - words);
     return faults;
 }
 

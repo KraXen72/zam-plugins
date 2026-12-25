@@ -17,7 +17,7 @@ const NEAR = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [2, -2]] };
 const FLANKED = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [1, 0]] };
 
 /** A full hand draws two cards, and throws its first two away. */
-const DRAW_AND_DISCARD = [".deck", ".hand .card:nth-child(1) .card-press", ".hand .card:nth-child(2) .card-press", ".tray .btn.primary"];
+const DRAW_AND_DISCARD = [".deck", ".hand .card:nth-child(1) .card-press", ".hand .card:nth-child(2) .card-press", ".rail .btn.primary"];
 
 const strikeOnDragon = { attacker: DWARVES, defender: DRAGON, k: "strike", by: [1], hits: [{ target: -1, dmg: 1 }], alloc: [1] };
 const biteOnWarden = { attacker: DRAGON, defender: DWARVES, k: "bite", by: [], hits: [{ target: 1, dmg: 2 }], alloc: [] };
@@ -25,7 +25,7 @@ const biteOnWarden = { attacker: DRAGON, defender: DWARVES, k: "bite", by: [], h
 /**
  * The moves of each side. `hand` is what the player holds; the first card is played, with its
  * option number `option` if it has two to choose from, on the hexes `taps`. `press` clicks
- * buttons instead, one after another, for the move `act` of the rules, and `pending` is the attack
+ * buttons, or hexes, instead, one after another, for the move `act` of the rules, and `pending` is the attack
  * a move answers. `foeHand` is a hand for the computer with a Shield or Guard in it: it has to be
  * asked whether to block. A move that `wins` ends the game.
  */
@@ -38,8 +38,9 @@ const MOVES = {
         fire: { hand: ["fire 2"], taps: [[0, 1]] },
         "fire with an answer": { hand: ["fire 1"], taps: [[1, -1]], foeHand: ["shield", "strike 2"] },
         guard: { hand: ["guard"], pending: strikeOnDragon, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
+        "guard by taps on the dragon": { hand: ["guard"], pending: strikeOnDragon, press: [[0, 0], [0, 0]], act: { t: "respond", block: [0] } },
         "draw and discard": { hand: ["guard", "move 2", "flight", "bite 3", "fire 2", "fire 1"], press: DRAW_AND_DISCARD, act: { t: "discard" } },
-        "break free": { hand: ["guard"], netted: true, press: [".tray .btn.primary"], act: { t: "breakfree" } },
+        "break free": { hand: ["guard"], netted: true, press: [".rail .btn.primary"], act: { t: "breakfree" } },
         "the last bite": { hand: ["bite 3"], taps: [[0, 1]], health: [0, 3, 0], wins: true },
     },
     [DWARVES]: {
@@ -51,6 +52,7 @@ const MOVES = {
         crossbow: { hand: ["crossbow 1"], taps: [[0, 0]] },
         net: { hand: ["net/step 1"], option: 0, taps: [] },
         shield: { hand: ["shield"], pending: biteOnWarden, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
+        "shield by taps on the Warden": { hand: ["shield"], pending: biteOnWarden, press: [[0, 1], [0, 1]], act: { t: "respond", block: [0] } },
         fury: { hand: ["shield"], press: [".btn.fury"], act: { t: "fury" } },
         "draw and discard": { hand: ["shield", "march 1", "strike 1", "strike 2", "rally 1", "crossbow 1"], press: DRAW_AND_DISCARD, act: { t: "discard" } },
         "the last strike": { hand: ["strike 1"], taps: [[0, 1]], wounds: [4, 2, 2, 2], wins: true },
@@ -110,13 +112,13 @@ const playedOut = (page) =>
 
 /** Plays the start of a practice game with the buttons, up to the dragon's first turn. */
 async function playOpening(page, side) {
-    if (side === DRAGON) await click(page, ".tray .btn.primary");
+    if (side === DRAGON) await click(page, ".rail .btn.primary");
     else {
         // the computer decides on its hand first
         await page.waitForFunction(() => window.wyrm.turnState() === "placing", null, { timeout: PLAYS_OUT_WITHIN });
-        await click(page, ".tray .btn");
+        await click(page, ".rail .btn");
         for (const hex of [[-2, 2], [0, 2], [2, -2]]) await clickHex(page, hex);
-        await click(page, ".tray .btn.primary");
+        await click(page, ".rail .btn.primary");
     }
     await page.waitForFunction(() => window.wyrm.curGame().state.phase === "play", null, { timeout: PLAYS_OUT_WITHIN });
 }
@@ -127,13 +129,13 @@ async function playMove(page, side, { hand, option, taps, press, act, foeHand, w
     if (!situation.pending) await playedOut(page);
     await recordMoves(page);
 
-    if (press) for (const selector of press) await click(page, selector);
+    if (press) for (const what of press) await (Array.isArray(what) ? clickHex(page, what) : click(page, what));
     else {
         await click(page, `.hand .card[data-id="${cardIds(hand)[0]}"] .card-press`);
         if (option !== undefined) await click(page, `.card.sel .choice >> nth=${option}`);
         for (const hex of taps) await clickHex(page, hex);
         // a play that leaves a choice waits for the Play button
-        if (await page.evaluate(() => !window.wyrm.whyNot({ type: "play" }))) await click(page, ".tray .btn.primary");
+        if (await page.evaluate(() => !window.wyrm.whyNot({ type: "play" }))) await click(page, ".rail .btn.primary");
     }
     const moves = await page.evaluate(() => window.smokeMoves);
     if (!moves.length) throw new Error(`the game did not take the move; it waits in "${await page.evaluate(() => window.wyrm.turnState())}"`);

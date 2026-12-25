@@ -1,7 +1,7 @@
 // Whether the game answers every tap that does nothing: the taps a player makes by mistake, made for real at every
 // size (see screens.mjs for the sizes, the moments and how to pick some), each with what the game says to it.
 //
-// An answer is a text that appears on the screen within a moment of the tap: the warning over the tray (.notice), or
+// An answer is a text that appears on the screen within a moment of the tap: the sentence in the rail (.notice), or
 // any element with the attribute data-answer, which is also how a card or figure that lights up as an answer says so.
 // It counts only while the player can read it (see taps-page.js).
 // A tap on a hex, or on a figure while a card is picked, needs its answer where the player looks: at most NEAR px away.
@@ -48,7 +48,7 @@ const TAPS = {
         ["netted", "Flight", card("flight")],
         ["netted", "Move", card("move 2"), { hand: ["move 2"] }],
         ["netted", "Bite or Move (goes on as Bite)", card("bite 2/move 2")],
-        ["netted", "Break free, one action used", element(".tray .btn.primary"), { rules: { actionsUsed: 1 } }],
+        ["netted", "Break free, one action used", element(".rail .btn.primary"), { rules: { actionsUsed: 1 } }],
         ["target", "Flight to a taken hex", hex(0, 1)],
         ["target", "Move to a hex out of reach", hex(2, 0), { hand: ["move 1/guard"], cards: ["move 1/guard"] }],
         ["target", "Bite at a dwarf too far away", hex(2, -1), { pieces: BITTEN, cards: ["bite 3"] }],
@@ -56,12 +56,12 @@ const TAPS = {
         ["fire", "a dwarf out of line", hex(2, -1), { pieces: TWO_LINES }],
         ["option", "the board", hex(0, 1)],
         ["hits2", "a card without a Guard", card("fire 2")],
-        ["hits2", "the own dragon", hex(0, 0)],
+        ["hits2", "a dwarf, who is not hit", hex(0, 1)],
         ["hits2", "the deck", element(".deck")],
         ["hits2-helpless", "the hit", element(".hit"), { hand: ["fire 2", "flight"] }],
         ["hits2-blocked", "a second hit with one Guard", element(".hit:not(.blocked)"), { hand: ["guard", "flight"] }],
         ["discard", "one card too many", card("fire 2"), { hand: [...MOMENTS[DRAGON].ready.hand, "move 2"], rules: { needDiscard: 1 } }],
-        ["discard", "Discard with too few cards", element(".tray .btn.primary"), { cards: [] }],
+        ["discard", "Discard with too few cards", element(".rail .btn.primary"), { cards: [] }],
         ["discard", "the deck", element(".deck"), { cards: [] }],
         ["waiting", "a card", card("fire 2")],
         ["waiting", "a hex", hex(1, 0)],
@@ -95,7 +95,7 @@ const TAPS = {
         ["wound", "the Armour row", element(".ledger.dragon .lrow:nth-of-type(1)"), { wounds: [3, 0, 2, 0] }],
         ["wound", "a full row", element(".ledger.dragon .lrow:nth-of-type(3)"), { wounds: [3, 0, 2, 0] }],
         ["hit1", "a card without a Shield", card("rally 1")],
-        ["hit1", "the dwarf who is hit", hex(0, 1)],
+        ["hit1", "a dwarf who is not hit", hex(-2, 2)],
         ["waiting", "an own dwarf", hex(0, 1)],
     ],
 };

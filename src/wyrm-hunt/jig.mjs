@@ -69,9 +69,9 @@ export const CONTROLS = {
     deck: { selector: ".deck:enabled" },
     "option square": { selector: ".choice:enabled" },
     "wound row": { selector: ".lrow:enabled" },
-    "attack slip": { selector: ".hit:enabled" },
+    "attack slip": { selector: ".hit:not([aria-disabled=true])" },
     // the player has no card to block it with
-    "attack slip nobody can block": { selector: ".hit:disabled" },
+    "attack slip nobody can block": { selector: ".hit[aria-disabled=true]" },
     "Fury button": { selector: ".btn.fury:enabled" },
     "Keep button": { selector: "button:enabled", text: "Keep" },
     "New hand button": { selector: "button:enabled", text: "New hand" },
@@ -134,6 +134,10 @@ export const MOMENTS = {
         attacking: { state: "watching", hand: DRAGON_HAND, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), needs: { ...IN_GAME, "attack slip nobody can block": 2 } },
         // a card that can't be played now, tapped
         refused: { state: "ready", hand: DRAGON_HAND, cards: ["guard"], needs: TURN[DRAGON] },
+        // the longest reason the game gives, while a card is picked
+        "refused-long": { state: "target", hand: DRAGON_HAND, pieces: { dragon: [0, 0], dwarves: [[-2, 1], [-1, 2], [2, -1]] }, wounds: [1, 0, 0, 3], cards: ["flight", "bite 2/move 2"], needs: PICKED[DRAGON] },
+        // attacked, and tapped a card that can't block
+        "hits2-refused": { state: "blocking", hand: DRAGON_HAND, pieces: TWO_NEAR, pending: dragonHit([1, 2]), cards: ["fire 2"], needs: attacked(2) },
         waiting: { state: "watching", hand: DRAGON_HAND, rules: { turn: DWARVES }, needs: IN_GAME },
         "dragon-wins": { state: "watching", hand: DRAGON_HAND, ...DRAGON_WINS },
         "dwarves-win": { state: "watching", hand: DRAGON_HAND, ...DWARVES_WIN },
@@ -152,6 +156,7 @@ export const MOMENTS = {
         "hits2-blocked": { state: "blocking", hand: DWARF_CARDS_BLOCKING, pieces: TWO_IN_LINE, pending: dwarvesHit([1, 0]), blocks: true, needs: blocked(2) },
         hits3: { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: attacked(3) },
         "hits3-blocked": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), blocks: true, needs: blocked(3) },
+        "hits3-refused": { state: "blocking", hand: [...DWARF_CARDS_BLOCKING.slice(0, 5), "shield"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), cards: ["rally 1"], needs: attacked(3) },
         "hits3-helpless": { state: "blocking", hand: ["strike 1/step 1", "march 1", "rally 1", "strike 2"], pieces: THREE_IN_LINE, pending: dwarvesHit([1, 2, 0]), needs: helpless(3) },
         discard: { state: "discarding", hand: [...DWARF_CARDS, "strike 1", "shield"], pieces: TWO_NEAR, rules: { needDiscard: 2 }, cards: ["shield"], needs: DISCARDING },
         // where the wound past the armour goes

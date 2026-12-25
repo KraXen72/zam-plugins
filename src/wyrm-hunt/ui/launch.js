@@ -1,6 +1,6 @@
 // Opening a game from a message that launched the widget.
 import { ZamGames } from "../zam-games.js";
-import { flash, showLobbyNote } from "../view/store.js";
+import { say, showLobbyNote } from "../view/store.js";
 import { awaited, opened, stopWaiting, waitFor } from "./open-game.js";
 import { openGame } from "./screens.js";
 import { readWholeGame } from "./sync.js";
@@ -26,7 +26,9 @@ export function launch(gid) {
     if (games.has(gid)) return openGame(gid);
     if (deleted.has(gid)) {
         stopWaiting(awaited());
-        return (opened() ? flash : showLobbyNote)("That game was deleted.");
+        if (opened()) say("That game was deleted.", true);
+        else showLobbyNote("That game was deleted.");
+        return;
     }
     const wish = waitFor(gid);
     // a v2 game that is not loaded yet is read on its own, then opened if it came
