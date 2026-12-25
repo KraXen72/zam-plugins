@@ -51,7 +51,11 @@ const sizeOf = (x, most) => Math.min(most, 32 - Math.clz32(x < 0 ? -x : x));
  * from[i] to place to[i], as that triangle will have it, between the vertices fromVertex[i] and toVertex[i] of the one it has.
  */
 export class OpenEdges {
-    constructor() {
+    /** @param {number} most how many places there can be */
+    constructor(most) {
+        // how many open edges start and end at each place: most searches need not begin
+        this.starts = new Uint8Array(most);
+        this.ends = new Uint8Array(most);
         this.from = [];
         this.to = [];
         this.fromVertex = [];
@@ -68,6 +72,7 @@ export class OpenEdges {
 
     /** The newest open edge from place `from` to place `to`, where -1 is any place, or -1. `closed` is one that does not count any more. */
     find(from, to, closed = -1) {
+        if ((from >= 0 && !this.starts[from]) || (to >= 0 && !this.ends[to])) return -1;
         // once that one is gone, one more is near enough
         const oldest = this.oldest - (closed >= 0 && this.oldest > 0 ? 1 : 0);
         for (let i = this.count - 1; i >= oldest; i--) if (i !== closed && (from < 0 || this.from[i] === from) && (to < 0 || this.to[i] === to)) return i;
@@ -75,6 +80,8 @@ export class OpenEdges {
     }
 
     take(i) {
+        this.starts[this.from[i]]--;
+        this.ends[this.to[i]]--;
         for (const list of [this.from, this.to, this.fromVertex, this.toVertex]) {
             for (let k = i + 1; k < list.length; k++) list[k - 1] = list[k];
             list.pop();
@@ -85,6 +92,8 @@ export class OpenEdges {
     join(a, b, vertexA, vertexB) {
         const other = this.find(a, b);
         if (other >= 0) return this.take(other);
+        this.starts[b]++;
+        this.ends[a]++;
         this.from.push(b);
         this.to.push(a);
         this.fromVertex.push(vertexB);
@@ -104,7 +113,7 @@ export class OpenEdges {
 function codeTriangles(coder, triangleCount, vertexCount, next) {
     const corners = new Uint16Array(triangleCount * 3);
     const place = new Uint16Array(vertexCount);
-    const open = new OpenEdges();
+    const open = new OpenEdges(vertexCount);
     // the vertices of each place, as a chain from the newest on
     const newest = [];
     const older = new Int32Array(vertexCount);
@@ -180,7 +189,7 @@ function codeTriangles(coder, triangleCount, vertexCount, next) {
 /** For each of `count` things, the triangle corners that name it: those of thing i are at list[start[i]] to list[start[i + 1] - 1]. */
 function cornersOf(names, count) {
     const start = new Uint32Array(count + 1);
-    for (const name of names) start[name + 1]++;
+    for (let corner = 0; corner < names.length; corner++) start[names[corner] + 1]++;
     for (let i = 0; i < count; i++) start[i + 1] += start[i];
     const at = start.slice();
     const list = new Uint32Array(names.length);
@@ -207,6 +216,9 @@ function placesAcross(names, { start, list }) {
     return across;
 }
 
+/** The most triangles around a place that count for a guess. */
+const MOST_AROUND = 16;
+
 /**
  * The positions, by place, each guessed from the triangles beside it: the middle of the edge they share, and on from
  * there `reach` times as far as the triangle beyond that edge reaches to the other side.
@@ -216,43 +228,51 @@ function codePositions(coder, names, count, reach, position) {
     const byPlace = cornersOf(names, count);
     const { start, list } = byPlace;
     const across = placesAcross(names, byPlace);
-    const guess = [0, 0, 0];
-    // how far apart lies what it is guessed from: the guess is about that good
-    const spread = [0, 0, 0];
+    // which triangles place i can be guessed from, as their two other corners and the place beyond the edge between them
+    const [as, bs, beyonds] = [0, 1, 2].map(() => new Int32Array(MOST_AROUND));
     for (let i = 0; i < count; i++) {
-        guess.fill(0);
-        spread.fill(0);
         let whole = 0;
         let near = 0;
-        for (let k = start[i]; k < start[i + 1]; k++) {
+        const last = Math.min(start[i + 1], start[i] + MOST_AROUND);
+        for (let k = start[i]; k < last; k++) {
             const a = names[nextCorner(list[k])];
             const b = names[nextCorner(nextCorner(list[k]))];
             const beyond = across[list[k]];
-            if (a >= i || b >= i || beyond < 0 || beyond >= i) continue;
-            whole++;
-            for (let c = 0; c < 3; c++) {
-                const middle = (out[a * 3 + c] + out[b * 3 + c]) / 2;
-                const reached = middle - out[beyond * 3 + c];
-                guess[c] += middle + reach * reached;
-                spread[c] += Math.abs(out[a * 3 + c] - out[b * 3 + c]) + Math.abs(reached);
+            if (a < i && b < i && beyond >= 0 && beyond < i) {
+                as[whole] = a * 3;
+                bs[whole] = b * 3;
+                beyonds[whole++] = beyond * 3;
             }
         }
-        // no such triangle: the middle of its neighbours, or else the place before it
-        for (let k = start[i]; !whole && k < start[i + 1]; k++) {
-            for (let other = nextCorner(list[k]); other !== list[k]; other = nextCorner(other)) {
-                if (names[other] >= i) continue;
-                near++;
-                for (let c = 0; c < 3; c++) {
-                    guess[c] += out[names[other] * 3 + c];
-                    spread[c] = Math.max(spread[c], Math.abs(out[names[other] * 3 + c] - guess[c] / near));
-                }
+        if (!whole) {
+            // none: then from the middle of its neighbours, or else the place before it
+            for (let k = start[i]; k < last; k++) {
+                const a = names[nextCorner(list[k])];
+                const b = names[nextCorner(nextCorner(list[k]))];
+                if (a < i) as[near++] = a * 3;
+                if (b < i && near < MOST_AROUND) as[near++] = b * 3;
+                if (near === MOST_AROUND) break;
             }
         }
-        const from = whole || near;
         for (let c = 0; c < 3; c++) {
-            const middle = from ? Math.round(guess[c] / from) : i ? out[i * 3 - 3 + c] : 0;
-            const context = from ? 1 + (whole ? 16 : 0) + sizeOf(whole ? spread[c] / whole : 2 * spread[c], 15) : 0;
-            out[i * 3 + c] = middle + coder.signed(POSITION + context, position ? position[i * 3 + c] - middle : 0);
+            let sum = 0;
+            // how far apart lies what it is guessed from: the guess is about that good
+            let spread = 0;
+            for (let k = 0; k < whole; k++) {
+                const a = out[as[k] + c];
+                const b = out[bs[k] + c];
+                const middle = (a + b) / 2;
+                const reached = middle - out[beyonds[k] + c];
+                sum += middle + reach * reached;
+                spread += Math.abs(a - b) + Math.abs(reached);
+            }
+            for (let k = 0; k < near; k++) {
+                sum += out[as[k] + c];
+                spread = Math.max(spread, 2 * Math.abs(out[as[k] + c] - out[as[0] + c]));
+            }
+            const guess = whole || near ? Math.round(sum / (whole || near)) : i ? out[i * 3 - 3 + c] : 0;
+            const context = whole ? 17 + sizeOf(spread / whole, 15) : near ? 1 + sizeOf(spread, 15) : 0;
+            out[i * 3 + c] = guess + coder.signed(POSITION + context, position ? position[i * 3 + c] - guess : 0);
         }
     }
     return out;
@@ -310,34 +330,42 @@ function codeNormals(coder, corners, place, position, normal) {
 
 /** The most neighbours that a vertex is guessed from. */
 const MOST_NEAR = 6;
+/** The count of a vertex that has a twin. */
+const TWIN = 255;
 
-/** Calls `use(v, near, count, isTwin)` for each vertex: `near` holds `count` known ones to guess it from, another one at the same place or else its neighbours. */
-function withNeighbours(corners, place, use) {
-    const count = place.length;
-    const { start, list } = cornersOf(corners, count);
-    const first = new Int32Array(count).fill(-1);
-    const near = new Int32Array(MOST_NEAR);
-    for (let v = 0; v < count; v++) {
+/**
+ * What each vertex is guessed from: `count[v]` known ones, at near[v * MOST_NEAR] and after. They are its neighbours, or a single
+ * one at the same place, a twin: then the count is TWIN.
+ */
+function neighboursOf(corners, place) {
+    const vertices = place.length;
+    const { start, list } = cornersOf(corners, vertices);
+    const first = new Int32Array(vertices).fill(-1);
+    const near = new Uint16Array(vertices * MOST_NEAR);
+    const count = new Uint8Array(vertices);
+    for (let v = 0; v < vertices; v++) {
+        const from = v * MOST_NEAR;
         const twin = first[place[v]];
         if (twin >= 0) {
-            near[0] = twin;
-            use(v, near, 1, true);
+            near[from] = twin;
+            count[v] = TWIN;
             continue;
         }
         first[place[v]] = v;
-        let found = 0;
+        let end = from;
         for (let k = start[v]; k < start[v + 1]; k++) {
-            for (let other = nextCorner(list[k]); other !== list[k] && found < MOST_NEAR; other = nextCorner(other)) {
+            for (let other = nextCorner(list[k]); other !== list[k] && end < from + MOST_NEAR; other = nextCorner(other)) {
                 const u = corners[other];
                 let isNew = u < v;
-                for (let i = 0; i < found; i++) if (near[i] === u) isNew = false;
-                if (isNew) near[found++] = u;
+                for (let i = from; i < end; i++) if (near[i] === u) isNew = false;
+                if (isNew) near[end++] = u;
             }
         }
         // the next best thing: the vertex before
-        if (!found && v) near[found++] = v - 1;
-        use(v, near, found, false);
+        if (end === from && v) near[end++] = v - 1;
+        count[v] = end - from;
     }
+    return { near, count };
 }
 
 /** The channels of a colour in the order in which they are written: in a painted one the alpha first, which says what kind of thing is there. */
@@ -348,10 +376,13 @@ const PLAIN = [0, 1, 2, 3];
  * The colours. In a `painted` mesh red, green and blue are one colour in more or less shade: green is as much
  * lighter or darker than the neighbours' as red is, and blue as green is. Otherwise the four channels say things of their own.
  */
-function codeColours(coder, corners, place, painted, colour) {
-    const out = new Uint8Array(place.length * 4);
+function codeColours(coder, { near, count }, painted, colour) {
+    const out = new Uint8Array(count.length * 4);
     const order = painted ? PAINTED : PLAIN;
-    withNeighbours(corners, place, (v, near, found, isTwin) => {
+    for (let v = 0; v < count.length; v++) {
+        const isTwin = count[v] === TWIN;
+        const from = v * MOST_NEAR;
+        const end = from + (isTwin ? 1 : count[v]);
         let off = 0;
         for (let step = 0; step < 4; step++) {
             const c = order[step];
@@ -360,10 +391,10 @@ function codeColours(coder, corners, place, painted, colour) {
             let alike = 0;
             let least = 255;
             let most = 0;
-            for (let k = 0; k < found; k++) {
+            for (let k = from; k < end; k++) {
                 const at = near[k] * 4;
                 // only what is of the same kind has a like colour; what kind it is follows from the nearest
-                if (painted && (step ? out[at + 3] !== out[v * 4 + 3] : k > 0)) continue;
+                if (painted && (step ? out[at + 3] !== out[v * 4 + 3] : k > from)) continue;
                 const x = out[at + c];
                 sum += x;
                 before += step ? out[at + order[step - 1]] : 0;
@@ -381,68 +412,82 @@ function codeColours(coder, corners, place, painted, colour) {
             out[v * 4 + c] = guess + by;
             if (!painted || step) off = by;
         }
-    });
+    }
     return out;
 }
 
 /** The bones that move each vertex, the strongest first, and how strongly, of 255 together. A vertex is guessed to follow its neighbours. */
-function codeWeights(coder, corners, place, joints, weights) {
-    const outJoints = new Uint8Array(place.length * 4);
-    const outWeights = new Uint8Array(place.length * 4);
+function codeWeights(coder, { near, count }, joints, weights) {
+    const outJoints = new Uint8Array(count.length * 4);
+    const outWeights = new Uint8Array(count.length * 4);
+    // the bones that move the neighbours, the strongest first, and how strongly each does on average
+    const likely = new Uint8Array(4 * MOST_NEAR);
     const share = new Float64Array(256);
-    /** Where bone `bone` stands among those of vertex v that is to be written, or -1. */
-    const slotOf = (v, bone) => {
-        for (let i = v * 4; i < v * 4 + 4; i++) if (weights[i] && joints[i] === bone) return i;
-        return -1;
+    /** Puts `bone` with `weight` among those of vertex v, which keep their order. */
+    const add = (v, bone, weight) => {
+        let at = v * 4 + 3;
+        for (; at > v * 4 && (outWeights[at - 1] < weight || (outWeights[at - 1] === weight && outJoints[at - 1] > bone)); at--) {
+            outWeights[at] = outWeights[at - 1];
+            outJoints[at] = outJoints[at - 1];
+        }
+        outWeights[at] = weight;
+        outJoints[at] = bone;
     };
-    withNeighbours(corners, place, (v, near, found, isTwin) => {
-        const likely = [];
-        for (let k = 0; k < found; k++)
+    /** How strongly `bone` moves vertex v of the numbers `from`. */
+    const weightOf = (bones, from, v, bone) => {
+        for (let i = v * 4; i < v * 4 + 4; i++) if (from[i] && bones[i] === bone) return from[i];
+        return 0;
+    };
+    for (let v = 0; v < count.length; v++) {
+        const isTwin = count[v] === TWIN;
+        const from = v * MOST_NEAR;
+        const found = isTwin ? 1 : count[v];
+        let bones = 0;
+        for (let k = from; k < from + found; k++)
             for (let i = near[k] * 4; i < near[k] * 4 + 4 && outWeights[i]; i++) {
-                if (!share[outJoints[i]]) likely.push(outJoints[i]);
+                if (!share[outJoints[i]]) likely[bones++] = outJoints[i];
                 share[outJoints[i]] += outWeights[i] / found;
             }
-        likely.sort((a, b) => share[b] - share[a] || a - b);
+        for (let k = 1; k < bones; k++) {
+            const bone = likely[k];
+            let at = k;
+            for (; at > 0 && (share[likely[at - 1]] < share[bone] || (share[likely[at - 1]] === share[bone] && likely[at - 1] > bone)); at--) likely[at] = likely[at - 1];
+            likely[at] = bone;
+        }
 
-        const mine = [];
         let left = 255;
-        for (let k = 0; k < likely.length && left; k++) {
+        for (let k = 0; k < bones && left; k++) {
             const guess = Math.min(left, Math.round(share[likely[k]]));
             const context = isTwin ? 0 : 1 + sizeOf(Math.min(guess, 255 - guess), 6);
-            const slot = weights ? slotOf(v, likely[k]) : -1;
-            const weight = guess + coder.signed(WEIGHT + 3 * context + Math.min(2, k), weights ? (slot < 0 ? 0 : weights[slot]) - guess : 0);
-            if (weight) mine.push([likely[k], weight]);
+            const weight = guess + coder.signed(WEIGHT + 3 * context + Math.min(2, k), weights ? weightOf(joints, weights, v, likely[k]) - guess : 0);
+            if (weight) add(v, likely[k], weight);
             left -= weight;
         }
         // bones that move none of the neighbours
         for (let i = v * 4; left; i++) {
-            if (weights) while (mine.some(([bone]) => bone === joints[i])) i++;
+            if (weights) while (weightOf(outJoints, outWeights, v, joints[i])) i++;
             const bone = coder.number(OTHER_BONE, weights ? joints[i] : 0);
             const weight = left - coder.number(OTHER_WEIGHT, weights ? left - weights[i] : 0);
-            mine.push([bone, weight]);
+            add(v, bone, weight);
             left -= weight;
         }
-        for (const bone of likely) share[bone] = 0;
-        mine.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-        mine.forEach(([bone, weight], i) => {
-            outJoints[v * 4 + i] = bone;
-            outWeights[v * 4 + i] = weight;
-        });
-    });
+        for (let k = 0; k < bones; k++) share[likely[k]] = 0;
+    }
     return { joints: outJoints, weights: outWeights };
 }
 
 /** The places in a picture, two whole numbers each. */
-function codeUv(coder, corners, place, uv) {
-    const out = new Uint16Array(place.length * 2);
-    withNeighbours(corners, place, (v, near, found) => {
+function codeUv(coder, { near, count }, uv) {
+    const out = new Uint16Array(count.length * 2);
+    for (let v = 0; v < count.length; v++) {
+        const found = count[v] === TWIN ? 1 : count[v];
         for (let c = 0; c < 2; c++) {
             let sum = 0;
-            for (let k = 0; k < found; k++) sum += out[near[k] * 2 + c];
+            for (let k = 0; k < found; k++) sum += out[near[v * MOST_NEAR + k] * 2 + c];
             const guess = found ? Math.round(sum / found) : 0;
             out[v * 2 + c] = guess + coder.signed(UV + c, uv ? uv[v * 2 + c] - guess : 0);
         }
-    });
+    }
     return out;
 }
 
@@ -456,15 +501,18 @@ function codeUv(coder, corners, place, uv) {
  */
 export function codeMesh(coder, about, mesh, next) {
     const { triangles, vertices, parts, reach, painted } = about;
-    let corners = new Uint16Array(0);
-    let place = Uint16Array.from({ length: vertices }, (_, v) => v);
-    let placeCount = vertices;
-    if (triangles) ({ corners, place, placeCount } = codeTriangles(coder, triangles, vertices, next));
-    const position = codePositions(coder, corners.map((v) => place[v]), placeCount, reach, mesh?.position);
+    // each point has a place of its own
+    const { corners, place, placeCount } = triangles
+        ? codeTriangles(coder, triangles, vertices, next)
+        : { corners: new Uint16Array(0), place: Uint16Array.from({ length: vertices }, (_, v) => v), placeCount: vertices };
+    const names = new Uint16Array(corners.length);
+    for (let i = 0; i < corners.length; i++) names[i] = place[corners[i]];
+    const position = codePositions(coder, names, placeCount, reach, mesh?.position);
+    const near = neighboursOf(corners, place);
     const out = { corners, place, position };
     if (parts.includes("normal")) out.normal = codeNormals(coder, corners, place, position, mesh?.normal);
-    if (parts.includes("colour")) out.colour = codeColours(coder, corners, place, painted, mesh?.colour);
-    if (parts.includes("weights")) Object.assign(out, codeWeights(coder, corners, place, mesh?.joints, mesh?.weights));
-    if (parts.includes("uv")) out.uv = codeUv(coder, corners, place, mesh?.uv);
+    if (parts.includes("colour")) out.colour = codeColours(coder, near, painted, mesh?.colour);
+    if (parts.includes("weights")) Object.assign(out, codeWeights(coder, near, mesh?.joints, mesh?.weights));
+    if (parts.includes("uv")) out.uv = codeUv(coder, near, mesh?.uv);
     return out;
 }

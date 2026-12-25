@@ -44,7 +44,13 @@ export function foldNormals(flat) {
 function readPart(coder, { about, material, bits }) {
     const { corners, place, position, normal, ...rest } = codeMesh(coder, about);
     const byVertex = new Int16Array(place.length * 4);
-    for (let v = 0; v < place.length; v++) for (let c = 0; c < 3; c++) byVertex[v * 4 + c] = widen(position[place[v] * 3 + c], bits);
+    for (let i = 0; i < position.length; i++) position[i] = widen(position[i], bits);
+    for (let v = 0; v < place.length; v++) {
+        const from = place[v] * 3;
+        byVertex[v * 4] = position[from];
+        byVertex[v * 4 + 1] = position[from + 1];
+        byVertex[v * 4 + 2] = position[from + 2];
+    }
     return { ...rest, corners, material, position: byVertex, ...(normal && { normal: foldNormals(normal) }) };
 }
 

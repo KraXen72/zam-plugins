@@ -67,14 +67,14 @@ How to read the numbers:
 
 To try the widget outside Zam, serve the repo (for example `python3 -m http.server` in the repo root) and open `widgets/com.zam.wyrm-hunt/widget.html?theme=dark`. Room games need Zam, but **Practice** works anywhere.
 
-The models of the dragon and the dwarves are in `models/`. The first build downloads the dwarves' clips and makes the valley (`models/valley.mjs`), which takes a few seconds, and caches both in `node_modules/.cache/zam-plugin-build/wyrm-hunt`. Later builds reuse that cache until `build.mjs`, a model in `models/` or a script of the valley changes.
+The models of the dragon and the dwarves are in `models/`. The first build downloads the dwarves' clips and makes the valley (`models/valley.mjs`), which takes a few seconds, and caches both in `node_modules/.cache/zam-plugin-build/wyrm-hunt`. Later builds reuse that cache until `build.mjs`, a model in `models/`, a script of the valley or one that packs the models changes.
 
 ## How the widget is packed
 
 A widget is a single HTML file, so its size is what players download. The build makes it small in three steps:
 
-1. **Each asset gets the format that suits it.** Pictures are AVIF and music is Opus. The animations are stored as recordings, whose numbers are arranged so that they compress well (`anim/pack-recording.js`).
-2. **Everything that is not compressed yet goes into one LZMA stream:** the script, the styles, the models and the animations (`lzma.mjs`). Pictures and sounds follow it unchanged.
+1. **Each asset gets the format that suits it.** Pictures are AVIF and music is Opus. The models and the animations are guessed number by number, from the triangles or the keys next to it, and only how far off each guess was is stored (`models/mesh-coder.js` and `anim/pack-recording.js`, both with `number-coder.js`). The `.glb` files in `models/` are only what the build starts from.
+2. **Everything that is not compressed yet goes into one LZMA stream:** the script, the styles and the texts that say what a model is made of (`lzma.mjs`). The rest follows it unchanged.
 3. **The result becomes text that holds 7 bits in each byte**, where base64 holds 6 (`encodeText` in `pack.mjs`).
 
 A small loader in the page undoes steps 2 and 3 while the loading screen shows, and then runs the script. The script gets the unpacked files from `packed-files.js`. Nothing is unpacked during play.
@@ -95,12 +95,12 @@ A small loader in the page undoes steps 2 and 3 while the loading screen shows, 
 | `ai.js` | The computer player for practice games, at three strengths. How each should play is in [DIFFICULTY.md](DIFFICULTY.md). |
 | `audio.js`, `sounds/` | The recorded sounds and music. |
 | `board2d.js`, `flat/` | The flat board, for browsers without WebGL 2 or with an emulated one: it draws pictures of the 3D board from a fixed camera and answers the same calls. Its parts live in `flat/`: `figures.js` (standing, moving and posing), `play.js` (what a move shows), `draw.js`, `path.js` (the way around other figures) and `morning.js` (the light once the dwarves have won). `camera.js` lists the poses. `bake.mjs` makes the pictures, with `bake-page.js` running in the widget's page, and `encode.mjs` codes them. Add `?board=flat` or `?board=3d` to the page's address to choose. |
-| `models/` | The dragon's and the dwarves' models and the scripts that sculpt them. |
+| `models/` | The dragon's and the dwarves' models, the scripts that sculpt them, and what packs them for the widget: `pack-model.mjs` in the build, `packed-model.js` and `mesh-coder.js` in the game too. `board/model-scene.js` makes three.js objects of them. |
 | `icons.js`, `icons/` | Icons used in the HUD and on cards. |
 | `motion.js` | Whether the player's system asks for less motion. |
 | `sfx.js`, `widget-api.js`, `zam-games.js` | Sound effects, the Matrix widget API client and the room game events shared by Zam's widgets. |
 | `build.mjs` | Makes the valley, downloads the dwarves' clips and bundles everything into the widget. `model-source.mjs` hands the models to the script. |
-| `pack.mjs`, `lzma.mjs`, `packed-files.js` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
+| `pack.mjs`, `lzma.mjs`, `packed-files.js`, `number-coder.js`, `number-writer.mjs` | Pack the script and its files into the page (see [How the widget is packed](#how-the-widget-is-packed)). |
 | `browser.mjs`, `jig.mjs` | What the scripts share: starting Chromium, and opening the built widget in a fixed situation. |
 | `shots.mjs`, `handperf.mjs`, `phoneperf.mjs` | The scripts behind the screenshot and frame-time commands. |
 | `look.mjs`, `look/` | The pictures and measurements of the look. `figures-page.js` shows the figures by themselves, `still.mjs` stops the game at a fixed moment for `board-page.js` to draw and measure, `contacts-page.js` plays and measures the fights, `screens.mjs`, `reach.mjs` and `taps.mjs` (with `reach-page.js`, `taps-page.js` and `seen-page.js` in the page) check every size and moment, `faults.mjs` compares what they find, `wound-shares.mjs` says how much each wound has to show, `smoke.mjs` plays every kind of move, `counts.mjs` measures the speed, `speed-*` are the parts of `phoneperf.mjs` (the devtools client, the recorder in the page, the parts it can switch off, the statistics, the host page with the iframe), and `compare.mjs` makes the side by side sheets. |
