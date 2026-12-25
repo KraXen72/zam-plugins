@@ -1,0 +1,106 @@
+// Whether the player can see and tap everything at every size (see screens.mjs for the sizes, the moments and
+// how to pick some): what covers each hex, figure, button and readout, and how large the smallest ones are.
+//
+// A hex counts as covered from 2% of its area on. It is told apart who takes a tap there, and what the player sees
+// there: a part of the interface can hide a hex and still let taps through. reach.json has it for every single hex,
+// figure and button.
+import { build } from "esbuild";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DRAGON, DWARVES } from "../jig.mjs";
+import { faultsIn, reportFaults } from "./faults.mjs";
+import { SIDE_NAME, boards, eachMoment, momentsOf, sizes } from "./screens.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** From this share on a hex counts as covered. */
+const COVERED = 0.02;
+/** A figure that takes a tap may be covered by this much: its head can rise above the board's own area. */
+const COVERED_FIGURE = 0.1;
+/** The least share of a target hex on which a tap has to pick it, and not a figure that stands in front of it. */
+const OWN = 0.5;
+/** The kinds of buttons of which a screen has several, told apart by what is written on them. */
+const NAMED = new Set(["button", "round button", "wound row", "option square"]);
+/** The smallest thing a finger finds, in px, and the share of a button or readout that has to be free. */
+const FINGER = 44;
+const FREE = 0.9;
+
+const percent = (share) => Math.round(share * 100) + "%";
+const isCovered = ({ share }) => share > COVERED;
+/** What covers a place, the largest part first. */
+const covers = ({ by }) =>
+    Object.entries(by)
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, share]) => `${name} ${percent(share)}`)
+        .join(", ");
+
+/** What is wrong in one moment, as faults (see faults.mjs). */
+function faultsOf(at, { hexes, figures, buttons, readouts, smallestHex }) {
+    const faults = [];
+    const fault = (what, detail, kind) => faults.push({ at, what, detail, kind });
+    for (const { hex, takesTap, tap, eye, own } of hexes) {
+        if (isCovered(tap)) fault(`hex ${hex} can't be tapped everywhere`, covers(tap), "a hex can't be tapped everywhere");
+        else if (isCovered(eye)) fault(`hex ${hex} is hidden`, covers(eye), "a hex is hidden");
+        if (takesTap && !isCovered(tap) && own < OWN) fault(`a tap on target ${hex} mostly picks something else`, percent(own), "a tap on a target picks something else");
+    }
+    if (Math.min(...smallestHex) < FINGER) fault(`a hex is smaller than ${FINGER} px`, smallestHex.map(Math.round).join("x"));
+    for (const { name, takesTap, tap } of figures) if (takesTap && tap.share > COVERED_FIGURE) fault(`the ${name} can't be tapped everywhere`, covers(tap));
+    // the cards of a hand lie over each other on purpose
+    for (const { kind, name, width, height, free } of buttons.filter((b) => b.kind !== "card")) {
+        // the texts of the others change with the game: how many cards are left, the last move
+        const which = NAMED.has(kind) ? `${kind} "${name}"` : kind;
+        if (Math.min(width, height) < FINGER) fault(`${which} is smaller than ${FINGER} px`, `${width}x${height}`, `${kind} smaller than ${FINGER} px`);
+        if (free < FREE) fault(`${which} is not free`, percent(free), `${kind} not free`);
+    }
+    for (const { name, free } of readouts) if (free < FREE) fault(`${name} can't be seen`, percent(free));
+    return faults;
+}
+
+const table = (rows) => rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
+
+/** Hexes covered per moment and size: those whose taps something else takes / those the player does not see whole. */
+function printCoverage(board, found) {
+    const cell = (at) => {
+        const hexes = found[at]?.hexes;
+        if (!hexes) return "-";
+        const targets = hexes.filter((h) => h.takesTap && isCovered(h.tap)).length;
+        return `${hexes.filter((h) => isCovered(h.tap)).length} / ${hexes.filter((h) => isCovered(h.eye)).length}${targets ? ` (${targets} targets)` : ""}`;
+    };
+    const rows = [DRAGON, DWARVES].flatMap((side) => momentsOf(side).map((moment) => [`${SIDE_NAME[side]} ${moment}`, ...sizes().map((size) => cell(`${board} ${size} ${SIDE_NAME[side]} ${moment}`))]));
+    console.log(`\nhexes covered, ${board} board (taps taken / hidden to the eye, of 19)\n${table([["moment", ...sizes()], ...rows])}`);
+}
+
+const KINDS = ["option square", "button", "Fury button", "round button", "attack slip", "wound row", "deck"];
+/** The board, and the smallest width and height of each kind of button in any moment, with the share of it that is free at worst. */
+function printSizes(board, found) {
+    const rows = sizes().map((size) => {
+        const moments = Object.entries(found).filter(([at]) => at.startsWith(`${board} ${size} `)).map(([, moment]) => moment);
+        if (!moments.length) return [size];
+        const buttons = moments.flatMap((moment) => moment.buttons);
+        const least = (list, key) => Math.min(...list.map((b) => b[key]));
+        const ofKind = (kind) => {
+            const list = buttons.filter((b) => b.kind === kind);
+            return list.length ? `${least(list, "width")}x${least(list, "height")}, ${percent(least(list, "free"))}` : "-";
+        };
+        const strips = buttons.filter((b) => b.kind === "card" && b.strip > 0);
+        return [size, moments[0].board.join("x"), moments[0].smallestHex.map(Math.round).join("x"), strips.length ? least(strips, "strip") : "-", ...KINDS.map(ofKind)];
+    });
+    console.log(`\nsizes in px, ${board} board (of a card its widest free strip; of the rest also the free share)\n${table([["size", "board", "smallest hex", "card", ...KINDS], ...rows])}`);
+}
+
+export async function reach(browser, out, base) {
+    const known = faultsIn(base, "reach");
+    const script = await build({ entryPoints: [join(here, "reach-page.js")], bundle: true, write: false, format: "iife", minify: true });
+    const found = {};
+    const faults = await eachMoment(browser, async (page, { at, onFault }) => {
+        if (!(await page.evaluate(() => !!window.reach))) await page.addScriptTag({ content: script.outputFiles[0].text });
+        found[at] = await page.evaluate(() => window.reach());
+        faultsOf(at, found[at]).forEach(onFault);
+    });
+    for (const board of boards()) {
+        printCoverage(board, found);
+        printSizes(board, found);
+    }
+    console.log();
+    reportFaults(out, "reach", { found, faults }, known);
+}

@@ -5,7 +5,7 @@ import { Sfx } from "./sfx.js";
 import { sound, music } from "./audio.js";
 import { cursorHex, draw, hoverHex, placeCursor, resize, startBoard, stepCursor, worldHex } from "./ui/board-view.js";
 import { boardPick, cardClick, sendChosen, setOpt, tapHex } from "./ui/choices.js";
-import { picks, turnState } from "./ui/turn.js";
+import { pickableHexes, picks, turnState } from "./ui/turn.js";
 import { listenForDirect } from "./ui/direct.js";
 import { hostRequest } from "./ui/host.js";
 import { launch, parseLaunch } from "./ui/launch.js";
@@ -43,7 +43,7 @@ import { App } from "./view/App.jsx";
 
 // ?perf exposes the games and the selection for profiling and scripted tests from the console
 if (new URLSearchParams(location.search).has("perf"))
-    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, picks, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
+    window.wyrm = { games, view, ui, refresh, curGame, playFx, turnState, picks, pickableHexes, cardClick, setOpt, tapHex, sendChosen, sendAct, botChoose };
 
 displayNames.set(BOT, "Computer");
 if (!ZamWidget.userId) displayNames.set(me, "You");
