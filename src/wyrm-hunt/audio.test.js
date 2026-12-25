@@ -6,6 +6,7 @@ const SECONDS = 0.4; // how long every recording lasts
 let clock; // seconds since the start
 let played; // what was started: { file, rate, volume, from, to }
 let cardSound;
+let joinLoop;
 
 /** An AudioContext that plays nothing and writes down what it was asked to play. */
 class FakeAudio {
@@ -44,13 +45,29 @@ beforeEach(async () => {
     vi.stubGlobal("fetch", async (url) => ({ arrayBuffer: async () => url }));
     vi.spyOn(performance, "now").mockImplementation(() => clock * 1000);
     vi.resetModules();
-    ({ cardSound } = await import("./audio.js"));
+    ({ cardSound, joinLoop } = await import("./audio.js"));
     gestures.pointerdown();
     await new Promise((resolve) => setTimeout(resolve)); // the recordings are decoded
 });
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+});
+
+describe("joinLoop", () => {
+    it("lets the end of a loop run on into its start, although the coding shaped the two differently", () => {
+        const [start, length, fade] = [100, 1000, 50];
+        // a wave that fits the loop five times, a little louder after the loop's end than before its start
+        const wave = (i) => Math.sin((i / length) * 10 * Math.PI + 1);
+        const samples = Float32Array.from({ length: 1200 }, (_, i) => wave(i - start) * (i < 600 ? 1 : 1.4));
+        const largestStep = (list) => Math.max(...list.slice(1).map((x, i) => Math.abs(x - list[i])));
+        const played = () => [...samples.slice(start + length - 100, start + length), ...samples.slice(start, start + 100)];
+        expect(largestStep(played())).toBeGreaterThan(0.2); // it would click
+        const before = samples.slice();
+        joinLoop(samples, start, start + length, fade);
+        expect(largestStep(played())).toBeLessThan(0.06);
+        expect(samples.slice(0, start + length - fade)).toEqual(before.slice(0, start + length - fade));
+    });
 });
 
 const TAKES = { hover: 3, pick: 4, putBack: 3, draw: 4, play: 3, discard: 3 }; // recordings of each step
