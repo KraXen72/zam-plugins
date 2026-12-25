@@ -6,7 +6,7 @@ import { SCENES } from "../anim/film-scenes.js";
 import { isHeld, measure, meshesIn, surface } from "../anim/contact.js";
 import { advance } from "../anim/film-page.js";
 import { GRIP_APART, RELOAD_HOLDS, STIRRUP, quiverBolt } from "../anim/reload.js";
-import { BOLT_LENGTH, BOWSTRING, DWARF_SHIELD, LOADED_BOLT, STRING_DRAW, STRING_MIDDLE, WORN_NET } from "../board/models.js";
+import { BOLT_LENGTH, BOWSTRING, DWARF_SHIELD, LOADED_BOLT, STRING_DRAW, STRING_MIDDLE } from "../board/models.js";
 
 const { board } = window;
 const NAMES = ["Archer", "Warden", "Netter"];
@@ -20,7 +20,7 @@ function posed(meshes, ofBone) {
 
 /** What dwarf `i` holds, and his body without it and without the net on his back. */
 const weapons = (i, name = /./) => posed(meshesIn(board.dwarves[i].root, (o) => isHeld(o) && name.test(o.name)));
-const body = (i, ofBone) => posed(meshesIn(board.dwarves[i].root, (o) => o.isSkinnedMesh && o.name !== WORN_NET), ofBone);
+const body = (i, ofBone) => posed(meshesIn(board.dwarves[i].root, (o) => o.isSkinnedMesh), ofBone);
 const hide = (ofBone) => posed(meshesIn(board.dragon.model), ofBone);
 const JAWS = /^(Head|Jaw|Cheek|SkullControl)/;
 

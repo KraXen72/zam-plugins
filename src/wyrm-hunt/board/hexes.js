@@ -153,6 +153,8 @@ export const hexMethods = {
         this.hexes = new THREE.Mesh(hexBands(tiles), material);
         // before everything else that is see-through but the dust: under the figures' shadows and rings
         this.hexes.renderOrder = -1;
+        // it lies still in the middle of the scene
+        this.hexes.matrixAutoUpdate = false;
         this.scene.add(this.hexes);
     },
 

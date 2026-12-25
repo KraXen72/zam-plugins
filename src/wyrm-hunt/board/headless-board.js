@@ -204,6 +204,9 @@ const dwarfClips = async () => Object.fromEntries(Object.keys(CLIP_LENGTHS).map(
 
 /* ---- the mocks ------------------------------------------------------------------------------------- */
 
+// the first test of a file loads the whole board and its models, which takes a busy computer more than the usual 5 s
+vi.setConfig({ testTimeout: 60_000 });
+
 vi.doMock("three", async (original) => ({ ...(await original()), WebGLRenderer: Renderer }));
 vi.doMock("postprocessing", () => ({
     ...Object.fromEntries(["BloomEffect", "EffectPass", "FXAAEffect", "ToneMappingEffect", "VignetteEffect"].map((name) => [name, Pass])),

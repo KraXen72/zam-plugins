@@ -6,6 +6,7 @@
 // (dragon-states.js), so clips change and crossfade as they do in the game.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Bases } from "../board/bases.js";
 import { DWARF_IDLE, loadModels, buildDragon, buildDwarfFigure } from "../board/models.js";
 import { bakeClip } from "./bake.js";
 import { Blender, LateBones } from "./blend.js";
@@ -44,6 +45,9 @@ scene.add(hexRing);
 const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 1, 16), new THREE.MeshStandardMaterial({ color: "#3e6e8c", transparent: true, opacity: 0.6 }));
 post.position.set(0, 0.5, Math.sqrt(3));
 scene.add(post);
+
+const bases = new Bases();
+scene.add(bases);
 
 const models = await loadModels();
 const dragon = buildDragon(models);
@@ -142,7 +146,7 @@ function sheet(name, { views = ["side", "front", "top"], frames = 8, size = 260,
 const dwarves = [];
 function dwarf(i) {
     if (!dwarves[i]) {
-        const built = buildDwarfFigure(models, i, "#b08a3f");
+        const built = buildDwarfFigure(models, i, "#b08a3f", bases);
         const rest = Object.values(built.bones).map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
         dwarves[i] = { ...built, rest, mixer: new THREE.AnimationMixer(built.root) };
         scene.add(built.figure);

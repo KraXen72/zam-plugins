@@ -37,6 +37,8 @@ export const valleyMethods = {
             return mesh;
         });
         this.land = { ground, cliffs, remains, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
+        // it is modelled where it lies, and never moves
+        for (const part of Object.values(this.land)) part.matrixAutoUpdate = false;
         this.scene.add(...Object.values(this.land));
         // the ground fills most of the screen, so it comes last of all solid things, and the cliffs just
         // before it: no pixel is painted that something else hides

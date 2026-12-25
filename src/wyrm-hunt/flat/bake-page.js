@@ -212,10 +212,10 @@ function drawSheet(board, result, sheetName, layout, { figure, turning, setPose 
         const [clip, seconds] = poses[name];
         FACINGS.forEach((angle, column) => {
             setPose(name, clip, Array.isArray(seconds) ? seconds[column] : seconds, angle);
-            for (const object of board.scene.children) object.visible = object === figure || lights.includes(object);
-            figure.traverse((object) => {
-                if (object.name === "contact-shadow") object.visible = false;
-            });
+            for (const object of board.scene.children) object.visible = object === figure || object === board.bases || object === board.crew || lights.includes(object);
+            // an older build has the shadows in the figures
+            if (board.bases) board.bases.shadows.visible = false;
+            else figure.traverse((o) => o.name === "contact-shadow" && (o.visible = false));
             turning.rotation.y = angle;
 
             renderer.render(board.scene, camera);

@@ -3,10 +3,11 @@
 
 import * as THREE from "three";
 import { DWARF_IDLE, BOLT_LENGTH, DWARF_SHIELD, LOADED_BOLT, WORN_NET, boltMesh, buildDwarfFigure } from "./models.js";
-import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, strongestBone, hexCentre, aimBone, rotateWorld } from "./geometry.js";
+import { AXIS_Y, SQRT3, angleBetween, yawTowards, smooth, steer, strideAt, strongestBone, hexCentre, aimBone, rotateWorld, turnAbout } from "./geometry.js";
 import { lessMotion } from "../motion.js";
 import { GROUND } from "./effects.js";
-import { figureStep, makeRestable } from "./pacing.js";
+import { Crew, CrewShape, undraw } from "./crew.js";
+import { figureStep, makePlaceable, makeRestable } from "./pacing.js";
 import { Sway } from "./sway.js";
 import { hurtOf } from "./wounds.js";
 import { Blender } from "../anim/blend.js";
@@ -35,9 +36,10 @@ const TURN_STEPS = 0.6;
 const GAZE_YAW = 0.8;
 const GAZE_UP = 0.6;
 const GAZE_DOWN = -0.25;
-// scratch points for that, which happens in every frame
+// scratch points for that, which happens in every frame, and where the dragon's head is in this one
 const GAZE = new THREE.Vector3();
 const HEAD = new THREE.Vector3();
+const DRAGON_HEAD = new THREE.Vector3();
 // striking, he leaps in LEAP_HEIGHT high, starting LEAP_START seconds in and landing just before the
 // blow does; he hops back in HOP_TIME seconds, sooner off the dragon's guard than after a wound
 const LEAP_START = 0.14;
@@ -210,9 +212,10 @@ export const dwarfMethods = {
         const clips = {};
         for (const clip of m.clips) clips[clip.name] = clip;
         const build = (i, info) => {
-            const { figure, root, bones, base, hurt } = buildDwarfFigure(m, i, info.colour);
+            const { figure, root, bones, base, hurt } = buildDwarfFigure(m, i, info.colour, this.bases);
             figure.visible = false;
             makeRestable(figure);
+            makePlaceable(root);
             this.scene.add(figure);
             const mixer = new THREE.AnimationMixer(root);
             const actions = {};
@@ -227,8 +230,12 @@ export const dwarfMethods = {
             idle.play();
             idle.timeScale = IDLE_PACE[i];
             idle.time = Math.random() * idle.getClip().duration;
-            return { figure, root, base, bones, hurt, mixer, actions, blender: new Blender(idle), current: idle };
+            return { figure, root, base, bones, hurt, opacity: 1, mixer, actions, blender: new Blender(idle), current: idle };
         };
+        // the bolts that fly are made as they are shot; this one never shows, but has their shader made at the start
+        const bolt = boltMesh();
+        bolt.visible = bolt.matrixAutoUpdate = false;
+        this.scene.add(bolt);
         this.dwarves = this.options.dwarves.map((info, i) => {
             const d = build(i, info);
             const ring = new THREE.Mesh(
@@ -301,6 +308,25 @@ export const dwarfMethods = {
                 label: this.makeLabel("dwarf", info),
             });
         });
+        const shape = new CrewShape(this.dwarves.map(({ root }) => root));
+        for (const { root, preview } of this.dwarves) [root, preview.root].forEach(undraw);
+        this.crew = new Crew(shape, (i) => {
+            const d = this.dwarves[i];
+            return d.figure.visible && !d.ghost ? d : null;
+        });
+        // a dwarf who is still being placed has no preview
+        this.ghosts = new Crew(
+            shape,
+            (i) => {
+                const d = this.dwarves[i];
+                if (d.ghost && d.figure.visible) return d;
+                return d.preview.figure.visible ? d.preview : null;
+            },
+            true,
+        );
+        // drawn after the hexes' glow, which would otherwise wash them out
+        this.ghosts.renderOrder = 3;
+        this.scene.add(this.crew, this.ghosts);
     },
 
     /**
@@ -388,6 +414,7 @@ export const dwarfMethods = {
         d.pos = pos && hexCentre(...pos);
         if (!pos) return;
         d.figure.position.copy(d.pos);
+        d.root.isPlaced = false;
         this.showHurt(i, hp);
         if (!alive) this.fellDwarf(i, true);
     },
@@ -549,38 +576,17 @@ export const dwarfMethods = {
     showPreview(i, at) {
         const p = this.dwarves[i].preview;
         p.figure.visible = !!at;
-        // out of the scene while hidden: three.js would still update all its bones every frame
-        if (!at) return p.figure.removeFromParent();
-        if (!p.figure.parent) this.scene.add(p.figure);
+        if (!at) return;
         p.figure.position.copy(hexCentre(at[0], at[1]));
         if (this.dragon.pos) p.root.rotation.y = yawTowards(p.figure.position, this.dragon.figure.position);
     },
 
     /**
      * Shows a dwarf see-through at `opacity`, e.g. on the hovered hex while placing it.
-     * Each figure gets its own copies of its materials the first time, since the dwarves
-     * are built from shared parts.
      */
     setGhost(d, on, opacity = 0.8) {
-        if (!!d.ghost === on) return;
         d.ghost = on;
-        if (!d.ownMaterials) {
-            d.ownMaterials = [];
-            d.figure.traverse((o) => {
-                if (!o.isMesh || o === d.ring || o === d.pulse) return;
-                o.material = o.material.clone();
-                // keep each material's own transparency and opacity (the contact shadow is a soft texture)
-                o.material.userData.base = { transparent: o.material.transparent, opacity: o.material.opacity };
-                d.ownMaterials.push(o.material);
-            });
-        }
-        for (const m of d.ownMaterials) {
-            const base = m.userData.base;
-            m.transparent = on || base.transparent;
-            m.opacity = base.opacity * (on ? opacity : 1);
-        }
-        // drawn after the hexes' glow, which would otherwise wash the preview out
-        d.figure.traverse((o) => (o.renderOrder = on ? 3 : 0));
+        d.opacity = d.base.fade = on ? opacity : 1;
     },
 
     /**
@@ -698,10 +704,15 @@ export const dwarfMethods = {
     },
 
     animateDwarves(dt, idleDue) {
+        let hasLooked = false;
         this.dwarves.forEach((d, i) => {
             if (!d.figure.visible) return;
             const step = figureStep(d, this.isDwarfAnimating(d), idleDue, dt);
-            if (step) this.animateDwarf(d, i, step);
+            if (!step) return;
+            // where they all look (see followDragon)
+            if (!hasLooked) this.dragon.bones.SkullControl.getWorldPosition(DRAGON_HEAD);
+            hasLooked = true;
+            this.animateDwarf(d, i, step);
         });
     },
 
@@ -728,8 +739,15 @@ export const dwarfMethods = {
         if (d.highFive) this.highFivePose(d, dt);
         this.followDragon(d, dt);
         d.reaction.pose(this.time, d.stance.at(this.time, ...this.stanceOf(d)));
+        // where all of him is now, worked out once for what hangs on him and for the picture
+        d.figure.updateWorldMatrix(true, false);
+        d.root.isPlaced = false;
+        d.root.updateMatrixWorld(true);
         // his death has everything lie as it fell
         d.sway.swing(dt, d.lie ? 1 - smooth(d.lie.t / 0.6) : 1);
+        d.bones.beard.updateMatrixWorld(true);
+        d.bones.skirt.updateMatrixWorld(true);
+        d.root.isPlaced = true;
         if (d.preview.figure.visible) d.preview.mixer.update(dt);
         this.animatePulse(d, dt);
     },
@@ -911,10 +929,12 @@ export const dwarfMethods = {
     followDragon(d, dt) {
         const gaze = d.gaze;
         const free = this.dragon.pos && this.dragon.figure.visible && !(d.dead || d.duck || d.meet || d.shake || d.move || (d.knock && d.knock.thrown));
+        const { chest, head } = d.bones;
+        head.updateWorldMatrix(true, false);
         let yaw = 0;
         let up = 0;
         if (free) {
-            const to = this.dragon.bones.SkullControl.getWorldPosition(GAZE).sub(d.bones.head.getWorldPosition(HEAD));
+            const to = GAZE.copy(DRAGON_HEAD).sub(HEAD.setFromMatrixPosition(head.matrixWorld));
             yaw = THREE.MathUtils.clamp(angleBetween(d.root.rotation.y, Math.atan2(to.x, to.z)), -GAZE_YAW, GAZE_YAW);
             up = THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), GAZE_DOWN, GAZE_UP);
         }
@@ -926,10 +946,15 @@ export const dwarfMethods = {
 
         this.layer(d, "chest", "head");
         const across = GAZE.set(Math.cos(d.root.rotation.y), 0, -Math.sin(d.root.rotation.y));
-        rotateWorld(d.bones.chest, AXIS_Y, 0.25 * gaze.yaw * gaze.chest);
-        rotateWorld(d.bones.chest, across, -0.2 * gaze.up * gaze.chest);
-        rotateWorld(d.bones.head, AXIS_Y, 0.6 * gaze.yaw);
-        rotateWorld(d.bones.head, across, -0.6 * gaze.up);
+        const chestYaw = 0.25 * gaze.yaw * gaze.chest;
+        const chestUp = -0.2 * gaze.up * gaze.chest;
+        turnAbout(chest, AXIS_Y, chestYaw);
+        turnAbout(chest, across, chestUp);
+        // the matrices are still those from before the chest turned: seen from there, the axes are turned back by as much
+        const upright = HEAD.copy(AXIS_Y).applyAxisAngle(across, -chestUp).applyAxisAngle(AXIS_Y, -chestYaw);
+        across.applyAxisAngle(AXIS_Y, -chestYaw);
+        turnAbout(head, upright, 0.6 * gaze.yaw);
+        turnAbout(head, across, -0.6 * gaze.up);
     },
 
     /**
@@ -975,6 +1000,7 @@ export const dwarfMethods = {
     /** Stands a dead dwarf back up on its base, for a new game. */
     standUp(d) {
         d.lie = null;
+        d.root.isPlaced = false;
         d.base.visible = true;
         d.base.position.y = 0;
         d.root.position.set(0, BASE_TOP, 0);

@@ -267,9 +267,16 @@ const CLAWED = [
 });
 
 export const DWARF_PARS = /* glsl */ `
+#ifdef CREW
+/** For a mesh that draws them all, and how much of each shows. */
+uniform float hurts[ CREW ];
+uniform float opacities[ CREW ];
+varying float vWho;
+#else
 uniform float hurt;
 /** Which dwarf he is. */
 uniform float who;
+#endif
 const vec4 BLEEDS[ 6 ] = vec4[]( ${BLEEDS.flat().map(vec).join(", ")} );
 const vec4 DENTS[ 9 ] = vec4[]( ${DENTS.flat().map(vec).join(", ")} );
 const vec4 CLAWED[ ${CLAWED.length} ] = vec4[]( ${CLAWED.map(({ at }) => vec(at)).join(", ")} );
@@ -307,7 +314,7 @@ export const DWARF_HURT = /* glsl */ `
 float dDent = 0.0;
 float dBlood = 0.0;
 vec2 dClaw = vec2( 0.0 );
-if ( hurt > 0.0 ) {
+if ( hurt > 0.0 && ! dPlain ) {
 	if ( who == 1.0 && hurt > 0.9 && vWorn > 0.5 ) {
 		// a horn of the Warden's helmet has broken off, and his coat hangs in burnt shreds
 		float dLeft = 1.0;
