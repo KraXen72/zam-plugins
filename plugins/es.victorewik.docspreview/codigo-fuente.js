@@ -3,6 +3,7 @@ import * as pdfWorker from "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { renderAsync } from "docx-preview";
 import JSZip from "jszip";
 import { odtPage } from "./odt.js";
+import { flow, sheetsOf } from "./pages.js";
 import { officeBlocks, sheets, SHEETS, WORD, OTHER, ODF } from "./office.js";
 
 globalThis.pdfjsWorker = pdfWorker; // todo en un solo archivo, sin cargar nada de fuera
@@ -107,7 +108,8 @@ function table(rows) {
 function paper(blocks) {
     const page = make("div", "box-sizing:border-box;max-width:800px;margin:8px auto;padding:20px;background:#fff;color:#111;text-align:left;overflow-wrap:anywhere");
     for (const b of blocks) {
-        if (b.h !== undefined) page.append(make("h3", "margin:18px 0 8px;font-size:17px;border-bottom:1px solid #ddd", b.h));
+        if (b.br) page.append(make("hr"));
+        else if (b.h !== undefined) page.append(make("h3", "margin:18px 0 8px;font-size:17px;border-bottom:1px solid #ddd", b.h));
         else if (b.p !== undefined) page.append(make("p", "margin:6px 0;white-space:pre-wrap", b.p));
         else if (b.rows) {
             const wrap = make("div", "overflow:auto;margin:8px 0");
@@ -127,28 +129,88 @@ function paper(blocks) {
  * Un solo motor para la mini vista y la pantalla completa: pinta el documento en
  * `host` (de ancho fijo `width`; el zoom lo escala). Devuelve la limpieza.
  */
-async function renderDoc(blob, info, host, { width, mini, scroller, alive }) {
-    host.style.width = width + "px";
-    if (info.kind === "pdf") return renderPdf(blob, host, { width, mini, scroller, alive });
-    if (info.kind === "docx") return renderDocx(blob, host, width);
+const A4 = { width: 794, height: 1123, padding: "76px" };
+
+/**
+ * Un solo motor para la mini vista y la pantalla completa: pinta el documento en
+ * `host` como hojas a tamaño real (el zoom las escala).
+ * Devuelve { width, total, pages(), destroy() }.
+ */
+async function renderDoc(blob, info, host, { mini, scroller, alive }) {
+    if (info.kind === "pdf") return renderPdf(blob, host, { mini, scroller, alive });
+    if (info.kind === "docx") return renderDocx(blob, host);
+    let source, size = A4;
     if (info.kind === "sheet") {
-        const book = await sheets(blob, mini ? 40 : 500);
-        host.append(paper(book.flatMap((h) => [{ h: h.name }, { rows: h.rows }])));
+        const book = await sheets(blob, mini ? 80 : 500);
+        source = paper(book.flatMap((h, i) => [...(i ? [{ br: true }] : []), { h: h.name }, { rows: h.rows }]));
     } else if (info.kind === "odf") {
-        const page = await odtPage(blob, info.name);
+        source = await odtPage(blob, info.name);
+        size = source.paper || A4;
         // En pequeño, sin las líneas vacías del principio (portadas).
-        while (mini && page.firstChild && !page.firstChild.textContent.trim() && !page.firstChild.querySelector?.("img,table")) page.firstChild.remove();
-        page.style.margin = "0";
-        page.style.maxWidth = "none";
-        host.append(page);
-    } else if (info.kind === "office") host.append(paper(await officeBlocks(info.name, blob)));
-    else {
+        while (mini && source.firstChild && !source.firstChild.textContent?.trim() && !source.firstChild.querySelector?.("img,table")) source.firstChild.remove();
+    } else if (info.kind === "office") {
+        const blocks = await officeBlocks(info.name, blob);
+        const slides = /\.(pptx|pptm|ppsx|ppsm|potx|potm)$/i.test(info.name);
+        if (slides) size = { width: 960, height: 540, padding: "40px" };
+        source = paper(slides ? blocks.flatMap((x, i) => (i && x.h !== undefined ? [{ br: true }, x] : [x])) : blocks);
+    } else {
         const { text } = await readText(mini ? blob.slice(0, 20000) : blob);
-        host.append(make("pre", "margin:0;padding:12px;background:#fff;color:#111;font:13px/1.45 monospace;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left", text));
+        source = make("div", "font:13px/1.45 monospace;color:#111;text-align:left");
+        for (const line of text.split("\n").slice(0, 20000)) source.append(make("div", "white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.45em", line));
     }
+    // Una hoja de cálculo ancha ensancha la hoja en vez de cortarse.
+    if (info.kind === "sheet") {
+        const probe = make("div", "position:fixed;left:-20000px;top:0;visibility:hidden;width:max-content");
+        probe.append(source);
+        document.body.append(probe);
+        const width = Math.max(794, Math.min(probe.offsetWidth + 80, 3000));
+        probe.remove();
+        size = { width, height: Math.round(width * 1.414), padding: "40px" };
+    }
+    const out = await sheetsOf(source, size);
+    host.style.width = size.width + "px";
+    host.append(out);
+    const pages = [...out.children];
+    return { width: size.width, total: pages.length, pages: () => pages, destroy: () => {} };
 }
 
-async function renderPdf(blob, host, { width, mini, scroller, alive }) {
+/** Página que ocupa el centro de la vista. */
+function currentPage(doc, scroller) {
+    const box = scroller.getBoundingClientRect();
+    // La página que manda es la de la parte alta de la vista; al final del todo, la última.
+    if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) return doc.total > doc.pages().length ? doc.pages().length : doc.total;
+    const middle = box.top + Math.min(120, box.height / 2);
+    let current = 1;
+    doc.pages().forEach((page, i) => {
+        const frame = page.ownerDocument.defaultView.frameElement;
+        let top = page.getBoundingClientRect().top;
+        if (frame) {
+            const f = frame.getBoundingClientRect();
+            top = f.top + top * (f.width / frame.offsetWidth);
+        }
+        if (top <= middle) current = i + 1;
+    });
+    return current;
+}
+
+function trackPages(doc, scroller, label) {
+    let waiting = false;
+    const update = () => {
+        waiting = false;
+        label.textContent = `${currentPage(doc, scroller)} / ${doc.total}`;
+    };
+    scroller.addEventListener("scroll", () => {
+        if (!waiting) {
+            waiting = true;
+            requestAnimationFrame(update);
+        }
+    }, { passive: true });
+    update();
+}
+
+async function renderPdf(blob, host, { mini, scroller, alive }) {
+    const width = A4.width;
+    host.style.width = width + "px";
     const task = pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
     const pdf = await task.promise;
     const total = Math.min(pdf.numPages, mini ? 10 : MAX_PAGES);
@@ -162,7 +224,7 @@ async function renderPdf(blob, host, { width, mini, scroller, alive }) {
                 if (!alive()) return;
                 const page = await pdf.getPage(Number(target.dataset.page));
                 const base = page.getViewport({ scale: 1 });
-                const vp = page.getViewport({ scale: (width / base.width) * (mini ? 1 : Math.min(window.devicePixelRatio || 1, 2) * 1.25) });
+                const vp = page.getViewport({ scale: (width / base.width) * (mini ? 1 : Math.min(window.devicePixelRatio || 1, 2)) });
                 const canvas = make("canvas", "display:block;width:100%");
                 canvas.width = vp.width;
                 canvas.height = vp.height;
@@ -174,21 +236,20 @@ async function renderPdf(blob, host, { width, mini, scroller, alive }) {
     }, { root: scroller, rootMargin: "300px" });
     const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
     for (let i = 1; i <= total && alive(); i++) {
-        const slot = make("div", `background:#fff;margin:0 0 8px;height:${(width * first.height) / first.width}px`);
+        const slot = make("div", `background:#fff;margin:0 0 14px;height:${(width * first.height) / first.width}px`);
         slot.dataset.page = i;
+        slot.className = "vp-page";
         host.append(slot);
         watcher.observe(slot);
     }
     if (pdf.numPages > total) host.append(make("p", "text-align:center;font-size:13px", `Se muestran las primeras ${total} páginas.`));
-    return () => {
-        watcher.disconnect();
-        task.destroy();
-    };
+    const slots = [...host.querySelectorAll(".vp-page")];
+    return { width, total: pdf.numPages, pages: () => slots, destroy: () => { watcher.disconnect(); task.destroy(); } };
 }
 
 // El DOCX se pinta en un iframe sin scripts y sin red: el archivo puede venir de cualquiera.
-async function renderDocx(blob, host, width) {
-    const frame = make("iframe", `display:block;width:${width}px;height:200px;border:0;background:#fff;pointer-events:none`);
+async function renderDocx(blob, host) {
+    const frame = make("iframe", "display:block;width:794px;height:200px;border:0;background:transparent;pointer-events:none");
     frame.setAttribute("sandbox", "allow-same-origin");
     frame.tabIndex = -1;
     const ready = new Promise((r) => (frame.onload = r));
@@ -196,13 +257,42 @@ async function renderDocx(blob, host, width) {
     host.append(frame);
     await ready;
     const doc = frame.contentDocument;
-    await renderAsync(blob, doc.body, doc.head, { renderAltChunks: false, useBase64URL: true, ignoreWidth: width < 700 });
+    await renderAsync(blob, doc.body, doc.head, { renderAltChunks: false, useBase64URL: true });
     // Después de renderAsync, que vacía el <head>.
-    doc.head.append(Object.assign(doc.createElement("style"), { textContent: ".docx-wrapper{padding:0!important;background:#fff!important}.docx-wrapper>section.docx{box-shadow:none!important;min-height:0!important;margin-bottom:8px!important}" + (width < 700 ? ".docx-wrapper>section.docx{padding:32px!important}" : "") }));
+    doc.head.append(Object.assign(doc.createElement("style"), { textContent: ".docx-wrapper{padding:0!important;background:transparent!important;display:block!important}.docx-wrapper>section.docx{box-shadow:none!important;margin:0 0 14px!important}" }));
+    await Promise.all([...doc.images].map((i) => i.decode().catch(() => {})));
+
+    // docx-preview solo corta en saltos explícitos: el resto se reparte aquí.
+    const width = Math.max(300, ...[...doc.querySelectorAll("section.docx")].map((s) => s.offsetWidth));
+    frame.style.width = width + "px";
+    for (const section of doc.querySelectorAll("section.docx")) {
+        const article = section.querySelector("article");
+        const height = parseFloat(doc.defaultView.getComputedStyle(section).minHeight);
+        if (!article || !height || section.offsetHeight <= height + 2) continue;
+        const header = section.querySelector(":scope > header");
+        const footer = section.querySelector(":scope > footer");
+        const items = [...article.childNodes];
+        article.replaceChildren();
+        let last = null;
+        flow(items, () => {
+            let page = section, body = article;
+            if (last) {
+                page = section.cloneNode(false);
+                body = article.cloneNode(false);
+                page.append(...[header?.cloneNode(true), body, footer?.cloneNode(true)].filter(Boolean));
+                last.after(page);
+            }
+            last = page;
+            const bottom = parseFloat(doc.defaultView.getComputedStyle(page).paddingBottom);
+            return { body, limit: () => page.getBoundingClientRect().top + height - bottom };
+        });
+    }
+    host.style.width = width + "px";
     const fit = () => (frame.style.height = doc.body.scrollHeight + "px");
     fit();
-    const timer = setTimeout(fit, 500); // imágenes y fuentes
-    return () => clearTimeout(timer);
+    const timer = setTimeout(fit, 500);
+    const pages = [...doc.querySelectorAll("section.docx")];
+    return { width, total: pages.length, pages: () => pages, destroy: () => clearTimeout(timer) };
 }
 
 /** Tarjeta bajo un mensaje con archivo. Devuelve la limpieza. */
@@ -230,7 +320,10 @@ function attachCard(zam, row) {
         const small = info.size > (info.kind === "text" ? AUTO_TEXT : AUTO_DOC);
         body.append(make("p", "margin:8px;font-size:13px", small ? "Archivo grande: toca para abrir." : "Cargando…"));
         card.title = "Vista previa de " + info.name;
-        card.append(body, make("div", "padding:5px 8px;font-size:12px;border-top:1px solid #ddd;text-align:right;color:#555", "⤢ Ampliar"));
+        const count = make("span", "", "");
+        const foot = make("div", "display:flex;justify-content:space-between;padding:5px 8px;font-size:12px;border-top:1px solid #ddd;color:#555");
+        foot.append(count, make("span", "", "⤢ Ampliar"));
+        card.append(body, foot);
         // Que un toque en la tarjeta no active los gestos del mensaje.
         for (const t of ["pointerdown", "touchstart", "touchmove", "touchend", "mousedown", "dblclick", "contextmenu"]) {
             card.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
@@ -251,12 +344,15 @@ function attachCard(zam, row) {
             (async () => {
                 const { blob } = await getMedia(zam, roomId, eventId);
                 if (dead) return;
-                const host = make("div", "text-align:left");
-                const width = info.kind === "text" || info.kind === "sheet" ? 480 : 640;
+                const host = make("div", "text-align:left;visibility:hidden"); // sin zoom mientras se mide
                 body.replaceChildren(host);
-                host.style.zoom = body.clientWidth / width || 0.5;
-                destroy = await renderDoc(blob, info, host, { width, mini: true, scroller: body, alive: () => !dead });
-                if (dead) destroy?.();
+                body.style.background = "#e9eaee";
+                const doc = await renderDoc(blob, info, host, { mini: true, scroller: body, alive: () => !dead });
+                destroy = doc.destroy;
+                if (dead) return destroy();
+                host.style.zoom = body.clientWidth / doc.width;
+                host.style.visibility = "";
+                trackPages(doc, body, count);
             })().catch(() => body.replaceChildren(make("p", "margin:8px;font-size:13px", "Toca para abrir.")));
         }, { rootMargin: "200px" });
         watcher.observe(card);
@@ -388,11 +484,14 @@ function openViewer(zam, roomId, eventId) {
                 actions.append(b);
                 return b;
             };
-            let zoom = 1, host, area;
+            let zoom = 1, fit = 1, host, area, doc;
+            const counter = make("div", "position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:5px 12px;border-radius:14px;background:rgba(0,0,0,.7);color:#fff;font-size:13px;white-space:nowrap;pointer-events:none");
+            counter.hidden = true;
             const setZoom = (z) => {
                 zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100));
                 percent.textContent = Math.round(zoom * 100) + "%";
-                if (host) host.style.zoom = zoom;
+                if (host) host.style.zoom = fit * zoom;
+                if (doc) counter.textContent = `${currentPage(doc, box)} / ${doc.total}`;
                 if (area) area.style.fontSize = 13 * zoom + "px";
             };
             button(icon("minus"), "Alejar", () => setZoom(zoom - 0.25));
@@ -408,7 +507,7 @@ function openViewer(zam, roomId, eventId) {
                 setTimeout(() => URL.revokeObjectURL(url), 60000);
             });
             closeButton = button(icon("close"), "Cerrar", tryClose);
-            root.append(bar, box);
+            root.append(bar, box, counter);
             el.append(root);
 
             (async () => {
@@ -425,12 +524,26 @@ function openViewer(zam, roomId, eventId) {
                     renderEditor(zam, roomId, { name, mime: mimetype }, file, box, actions, state);
                     area = box.querySelector("textarea");
                     area.style.borderRadius = "8px";
+                    const lines = () => {
+                        const total = area.value.split("\n").length;
+                        counter.textContent = `Línea ${area.value.slice(0, area.selectionStart).split("\n").length} de ${total}`;
+                    };
+                    for (const t of ["keyup", "click", "input"]) area.addEventListener(t, lines);
+                    area.setSelectionRange(0, 0);
+                    lines();
+                    counter.hidden = false;
                 } else {
                     host = make("div", "margin:0 auto;text-align:left");
                     box.append(host);
-                    const width = Math.min(box.clientWidth - 12, 820);
-                    destroy = await renderDoc(blob, { name, kind }, host, { width, mini: false, scroller: box, alive: () => open });
-                    if (!open) destroy?.();
+                    const rendered = await renderDoc(blob, { name, kind }, host, { mini: false, scroller: box, alive: () => open });
+                    destroy = rendered.destroy;
+                    if (!open) return destroy();
+                    doc = rendered;
+                    // 100 % = la hoja ajustada al ancho (sin pasar de su tamaño real).
+                    fit = Math.min(1, (box.clientWidth - 12) / doc.width);
+                    setZoom(1);
+                    counter.hidden = false;
+                    trackPages(doc, box, counter);
                 }
             })().catch((e) => {
                 if (!open) return;

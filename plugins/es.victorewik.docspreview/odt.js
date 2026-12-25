@@ -157,8 +157,10 @@ export async function odtPage(blob, name) {
             p.append(m);
         }
         await inline(el, p);
-        if (inherited(styleName, "fo:break-before") === "page") into.append(document.createElement("hr"));
+        const own = styles.get("paragraph/" + styleName);
+        if (inherited(styleName, "fo:break-before") === "page" || own?.getAttribute("style:master-page-name")) into.append(document.createElement("hr"));
         into.append(p);
+        if (inherited(styleName, "fo:break-after") === "page") into.append(document.createElement("hr"));
     }
 
     async function walk(node, into, list) {
@@ -187,9 +189,9 @@ export async function odtPage(blob, name) {
             else if (n === "draw:image") await inline({ childNodes: [{ nodeName: "draw:frame", getElementsByTagName: (t) => (t === "draw:image" ? [el] : []), getAttribute: () => null, childNodes: [] }] }, into);
             else if (n === "draw:page") {
                 const slide = document.createElement("div");
-                slide.style.cssText = "border-bottom:2px solid #ddd;padding:12px 0";
+                slide.className = "vp-slide";
                 await walk(el, slide);
-                into.append(slide);
+                into.append(slide, document.createElement("hr"));
             } else if (n === "presentation:notes") continue;
             else if (n !== "text:tracked-changes") await walk(el, into, list);
         }
@@ -198,6 +200,21 @@ export async function odtPage(blob, name) {
     const page = document.createElement("div");
     page.style.cssText = "box-sizing:border-box;max-width:800px;margin:8px auto;padding:clamp(20px,8%,76px);background:#fff;color:#000;text-align:left;overflow-wrap:anywhere;font:12pt/1.25 'Liberation Serif','Times New Roman',serif";
     props(page, defaults.get("paragraph"));
+
+    // Tamaño y márgenes de hoja del propio documento (A4 si no los trae).
+    const px = (v, d) => {
+        const m = /^([\d.]+)(cm|mm|in|pt|px)$/.exec(v || "");
+        return m ? Number(m[1]) * { cm: 37.8, mm: 3.78, in: 96, pt: 1.333, px: 1 }[m[2]] : d;
+    };
+    const master = docs.flatMap((d) => all(d, "style:master-page")).find((m) => m.getAttribute("style:name") === "Standard") || docs.flatMap((d) => all(d, "style:master-page"))[0];
+    const layout = docs.flatMap((d) => all(d, "style:page-layout")).find((l) => l.getAttribute("style:name") === master?.getAttribute("style:page-layout-name"));
+    const lp = layout?.getElementsByTagName("style:page-layout-properties")[0];
+    const get = (a, d) => px(lp?.getAttribute(a) || lp?.getAttribute("fo:margin"), d);
+    const paperSize = {
+        width: Math.round(px(lp?.getAttribute("fo:page-width"), 794)),
+        height: Math.round(px(lp?.getAttribute("fo:page-height"), 1123)),
+        padding: `${get("fo:margin-top", 76)}px ${get("fo:margin-right", 76)}px ${get("fo:margin-bottom", 76)}px ${get("fo:margin-left", 76)}px`,
+    };
     const body = content.getElementsByTagName("office:body")[0];
     if (body) await walk(body, page);
     else {
@@ -215,5 +232,6 @@ export async function odtPage(blob, name) {
             page.append(div);
         }
     }
+    page.paper = paperSize;
     return page;
 }

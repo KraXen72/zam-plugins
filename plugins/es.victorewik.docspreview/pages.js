@@ -1,0 +1,108 @@
+// Reparte un contenido corrido en hojas. Las medidas se toman a tamaño real (sin zoom).
+const MAX_SHEETS = 500;
+
+/** Corta un párrafo donde acaba la hoja; devuelve el resto o null si no se puede. */
+function splitText(el, limit) {
+    const doc = el.ownerDocument;
+    const walker = doc.createTreeWalker(el, 4);
+    const nodes = [];
+    let total = 0;
+    for (let n; (n = walker.nextNode()); ) {
+        nodes.push([n, total]);
+        total += n.length;
+    }
+    if (total < 80 || el.querySelector("img,table")) return null;
+    const range = doc.createRange();
+    const at = (k) => {
+        const [node, start] = nodes.findLast(([, s]) => s <= k);
+        return [node, k - start];
+    };
+    let lo = 0, hi = total;
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        range.setStart(el, 0);
+        range.setEnd(...at(mid));
+        if (range.getBoundingClientRect().bottom <= limit) lo = mid;
+        else hi = mid - 1;
+    }
+    const space = el.textContent.lastIndexOf(" ", lo);
+    if (space < 20) return null;
+    range.setStart(...at(space + 1));
+    range.setEnd(el, el.childNodes.length);
+    const rest = el.cloneNode(false);
+    rest.append(range.extractContents());
+    rest.style.textIndent = "0";
+    rest.style.marginTop = "0";
+    if (doc.defaultView.getComputedStyle(el).textAlign === "justify") el.style.textAlignLast = "justify";
+    return rest;
+}
+
+/** Pasa las filas que no caben a otra tabla. */
+function splitTable(table, limit) {
+    const rows = [...table.rows];
+    const first = rows.findIndex((r) => r.getBoundingClientRect().bottom > limit);
+    if (first < 1) return null;
+    const rest = table.cloneNode(false);
+    const body = rest.createTBody();
+    body.append(...rows.slice(first));
+    return rest;
+}
+
+/**
+ * `items`: nodos a colocar. `newPage()` crea una hoja y devuelve {body, limit()}.
+ * Un <hr> fuerza salto de página.
+ */
+export function flow(items, newPage) {
+    const queue = [...items];
+    let page = newPage(), count = 1;
+    const next = () => {
+        page = newPage();
+        count++;
+    };
+    while (queue.length) {
+        const el = queue.shift();
+        if (el.nodeName === "HR") {
+            el.remove();
+            if (page.body.childElementCount && count < MAX_SHEETS) next();
+            continue;
+        }
+        page.body.append(el);
+        if (el.nodeType !== 1 || count >= MAX_SHEETS) continue;
+        const limit = page.limit();
+        if (el.getBoundingClientRect().bottom <= limit + 1) continue;
+        const table = el.nodeName === "TABLE" ? el : el.firstElementChild?.nodeName === "TABLE" && el.childElementCount === 1 ? el.firstElementChild : null;
+        const rest = table ? splitTable(table, limit) : splitText(el, limit);
+        if (rest) {
+            queue.unshift(rest);
+            next();
+        } else if (page.body.childElementCount > 1) {
+            el.remove();
+            next();
+            queue.unshift(el);
+        } // si es lo único de la hoja (imagen enorme), la hoja crece
+    }
+}
+
+/** Convierte un contenedor corrido en hojas de `width` x `height` px. */
+export async function sheetsOf(source, { width, height, padding }) {
+    await Promise.all([...source.querySelectorAll("img")].map((i) => i.decode().catch(() => {})));
+    const out = document.createElement("div");
+    const lab = document.createElement("div");
+    lab.style.cssText = `position:fixed;left:-20000px;top:0;visibility:hidden;width:${width}px`;
+    lab.append(out);
+    document.body.append(lab);
+    try {
+        const style = source.style.cssText;
+        flow([...source.childNodes], () => {
+            const page = document.createElement("div");
+            page.className = "vp-page";
+            page.style.cssText = style;
+            Object.assign(page.style, { boxSizing: "border-box", width: width + "px", maxWidth: "none", minHeight: height + "px", margin: "0 0 14px", padding, background: "#fff", overflow: "hidden" });
+            out.append(page);
+            return { body: page, limit: () => page.getBoundingClientRect().top + height - parseFloat(page.style.paddingBottom) };
+        });
+    } finally {
+        lab.remove();
+    }
+    return out;
+}
