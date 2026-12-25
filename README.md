@@ -66,6 +66,9 @@ then commit the source, `themes/` and `index.json` together. See
     pnpm build:video-compressor
                          writes plugins/org.zam.community.video-compressor and
                          its index.json entry
+    pnpm build:docspreview
+                         writes plugins/es.victorewik.docspreview and its
+                         index.json entry
     pnpm build:teto      puts src/teto-tts into plugins/moe.crafty.teto-tts
                          (never add voicebank files: users get them from
                          the official site)
