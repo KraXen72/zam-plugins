@@ -102,6 +102,24 @@ describe("IMPACTS", () => {
         });
     });
 
+    it("hide: the scales fly out past a dwarf who strikes from between the dragon and the camera, to either side of him", () => {
+        /** Half as wide as the broadest of them is, in metres. */
+        const HALF_WIDTH = 0.4;
+        const { scale } = PARTICLES;
+        for (let blow = 0; blow < 20; blow++) {
+            const here = board();
+            for (let n = 0; n < blow; n++) here.particles.between([0, 1]);
+            here.impact("hide", AT, TOWARD);
+            const shape = (i) => here.particles.data[i * 16 + 12];
+
+            for (let f = 0; f < 9; f++) here.particles.step(1 / 60);
+
+            const aside = places(here.particles).filter((_, i) => shape(i) === scale.shape).map(([x]) => x - AT.x);
+            expect(aside.length).toBeGreaterThan(10);
+            for (const side of [-1, 1]) expect(aside.filter((x) => side * x > HALF_WIDTH).length / aside.length).toBeGreaterThan(1 / 6);
+        }
+    });
+
     it("lets blood stay a few small drops", () => {
         for (const [name, parts] of Object.entries(IMPACTS))
             for (const { kind, count, larger = 1 } of parts)

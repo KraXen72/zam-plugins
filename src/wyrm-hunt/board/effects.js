@@ -24,15 +24,19 @@ const { dust, spark, ember, flash, splinter, stone, blood, scale, scrap } = PART
  *   larger   how many times their usual size they are, and
  *   lasts    how many times as long as usual they fly
  *   across   how far to either side of the place they start, in metres
+ *   fans     how fast they fly out to one side or the other of that way, on top of all that, half of them to each
  *
  * Numbers in pairs are the least and the most. Dust and stones that a dwarf raises start at the edge of his
  * base, which would hide them.
  */
 export const IMPACTS = {
-    /** Steel, or a bolt, in the dragon's hide. The scales must clear the dragon and its base to show from the game's camera. */
+    /**
+     * Steel, or a bolt, in the dragon's hide. To show from the game's camera the scales must clear the dragon and its base,
+     * and the dwarf who strikes: he may stand in front of it all, so they fan out past him on either side.
+     */
     hide: [
         { kind: blood, count: 12, speed: [0.4, 2.1], up: [0.3, 2], spread: 1.4 },
-        { kind: scale, count: 16, speed: [1.8, 4.2], up: [1.6, 3.8], spread: 1.9 },
+        { kind: scale, count: 16, speed: [0.7, 3.4], fans: [1.3, 4.6], up: [1.6, 3.8], spread: 1.2 },
     ],
     /** The dragon's teeth in a dwarf. */
     teeth: [{ kind: blood, count: 13, speed: [0, 1], up: [0.6, 2.2], spread: 1.9 }],
@@ -170,6 +174,8 @@ export const effectMethods = {
     stepShake(dt) {
         const s = this.shake;
         if (!s) return null;
+        // turned off while it shakes
+        if (this.options.canShake?.() === false) return (this.shake = null);
         s.t += dt;
         const left = 1 - Math.max(0, s.t - s.length) / SHAKE_FADE;
         if (left <= 0) {
@@ -208,7 +214,7 @@ export const effectMethods = {
     impact(name, at, toward = null, share = 1) {
         const { particles } = this;
         const isCalm = lessMotion();
-        for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0 } of IMPACTS[name]) {
+        for (const { kind, count, ring, speed, up, spread, larger = 1, lasts = 1, across = 0, fans } of IMPACTS[name]) {
             if (isCalm && kind === flash) continue;
             const all = Math.round(count * share * (isCalm ? FEWER : 1));
             const first = Math.PI * particles.between(EITHER_WAY);
@@ -217,8 +223,9 @@ export const effectMethods = {
                 const around = first + ((n + 0.9 * particles.between(EITHER_WAY)) / all) * Math.PI * 2;
                 const wayX = ring ? Math.cos(around) : (toward?.x ?? 0);
                 const wayZ = ring ? Math.sin(around) : (toward?.z ?? 0);
-                const x = wayX * pace + spread * particles.between(EITHER_WAY);
-                const z = wayZ * pace + spread * particles.between(EITHER_WAY);
+                const fan = fans ? (n % 2 ? 1 : -1) * particles.between(fans) : 0;
+                const x = wayX * pace - wayZ * fan + spread * particles.between(EITHER_WAY);
+                const z = wayZ * pace + wayX * fan + spread * particles.between(EITHER_WAY);
                 const aside = across * particles.between(EITHER_WAY);
                 // a little on their way already, or they would all start as one spot
                 particles.add(kind, larger, lasts, at.x + wayX * (ring || 0) - wayZ * aside + AHEAD * x, at.y, at.z + wayZ * (ring || 0) + wayX * aside + AHEAD * z, x, particles.between(up), z);
