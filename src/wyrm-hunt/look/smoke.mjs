@@ -74,8 +74,8 @@ async function clickHex(page, [q, r]) {
 
 /** Drags the card at `selector` onto the middle of hex (q, r). */
 async function dragToHex(page, selector, [q, r]) {
-    const { x, y, width, height } = await page.locator(selector).boundingBox();
-    await page.mouse.move(x + width / 2, y + height / 2);
+    // like a click, it waits until the card has come from the deck and lies still
+    await page.hover(selector, { timeout: CLICK_WITHIN });
     await page.mouse.down();
     const at = await page.evaluate(([q, r]) => window.wyrmBoard.screenOf(q, r), [q, r]);
     await page.mouse.move(...at, { steps: 8 });
