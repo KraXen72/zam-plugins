@@ -38,12 +38,17 @@
     justify-items: center;
     align-content: start;
     gap: 10px;
+}
+/* it lets taps through to the board; "#app > section > *" would catch them */
+#app > section.game > .online-overlay {
     pointer-events: none;
 }
 .online-overlay > * {
     pointer-events: auto;
 }
 .online-status {
+    /* there is nothing to tap, and there may be a hex under it */
+    pointer-events: none;
     padding: 4px 12px;
     border-radius: 7px;
     background: rgba(27, 20, 14, 0.78);
