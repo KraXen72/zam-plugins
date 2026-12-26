@@ -3,8 +3,8 @@
 // the clock and the connections, and sends everyone the views made here.
 import { actorOf, applyAct, initialState } from "../rules.js";
 
-/** Bumped when the messages change in a way an open page cannot follow; the page then asks to reload. */
-export const PROTOCOL = 1;
+/** Bumped when the messages or the cards change in a way an open page cannot follow; the page then asks to reload. */
+export const PROTOCOL = 2;
 /** How long a player must wait for an absent opponent before claiming the win. */
 export const CLAIM_AFTER_MS = 3 * 60 * 1000;
 /** A match is deleted this long after its last move. */
