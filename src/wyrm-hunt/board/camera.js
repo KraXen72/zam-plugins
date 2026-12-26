@@ -3,12 +3,15 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { areasNow } from "./areas-page.js";
 import { fitBoard } from "./layout.js";
 
 // how far two fingers may slide the view from the board's centre, in world units (a hex is about 1.7 across)
 const PAN_LIMIT = 2.6;
 // a slide shorter than this, in world units, does not count as moved: a pinch always slides a little
 const PAN_NOTICED = 0.25;
+// how far the camera keeps from the rock and the trees: more than the corners of what it sees first (see the camera's `near`)
+const CAMERA_ROOM = 0.7;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 
@@ -154,35 +157,45 @@ export const cameraMethods = {
         this.options.onPan?.(panned);
     },
 
-    /** Lifts the camera over any rock, tree or mountain between it and the board centre. */
+    /** Lifts the camera until no rock stands between it and the point it looks at, and neither rock nor a tree right beside it. */
     keepCameraClear() {
         const target = this.controls.target;
         const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
-        const dir = new THREE.Vector3();
+        const at = new THREE.Vector3();
         let moved = false;
-        for (let step = 0; step < 12 && sph.phi > this.controls.minPolarAngle; step++) {
-            dir.setFromSpherical(sph).normalize();
-            this.raycaster.set(target, dir);
-            this.raycaster.far = sph.radius + 0.3;
-            if (!this.raycaster.intersectObjects(this.obstacles, true).length) break;
+        while (sph.phi > this.controls.minPolarAngle && this.isObstructed(target, at.setFromSpherical(sph).add(target))) {
             sph.phi = Math.max(this.controls.minPolarAngle, sph.phi - 0.06);
             moved = true;
         }
-        this.raycaster.far = Infinity;
         if (!moved) return;
-        this.camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(sph));
+        this.camera.position.setFromSpherical(sph).add(target);
         this.camera.lookAt(target);
+    },
+
+    /**
+     * Whether the cliffs hide `target` from a camera `at` a point, or an obstacle comes so close that the
+     * camera would cut into it. The camera looks past the twigs of a tree.
+     */
+    isObstructed(target, at) {
+        this.raycaster.set(target, at.clone().sub(target).normalize());
+        this.raycaster.far = at.distanceTo(target);
+        const hidden = this.raycaster.intersectObject(this.land.cliffs).length > 0;
+        this.raycaster.far = Infinity;
+        // the obstacles' shapes are in world units (see addValley)
+        return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM)?.distance < CAMERA_ROOM);
     },
 
     /** Fits the whole board between the interface's parts, in the middle of the screen. A camera the player has moved stays put. */
     fitCamera() {
         const { width: w, height: h } = this;
         this.camera.aspect = w / h;
+        const { shape, areas } = areasNow(w, h);
+        this.areas = areas;
         // a tall screen looks at the board head on
-        const tilt = THREE.MathUtils.degToRad(w / h < 0.8 ? 66 : 58);
+        const tilt = THREE.MathUtils.degToRad(shape === "tall" ? 66 : 58);
         const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
         const distanceFor = (unit) => h / 2 / tan / unit;
-        const fit = fitBoard(w, h, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
+        const fit = fitBoard(areas, (x, z, unit) => projectGround(x, z, tilt, distanceFor(unit), unit));
         const dist = distanceFor(fit.unit);
 
         // the camera turns around the middle hex's centre; the picture shifts up or down instead
@@ -204,10 +217,11 @@ export const cameraMethods = {
         this.fitFog();
     },
 
-    /** Fog starts just past the board, wherever the camera is; a tall phone screen sits much farther back. */
+    /**
+     * The far valley fades with its distance from the board, wherever the camera is; a tall phone screen
+     * sits much farther back. The board itself never does (see mistInsteadOfFog in light.js).
+     */
     fitFog() {
-        // the first resize can come before setTheme creates the fog
-        if (!this.scene.fog) return;
         const d = this.camera.position.distanceTo(this.controls.target);
         this.scene.fog.near = d;
         this.scene.fog.far = d + 18;
@@ -218,7 +232,7 @@ export const cameraMethods = {
  * Where the point (x, z) of the ground shows, in pixels from the middle hex, with the camera
  * `dist` from that hex and `tilt` up from the ground. `unit` is the pixels per unit at the middle hex.
  */
-function projectGround(x, z, tilt, dist, unit) {
+export function projectGround(x, z, tilt, dist, unit) {
     const scale = (unit * dist) / (dist - z * Math.cos(tilt));
     return { x: x * scale, y: z * Math.sin(tilt) * scale };
 }

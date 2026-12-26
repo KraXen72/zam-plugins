@@ -1,8 +1,8 @@
 // The lobby: pick a side, start a practice or room game, and the room's games in four lists, with the leaderboard.
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { ZamGames } from "../zam-games.js";
-import { sound } from "../audio.js";
-import { startPractice, startRoomGame } from "../ui/actions.js";
+import { cardSound } from "../audio.js";
+import { isChallenging, startPractice, startRoomGame } from "../ui/actions.js";
 import { avatarOf, nameOf } from "../ui/members.js";
 import { movesSince } from "../ui/log.js";
 import { storeGet } from "../ui/dom.js";
@@ -28,8 +28,14 @@ const SIDES = [
 ];
 
 export function Lobby() {
-    const [starting, setStarting] = createSignal(false);
+    const starting = () => {
+        watch();
+        return isChallenging();
+    };
     const [boardOpen, setBoardOpen] = createSignal(false);
+    // on a phone the line can lie below the screen's edge
+    let noteLine;
+    createEffect(() => lobbyNote() && noteLine.scrollIntoView({ block: "nearest" }));
     const lists = () => {
         watch();
         const mine = [];
@@ -73,11 +79,6 @@ export function Lobby() {
         }
         return ZamGames.leaderboard(results);
     });
-    const challenge = async () => {
-        setStarting(true);
-        await startRoomGame(chosenSide());
-        setStarting(false);
-    };
     return (
         <section class="lobby" ref={(el) => (ui.lobbyEl = el)}>
             <header class="paper burnt title-banner" ref={torn("tblr", 6, 3)}>
@@ -113,7 +114,7 @@ export function Lobby() {
                         </For>
                     </span>
                     <Show when={HOSTED}>
-                        <button type="button" class="btn big" disabled={starting()} onClick={challenge}>
+                        <button type="button" class="btn big" disabled={starting()} onClick={() => startRoomGame(chosenSide())}>
                             {starting() ? "Creating the game..." : "Challenge the room"}
                         </button>
                         <label class="check">
@@ -136,7 +137,7 @@ export function Lobby() {
                         <ShakeToggle />
                     </span>
                 </div>
-                <Show when={lobbyNote()}>{(note) => <p class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
+                <Show when={lobbyNote()}>{(note) => <p ref={noteLine} class={"note" + (note().isError ? " err" : "")}>{note().text}</p>}</Show>
                 <div class="lists">
                     <GameList title="Your games" idle="No games yet." games={lists().mine} />
                     <Show when={HOSTED}>
@@ -169,7 +170,7 @@ function SideCard(props) {
             role="radio"
             aria-checked={chosen()}
             class={"side-card " + (props.side ? "dwarves" : "dragon") + (chosen() ? " chosen" : "")}
-            onPointerEnter={() => sound("hover", { v: 0.25, gap: 60 })}
+            onPointerEnter={() => cardSound("hover")}
             onClick={() => setChosenSide(props.side)}
         >
             <Show when={art()}>
