@@ -33,13 +33,17 @@ function loop(path, name) {
     return { inputs: [path], filter, codec: "opus", kbps: MUSIC_KBPS[name] };
 }
 
+/** Makes a thunder punchier: more thump and crack, less of the mud between them, and an expander that lowers the rumble between the claps. */
+const PUNCH = "equalizer=f=85:t=q:w=0.9:g=5,equalizer=f=300:t=q:w=1:g=-4,highshelf=f=1800:g=6,agate=threshold=-20dB:ratio=1.8:attack=4:release=220:range=0.25,";
+
 /**
  * A thunder: the part of Freesound's sound `number` from `from` to `to` seconds, made `gain` decibels louder, without
- * the wind below what speakers can play. It rolls out slowly. All of them are about equally loud.
+ * the wind below what speakers can play. `shape` are more filters for it. It fades over its last 2.5 seconds. All of
+ * them are about equally loud.
  */
-function thunder(number, from, to, gain) {
+function thunder(number, from, to, gain, shape = "") {
     const length = to - from;
-    const filter = `[0]atrim=${from}:${to},asetpts=PTS-STARTPTS,highpass=f=35,volume=${gain}dB,alimiter=limit=0.8:level=0,afade=t=in:d=0.03,afade=t=out:st=${(length - 2.5).toFixed(2)}:d=2.5`;
+    const filter = `[0]atrim=${from}:${to},asetpts=PTS-STARTPTS,highpass=f=35,${shape}volume=${gain}dB,alimiter=limit=0.8:level=0,afade=t=in:d=0.03,afade=t=out:st=${(length - 2.5).toFixed(2)}:d=2.5`;
     return { inputs: [`thunder/${number}.mp3`], filter, codec: "opus", kbps: 24 };
 }
 
@@ -73,7 +77,8 @@ export const SOUNDS = {
     "book-close": { inputs: ["rpg-audio/Audio/bookClose.ogg"], codec: "mp3", kbps: 64 },
     page: { inputs: ["rpg-audio/Audio/bookFlip1.ogg"], codec: "mp3", kbps: 64 },
     // audio.js plays one of these; the others are there to swap it for
-    "fission9--thunder-crackling": thunder(581125, 3.8, 12.8, 1.6),
+    // from its first crack to its last, without the long tail
+    "fission9--thunder-crackling": thunder(581125, 4.35, 10.4, 0.9, PUNCH),
     "fission9--thunder-boom": thunder(581124, 0.4, 7.9, 10.5),
     "sarson--thunder-roll": thunder(195522, 5.4, 14, -2.2),
     "martineerok--thunder-roar": thunder(264825, 4.9, 14.4, 0.2),
