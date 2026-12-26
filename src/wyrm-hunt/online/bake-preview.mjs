@@ -9,19 +9,21 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { launch, serveWidget } from "../jig.mjs";
+import { launchBrowser } from "../browser.mjs";
+import { serveWidget } from "../jig.mjs";
 
 const out = join(dirname(fileURLToPath(import.meta.url)), "preview.jpg");
 
 const { url, close } = await serveWidget();
-const browser = await launch();
+const browser = await launchBrowser();
 try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     // ?perf exposes the board and the card drawing; ?board=3d draws the sides from the models
     await page.goto(url + "?perf&board=3d");
     await page.waitForFunction(() => window.wyrm?.ui.board3d?.cardArt("side0") && window.wyrm.ui.board3d.cardArt("side1"), null, { timeout: 180_000 });
     const dataUrl = await page.evaluate(async () => {
-        const blob = await window.wyrmInviteCard();
+        // 1200 by 630, the size chat apps ask for
+        const blob = await window.wyrmInviteCard(1.5);
         return new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);
