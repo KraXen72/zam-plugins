@@ -621,6 +621,9 @@
     border: 1px solid rgba(232, 211, 160, 0.35);
     border-radius: 5px;
 }
+.deck .back {
+    transition: transform 0.45s var(--ease-spring);
+}
 .deck .back:nth-child(1) {
     transform: translate(5px, 5px) rotate(3deg);
 }
@@ -652,8 +655,21 @@
     height: 88%;
     opacity: 0.55;
 }
-.deck.ready:hover .back:nth-child(3) {
-    transform: translateY(-10px) rotate(-1deg);
+.deck .back:nth-child(3) {
+    transform: translate(0, 0) rotate(0deg);
+}
+/* under a mouse the cards fan out, 7 degrees from one to the next. They turn on their lower left corners, so none
+   sinks below the deck: the shifts make up for the turn around the middle */
+@media (hover: hover) and (pointer: fine) {
+    .deck:hover .back:nth-child(1) {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    .deck:hover .back:nth-child(2) {
+        transform: translate(-8.9%, -4%) rotate(-7deg);
+    }
+    .deck:hover .back:nth-child(3) {
+        transform: translate(-18.4%, -7.1%) rotate(-14deg);
+    }
 }
 .deck.ready .back:nth-child(3) {
     box-shadow:

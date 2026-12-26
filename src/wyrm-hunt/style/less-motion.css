@@ -38,6 +38,10 @@
     .preselected .wound-row[aria-pressed="true"]::after {
         animation: none;
     }
+    /* without the overshoot */
+    .deck .back {
+        transition: transform 0.2s var(--ease-paper);
+    }
     .orb.next::before {
         opacity: 0.18;
     }
