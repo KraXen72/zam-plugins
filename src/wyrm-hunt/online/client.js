@@ -5,7 +5,7 @@
 import { Sfx } from "../sfx.js";
 import { actorOf } from "../rules.js";
 import { storeGet, storeSet } from "../ui/dom.js";
-import { describeMove } from "../ui/room.js";
+import { describeMove, gameStatus } from "../ui/room.js";
 import { isOpen, opened } from "../ui/open-game.js";
 import { closeGame, curGame, openGame, refresh } from "../ui/screens.js";
 import { playFx } from "../ui/sound.js";
@@ -140,12 +140,14 @@ export function toStartScreen() {
     });
     if (location.pathname !== "/") history.replaceState(null, "", "/");
     if (opened()) closeGame();
+    document.title = TITLE;
     refreshView();
 }
 
 function showGone() {
     online.gone = true;
     if (curGame()?.online) closeGame();
+    document.title = TITLE;
     refreshView();
 }
 
@@ -249,7 +251,8 @@ function takeMatch(v, force) {
         }
         refresh();
     } else refreshView();
-    if (!wasMyTurn && isMyTurn(g)) alertTurn();
+    showInTitle(v, g);
+    if (!wasMyTurn && isMyTurn(g) && document.hidden) Sfx.play("notify");
 }
 
 function newGame(v) {
@@ -303,16 +306,15 @@ function noticeDecline(before, v) {
         tellAboutMatch(v.names[1 - v.you] + " declined the rematch.");
 }
 
-/* ---- the turn alert in a background tab -------------------------------------------------- */
-
-function alertTurn() {
-    if (!document.hidden) return;
-    document.title = "Your turn · " + TITLE;
-    Sfx.play("notify");
+/**
+ * Says in the page's title where the match stands, e.g. "Ben's turn", so its tab shows it too. A dot in front means
+ * that the player has something to do.
+ */
+function showInTitle(v, g) {
+    const isOffered = !!v.offer && v.you !== -1 && v.offer.by !== v.you;
+    const status = isOffered ? { text: v.names[v.offer.by] + " offers a rematch", go: true } : gameStatus(g);
+    document.title = (status.go ? "● " : "") + status.text + " · " + TITLE;
 }
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) document.title = TITLE;
-});
 
 /* ---- what the player does ---------------------------------------------------------------- */
 
