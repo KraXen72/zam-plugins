@@ -236,12 +236,12 @@
         {
             "id": "com.zam.wyrm-hunt",
             "name": "Wyrm Hunt",
-            "version": "1.26.1",
+            "version": "1.27.0",
             "description": "Two-player card game on a hex board: one player is the dragon, the other leads three dwarves. Play against someone in the room or practise against the computer.",
             "author": "Zam",
             "path": "widgets/com.zam.wyrm-hunt/widget.html",
-            "sha256": "c8d7933ccc47f9e8b6a6838a1f1db18f2254cd76656967bf6ec3a0c0209f2169",
-            "size": 2929428,
+            "sha256": "a91e8e954c1f969f9653cf77f5d0daf36e97b7193179a6a074804d714d5a306d",
+            "size": 2930587,
             "icon": {
                 "path": "widgets/com.zam.wyrm-hunt/icon.png",
                 "sha256": "4bb091777f9f8519481c0a02d6f5b8b827d0fdebb18075ea07dc67500da396d0",
