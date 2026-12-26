@@ -38,6 +38,8 @@ function railModel() {
     m.breakFree = state === "ready" && slot === SIDE_DRAGON && st.dragon.netted;
     m.choosing = cardOptions().length > 0;
     if (st?.pending && (state === "blocking" || state === "watching") && st.winner === -1) m.hits = hitsOf(st, state === "blocking" ? sel.blocks : []);
+    // the game waits for an answer that takes no tap on the board: on a large screen it is asked for in the middle
+    m.isDeciding = m.join || m.deal || state === "hands" || state === "blocking" || state === "discarding";
     m.isWarned = !!sentence();
     // while the other side plays, the prompt only says so, and with nothing picked it is one line that leaves room for the latest move
     const { text, note } = promptOf(g);
@@ -65,8 +67,8 @@ export function Rail() {
     const model = createMemo(railModel, undefined, { equals: false });
     // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
-        const { aiming, isWarned, asks, hits, state } = model();
-        return { aiming, wounding: asksForPlace(), attacked: !!hits, answering: state === "blocking", warned: isWarned, asks: !!asks, teaches: !!lessonNow() };
+        const { aiming, isWarned, asks, hits, isDeciding } = model();
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, deciding: isDeciding, warned: isWarned, asks: !!asks, teaches: !!lessonNow() };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere

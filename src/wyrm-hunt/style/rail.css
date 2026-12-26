@@ -565,8 +565,8 @@
 /* ==== The rail ======================================================================================= */
 
 /* what the player is asked, what the game has to say, and the buttons that answer: always in the same place
-   beside the board, so nothing here covers a hex. Only an attack to answer comes to the middle of a large screen
-   (.answering in decisions.css) */
+   beside the board, so nothing here covers a hex. Only a decision that takes no tap on the board comes to the
+   middle of a large screen (.deciding in decisions.css) */
 .game .rail {
     position: absolute;
     inset: var(--rail);
@@ -748,8 +748,8 @@
         notice-out 0.4s var(--stays) forwards;
 }
 /* On a large screen it stands in the middle, right above the hand, where the player looks, and lets taps through. In the
-   panel of an attack it takes the prompt's place (.answering in decisions.css), and over a result it stays at the side */
-:where([data-shape="wide"], [data-shape="square"]) .game:not(:has(.ending)) > .rail:not(.answering) {
+   panel in the middle it takes the prompt's place (.deciding in decisions.css), and over a result it stays at the side */
+:where([data-shape="wide"], [data-shape="square"]) .game:not(:has(.ending)) > .rail:not(.deciding) {
     .notice {
         position: fixed;
         inset: auto 0 calc(var(--cw) * 1.4 + 46px + var(--safe-bottom));
@@ -766,7 +766,7 @@
     }
 }
 /* above the uses of a picked card, which stand on it */
-:where([data-shape="wide"], [data-shape="square"]) .game:has(.card.sel .choice) > .rail:not(.answering) .notice {
+:where([data-shape="wide"], [data-shape="square"]) .game:has(.card.sel .choice) > .rail:not(.deciding) .notice {
     margin-bottom: 84px;
 }
 @keyframes notice-in {
