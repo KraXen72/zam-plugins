@@ -38,7 +38,7 @@ import { weatherMethods } from "./board/weather.js";
 import { storeGet, storeSet } from "./ui/dom.js";
 import { DRAGON, createScenes } from "./ui/scenes.js";
 
-// raycasts use a mesh's bounding-volume tree when it has one (the ground, the cliffs, the trees and the remains do)
+// raycasts use a mesh's bounding-volume tree when it has one (the ground and the cliffs do)
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 /**

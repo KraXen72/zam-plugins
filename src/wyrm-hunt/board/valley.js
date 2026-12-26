@@ -34,10 +34,11 @@ export const valleyMethods = {
             const mesh = meshOf(name);
             mesh.castShadow = true;
             mesh.customDepthMaterial = shortShadows();
-            mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
             this.obstacles.push(mesh);
             return mesh;
         });
+        // for addWeather too, which casts rays at it
+        cliffs.geometry.boundsTree = new MeshBVH(cliffs.geometry);
         this.land = { ground, cliffs, remains, grass: makeGrass(m.valley.getObjectByName("tufts"), materials.grass) };
         // it is modelled where it lies, and never moves
         for (const part of Object.values(this.land)) part.matrixAutoUpdate = false;

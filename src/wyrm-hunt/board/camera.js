@@ -12,6 +12,15 @@ const PAN_LIMIT = 2.6;
 const PAN_NOTICED = 0.25;
 // how far the camera keeps from the rock and the trees: more than the corners of what it sees first (see the camera's `near`)
 const CAMERA_ROOM = 0.7;
+// The heights that hold the camera up are kept on a grid with cells this wide, out to GRID_REACH from the
+// board's centre; farther out nothing is high enough to meet it
+const GRID_CELL = 0.25;
+const GRID_REACH = 20;
+// how fast the heights fall away from what stands there, per unit: what makes the camera rise over a rock
+// gradually instead of at its edge
+const SLOPE = 1;
+// how much less room the line of sight needs per unit away from the camera, down to merely not passing through rock
+const ROOM_FADE = 0.5;
 // ms without wheel events that end a touchpad gesture
 const WHEEL_GESTURE_GAP = 250;
 
@@ -157,32 +166,27 @@ export const cameraMethods = {
         this.options.onPan?.(panned);
     },
 
-    /** Lifts the camera until no rock stands between it and the point it looks at, and neither rock nor a tree right beside it. */
+    /**
+     * Lifts the camera until no rock stands between it and the point it looks at, and neither rock nor a tree
+     * right beside it. The lowest such tilt changes gradually as the view turns, zooms or slides, so the camera
+     * glides over the rock and rests against it while the player keeps dragging.
+     */
     keepCameraClear() {
         const target = this.controls.target;
         const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
-        const at = new THREE.Vector3();
-        let moved = false;
-        while (sph.phi > this.controls.minPolarAngle && this.isObstructed(target, at.setFromSpherical(sph).add(target))) {
-            sph.phi = Math.max(this.controls.minPolarAngle, sph.phi - 0.06);
-            moved = true;
+        // the land never moves. The obstacles' shapes are in world units (see addValley)
+        this.clearance ??= clearanceOf(this.land.cliffs.geometry, this.obstacles.map((mesh) => mesh.geometry));
+        if (this.clearance(target, sph.theta, sph.phi, sph.radius)) return;
+        let clear = this.controls.minPolarAngle;
+        let blocked = sph.phi;
+        while (blocked - clear > 1e-4) {
+            const phi = (clear + blocked) / 2;
+            if (this.clearance(target, sph.theta, phi, sph.radius)) clear = phi;
+            else blocked = phi;
         }
-        if (!moved) return;
+        sph.phi = clear;
         this.camera.position.setFromSpherical(sph).add(target);
         this.camera.lookAt(target);
-    },
-
-    /**
-     * Whether the cliffs hide `target` from a camera `at` a point, or an obstacle comes so close that the
-     * camera would cut into it. The camera looks past the twigs of a tree.
-     */
-    isObstructed(target, at) {
-        this.raycaster.set(target, at.clone().sub(target).normalize());
-        this.raycaster.far = at.distanceTo(target);
-        const hidden = this.raycaster.intersectObject(this.land.cliffs).length > 0;
-        this.raycaster.far = Infinity;
-        // the obstacles' shapes are in world units (see addValley)
-        return hidden || this.obstacles.some(({ geometry }) => geometry.boundsTree.closestPointToPoint(at, {}, 0, CAMERA_ROOM)?.distance < CAMERA_ROOM);
     },
 
     /** Fits the whole board between the interface's parts, in the middle of the screen. A camera the player has moved stays put. */
@@ -227,6 +231,94 @@ export const cameraMethods = {
         this.scene.fog.far = d + 18;
     },
 };
+
+/**
+ * Whether a camera at `radius` from `target`, turned by `theta` and tilted to `phi`, is clear: the line to
+ * the target passes over the `cliffs`, and the camera keeps its room from the `obstacles`. The camera looks
+ * past the twigs of a tree. The answer comes from heights spread out around what stands there, so that the
+ * lowest clear tilt has no jumps.
+ */
+function clearanceOf(cliffs, obstacles) {
+    // the line of sight only has to stay above the rock, the camera itself has to keep its room
+    const sight = heights([cliffs], 2 * GRID_CELL, 0);
+    const room = heights(obstacles, CAMERA_ROOM + GRID_CELL, CAMERA_ROOM);
+    return (target, theta, phi, radius) => {
+        const [sin, cos] = [Math.sin(theta), Math.cos(theta)];
+        // how far out and up the line runs for each unit of its length
+        const [out, up] = [Math.sin(phi), Math.cos(phi)];
+        const end = radius * out;
+        for (let step = 1, r = 0; r < end; step++) {
+            r = Math.min(step * GRID_CELL, end);
+            const [x, z] = [target.x + r * sin, target.z + r * cos];
+            const needed = Math.max(sight(x, z), room(x, z) - ROOM_FADE * (radius - r / out));
+            if (needed > target.y + (r * up) / out) return false;
+        }
+        return true;
+    };
+}
+
+/**
+ * How high `geometries` stand, as a function of (x, z): at each place the highest of them within `around`,
+ * with `above` added, and farther away falling by SLOPE for each unit.
+ */
+function heights(geometries, around, above) {
+    const size = Math.round((2 * GRID_REACH) / GRID_CELL) + 1;
+    const nothing = -100;
+    const top = new Float32Array(size * size).fill(nothing);
+    const corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const [a, b, c] = corners;
+    for (const { attributes, index } of geometries) {
+        for (let t = 0; t < index.count; t += 3) {
+            corners.forEach((corner, i) => corner.fromBufferAttribute(attributes.position, index.getX(t + i)));
+            // points of the triangle no farther apart than a cell
+            const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / GRID_CELL) || 1;
+            for (let i = 0; i <= n; i++)
+                for (let j = 0; j <= n - i; j++) {
+                    const [u, v] = [i / n, j / n];
+                    const column = Math.round((a.x + (b.x - a.x) * u + (c.x - a.x) * v + GRID_REACH) / GRID_CELL);
+                    const row = Math.round((a.z + (b.z - a.z) * u + (c.z - a.z) * v + GRID_REACH) / GRID_CELL);
+                    if (column < 0 || row < 0 || column >= size || row >= size) continue;
+                    const cell = row * size + column;
+                    top[cell] = Math.max(top[cell], a.y + (b.y - a.y) * u + (c.y - a.y) * v + above);
+                }
+        }
+    }
+    // spread to all within `around`
+    const near = [];
+    const cells = Math.ceil(around / GRID_CELL);
+    for (let dz = -cells; dz <= cells; dz++) for (let dx = -cells; dx <= cells; dx++) if (Math.hypot(dx, dz) * GRID_CELL <= around) near.push([dx, dz]);
+    const spread = new Float32Array(size * size).fill(nothing);
+    for (let row = 0; row < size; row++)
+        for (let column = 0; column < size; column++) {
+            const height = top[row * size + column];
+            if (height === nothing) continue;
+            for (const [dx, dz] of near) {
+                const [x, z] = [column + dx, row + dz];
+                if (x >= 0 && z >= 0 && x < size && z < size) spread[z * size + x] = Math.max(spread[z * size + x], height);
+            }
+        }
+    // and from there down the slope: one sweep from each of two opposite corners carries it everywhere
+    for (const way of [1, -1]) {
+        const behind = [[-way, 0], [-way, -way], [0, -way], [way, -way]];
+        for (let i = 0; i < size * size; i++) {
+            const cell = way === 1 ? i : size * size - 1 - i;
+            const [column, row] = [cell % size, Math.floor(cell / size)];
+            for (const [dx, dz] of behind) {
+                const [x, z] = [column + dx, row + dz];
+                if (x < 0 || z < 0 || x >= size || z >= size) continue;
+                spread[cell] = Math.max(spread[cell], spread[z * size + x] - SLOPE * GRID_CELL * Math.hypot(dx, dz));
+            }
+        }
+    }
+    return (x, z) => {
+        const [column, row] = [(x + GRID_REACH) / GRID_CELL, (z + GRID_REACH) / GRID_CELL];
+        const [i, k] = [Math.floor(column), Math.floor(row)];
+        if (i < 0 || k < 0 || i >= size - 1 || k >= size - 1) return nothing;
+        const [u, v] = [column - i, row - k];
+        const cell = k * size + i;
+        return (spread[cell] * (1 - u) + spread[cell + 1] * u) * (1 - v) + (spread[cell + size] * (1 - u) + spread[cell + size + 1] * u) * v;
+    };
+}
 
 /**
  * Where the point (x, z) of the ground shows, in pixels from the middle hex, with the camera

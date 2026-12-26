@@ -125,7 +125,7 @@ function geometryOf(positions, indices) {
 
 /** The same surface with about `triangles` triangles. */
 function simplify(positions, indices, triangles) {
-    const [kept] = MeshoptSimplifier.simplify(new Uint32Array(indices), new Float32Array(positions), 3, triangles * 3, 1, ["LockBorder"]);
+    const [kept] = MeshoptSimplifier.simplify(new Uint32Array(indices), new Float32Array(positions), 3, triangles * 3, 1);
     return mergeVertices(geometryOf(positions, kept).toNonIndexed(), 1e-4);
 }
 
@@ -183,8 +183,19 @@ function groundPaint(x, z) {
 
 /** The cliffs with the rubble at their foot, and the high ground behind them. */
 function makeCliffs() {
-    const { positions, indices } = polygonize(rock, [-REACH, -0.75, -REACH], [REACH, 6.2, REACH], 0.13);
+    // the rock ends in a wall all round: cut open there, it let a camera behind it look through into nothing
+    const walled = (p) => Math.max(rock(p), Math.abs(p[0]) - REACH, Math.abs(p[2]) - REACH);
+    // two cells wider than the wall, which puts the grid's points where they are without it
+    const side = REACH + 0.26;
+    const { positions, indices } = polygonize(walled, [-side, -0.75, -side], [side, 6.2, side], 0.13);
     return mergeGeometries([plain(simplify(positions, indices, 10500)), plain(makeOutland())]);
+}
+
+/** How high the rock stands at (x, z). */
+function rockHeight(x, z) {
+    let y = 6.2;
+    while (y > -0.6 && rock([x, y, z]) > 0) y -= 0.05;
+    return y;
 }
 
 /** Without an index and with nothing but positions, so that different meshes can be joined. */
@@ -196,17 +207,37 @@ function plain(geometry) {
 
 /** The high ground behind the cliffs, coarse: the mist hides most of it. */
 function makeOutland() {
-    const around = 56;
+    // a multiple of 8, so that the corners of the square have their own points
+    const around = 112;
     const outwards = 6;
-    const { positions, indices } = sheet(around, outwards, (i, k) => {
+    /** The point towards `i` of `around` on the square that lies `half` to each side of the middle. */
+    const onSquare = (i, half) => {
+        const turn = (i / around) * 2 * Math.PI;
+        const [dx, dz] = [Math.sin(turn), -Math.cos(turn)];
+        const r = half / Math.max(Math.abs(dx), Math.abs(dz));
+        return [dx * r, dz * r];
+    };
+    // The sheet starts just inside the rock's wall and under its top, so that there is no gap between them
+    // from anywhere: each point lies below the lowest rock between its two neighbours
+    const inner = REACH - 0.15;
+    const lowest = Array.from({ length: around }, (_, i) => Math.min(...Array.from({ length: 33 }, (_, j) => rockHeight(...onSquare(i + (j - 16) / 16, inner)))) - 0.15);
+    // zoomed far out, the camera stands beyond the horizon: the rim drops to the ground there, or one would see in under it
+    const { positions, indices } = sheet(around, outwards + 1, (i, k) => {
+        if (k === 0) {
+            const [x, z] = onSquare(i % around, inner);
+            return [x, lowest[i % around], z];
+        }
         const turn = ((i % around) / around) * 2 * Math.PI;
         const [dx, dz] = [Math.sin(turn), -Math.cos(turn)];
-        // from inside the square of the sculpted land to the horizon
+        // and goes on to the horizon
         const start = (REACH - 0.5) / Math.max(Math.abs(dx), Math.abs(dz));
+        if (k > outwards) return [dx * (HORIZON + 8), -1, dz * (HORIZON + 8)];
         const r = lerp(start, HORIZON, (k / outwards) ** 1.5);
         const [x, z] = [dx * r, dz * r];
         const { top } = cliffAt(x, z);
-        return [x, top - 0.9 + dip(x, z) + 0.16 * (r - start) + 1.5 * rough(x, z, 0.28, 121) * smoothstep(0, 4, r - start), z];
+        const hill = top - 0.9 + dip(x, z) + 0.16 * (r - start) + 1.5 * rough(x, z, 0.28, 121) * smoothstep(0, 4, r - start);
+        // as high as the rock where they meet, or its wall would show as a step
+        return [x, lerp(lowest[i % around], hill, smoothstep(0, 5, r - start)), z];
     });
     // the sheet's rows run round the valley, so its faces look down: turn them over
     for (let t = 0; t < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2], indices[t + 1]];
