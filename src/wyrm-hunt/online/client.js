@@ -19,6 +19,8 @@ const PASSWORD_KEY = "wyrmhunt.online.password";
 const SEATS_KEY = "wyrmhunt.online.seats";
 const CURRENT_KEY = "wyrmhunt.online.current";
 const LINK_PATH = /^\/m\/([^/]+)\/?$/;
+/** How long a move may be on its way before the player hears that it is slow. */
+const SLOW_AFTER_MS = 2000;
 const TITLE = document.title;
 
 /**
@@ -210,7 +212,7 @@ function takeMatch(v, force) {
     g.creator = personId(v, 0);
     g.cancelled = v.cancelled;
     g.resignedBy = v.resignedBy;
-    g.sending = false;
+    settleSending(v, g, force);
 
     const wasMyTurn = isMyTurn(g);
     const moved = v.n === g.n + 1 && !!v.last;
@@ -277,8 +279,8 @@ function newGame(v) {
         errands: {},
         join: null,
         joins: [],
-        // whether the player's move is on its way to the server
-        sending: false,
+        // the player's move on its way to the server, { n, act }: `n` is the number of the move before it
+        sending: null,
         ts: Date.now(),
     };
 }
@@ -297,6 +299,19 @@ function logEntry(g, move, watched) {
 function isMyTurn(g) {
     const st = g.state;
     return !!st && st.winner === -1 && g.players[actorOf(st)] === me;
+}
+
+/**
+ * Works out from the server's view `v` what became of the player's move on its way in game `g`. The server has taken or
+ * refused it, or the game is over. After a new connection, which brings all moves, one that is still missing never
+ * arrived, so it goes again; its number keeps the server from playing it twice. Any other news, such as somebody who
+ * comes or goes, says nothing about it.
+ */
+function settleSending(v, g, isRefused) {
+    if (!g.sending) return;
+    const isOver = v.cancelled || v.state.winner !== -1;
+    if (isRefused || isOver || v.n >= g.sending.n + 1) g.sending = null;
+    else if (v.moves) online.conn.send({ t: "act", ...g.sending });
 }
 
 /** The player's own offer was declined: it vanished without a new game starting. */
@@ -318,10 +333,17 @@ function showInTitle(v, g) {
 
 /* ---- what the player does ---------------------------------------------------------------- */
 
-/** Sends the player's move; the board changes when the server confirms it. */
+/** Sends the player's move; the board changes when the server confirms it. Without a connection it goes with the next one (see settleSending). */
 export function play(g, act) {
-    g.sending = online.conn.send({ t: "act", n: g.n, act });
-    if (!g.sending) tellAboutMatch("You are offline. Play your move again once you're back.");
+    const sending = { n: g.n, act };
+    g.sending = sending;
+    g.isSlow = false;
+    online.conn.send({ t: "act", ...sending });
+    setTimeout(() => {
+        if (g.sending !== sending) return;
+        g.isSlow = true;
+        refresh();
+    }, SLOW_AFTER_MS);
 }
 
 export function join(name) {

@@ -50,6 +50,8 @@ function waitingForDeal(g, slot) {
 /** What the player should know about a resignation on its way to the room, or a move that is slow to reach it, or "" when all is well. */
 export function sendingNote(g) {
     if (isResigning(g)) return g.errands.resign.trouble === "retrying" ? "Your resignation hasn't been sent yet. Trying again." : "Sending your resignation...";
+    // an online match (online/client.js)
+    if (g.sending && g.isSlow) return "Your last move is still being sent.";
     const moves = g.outbox.map((move) => move.errand.trouble);
     if (moves.includes("retrying")) return "Your last move hasn't been sent yet. Trying again.";
     return moves.includes("slow") ? "Your last move is still being sent." : "";
@@ -66,6 +68,8 @@ const isResigning = (g) => !!g.errands?.resign?.isRunning;
 export function promptOf(g) {
     // until the room has it the game goes on, but the player is done with it
     if (isResigning(g)) return { title: "", text: sendingNote(g), note: "" };
+    // the player's part is done, and an online match's server has yet to answer
+    if (turnState() === "sent") return { title: "", text: sendingNote(g), note: "" };
     const [status, kind] = statusOf(g);
     const hint = hintOf(g);
     const { card, opt } = picks();

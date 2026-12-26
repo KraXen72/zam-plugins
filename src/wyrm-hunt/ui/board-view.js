@@ -232,7 +232,8 @@ export function draw() {
     showCursor(pickable.has(hover));
     // a hovered card, before any is picked, faintly lights what it could reach, and so does one that waits for its option
     const reach = isDragged ? null : cardReach(handHover);
-    const setup = PLACING.has(turnState());
+    // the dwarves stay where the player has put them while the placement is on its way to an online match's server
+    const setup = PLACING.has(turnState()) || picks().act?.t === "place";
     const aimed = hoveredTarget(setup ? { hexes: pickable } : T);
     const dragonKey = hk(st.dragon.pos[0], st.dragon.pos[1]);
     // while placing, a hovered dwarf can be picked up again: say so instead of showing another dwarf there
