@@ -45,7 +45,9 @@
     padding: 0;
     border: 1px solid rgba(0, 0, 0, 0.6);
     border-radius: 10px;
-    background: radial-gradient(90% 70% at 50% 40%, rgba(170, 40, 20, 0.55), rgba(25, 8, 5, 0.9));
+    /* until the picture is there: its dark stone in the side's light, and the side's emblem */
+    --glow: rgba(190, 70, 35, 0.3);
+    background: radial-gradient(75% 50% at 50% 38%, var(--glow), transparent), linear-gradient(#2d2e30, #131211);
     color: var(--paper-0);
     text-align: left;
     cursor: pointer;
@@ -57,7 +59,17 @@
         border-color 0.25s;
 }
 .side-card.dwarves {
-    background: radial-gradient(90% 70% at 50% 40%, rgba(60, 100, 130, 0.5), rgba(6, 12, 18, 0.9));
+    --glow: rgba(80, 130, 165, 0.3);
+}
+.side-card > .icon {
+    position: absolute;
+    left: 50%;
+    top: 36%;
+    width: min(38%, 190px);
+    height: auto;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    color: rgba(220, 196, 150, 0.3);
 }
 .side-card img {
     position: absolute;
@@ -67,7 +79,9 @@
     object-fit: cover;
     object-position: 50% 35%;
     filter: saturate(0.85) brightness(0.92);
-    transition: filter 0.3s;
+    transition:
+        filter 0.3s,
+        opacity 0.35s;
 }
 .side-card .text {
     position: absolute;

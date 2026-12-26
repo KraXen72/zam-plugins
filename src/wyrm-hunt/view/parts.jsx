@@ -1,6 +1,6 @@
 // Small pieces the screens share: icons, wax seals, action orbs, round tokens, the music, sound
 // and screen shake switches, avatars, and the torn edges of paper.
-import { children, createEffect, createMemo, createSignal, For, Show, splitProps } from "solid-js";
+import { children, createEffect, createMemo, createSignal, For, onMount, Show, splitProps } from "solid-js";
 import { Sfx } from "../sfx.js";
 import { endThunder, musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
@@ -96,6 +96,16 @@ export function MusicToggle() {
             }}
         />
     );
+}
+
+/** A picture that fades in over what lies under it once it has loaded; one that is loaded already shows at once. */
+export function Picture(props) {
+    const [isLoaded, setLoaded] = createSignal(false);
+    let img;
+    onMount(() => {
+        if (img.complete && img.naturalWidth) setLoaded(true);
+    });
+    return <img class="picture" classList={{ loaded: isLoaded() }} ref={img} src={props.src} alt="" onLoad={() => setLoaded(true)} />;
 }
 
 export function SoundToggle() {

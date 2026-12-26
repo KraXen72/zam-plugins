@@ -276,12 +276,10 @@
    holds, then fades. Only transform and opacity animate */
 .turn-band {
     position: absolute;
-    /* over the hand, as the blows of the last move still land on the board */
-    inset: var(--hand);
-    left: 0;
-    right: 0;
+    /* in the middle of the screen, clear of the hand: the player may already pick a card */
+    inset: 0;
+    margin: auto 0;
     z-index: 4;
-    /* over the cards' pictures: their names can be read under it */
     height: 72px;
     display: grid;
     place-items: center;
@@ -585,6 +583,81 @@
         .hits {
             gap: 2px;
         }
+    }
+}
+/* On a large screen the attack the player has to answer leaves the side and stands in the middle, right above the hand:
+   the game waits for it. This is the one time that the rail covers hexes; the slips say who is hit. */
+:where([data-shape="wide"], [data-shape="square"]) {
+    #app > section.game > .rail.answering {
+        inset: auto 0 calc(var(--cw) * 1.4 + 46px + var(--safe-bottom));
+        z-index: 3;
+        gap: 12px;
+        width: fit-content;
+        min-width: 440px;
+        max-width: min(820px, calc(100vw - 24px));
+        margin-inline: auto;
+        padding: 12px 20px 16px;
+        border-radius: 12px;
+        background: rgba(16, 12, 9, 0.9);
+        box-shadow:
+            0 0 0 1.5px var(--gilt),
+            0 0 34px rgba(214, 40, 40, 0.5),
+            0 14px 40px rgba(0, 0, 0, 0.6);
+        /* a tap beside a button must not pick a figure under the panel */
+        pointer-events: auto;
+        animation: answer-in 0.45s var(--ease-spring) both;
+    }
+    .game .rail.answering .words {
+        display: grid;
+        /* no sentence makes the panel wider, which would move the buttons */
+        width: 0;
+        min-width: 100%;
+        min-height: 0;
+        font-size: 17px;
+        line-height: 1.3;
+    }
+    .game .rail.answering .prompt {
+        padding: 0;
+        background: none;
+        box-shadow: none;
+    }
+    .game .rail.answering .prompt .title {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 30px;
+        line-height: 1.1;
+    }
+    .game .rail.answering .hits {
+        grid-auto-flow: column;
+        gap: 10px;
+        width: auto;
+    }
+    .game .rail.answering .hit {
+        min-height: 56px;
+        padding: 6px 12px;
+    }
+    .game .rail.answering .buttons {
+        flex-wrap: nowrap;
+        gap: 10px;
+    }
+    .game .rail.answering .buttons .btn {
+        min-height: 46px;
+        padding: 0 20px;
+        font-size: 18px;
+    }
+    /* here a tip has room below the buttons, and the prompt says the rest */
+    .game .rail.answering .lesson {
+        display: grid;
+        order: 1;
+    }
+    .game .rail.answering .lesson .cue {
+        display: none;
+    }
+}
+@keyframes answer-in {
+    from {
+        opacity: 0;
+        translate: 0 24px;
     }
 }
 /* the slips and the buttons share a row as tall as a finger, with a line of text above */

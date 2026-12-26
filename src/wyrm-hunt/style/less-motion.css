@@ -42,6 +42,10 @@
     .deck .back {
         transition: transform 0.2s var(--ease-paper);
     }
+    .deck .gain,
+    .game > :is(.hand-count, .recentre) {
+        transition: translate 0.2s var(--ease-paper);
+    }
     .orb.next::before {
         opacity: 0.18;
     }

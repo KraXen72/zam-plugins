@@ -115,8 +115,11 @@
     place-items: center;
     overflow: hidden;
     border-radius: 0.45em;
-    background: #2a1a10;
-    color: var(--paper-2);
+    /* until the picture is there: its dark stone in the side's light, and the card's symbol */
+    background:
+        radial-gradient(90% 55% at 50% 100%, color-mix(in srgb, var(--side) 45%, transparent), transparent),
+        linear-gradient(#2d2e30, #151413);
+    color: rgba(220, 196, 150, 0.4);
 }
 .card .art img {
     position: absolute;
@@ -670,6 +673,20 @@
     .deck:hover .back:nth-child(3) {
         transform: translate(-18.4%, -7.1%) rotate(-14deg);
     }
+    /* what lies on the deck and above it makes way for the top card's corner, on the same spring */
+    .deck:hover .gain {
+        translate: -50% calc(var(--cw) * -0.15);
+    }
+    .game:has(.deck:hover) > :is(.hand-count, .recentre) {
+        translate: 0 calc(var(--cw) * -0.15);
+    }
+    /* here the count stands beside the deck, and nothing comes near the button */
+    :where([data-shape="square"], [data-shape="tall"]) .game:has(.deck:hover) > .hand-count {
+        translate: -10px 0;
+    }
+}
+.game > :is(.hand-count, .recentre) {
+    transition: translate 0.45s var(--ease-spring);
 }
 .deck.ready .back:nth-child(3) {
     box-shadow:
@@ -702,7 +719,9 @@
     line-height: 1;
     white-space: nowrap;
     opacity: 0.6;
-    transition: opacity 0.2s;
+    transition:
+        opacity 0.2s,
+        translate 0.45s var(--ease-spring);
     --paper-radius: 3px;
 }
 .deck.ready .gain {

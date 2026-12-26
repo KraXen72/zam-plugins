@@ -8,6 +8,7 @@ import { cardSound, sound } from "../audio.js";
 import { lostReason } from "../ui/reasons.js";
 import { seatOf } from "../ui/room.js";
 import { opened } from "../ui/open-game.js";
+import { pictureOf } from "../ui/pictures.js";
 import { curGame } from "../ui/screens.js";
 import { me, ui } from "../ui/state.js";
 import { PICKING, picks, turnState, whyNot } from "../ui/turn.js";
@@ -16,7 +17,7 @@ import { deckText, handText } from "./model.js";
 import { clearHand, dealHand, layoutHand, resizeHand } from "./handLayout.js";
 import { onCardStep } from "./handMotion.js";
 import { setupHandPress } from "./handPress.js";
-import { Icon, Orb, Readout, Wax, cardEdge } from "./parts.jsx";
+import { Icon, Orb, Picture, Readout, Wax, cardEdge } from "./parts.jsx";
 import { sentence, showCardDetail, showCost, watch } from "./store.js";
 
 /** Guard and Shield cards answer attacks for free; every other card costs one action. */
@@ -144,7 +145,7 @@ export function Card(props) {
     const free = isReaction(props.id);
     const art = () => {
         watch();
-        return ui.board3d && ui.board3d.cardArt ? ui.board3d.cardArt(card.opts[0].k) : null;
+        return pictureOf(card.opts[0].k);
     };
     const look = () => props.look || {};
     let press;
@@ -174,8 +175,10 @@ export function Card(props) {
                 <span class="stock" />
                 <span class="face">
                     <span class="art">
-                        <Show when={art()} fallback={<Icon name={card.opts[0].k} />}>
-                            <img src={art()} alt="" />
+                        {/* what shows until the picture lies over it */}
+                        <Icon name={card.opts[0].k} />
+                        <Show when={art()}>
+                            <Picture src={art()} />
                         </Show>
                         {/* why it is greyed, in a word or three; the rail has the sentence */}
                         <Show when={look().tag}>

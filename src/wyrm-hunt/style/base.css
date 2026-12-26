@@ -162,6 +162,14 @@ input {
 .paper.flat {
     filter: var(--lift-1);
 }
+/* fades in over its place once it has loaded (Picture in view/parts.jsx) */
+.picture {
+    opacity: 0;
+    transition: opacity 0.35s;
+}
+.picture.loaded {
+    opacity: 1;
+}
 /* a hand-ruled line under a heading */
 .ruled {
     height: 2px;

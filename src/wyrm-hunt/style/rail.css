@@ -124,25 +124,24 @@
     opacity: 0.6;
     transform: scale(0.92);
 }
+.player-tag.active {
+    /* shadows without a blur draw a line around the paper that follows its torn edge */
+    filter: drop-shadow(1.5px 0 0 var(--gilt-hi)) drop-shadow(-1.5px 0 0 var(--gilt-hi)) drop-shadow(0 1.5px 0 var(--gilt-hi)) drop-shadow(0 -1.5px 0 var(--gilt-hi)) drop-shadow(0 0 6px var(--gilt));
+    animation: turn-pop 0.6s var(--ease-settle);
+}
 .player-tag.active::after {
     content: "";
     position: absolute;
-    inset: -3px;
-    border: 2px solid var(--gilt-hi);
-    border-radius: 7px;
-    box-shadow: 0 0 10px var(--gilt);
+    inset: 0;
+    clip-path: var(--torn, none);
+    background: rgb(255, 236, 170);
+    opacity: 0;
     pointer-events: none;
     animation: turn-flash 0.9s ease-out;
 }
-.player-tag.active {
-    animation: turn-pop 0.6s var(--ease-settle);
-}
 @keyframes turn-flash {
     20% {
-        background: rgba(255, 236, 170, 0.75);
-        box-shadow:
-            0 0 0 5px rgba(244, 216, 138, 0.6),
-            0 0 34px 10px var(--gilt-hi);
+        opacity: 0.75;
     }
 }
 @keyframes turn-pop {
@@ -566,7 +565,8 @@
 /* ==== The rail ======================================================================================= */
 
 /* what the player is asked, what the game has to say, and the buttons that answer: always in the same place
-   beside the board, so nothing here covers a hex */
+   beside the board, so nothing here covers a hex. Only an attack to answer comes to the middle of a large screen
+   (.answering in decisions.css) */
 .game .rail {
     position: absolute;
     inset: var(--rail);
@@ -746,6 +746,28 @@
     animation:
         notice-in 0.25s var(--ease-settle) both,
         notice-out 0.4s var(--stays) forwards;
+}
+/* On a large screen it stands in the middle, right above the hand, where the player looks, and lets taps through. In the
+   panel of an attack it takes the prompt's place (.answering in decisions.css), and over a result it stays at the side */
+:where([data-shape="wide"], [data-shape="square"]) .game:not(:has(.ending)) > .rail:not(.answering) {
+    .notice {
+        position: fixed;
+        inset: auto 0 calc(var(--cw) * 1.4 + 46px + var(--safe-bottom));
+        z-index: 5;
+        width: fit-content;
+        max-width: min(560px, calc(100vw - 24px));
+        margin-inline: auto;
+        padding: 10px 20px;
+        font-size: 18px;
+    }
+    /* so the prompt can stay where it is */
+    &.warned .prompt {
+        visibility: visible;
+    }
+}
+/* above the uses of a picked card, which stand on it */
+:where([data-shape="wide"], [data-shape="square"]) .game:has(.card.sel .choice) > .rail:not(.answering) .notice {
+    margin-bottom: 84px;
 }
 @keyframes notice-in {
     from {

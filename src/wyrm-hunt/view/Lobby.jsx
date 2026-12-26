@@ -7,9 +7,10 @@ import { avatarOf, nameOf } from "../ui/members.js";
 import { movesSince } from "../ui/log.js";
 import { storeGet } from "../ui/dom.js";
 import { gameStatus, isDone, seatOf } from "../ui/room.js";
+import { pictureOf } from "../ui/pictures.js";
 import { openGame, seenKey } from "../ui/screens.js";
 import { DWARF_LETTER, DWARF_SEAL, games, HOSTED, me, ui } from "../ui/state.js";
-import { Avatar, Icon, MusicToggle, ShakeToggle, SoundToggle, Wax, torn } from "./parts.jsx";
+import { Avatar, Icon, MusicToggle, Picture, ShakeToggle, SoundToggle, Wax, torn } from "./parts.jsx";
 import { chosenLevel, chosenSide, gamesLoaded, lobbyNote, setChosenLevel, setChosenSide, setWantInvite, toggleRules, wantInvite, watch } from "./store.js";
 
 const SIDES = [
@@ -164,7 +165,7 @@ export function Lobby() {
 function SideCard(props) {
     const art = () => {
         watch();
-        return ui.board3d ? ui.board3d.cardArt("side" + props.side) : null;
+        return pictureOf("side" + props.side);
     };
     const chosen = () => chosenSide() === props.side;
     return (
@@ -176,8 +177,10 @@ function SideCard(props) {
             onPointerEnter={() => cardSound("hover")}
             onClick={() => setChosenSide(props.side)}
         >
+            {/* what shows until the picture lies over it */}
+            <Icon name={props.side ? "dwarf" : "dragon"} />
             <Show when={art()}>
-                <img src={art()} alt="" />
+                <Picture src={art()} />
             </Show>
             <span class="text">
                 <span class="name">{props.name}</span>

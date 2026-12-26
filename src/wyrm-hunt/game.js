@@ -17,6 +17,7 @@ import { takeMember } from "./ui/members.js";
 import { revealDue, sendAct } from "./ui/moves.js";
 import { awaited, isOpen, opened, waitFor } from "./ui/open-game.js";
 import { sendWaiting } from "./ui/outbox.js";
+import { preloadPictures } from "./ui/pictures.js";
 import { BOT, restorePractice } from "./ui/practice.js";
 import { botChoose } from "./ai.js";
 import { ingestRedaction } from "./ui/redact.js";
@@ -205,6 +206,7 @@ function showNews(g) {
 
 restorePractice();
 render(App, document.getElementById("app"));
+preloadPictures();
 lobbyReady();
 startBoard();
 // the player waits for the message's game from the start, unless they open another while the room loads

@@ -65,8 +65,8 @@ export function Rail() {
     const model = createMemo(railModel, undefined, { equals: false });
     // what stands around the rail makes way for it by these classes: the hand and the latest move (cards.css, rail.css and decisions.css in style/)
     const classes = () => {
-        const { aiming, isWarned, asks, hits } = model();
-        return { aiming, wounding: asksForPlace(), attacked: !!hits, warned: isWarned, asks: !!asks, teaches: !!lessonNow() };
+        const { aiming, isWarned, asks, hits, state } = model();
+        return { aiming, wounding: asksForPlace(), attacked: !!hits, answering: state === "blocking", warned: isWarned, asks: !!asks, teaches: !!lessonNow() };
     };
     let rail;
     // whether the player presses the rail's buttons with keys: from such a press on, until a pointer goes down anywhere
