@@ -4,7 +4,8 @@
 // `inputs` are paths in the folder of original recordings (WYRM_AUDIO_SOURCES, by default
 // ~/sand/wyrm-assets/audio): the Kenney audio packs and RandomMind's WAVs, which are
 // Loop_The_Bards_Tale.wav (here bards.wav) from https://opengameart.org/content/medieval-the-bards-tale and
-// battle_1.wav (here battle.wav) from https://opengameart.org/content/medieval-battle. `filter`, when
+// battle_1.wav (here battle.wav) from https://opengameart.org/content/medieval-battle. The thunder is from
+// Freesound: thunder/<number>.mp3 is the high-quality preview of https://freesound.org/s/<number>/. `filter`, when
 // present, is an ffmpeg filter graph that cuts the input or mixes several into one. `codec` is a key of
 // CODECS and `kbps` its bitrate, one of the codec's levels.
 
@@ -30,6 +31,16 @@ function loop(path, name) {
     const part = (start, end) => `atrim=${start}:${end},asetpts=PTS-STARTPTS`;
     const filter = `[0]asplit=3[a][b][c];[a]${part(to - LEAD, to)}[end];[b]${part(from, to)}[loop];[c]${part(from, from + LEAD)}[start];[end][loop][start]concat=n=3:v=0:a=1`;
     return { inputs: [path], filter, codec: "opus", kbps: MUSIC_KBPS[name] };
+}
+
+/**
+ * A thunder: the part of Freesound's sound `number` from `from` to `to` seconds, made `gain` decibels louder, without
+ * the wind below what speakers can play. It rolls out slowly. All of them are about equally loud.
+ */
+function thunder(number, from, to, gain) {
+    const length = to - from;
+    const filter = `[0]atrim=${from}:${to},asetpts=PTS-STARTPTS,highpass=f=35,volume=${gain}dB,alimiter=limit=0.8:level=0,afade=t=in:d=0.03,afade=t=out:st=${(length - 2.5).toFixed(2)}:d=2.5`;
+    return { inputs: [`thunder/${number}.mp3`], filter, codec: "opus", kbps: 24 };
 }
 
 /** @type {Record<string, { inputs: string[], filter?: string, codec: keyof typeof CODECS, kbps: number }>} */
@@ -61,6 +72,13 @@ export const SOUNDS = {
     "book-open": { inputs: ["rpg-audio/Audio/bookOpen.ogg"], codec: "mp3", kbps: 64 },
     "book-close": { inputs: ["rpg-audio/Audio/bookClose.ogg"], codec: "mp3", kbps: 64 },
     page: { inputs: ["rpg-audio/Audio/bookFlip1.ogg"], codec: "mp3", kbps: 64 },
+    // audio.js plays one of these; the others are there to swap it for
+    "fission9--thunder-crackling": thunder(581125, 3.8, 12.8, 1.6),
+    "fission9--thunder-boom": thunder(581124, 0.4, 7.9, 10.5),
+    "sarson--thunder-roll": thunder(195522, 5.4, 14, -2.2),
+    "martineerok--thunder-roar": thunder(264825, 4.9, 14.4, 0.2),
+    "roisin-gleeson--thunder-dry": thunder(844680, 9.3, 18.8, 1.9),
+    "bansemer--thunder-far": thunder(648668, 4.8, 15.8, 13.9),
     "music-menu": loop("bards.wav", "menu"),
     "music-game": loop("battle.wav", "game"),
 };

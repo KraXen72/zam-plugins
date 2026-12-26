@@ -33,6 +33,8 @@ import stamp from "./sounds/stamp.mp3";
 import bookOpen from "./sounds/book-open.mp3";
 import bookClose from "./sounds/book-close.mp3";
 import page from "./sounds/page.mp3";
+// to try another thunder, name one of the other *--thunder-*.webm files here
+import thunderclap from "./sounds/fission9--thunder-crackling.webm";
 import menuMusic from "./sounds/music-menu.webm";
 import gameMusic from "./sounds/music-game.webm";
 import { LEAD, LOOPS } from "./sounds/loops.js";
@@ -55,7 +57,8 @@ const CARD_FAST = 1200; // px per second at which most of the rest is reached
 const MOST_CARDS = 3; // card sounds heard at once
 const CARD_CUT = 0.012; // seconds in which the oldest one goes silent for a fourth
 const ONE_MOMENT = 25; // ms: cards that do the same thing together sound once
-const SOUNDS = { lock, click, tick, stamp, bookOpen, bookClose, page };
+const SOUNDS = { lock, click, tick, stamp, bookOpen, bookClose, page, thunderclap };
+const THUNDER_CUT = 0.3; // seconds in which a thunder goes silent when the player leaves the game or mutes it
 const MUSIC = { menu: menuMusic, game: gameMusic };
 const MUSIC_KEY = "zam.wyrm-hunt.music";
 const MUSIC_VOLUME = 0.32;
@@ -68,6 +71,7 @@ const buffers = new Map(); // name, or the address of a card's sound -> AudioBuf
 const lastAt = new Map();
 const lastTake = new Map(); // step of a card -> the recording it played last
 let cardVoices = []; // the card sounds being heard, oldest first: { source, gain, end }
+let rolling = null; // the thunder that was heard last: { source, gain }
 let musicOn = true;
 try {
     musicOn = localStorage.getItem(MUSIC_KEY) !== "0";
@@ -188,6 +192,29 @@ export function cardSound(step, speed = 0) {
     cardVoices.push({ ...start(buffer, volume * loud, rate, wait), end: now + wait + buffer.duration / rate });
 }
 
+/** Plays a thunder. The quieter (`volume`, 0 to 1), the farther off: duller, deeper and longer. */
+export function thunder(volume) {
+    const buffer = buffers.get("thunderclap");
+    if (!isAudible() || !buffer) return;
+    endThunder();
+    rolling = start(buffer, volume, 0.8 + 0.2 * volume + Math.random() * 0.08);
+
+    // air swallows the high tones first
+    const air = ac.createBiquadFilter();
+    air.type = "lowpass";
+    air.frequency.value = 500 * 2 ** (4 * volume);
+    rolling.gain.disconnect();
+    rolling.gain.connect(air);
+    air.connect(sfxBus);
+}
+/** Lets the thunder that still rolls go silent. */
+export function endThunder() {
+    if (!rolling) return;
+    rolling.gain.gain.setTargetAtTime(0, ac.currentTime, THUNDER_CUT / 3);
+    rolling.source.stop(ac.currentTime + THUNDER_CUT);
+    rolling = null;
+}
+
 /** Where the loop of the music `name` starts and ends in its file, in samples. */
 function loopIn(name, sampleRate) {
     const { from, to } = LOOPS[name];
@@ -205,6 +232,8 @@ export function joinLoop(samples, start, end, fade) {
 
 /** Chooses the music loop for the current screen; it cross-fades once audio can play. */
 export function music(track) {
+    // another screen opens: the storm of the game before is over
+    endThunder();
     wantTrack = track;
     syncMusic();
 }

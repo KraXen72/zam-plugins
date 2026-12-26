@@ -76,6 +76,15 @@ export const ASSETS = {
         license: "CC0-1.0",
         files: ["sounds/{card-*,lock,click,tick,stamp,book-open,book-close,page}.mp3"],
     },
+    thunder: {
+        use: "Thunder",
+        title: "Freesound",
+        // the pages of the recordings are in sounds/sources.mjs
+        authors: { fission9: "Fission9", sarson: "sarson", martineerok: "Martineerok", "roisin-gleeson": "roisin.gleeson", bansemer: "Bansemer" },
+        url: "https://freesound.org",
+        license: "CC0-1.0",
+        files: ["sounds/*--thunder-*.webm"],
+    },
     "music-menu": {
         use: "Lobby music",
         title: "The Bard's Tale",

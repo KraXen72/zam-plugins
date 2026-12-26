@@ -2,7 +2,7 @@
 // and screen shake switches, avatars, and the torn edges of paper.
 import { children, createEffect, createMemo, createSignal, For, Show, splitProps } from "solid-js";
 import { Sfx } from "../sfx.js";
-import { musicEnabled, setMusicEnabled } from "../audio.js";
+import { endThunder, musicEnabled, setMusicEnabled } from "../audio.js";
 import { writeCentred } from "./ink.js";
 import { ICONS } from "../icons.js";
 import { tell } from "../ui/choices.js";
@@ -107,6 +107,7 @@ export function SoundToggle() {
             class={soundOn() ? "" : "off"}
             onClick={() => {
                 Sfx.setMuted(soundOn());
+                if (Sfx.muted) endThunder();
                 setSoundOn(!Sfx.muted);
             }}
         />
