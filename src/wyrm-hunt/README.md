@@ -83,7 +83,16 @@ The online version lets two people play by sharing a link, in any browser. It is
 
 Practice against the computer needs no password and no server. The widget and `--web` builds leave the online code out: it enters through `online/entry.js`, which hands the interface its hooks in `ui.online`.
 
-The password is the Worker secret `CREATE_PASSWORD`. Without it, nobody can create matches, so a first deployment stays closed until you run `pnpm online:wyrm-hunt password`. Before the first deployment, log in with `pnpm exec wrangler login`. `online/wrangler.jsonc` holds the Worker's settings, and its `account_id` decides which Cloudflare account a deployment goes to.
+The password is the Worker secret `CREATE_PASSWORD`. Without it, nobody can create matches, so a first deployment stays closed until you run `pnpm online:wyrm-hunt password`. `online/wrangler.jsonc` holds the Worker's settings.
+
+Before the first deployment, log in to the Cloudflare account that should run the game. These commands, run in the repo root, keep that login separate from your other projects:
+
+```sh
+pnpm exec wrangler auth create wyrm-hunt
+pnpm exec wrangler auth activate wyrm-hunt src/wyrm-hunt/online
+```
+
+The Cloudflare free plan's daily limits cover a whole account, so give the game an account of its own.
 
 Matches are deleted 24 hours after their last move. A deployment briefly disconnects everyone; pages reconnect and matches continue.
 

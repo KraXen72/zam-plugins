@@ -2,9 +2,7 @@
 {
     "$schema": "../../../node_modules/wrangler/config-schema.json",
     "name": "wyrm-hunt",
-    // The Cloudflare account deployments go to. For now this is the account that also runs
-    // `calories`; it moves to the game's own account later.
-    "account_id": "57b0cc5a43af51711dfa39194a396406",
+    // No account_id: deployments go to the account of the wrangler login (see the README).
     "main": "worker.js",
     "compatibility_date": "2026-12-01",
     "workers_dev": true,
