@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // What a message says and with which bank, as the "Speak" action finds it.
 const exFind = (api, room, id) => {
   const text = VE(api.matrix.getEvent(room, id)), settings = r0(api);
@@ -5,14 +6,14 @@ const exFind = (api, room, id) => {
   return choice ? { text, language, choice, tempo: settings.tempo } : null;
 };
 const EX_ACTION = {
-  id: "save-as-ustx", label: "Save speech as .ustx", icon: "M12 3v12 M7 10l5 5 5-5 M5 21h14",
+  id: "save-as-ustx", icon: "M12 3v12 M7 10l5 5 5-5 M5 21h14",
   when: ({ msgtype }) => msgtype === "m.text" || msgtype === "m.emote",
 };
 function exRegister(api) {
-  api.messages.addAction({ ...EX_ACTION, onSelect: async ({ roomId, eventId }) => {
+  api.messages.addAction({ ...EX_ACTION, label: tetoText("saveUstx"), onSelect: async ({ roomId, eventId }) => {
     const found = exFind(api, roomId, eventId);
     if (found) await exMessage(api, found);
-    else api.ui.notify({ title: "Teto TTS", body: "That message has no text to speak." });
+    else api.ui.notify({ title: "Teto TTS", body: tetoText("noText") });
   } });
 }
 
@@ -38,8 +39,9 @@ async function tsTry(api, eventId, text, choice, language, settings) {
     await speech.ready;
     if (nA !== mine) return true;
     if (plan.skipped.length) {
-      const more = plan.skipped.length > 6 ? ` and ${plan.skipped.length - 6} more` : "";
-      api.ui.notify({ title: "Teto TTS", body: `Spoken without: ${plan.skipped.slice(0, 6).join(", ")}${more}` });
+      const words = plan.skipped.slice(0, 6).join(", ");
+      const body = plan.skipped.length > 6 ? tetoText("spokenWithoutMore", { words, count: plan.skipped.length - 6 }) : tetoText("spokenWithout", { words });
+      api.ui.notify({ title: "Teto TTS", body });
     }
     playback.ended.then(release);
     speech.done.catch((e) => console.warn("[teto-tts]", e)).then(() => playback.finish());

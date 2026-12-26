@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // Reads OpenUtau projects (.ustx). They arrive from strangers in a chat, so
 // sizes, depth and numbers are all limited here.
 const UX_MAX_TEXT = 50 * 1024 * 1024;
@@ -8,14 +9,14 @@ const UX_MAX_MS = 4 * 3600 * 1000;
 // The part of YAML these files use. Every scalar stays a string (or null), so a
 // lyric like "no", "1" or "~" is never mistaken for something else.
 export function uxYaml(text) {
-  if (text.length > UX_MAX_TEXT) throw new Error("This project file is too large.");
+  if (text.length > UX_MAX_TEXT) throw new Error(tetoText("projectTooLarge"));
   const lines = [];
   for (const raw of text.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/)) {
     const body = raw.trimStart();
     lines.push({ indent: raw.length - body.length, text: body.trimEnd() });
   }
   let i = 0;
-  const bad = () => new Error(`This project file could not be read (line ${Math.min(i + 1, lines.length)}).`);
+  const bad = () => new Error(tetoText("readLine", { line: Math.min(i + 1, lines.length) }));
   const skip = () => {
     while (i < lines.length && (!lines[i].text || lines[i].text[0] === "#" || (!lines[i].indent && /^(---|\.\.\.|%.*)$/.test(lines[i].text)))) i++;
     return i < lines.length;
@@ -180,7 +181,7 @@ export const uxText = (v) => (typeof v === "string" ? v.slice(0, 200) : "");
 
 export function uxSong(text) {
   const doc = uxYaml(text);
-  if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.voice_parts)) throw new Error("This is not an OpenUtau project.");
+  if (!doc || typeof doc !== "object" || Array.isArray(doc) || !Array.isArray(doc.voice_parts)) throw new Error(tetoText("notOpenUtau"));
   // Ticks to milliseconds, through the tempo changes.
   const tempos = uxList(doc.tempos).map(uxMap)
     .map((t) => ({ tick: uxNum(t.position, 0, 0), bpm: uxNum(t.bpm, 0) }))
@@ -220,7 +221,7 @@ export function uxSong(text) {
     const start = uxNum(p.position, 0, 0);
     const notes = [];
     for (const raw of uxList(p.notes)) {
-      if (++count > UX_MAX_NOTES) throw new Error("This project has too many notes.");
+      if (++count > UX_MAX_NOTES) throw new Error(tetoText("tooManyNotes"));
       const n = uxMap(raw);
       const tick = start + uxNum(n.position, NaN), length = uxNum(n.duration, 0), tone = uxNum(n.tone, NaN, 0, 127) + uxNum(n.tuning, 0, -1200, 1200) / 100;
       if (!(length > 0) || !Number.isFinite(tick) || !Number.isFinite(tone)) continue;

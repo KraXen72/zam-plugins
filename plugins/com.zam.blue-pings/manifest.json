@@ -1,7 +1,7 @@
 {
     "id": "com.zam.blue-pings",
     "name": "Blue Pings",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minAppVersion": "1.69.6",
     "description": "Messages that widgets and bots tag as blue pings get their own blue badge instead of the red mention badge.",
     "author": "az4521",

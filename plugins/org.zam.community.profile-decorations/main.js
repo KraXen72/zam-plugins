@@ -1,3 +1,735 @@
+// Text for the languages Zam can be shown in. Zam sets <html lang> to the
+// language picked in its settings and reloads when it changes, so this is
+// looked up once. Keep this translator() in step with src/plugin-i18n/index.ts.
+export const MESSAGES = {
+  en: {
+    "label.avatarDecoration": "Avatar decoration",
+    "label.profileEffect": "Profile effect",
+    "label.frameTop": "Profile frame (top)",
+    "label.frameBottom": "Profile frame (bottom)",
+    "label.nameplate": "Nameplate",
+    "hint.avatarDecoration": "Overlays your avatar in member lists, timelines, and profiles. Square transparent PNG, GIF, WebP, AVIF, JPEG XL, or SVG.",
+    "hint.profileEffect": "Animated overlay across your profile card. Transparent PNG, GIF, WebP, AVIF, JPEG XL, or SVG.",
+    "hint.frameTop": "Art above your profile card.",
+    "hint.frameBottom": "Art below your profile card.",
+    "hint.nameplate": "Background for your rows in member lists and DMs. Image or looping WebM.",
+    "fileType.image": "Use a PNG, JPEG, GIF, WebP, AVIF, JPEG XL, or SVG file.",
+    "fileType.nameplate": "Use a PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG, or WebM file.",
+    "fileEmpty": "That file looks empty.",
+    "fileTooBig": "Files must be under {mb} MB.",
+    "invalidDecoration": "That decoration is not valid.",
+    "sectionTitle": "Profile decorations",
+    "note": "Flair for your avatar, profile card, and member rows. Uploads go to your homeserver's media store; people running this plugin see them on servers with extended profiles, and your own decorations sync to your devices.",
+    "refreshStores": "Refresh decoration stores",
+    "refreshStoresTitle": "Add more stores in this plugin's settings.",
+    "pickOne": "Or pick one:",
+    "upload": "Upload",
+    "remove": "Remove",
+    "removing": "Removing…",
+    "removed": "Removed.",
+    "applying": "Applying…",
+    "preparing": "Preparing…",
+    "saved": "Saved: showing everywhere for people with this plugin.",
+    "uploading": "Uploading… ({kb} KB)",
+    "logIn": "Log in before uploading decorations.",
+    "uploadFailed": "Upload failed.",
+    "couldNotApply": "Could not apply that decoration.",
+    "somethingWrong": "Something went wrong.",
+    "storeLoadFailed": "Couldn't load the store at {host}: {error}",
+    "unknownError": "unknown error",
+    "thirdParty": "{name} · {host} (third-party store, not reviewed)",
+    "notStoreIndex": "Not a decoration store index.",
+    "fileTooLarge": "File is too large.",
+    "httpError": "HTTP {status}",
+    "noWebCrypto": "Can't check store files here (no WebCrypto).",
+    "storeMismatch": "That decoration's file doesn't match its store listing.",
+    "noneYet": "No decorations yet.",
+    "equippedUse": "Equipped flair, rendered by this plugin. Use copies one into your own decorations.",
+    "equipped": "Equipped flair, rendered by this plugin.",
+    "nothingEquipped": "Nothing equipped. Upload flair in Settings → Account → Profile decorations.",
+    "equippedBtn": "Equipped",
+    "use": "Use",
+    "replace": "Replace?",
+    "saving": "Saving…",
+    "failed": "Failed",
+    "download.avatarDecoration": "Download this avatar decoration",
+    "download.profileEffect": "Download this profile effect",
+    "download.frameTop": "Download this profile frame (top)",
+    "download.frameBottom": "Download this profile frame (bottom)",
+    "download.nameplate": "Download this nameplate",
+    "alreadyYours.avatarDecoration": "Already your avatar decoration",
+    "alreadyYours.profileEffect": "Already your profile effect",
+    "alreadyYours.frameTop": "Already your profile frame (top)",
+    "alreadyYours.frameBottom": "Already your profile frame (bottom)",
+    "alreadyYours.nameplate": "Already your nameplate",
+    "replaceYours.avatarDecoration": "Replace your avatar decoration with this one",
+    "replaceYours.profileEffect": "Replace your profile effect with this one",
+    "replaceYours.frameTop": "Replace your profile frame (top) with this one",
+    "replaceYours.frameBottom": "Replace your profile frame (bottom) with this one",
+    "replaceYours.nameplate": "Replace your nameplate with this one",
+    "useAs.avatarDecoration": "Use as your avatar decoration",
+    "useAs.profileEffect": "Use as your profile effect",
+    "useAs.frameTop": "Use as your profile frame (top)",
+    "useAs.frameBottom": "Use as your profile frame (bottom)",
+    "useAs.nameplate": "Use as your nameplate"
+  },
+  aii: {
+    "label.avatarDecoration": "ܨܒܬܐ ܕܨܘܪܬܐ",
+    "label.profileEffect": "ܡܥܒܕܢܘܬܐ ܕܦܪܨܘܦܐ",
+    "label.frameTop": "ܬܚܘܡܐ ܕܦܪܨܘܦܐ (ܠܥܠ)",
+    "label.frameBottom": "ܬܚܘܡܐ ܕܦܪܨܘܦܐ (ܠܬܚܬ)",
+    "label.nameplate": "ܠܘܚܐ ܕܫܡܐ",
+    "hint.avatarDecoration": "ܚܙܝܐ ܝܠܗ̇ ܥܠ ܨܘܪܬܐ ܕܝܘܟ ܓܘ ܪܫܝܡ̈ܬܐ ܕܗܕܡ̈ܐ، ܓܘܡ̈ܐ ܘܦܪܨܘܦ̈ܐ. ܨܘܪܬܐ ܡܪܒܥܬܐ ܕܠܐ ܒܣܬܪܐ: PNG، GIF، WebP، AVIF، JPEG XL ܝܢ SVG.",
+    "hint.profileEffect": "ܨܘܪܬܐ ܡܬܬܙܝܥܢܝܬܐ ܥܠ ܦܬܩܐ ܕܦܪܨܘܦܐ ܕܝܘܟ. ܕܠܐ ܒܣܬܪܐ: PNG، GIF، WebP، AVIF، JPEG XL ܝܢ SVG.",
+    "hint.frameTop": "ܨܘܪܬܐ ܠܥܠ ܡܢ ܦܬܩܐ ܕܦܪܨܘܦܐ ܕܝܘܟ.",
+    "hint.frameBottom": "ܨܘܪܬܐ ܠܬܚܬ ܡܢ ܦܬܩܐ ܕܦܪܨܘܦܐ ܕܝܘܟ.",
+    "hint.nameplate": "ܒܣܬܪܐ ܕܣܪ̈ܓܐ ܕܝܘܟ ܓܘ ܪܫܝܡ̈ܬܐ ܕܗܕܡ̈ܐ ܘܐܓܪ̈ܬܐ ܫܪܝܪ̈ܬܐ. ܨܘܪܬܐ ܝܢ WebM.",
+    "fileType.image": "ܦܠܚ ܒܦܐܝܠ PNG، JPEG، GIF، WebP، AVIF، JPEG XL ܝܢ SVG.",
+    "fileType.nameplate": "ܦܠܚ ܒܦܐܝܠ PNG، JPEG، GIF، WebP، AVIF، JPEG XL، SVG ܝܢ WebM.",
+    fileEmpty: "ܗܘ ܦܐܝܠ ܣܦܝܩܐ ܝܠܗ.",
+    fileTooBig: "ܦܐܝܠ̈ܐ ܣܢܝܩ̈ܐ ܝܢ ܕܗܘܝ ܒܨܝܪ ܡܢ {mb} MB.",
+    invalidDecoration: "ܗܝ ܨܒܬܐ ܠܐ ܝܠܗ̇ ܬܪܝܨܬܐ.",
+    sectionTitle: "ܨܒ̈ܬܐ ܕܦܪܨܘܦܐ",
+    note: "ܨܒ̈ܬܐ ܩܐ ܨܘܪܬܐ، ܦܬܩܐ ܕܦܪܨܘܦܐ ܘܣܪ̈ܓܐ ܕܝܘܟ. ܦܐܝܠ̈ܐ ܟܐ ܣܠܩܝ ܠܣܝܪܒܪ ܕܒܝܬܐ ܕܝܘܟ؛ ܢܫ̈ܐ ܕܐܝܬ ܠܗܘܢ ܗܕܐ ܬܘܣܦܬܐ ܚܙܝ ܠܗܘܢ ܥܠ ܣܝܪܒܪ̈ܐ ܕܡܣܝܥܝ ܦܪܨܘܦ̈ܐ ܪܘܝܚ̈ܐ، ܘܨܒ̈ܬܐ ܕܝܘܟ ܚܙܝܢ ܥܠ ܟܠ ܡܐܢ̈ܐ ܕܝܘܟ.",
+    refreshStores: "ܚܕܬ ܚܢܘ̈ܬܐ ܕܨܒ̈ܬܐ",
+    refreshStoresTitle: "ܐܘܣܦ ܚܢܘ̈ܬܐ ܐܚܪ̈ܢܐ ܓܘ ܛܘܝܒ̈ܐ ܕܗܕܐ ܬܘܣܦܬܐ.",
+    pickOne: "ܝܢ ܓܒܝ ܚܕܐ:",
+    upload: "ܐܣܩ",
+    remove: "ܫܩܘܠ",
+    removing: "ܒܫܩܠܐ…",
+    removed: "ܫܩܝܠܬܐ ܝܠܗ̇.",
+    applying: "ܒܦܠܚܐ…",
+    preparing: "ܒܛܘܝܒܐ…",
+    saved: "ܢܛܝܪܬܐ: ܚܙܝܬܐ ܝܠܗ̇ ܒܟܠ ܕܘܟܐ ܩܐ ܢܫ̈ܐ ܕܐܝܬ ܠܗܘܢ ܗܕܐ ܬܘܣܦܬܐ.",
+    uploading: "ܒܐܣܩܐ… ({kb} KB)",
+    logIn: "ܥܘܠ ܩܕܡ ܐܣܩܬܐ ܕܨܒ̈ܬܐ.",
+    uploadFailed: "ܐܣܩܬܐ ܠܐ ܦܠܚܠܗ̇.",
+    couldNotApply: "ܦܠܚܬܐ ܕܗܝ ܨܒܬܐ ܠܐ ܦܠܚܠܗ̇.",
+    somethingWrong: "ܡܕܡ ܠܐ ܦܠܚܠܗ.",
+    storeLoadFailed: "ܛܥܢܐ ܕܚܢܘܬܐ ܡܢ {host} ܠܐ ܦܠܚܠܗ: {error}",
+    unknownError: "ܦܘܕܐ ܠܐ ܝܕܝܥܐ",
+    thirdParty: "{name} · {host} (ܚܢܘܬܐ ܕܐܚܪ̈ܢܐ، ܠܐ ܒܨܝܬܐ)",
+    notStoreIndex: "ܗܢܐ ܠܐ ܝܠܗ ܪܫܝܡܬܐ ܕܚܢܘܬܐ ܕܨܒ̈ܬܐ.",
+    fileTooLarge: "ܦܐܝܠ ܪܒܐ ܝܠܗ ܝܬܝܪ.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "ܒܘܨܝܐ ܕܦܐܝܠ̈ܐ ܕܚܢܘܬܐ ܠܐ ܦܠܚ ܗܪܟܐ (ܠܝܬ WebCrypto).",
+    storeMismatch: "ܦܐܝܠ ܕܗܝ ܨܒܬܐ ܠܐ ܡܙܕܘܓ ܥܡ ܪܫܝܡܬܐ ܕܚܢܘܬܐ.",
+    noneYet: "ܠܝܬ ܨܒ̈ܬܐ ܗܠ ܗܫܐ.",
+    equippedUse: "ܨܒ̈ܬܐ ܦܠܝܚ̈ܬܐ، ܚܙܝ̈ܬܐ ܒܝܕ ܗܕܐ ܬܘܣܦܬܐ. \"ܦܠܚ\" ܢܣܚ ܚܕܐ ܠܨܒ̈ܬܐ ܕܝܘܟ.",
+    equipped: "ܨܒ̈ܬܐ ܦܠܝܚ̈ܬܐ، ܚܙܝ̈ܬܐ ܒܝܕ ܗܕܐ ܬܘܣܦܬܐ.",
+    nothingEquipped: "ܠܝܬ ܡܕܡ ܦܠܝܚܐ. ܐܣܩ ܨܒ̈ܬܐ ܓܘ ܛܘܝܒ̈ܐ ← ܚܘܫܒܢܐ ← ܨܒ̈ܬܐ ܕܦܪܨܘܦܐ.",
+    equippedBtn: "ܦܠܝܚܬܐ",
+    use: "ܦܠܚ",
+    replace: "ܫܚܠܦ؟",
+    saving: "ܒܢܛܪܐ…",
+    failed: "ܠܐ ܦܠܚܠܗ",
+    "download.avatarDecoration": "ܐܚܬ ܗܕܐ ܨܒܬܐ ܕܨܘܪܬܐ",
+    "download.profileEffect": "ܐܚܬ ܗܕܐ ܡܥܒܕܢܘܬܐ ܕܦܪܨܘܦܐ",
+    "download.frameTop": "ܐܚܬ ܗܢܐ ܬܚܘܡܐ ܕܦܪܨܘܦܐ (ܠܥܠ)",
+    "download.frameBottom": "ܐܚܬ ܗܢܐ ܬܚܘܡܐ ܕܦܪܨܘܦܐ (ܠܬܚܬ)",
+    "download.nameplate": "ܐܚܬ ܗܢܐ ܠܘܚܐ ܕܫܡܐ",
+    "alreadyYours.avatarDecoration": "ܡܢ ܩܕܡ ܨܒܬܐ ܕܨܘܪܬܐ ܕܝܘܟ ܝܠܗ̇",
+    "alreadyYours.profileEffect": "ܡܢ ܩܕܡ ܡܥܒܕܢܘܬܐ ܕܦܪܨܘܦܐ ܕܝܘܟ ܝܠܗ̇",
+    "alreadyYours.frameTop": "ܡܢ ܩܕܡ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܥܠ) ܝܠܗ",
+    "alreadyYours.frameBottom": "ܡܢ ܩܕܡ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܬܚܬ) ܝܠܗ",
+    "alreadyYours.nameplate": "ܡܢ ܩܕܡ ܠܘܚܐ ܕܫܡܐ ܕܝܘܟ ܝܠܗ",
+    "replaceYours.avatarDecoration": "ܫܚܠܦ ܨܒܬܐ ܕܨܘܪܬܐ ܕܝܘܟ ܒܗܕܐ",
+    "replaceYours.profileEffect": "ܫܚܠܦ ܡܥܒܕܢܘܬܐ ܕܦܪܨܘܦܐ ܕܝܘܟ ܒܗܕܐ",
+    "replaceYours.frameTop": "ܫܚܠܦ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܥܠ) ܒܗܢܐ",
+    "replaceYours.frameBottom": "ܫܚܠܦ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܬܚܬ) ܒܗܢܐ",
+    "replaceYours.nameplate": "ܫܚܠܦ ܠܘܚܐ ܕܫܡܐ ܕܝܘܟ ܒܗܢܐ",
+    "useAs.avatarDecoration": "ܦܠܚ ܐܝܟ ܨܒܬܐ ܕܨܘܪܬܐ ܕܝܘܟ",
+    "useAs.profileEffect": "ܦܠܚ ܐܝܟ ܡܥܒܕܢܘܬܐ ܕܦܪܨܘܦܐ ܕܝܘܟ",
+    "useAs.frameTop": "ܦܠܚ ܐܝܟ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܥܠ)",
+    "useAs.frameBottom": "ܦܠܚ ܐܝܟ ܬܚܘܡܐ ܕܦܪܨܘܦܐ ܕܝܘܟ (ܠܬܚܬ)",
+    "useAs.nameplate": "ܦܠܚ ܐܝܟ ܠܘܚܐ ܕܫܡܐ ܕܝܘܟ",
+  },
+  de: {
+    "label.avatarDecoration": "Avatar-Dekoration",
+    "label.profileEffect": "Profileffekt",
+    "label.frameTop": "Profilrahmen (oben)",
+    "label.frameBottom": "Profilrahmen (unten)",
+    "label.nameplate": "Namensschild",
+    "hint.avatarDecoration": "Legt sich in Mitgliederlisten, Verläufen und Profilen über deinen Avatar. Quadratisches, transparentes PNG, GIF, WebP, AVIF, JPEG XL oder SVG.",
+    "hint.profileEffect": "Animierte Überlagerung über deiner Profilkarte. Transparentes PNG, GIF, WebP, AVIF, JPEG XL oder SVG.",
+    "hint.frameTop": "Grafik über deiner Profilkarte.",
+    "hint.frameBottom": "Grafik unter deiner Profilkarte.",
+    "hint.nameplate": "Hintergrund für deine Zeilen in Mitgliederlisten und Direktnachrichten. Bild oder WebM-Schleife.",
+    "fileType.image": "Wähle eine Datei im Format PNG, JPEG, GIF, WebP, AVIF, JPEG XL oder SVG.",
+    "fileType.nameplate": "Wähle eine Datei im Format PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG oder WebM.",
+    "fileEmpty": "Die Datei scheint leer zu sein.",
+    "fileTooBig": "Dateien müssen kleiner als {mb} MB sein.",
+    "invalidDecoration": "Diese Dekoration ist ungültig.",
+    "sectionTitle": "Profil-Dekorationen",
+    "note": "Schmuck für deinen Avatar, deine Profilkarte und Mitgliederzeilen. Uploads landen im Medienspeicher deines Homeservers. Personen mit diesem Plugin sehen sie auf Servern mit erweiterten Profilen, und deine Dekorationen werden auf deine Geräte synchronisiert.",
+    "refreshStores": "Dekorations-Stores aktualisieren",
+    "refreshStoresTitle": "Weitere Stores in den Einstellungen dieses Plugins hinzufügen.",
+    "pickOne": "Oder wähle eine aus:",
+    "upload": "Hochladen",
+    "remove": "Entfernen",
+    "removing": "Wird entfernt…",
+    "removed": "Entfernt.",
+    "applying": "Wird angewendet…",
+    "preparing": "Wird vorbereitet…",
+    "saved": "Gespeichert: wird für Personen mit diesem Plugin überall angezeigt.",
+    "uploading": "Wird hochgeladen… ({kb} KB)",
+    "logIn": "Melde dich an, bevor du Dekorationen hochlädst.",
+    "uploadFailed": "Hochladen fehlgeschlagen.",
+    "couldNotApply": "Diese Dekoration konnte nicht angewendet werden.",
+    "somethingWrong": "Etwas ist schiefgelaufen.",
+    "storeLoadFailed": "Der Store unter {host} konnte nicht geladen werden: {error}",
+    "unknownError": "unbekannter Fehler",
+    "thirdParty": "{name} · {host} (Drittanbieter-Store, nicht geprüft)",
+    "notStoreIndex": "Kein Dekorations-Store-Index.",
+    "fileTooLarge": "Die Datei ist zu groß.",
+    "httpError": "HTTP {status}",
+    "noWebCrypto": "Store-Dateien können hier nicht geprüft werden (kein WebCrypto).",
+    "storeMismatch": "Die Datei dieser Dekoration stimmt nicht mit ihrem Store-Eintrag überein.",
+    "noneYet": "Noch keine Dekorationen.",
+    "equippedUse": "Angelegter Schmuck, dargestellt von diesem Plugin. Mit „Verwenden“ kopierst du eine davon in deine eigenen Dekorationen.",
+    "equipped": "Angelegter Schmuck, dargestellt von diesem Plugin.",
+    "nothingEquipped": "Nichts angelegt. Lade Schmuck unter Einstellungen → Konto → Profil-Dekorationen hoch.",
+    "equippedBtn": "Angelegt",
+    "use": "Verwenden",
+    "replace": "Ersetzen?",
+    "saving": "Wird gespeichert…",
+    "failed": "Fehlgeschlagen",
+    "download.avatarDecoration": "Diese Avatar-Dekoration herunterladen",
+    "download.profileEffect": "Diesen Profileffekt herunterladen",
+    "download.frameTop": "Diesen Profilrahmen (oben) herunterladen",
+    "download.frameBottom": "Diesen Profilrahmen (unten) herunterladen",
+    "download.nameplate": "Dieses Namensschild herunterladen",
+    "alreadyYours.avatarDecoration": "Bereits deine Avatar-Dekoration",
+    "alreadyYours.profileEffect": "Bereits dein Profileffekt",
+    "alreadyYours.frameTop": "Bereits dein Profilrahmen (oben)",
+    "alreadyYours.frameBottom": "Bereits dein Profilrahmen (unten)",
+    "alreadyYours.nameplate": "Bereits dein Namensschild",
+    "replaceYours.avatarDecoration": "Deine Avatar-Dekoration durch diese ersetzen",
+    "replaceYours.profileEffect": "Deinen Profileffekt durch diesen ersetzen",
+    "replaceYours.frameTop": "Deinen Profilrahmen (oben) durch diesen ersetzen",
+    "replaceYours.frameBottom": "Deinen Profilrahmen (unten) durch diesen ersetzen",
+    "replaceYours.nameplate": "Dein Namensschild durch dieses ersetzen",
+    "useAs.avatarDecoration": "Als deine Avatar-Dekoration verwenden",
+    "useAs.profileEffect": "Als dein Profileffekt verwenden",
+    "useAs.frameTop": "Als dein Profilrahmen (oben) verwenden",
+    "useAs.frameBottom": "Als dein Profilrahmen (unten) verwenden",
+    "useAs.nameplate": "Als dein Namensschild verwenden"
+  },
+  es: {
+    "label.avatarDecoration": "Decoración del avatar",
+    "label.profileEffect": "Efecto de perfil",
+    "label.frameTop": "Marco del perfil (arriba)",
+    "label.frameBottom": "Marco del perfil (abajo)",
+    "label.nameplate": "Placa de nombre",
+    "hint.avatarDecoration": "Se superpone a tu avatar en listas de miembros, cronologías y perfiles. PNG, GIF, WebP, AVIF, JPEG XL o SVG cuadrado y transparente.",
+    "hint.profileEffect": "Superposición animada sobre tu tarjeta de perfil. PNG, GIF, WebP, AVIF, JPEG XL o SVG transparente.",
+    "hint.frameTop": "Imagen sobre tu tarjeta de perfil.",
+    "hint.frameBottom": "Imagen debajo de tu tarjeta de perfil.",
+    "hint.nameplate": "Fondo de tus filas en listas de miembros y MD. Imagen o WebM en bucle.",
+    "fileType.image": "Usa un archivo PNG, JPEG, GIF, WebP, AVIF, JPEG XL o SVG.",
+    "fileType.nameplate": "Usa un archivo PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG o WebM.",
+    fileEmpty: "Ese archivo parece vacío.",
+    fileTooBig: "Los archivos deben pesar menos de {mb} MB.",
+    invalidDecoration: "Esa decoración no es válida.",
+    sectionTitle: "Decoraciones de perfil",
+    note: "Adornos para tu avatar, tu tarjeta de perfil y las filas de miembros. Las subidas van al almacén multimedia de tu servidor; las personas con este plugin las ven en servidores con perfiles extendidos, y tus decoraciones se sincronizan con tus dispositivos.",
+    refreshStores: "Actualizar tiendas de decoraciones",
+    refreshStoresTitle: "Añade más tiendas en los ajustes de este plugin.",
+    pickOne: "O elige una:",
+    upload: "Subir",
+    remove: "Quitar",
+    removing: "Quitando…",
+    removed: "Quitado.",
+    applying: "Aplicando…",
+    preparing: "Preparando…",
+    saved: "Guardado: se muestra en todas partes para las personas con este plugin.",
+    uploading: "Subiendo… ({kb} KB)",
+    logIn: "Inicia sesión antes de subir decoraciones.",
+    uploadFailed: "Error al subir.",
+    couldNotApply: "No se pudo aplicar esa decoración.",
+    somethingWrong: "Algo salió mal.",
+    storeLoadFailed: "No se pudo cargar la tienda de {host}: {error}",
+    unknownError: "error desconocido",
+    thirdParty: "{name} · {host} (tienda de terceros, sin revisar)",
+    notStoreIndex: "No es un índice de tienda de decoraciones.",
+    fileTooLarge: "El archivo es demasiado grande.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "No se pueden comprobar los archivos de la tienda aquí (sin WebCrypto).",
+    storeMismatch: "El archivo de esa decoración no coincide con su ficha en la tienda.",
+    noneYet: "Aún no hay decoraciones.",
+    equippedUse: "Adornos equipados, mostrados por este plugin. «Usar» copia uno en tus propias decoraciones.",
+    equipped: "Adornos equipados, mostrados por este plugin.",
+    nothingEquipped: "No hay nada equipado. Sube adornos en Ajustes → Cuenta → Decoraciones de perfil.",
+    equippedBtn: "Equipado",
+    use: "Usar",
+    replace: "¿Reemplazar?",
+    saving: "Guardando…",
+    failed: "Error",
+    "download.avatarDecoration": "Descargar esta decoración del avatar",
+    "download.profileEffect": "Descargar este efecto de perfil",
+    "download.frameTop": "Descargar este marco del perfil (arriba)",
+    "download.frameBottom": "Descargar este marco del perfil (abajo)",
+    "download.nameplate": "Descargar esta placa de nombre",
+    "alreadyYours.avatarDecoration": "Ya es tu decoración del avatar",
+    "alreadyYours.profileEffect": "Ya es tu efecto de perfil",
+    "alreadyYours.frameTop": "Ya es tu marco del perfil (arriba)",
+    "alreadyYours.frameBottom": "Ya es tu marco del perfil (abajo)",
+    "alreadyYours.nameplate": "Ya es tu placa de nombre",
+    "replaceYours.avatarDecoration": "Reemplazar tu decoración del avatar por esta",
+    "replaceYours.profileEffect": "Reemplazar tu efecto de perfil por este",
+    "replaceYours.frameTop": "Reemplazar tu marco del perfil (arriba) por este",
+    "replaceYours.frameBottom": "Reemplazar tu marco del perfil (abajo) por este",
+    "replaceYours.nameplate": "Reemplazar tu placa de nombre por esta",
+    "useAs.avatarDecoration": "Usar como tu decoración del avatar",
+    "useAs.profileEffect": "Usar como tu efecto de perfil",
+    "useAs.frameTop": "Usar como tu marco del perfil (arriba)",
+    "useAs.frameBottom": "Usar como tu marco del perfil (abajo)",
+    "useAs.nameplate": "Usar como tu placa de nombre",
+  },
+  fr: {
+    "label.avatarDecoration": "Décoration d'avatar",
+    "label.profileEffect": "Effet de profil",
+    "label.frameTop": "Cadre de profil (haut)",
+    "label.frameBottom": "Cadre de profil (bas)",
+    "label.nameplate": "Plaque de nom",
+    "hint.avatarDecoration": "Se superpose à votre avatar dans les listes de membres, les fils et les profils. PNG, GIF, WebP, AVIF, JPEG XL ou SVG carré et transparent.",
+    "hint.profileEffect": "Superposition animée sur votre carte de profil. PNG, GIF, WebP, AVIF, JPEG XL ou SVG transparent.",
+    "hint.frameTop": "Visuel au-dessus de votre carte de profil.",
+    "hint.frameBottom": "Visuel sous votre carte de profil.",
+    "hint.nameplate": "Fond de vos lignes dans les listes de membres et les MP. Image ou WebM en boucle.",
+    "fileType.image": "Choisissez un fichier PNG, JPEG, GIF, WebP, AVIF, JPEG XL ou SVG.",
+    "fileType.nameplate": "Choisissez un fichier PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG ou WebM.",
+    fileEmpty: "Ce fichier semble vide.",
+    fileTooBig: "Les fichiers doivent faire moins de {mb} Mo.",
+    invalidDecoration: "Cette décoration n'est pas valide.",
+    sectionTitle: "Décorations de profil",
+    note: "Ornements pour votre avatar, votre carte de profil et vos lignes de membre. Les fichiers envoyés sont stockés sur votre serveur d'accueil ; les personnes qui utilisent ce plugin les voient sur les serveurs prenant en charge les profils étendus, et vos décorations se synchronisent sur vos appareils.",
+    refreshStores: "Actualiser les boutiques de décorations",
+    refreshStoresTitle: "Ajoutez d'autres boutiques dans les paramètres de ce plugin.",
+    pickOne: "Ou choisissez-en une :",
+    upload: "Envoyer",
+    remove: "Retirer",
+    removing: "Retrait en cours…",
+    removed: "Retiré.",
+    applying: "Application en cours…",
+    preparing: "Préparation…",
+    saved: "Enregistré : visible partout pour les personnes qui ont ce plugin.",
+    uploading: "Envoi en cours… ({kb} ko)",
+    logIn: "Connectez-vous avant d'envoyer des décorations.",
+    uploadFailed: "Échec de l'envoi.",
+    couldNotApply: "Impossible d'appliquer cette décoration.",
+    somethingWrong: "Une erreur s'est produite.",
+    storeLoadFailed: "Impossible de charger la boutique sur {host} : {error}",
+    unknownError: "erreur inconnue",
+    thirdParty: "{name} · {host} (boutique tierce, non vérifiée)",
+    notStoreIndex: "Ce n'est pas un index de boutique de décorations.",
+    fileTooLarge: "Le fichier est trop volumineux.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "Impossible de vérifier les fichiers de la boutique ici (pas de WebCrypto).",
+    storeMismatch: "Le fichier de cette décoration ne correspond pas à sa fiche dans la boutique.",
+    noneYet: "Aucune décoration pour le moment.",
+    equippedUse: "Ornements équipés, affichés par ce plugin. « Utiliser » en copie un dans vos propres décorations.",
+    equipped: "Ornements équipés, affichés par ce plugin.",
+    nothingEquipped: "Rien d'équipé. Envoyez des ornements dans Paramètres → Compte → Décorations de profil.",
+    equippedBtn: "Équipé",
+    use: "Utiliser",
+    replace: "Remplacer ?",
+    saving: "Enregistrement…",
+    failed: "Échec",
+    "download.avatarDecoration": "Télécharger cette décoration d'avatar",
+    "download.profileEffect": "Télécharger cet effet de profil",
+    "download.frameTop": "Télécharger ce cadre de profil (haut)",
+    "download.frameBottom": "Télécharger ce cadre de profil (bas)",
+    "download.nameplate": "Télécharger cette plaque de nom",
+    "alreadyYours.avatarDecoration": "Déjà votre décoration d'avatar",
+    "alreadyYours.profileEffect": "Déjà votre effet de profil",
+    "alreadyYours.frameTop": "Déjà votre cadre de profil (haut)",
+    "alreadyYours.frameBottom": "Déjà votre cadre de profil (bas)",
+    "alreadyYours.nameplate": "Déjà votre plaque de nom",
+    "replaceYours.avatarDecoration": "Remplacer votre décoration d'avatar par celle-ci",
+    "replaceYours.profileEffect": "Remplacer votre effet de profil par celui-ci",
+    "replaceYours.frameTop": "Remplacer votre cadre de profil (haut) par celui-ci",
+    "replaceYours.frameBottom": "Remplacer votre cadre de profil (bas) par celui-ci",
+    "replaceYours.nameplate": "Remplacer votre plaque de nom par celle-ci",
+    "useAs.avatarDecoration": "Utiliser comme décoration d'avatar",
+    "useAs.profileEffect": "Utiliser comme effet de profil",
+    "useAs.frameTop": "Utiliser comme cadre de profil (haut)",
+    "useAs.frameBottom": "Utiliser comme cadre de profil (bas)",
+    "useAs.nameplate": "Utiliser comme plaque de nom",
+  },
+  ja: {
+    "label.avatarDecoration": "アバターの装飾",
+    "label.profileEffect": "プロフィールエフェクト",
+    "label.frameTop": "プロフィールフレーム（上）",
+    "label.frameBottom": "プロフィールフレーム（下）",
+    "label.nameplate": "ネームプレート",
+    "hint.avatarDecoration": "メンバー一覧、タイムライン、プロフィールでアバターに重ねて表示されます。透明な正方形の PNG、GIF、WebP、AVIF、JPEG XL、SVG。",
+    "hint.profileEffect": "プロフィールカードに重ねて表示されるアニメーション。透明な PNG、GIF、WebP、AVIF、JPEG XL、SVG。",
+    "hint.frameTop": "プロフィールカードの上に表示される画像。",
+    "hint.frameBottom": "プロフィールカードの下に表示される画像。",
+    "hint.nameplate": "メンバー一覧とDMで自分の行の背景になります。画像またはループする WebM。",
+    "fileType.image": "PNG、JPEG、GIF、WebP、AVIF、JPEG XL、SVG のファイルを選んでください。",
+    "fileType.nameplate": "PNG、JPEG、GIF、WebP、AVIF、JPEG XL、SVG、WebM のファイルを選んでください。",
+    "fileEmpty": "このファイルは空のようです。",
+    "fileTooBig": "ファイルは {mb} MB 未満である必要があります。",
+    "invalidDecoration": "この装飾は無効です。",
+    "sectionTitle": "プロフィールの装飾",
+    "note": "アバター、プロフィールカード、メンバーの行に付ける装飾です。アップロードはホームサーバーのメディアストアに保存されます。このプラグインを使う人は、拡張プロフィールに対応したサーバー上でそれを見られ、あなたの装飾は端末間で同期されます。",
+    "refreshStores": "装飾ストアを更新",
+    "refreshStoresTitle": "このプラグインの設定でストアを追加できます。",
+    "pickOne": "または選択:",
+    "upload": "アップロード",
+    "remove": "削除",
+    "removing": "削除中…",
+    "removed": "削除しました。",
+    "applying": "適用中…",
+    "preparing": "準備中…",
+    "saved": "保存しました。このプラグインを使う人には、どこにでも表示されます。",
+    "uploading": "アップロード中… ({kb} KB)",
+    "logIn": "装飾をアップロードする前にログインしてください。",
+    "uploadFailed": "アップロードに失敗しました。",
+    "couldNotApply": "この装飾を適用できませんでした。",
+    "somethingWrong": "問題が発生しました。",
+    "storeLoadFailed": "{host} のストアを読み込めませんでした: {error}",
+    "unknownError": "不明なエラー",
+    "thirdParty": "{name} · {host}（サードパーティのストア、未審査）",
+    "notStoreIndex": "装飾ストアのインデックスではありません。",
+    "fileTooLarge": "ファイルが大きすぎます。",
+    "httpError": "HTTP {status}",
+    "noWebCrypto": "ここではストアのファイルを確認できません（WebCrypto がありません）。",
+    "storeMismatch": "この装飾のファイルは、ストアの掲載内容と一致しません。",
+    "noneYet": "装飾はまだありません。",
+    "equippedUse": "装着中の装飾です。このプラグインで表示されます。「使用」を押すと、その装飾を自分の装飾にコピーできます。",
+    "equipped": "装着中の装飾です。このプラグインで表示されます。",
+    "nothingEquipped": "装着中の装飾はありません。設定 → アカウント → プロフィールの装飾 からアップロードできます。",
+    "equippedBtn": "装着中",
+    "use": "使用",
+    "replace": "置き換えますか？",
+    "saving": "保存中…",
+    "failed": "失敗",
+    "download.avatarDecoration": "このアバターの装飾をダウンロード",
+    "download.profileEffect": "このプロフィールエフェクトをダウンロード",
+    "download.frameTop": "このプロフィールフレーム（上）をダウンロード",
+    "download.frameBottom": "このプロフィールフレーム（下）をダウンロード",
+    "download.nameplate": "このネームプレートをダウンロード",
+    "alreadyYours.avatarDecoration": "すでに設定中のアバターの装飾です",
+    "alreadyYours.profileEffect": "すでに設定中のプロフィールエフェクトです",
+    "alreadyYours.frameTop": "すでに設定中のプロフィールフレーム（上）です",
+    "alreadyYours.frameBottom": "すでに設定中のプロフィールフレーム（下）です",
+    "alreadyYours.nameplate": "すでに設定中のネームプレートです",
+    "replaceYours.avatarDecoration": "設定中のアバターの装飾を、これに置き換えます",
+    "replaceYours.profileEffect": "設定中のプロフィールエフェクトを、これに置き換えます",
+    "replaceYours.frameTop": "設定中のプロフィールフレーム（上）を、これに置き換えます",
+    "replaceYours.frameBottom": "設定中のプロフィールフレーム（下）を、これに置き換えます",
+    "replaceYours.nameplate": "設定中のネームプレートを、これに置き換えます",
+    "useAs.avatarDecoration": "アバターの装飾として使用",
+    "useAs.profileEffect": "プロフィールエフェクトとして使用",
+    "useAs.frameTop": "プロフィールフレーム（上）として使用",
+    "useAs.frameBottom": "プロフィールフレーム（下）として使用",
+    "useAs.nameplate": "ネームプレートとして使用"
+  },
+  pt: {
+    "label.avatarDecoration": "Decoração de avatar",
+    "label.profileEffect": "Efeito de perfil",
+    "label.frameTop": "Moldura do perfil (topo)",
+    "label.frameBottom": "Moldura do perfil (base)",
+    "label.nameplate": "Placa de nome",
+    "hint.avatarDecoration": "Aparece sobre seu avatar nas listas de membros, linhas do tempo e perfis. PNG, GIF, WebP, AVIF, JPEG XL ou SVG quadrado e transparente.",
+    "hint.profileEffect": "Sobreposição animada no seu cartão de perfil. PNG, GIF, WebP, AVIF, JPEG XL ou SVG transparente.",
+    "hint.frameTop": "Arte acima do seu cartão de perfil.",
+    "hint.frameBottom": "Arte abaixo do seu cartão de perfil.",
+    "hint.nameplate": "Fundo das suas linhas nas listas de membros e nas DMs. Imagem ou WebM em loop.",
+    "fileType.image": "Use um arquivo PNG, JPEG, GIF, WebP, AVIF, JPEG XL ou SVG.",
+    "fileType.nameplate": "Use um arquivo PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG ou WebM.",
+    fileEmpty: "Este arquivo parece vazio.",
+    fileTooBig: "Os arquivos devem ter menos de {mb} MB.",
+    invalidDecoration: "Essa decoração não é válida.",
+    sectionTitle: "Decorações de perfil",
+    note: "Detalhes para seu avatar, cartão de perfil e linhas de membros. Os envios ficam no armazenamento de mídia do seu homeserver; as pessoas que usam este plugin os veem em servidores com perfis estendidos, e suas decorações sincronizam entre seus dispositivos.",
+    refreshStores: "Atualizar lojas de decorações",
+    refreshStoresTitle: "Adicione mais lojas nas configurações deste plugin.",
+    pickOne: "Ou escolha um:",
+    upload: "Enviar",
+    remove: "Remover",
+    removing: "Removendo…",
+    removed: "Removido.",
+    applying: "Aplicando…",
+    preparing: "Preparando…",
+    saved: "Salvo: aparece em todos os lugares para as pessoas com este plugin.",
+    uploading: "Enviando… ({kb} KB)",
+    logIn: "Entre antes de enviar decorações.",
+    uploadFailed: "Falha ao enviar.",
+    couldNotApply: "Não foi possível aplicar essa decoração.",
+    somethingWrong: "Algo deu errado.",
+    storeLoadFailed: "Não foi possível carregar a loja em {host}: {error}",
+    unknownError: "erro desconhecido",
+    thirdParty: "{name} · {host} (loja de terceiros, não revisada)",
+    notStoreIndex: "Não é um índice de loja de decorações.",
+    fileTooLarge: "O arquivo é grande demais.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "Não é possível verificar os arquivos da loja aqui (sem WebCrypto).",
+    storeMismatch: "O arquivo desta decoração não corresponde à sua listagem na loja.",
+    noneYet: "Nenhuma decoração ainda.",
+    equippedUse: "Enfeites equipados, exibidos por este plugin. \"Usar\" copia um para suas próprias decorações.",
+    equipped: "Enfeites equipados, exibidos por este plugin.",
+    nothingEquipped: "Nada equipado. Envie enfeites em Configurações → Conta → Decorações de perfil.",
+    equippedBtn: "Equipado",
+    use: "Usar",
+    replace: "Substituir?",
+    saving: "Salvando…",
+    failed: "Falhou",
+    "download.avatarDecoration": "Baixar esta decoração de avatar",
+    "download.profileEffect": "Baixar este efeito de perfil",
+    "download.frameTop": "Baixar esta moldura do perfil (topo)",
+    "download.frameBottom": "Baixar esta moldura do perfil (base)",
+    "download.nameplate": "Baixar esta placa de nome",
+    "alreadyYours.avatarDecoration": "Já é sua decoração de avatar",
+    "alreadyYours.profileEffect": "Já é seu efeito de perfil",
+    "alreadyYours.frameTop": "Já é sua moldura do perfil (topo)",
+    "alreadyYours.frameBottom": "Já é sua moldura do perfil (base)",
+    "alreadyYours.nameplate": "Já é sua placa de nome",
+    "replaceYours.avatarDecoration": "Substituir sua decoração de avatar por esta",
+    "replaceYours.profileEffect": "Substituir seu efeito de perfil por este",
+    "replaceYours.frameTop": "Substituir sua moldura do perfil (topo) por esta",
+    "replaceYours.frameBottom": "Substituir sua moldura do perfil (base) por esta",
+    "replaceYours.nameplate": "Substituir sua placa de nome por esta",
+    "useAs.avatarDecoration": "Usar como sua decoração de avatar",
+    "useAs.profileEffect": "Usar como seu efeito de perfil",
+    "useAs.frameTop": "Usar como sua moldura do perfil (topo)",
+    "useAs.frameBottom": "Usar como sua moldura do perfil (base)",
+    "useAs.nameplate": "Usar como sua placa de nome",
+  },
+  ru: {
+    "label.avatarDecoration": "Декорация аватара",
+    "label.profileEffect": "Эффект профиля",
+    "label.frameTop": "Рамка профиля (сверху)",
+    "label.frameBottom": "Рамка профиля (снизу)",
+    "label.nameplate": "Табличка с именем",
+    "hint.avatarDecoration": "Накладывается на аватар в списках участников, лентах и профилях. Квадратный прозрачный PNG, GIF, WebP, AVIF, JPEG XL или SVG.",
+    "hint.profileEffect": "Анимированное наложение поверх карточки профиля. Прозрачный PNG, GIF, WebP, AVIF, JPEG XL или SVG.",
+    "hint.frameTop": "Изображение над карточкой профиля.",
+    "hint.frameBottom": "Изображение под карточкой профиля.",
+    "hint.nameplate": "Фон для строк в списках участников и личных чатах. Изображение или зацикленный WebM.",
+    "fileType.image": "Выберите файл PNG, JPEG, GIF, WebP, AVIF, JPEG XL или SVG.",
+    "fileType.nameplate": "Выберите файл PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG или WebM.",
+    fileEmpty: "Файл, похоже, пустой.",
+    fileTooBig: "Файлы должны быть меньше {mb} МБ.",
+    invalidDecoration: "Эта декорация недопустима.",
+    sectionTitle: "Декорации профиля",
+    note: "Украшения для аватара, карточки профиля и строк участников. Загрузки хранятся в медиахранилище вашего домашнего сервера. Люди с этим плагином видят их на серверах с расширенными профилями, а ваши декорации синхронизируются между устройствами.",
+    refreshStores: "Обновить магазины декораций",
+    refreshStoresTitle: "Добавить магазины можно в настройках этого плагина.",
+    pickOne: "Или выберите:",
+    upload: "Загрузить",
+    remove: "Удалить",
+    removing: "Удаление…",
+    removed: "Удалено.",
+    applying: "Применение…",
+    preparing: "Подготовка…",
+    saved: "Сохранено: отображается у всех, у кого есть этот плагин.",
+    uploading: "Загрузка… ({kb} КБ)",
+    logIn: "Войдите, прежде чем загружать декорации.",
+    uploadFailed: "Не удалось загрузить.",
+    couldNotApply: "Не удалось применить эту декорацию.",
+    somethingWrong: "Что-то пошло не так.",
+    storeLoadFailed: "Не удалось загрузить магазин на {host}: {error}",
+    unknownError: "неизвестная ошибка",
+    thirdParty: "{name} · {host} (сторонний магазин, не проверен)",
+    notStoreIndex: "Это не индекс магазина декораций.",
+    fileTooLarge: "Файл слишком большой.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "Здесь нельзя проверить файлы магазина (нет WebCrypto).",
+    storeMismatch: "Файл этой декорации не совпадает с описанием в магазине.",
+    noneYet: "Декораций пока нет.",
+    equippedUse: "Используемые украшения; их показывает этот плагин. «Использовать» копирует украшение в ваши декорации.",
+    equipped: "Используемые украшения; их показывает этот плагин.",
+    nothingEquipped: "Украшений нет. Загрузите их в разделе «Настройки → Учётная запись → Декорации профиля».",
+    equippedBtn: "Используется",
+    use: "Использовать",
+    replace: "Заменить?",
+    saving: "Сохранение…",
+    failed: "Ошибка",
+    "download.avatarDecoration": "Скачать эту декорацию аватара",
+    "download.profileEffect": "Скачать этот эффект профиля",
+    "download.frameTop": "Скачать эту рамку профиля (сверху)",
+    "download.frameBottom": "Скачать эту рамку профиля (снизу)",
+    "download.nameplate": "Скачать эту табличку с именем",
+    "alreadyYours.avatarDecoration": "Уже ваша декорация аватара",
+    "alreadyYours.profileEffect": "Уже ваш эффект профиля",
+    "alreadyYours.frameTop": "Уже ваша рамка профиля (сверху)",
+    "alreadyYours.frameBottom": "Уже ваша рамка профиля (снизу)",
+    "alreadyYours.nameplate": "Уже ваша табличка с именем",
+    "replaceYours.avatarDecoration": "Заменить вашу декорацию аватара на эту",
+    "replaceYours.profileEffect": "Заменить ваш эффект профиля на этот",
+    "replaceYours.frameTop": "Заменить вашу рамку профиля (сверху) на эту",
+    "replaceYours.frameBottom": "Заменить вашу рамку профиля (снизу) на эту",
+    "replaceYours.nameplate": "Заменить вашу табличку с именем на эту",
+    "useAs.avatarDecoration": "Использовать как вашу декорацию аватара",
+    "useAs.profileEffect": "Использовать как ваш эффект профиля",
+    "useAs.frameTop": "Использовать как вашу рамку профиля (сверху)",
+    "useAs.frameBottom": "Использовать как вашу рамку профиля (снизу)",
+    "useAs.nameplate": "Использовать как вашу табличку с именем",
+  },
+  uk: {
+    "label.avatarDecoration": "Декорація аватара",
+    "label.profileEffect": "Ефект профілю",
+    "label.frameTop": "Рамка профілю (зверху)",
+    "label.frameBottom": "Рамка профілю (знизу)",
+    "label.nameplate": "Табличка з іменем",
+    "hint.avatarDecoration": "Накладається на аватар у списках учасників, стрічках і профілях. Квадратний прозорий PNG, GIF, WebP, AVIF, JPEG XL або SVG.",
+    "hint.profileEffect": "Анімоване накладання поверх картки профілю. Прозорий PNG, GIF, WebP, AVIF, JPEG XL або SVG.",
+    "hint.frameTop": "Зображення над карткою профілю.",
+    "hint.frameBottom": "Зображення під карткою профілю.",
+    "hint.nameplate": "Тло для ваших рядків у списках учасників і особистих чатах. Зображення або зациклений WebM.",
+    "fileType.image": "Виберіть файл PNG, JPEG, GIF, WebP, AVIF, JPEG XL або SVG.",
+    "fileType.nameplate": "Виберіть файл PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG або WebM.",
+    fileEmpty: "Здається, файл порожній.",
+    fileTooBig: "Файли мають бути меншими за {mb} МБ.",
+    invalidDecoration: "Ця декорація недійсна.",
+    sectionTitle: "Декорації профілю",
+    note: "Прикраси для вашого аватара, картки профілю та рядків учасників. Завантаження зберігаються в медіасховищі вашого домашнього сервера. Люди з цим плагіном бачать їх на серверах із розширеними профілями, а ваші декорації синхронізуються між пристроями.",
+    refreshStores: "Оновити магазини декорацій",
+    refreshStoresTitle: "Додати більше магазинів можна в налаштуваннях цього плагіна.",
+    pickOne: "Або оберіть:",
+    upload: "Вивантажити",
+    remove: "Вилучити",
+    removing: "Вилучення…",
+    removed: "Вилучено.",
+    applying: "Застосування…",
+    preparing: "Підготовка…",
+    saved: "Збережено: показується всюди для тих, хто має цей плагін.",
+    uploading: "Вивантаження… ({kb} КБ)",
+    logIn: "Увійдіть, перш ніж вивантажувати декорації.",
+    uploadFailed: "Не вдалося вивантажити.",
+    couldNotApply: "Не вдалося застосувати цю декорацію.",
+    somethingWrong: "Щось пішло не так.",
+    storeLoadFailed: "Не вдалося завантажити магазин на {host}: {error}",
+    unknownError: "невідома помилка",
+    thirdParty: "{name} · {host} (сторонній магазин, не перевірено)",
+    notStoreIndex: "Це не індекс магазину декорацій.",
+    fileTooLarge: "Файл завеликий.",
+    httpError: "HTTP {status}",
+    noWebCrypto: "Тут не можна перевірити файли магазину (немає WebCrypto).",
+    storeMismatch: "Файл цієї декорації не відповідає опису в магазині.",
+    noneYet: "Декорацій поки немає.",
+    equippedUse: "Встановлені прикраси; їх показує цей плагін. «Використати» копіює прикрасу до ваших декорацій.",
+    equipped: "Встановлені прикраси; їх показує цей плагін.",
+    nothingEquipped: "Нічого не встановлено. Вивантажте прикраси в розділі «Налаштування → Обліковий запис → Декорації профілю».",
+    equippedBtn: "Встановлено",
+    use: "Використати",
+    replace: "Замінити?",
+    saving: "Збереження…",
+    failed: "Помилка",
+    "download.avatarDecoration": "Завантажити цю декорацію аватара",
+    "download.profileEffect": "Завантажити цей ефект профілю",
+    "download.frameTop": "Завантажити цю рамку профілю (зверху)",
+    "download.frameBottom": "Завантажити цю рамку профілю (знизу)",
+    "download.nameplate": "Завантажити цю табличку з іменем",
+    "alreadyYours.avatarDecoration": "Вже ваша декорація аватара",
+    "alreadyYours.profileEffect": "Вже ваш ефект профілю",
+    "alreadyYours.frameTop": "Вже ваша рамка профілю (зверху)",
+    "alreadyYours.frameBottom": "Вже ваша рамка профілю (знизу)",
+    "alreadyYours.nameplate": "Вже ваша табличка з іменем",
+    "replaceYours.avatarDecoration": "Замінити вашу декорацію аватара цією",
+    "replaceYours.profileEffect": "Замінити ваш ефект профілю цим",
+    "replaceYours.frameTop": "Замінити вашу рамку профілю (зверху) цією",
+    "replaceYours.frameBottom": "Замінити вашу рамку профілю (знизу) цією",
+    "replaceYours.nameplate": "Замінити вашу табличку з іменем цією",
+    "useAs.avatarDecoration": "Використати як вашу декорацію аватара",
+    "useAs.profileEffect": "Використати як ваш ефект профілю",
+    "useAs.frameTop": "Використати як вашу рамку профілю (зверху)",
+    "useAs.frameBottom": "Використати як вашу рамку профілю (знизу)",
+    "useAs.nameplate": "Використати як вашу табличку з іменем",
+  },
+  zh: {
+    "label.avatarDecoration": "头像装饰",
+    "label.profileEffect": "个人资料特效",
+    "label.frameTop": "个人资料边框（上）",
+    "label.frameBottom": "个人资料边框（下）",
+    "label.nameplate": "名牌",
+    "hint.avatarDecoration": "叠加在成员列表、时间线和个人资料中的头像上。正方形透明 PNG、GIF、WebP、AVIF、JPEG XL 或 SVG。",
+    "hint.profileEffect": "覆盖在个人资料卡片上的动画。透明 PNG、GIF、WebP、AVIF、JPEG XL 或 SVG。",
+    "hint.frameTop": "显示在个人资料卡片上方的图案。",
+    "hint.frameBottom": "显示在个人资料卡片下方的图案。",
+    "hint.nameplate": "成员列表和私信中你所在行的背景。图片或循环 WebM。",
+    "fileType.image": "请选择 PNG、JPEG、GIF、WebP、AVIF、JPEG XL 或 SVG 文件。",
+    "fileType.nameplate": "请选择 PNG、JPEG、GIF、WebP、AVIF、JPEG XL、SVG 或 WebM 文件。",
+    "fileEmpty": "该文件似乎是空的。",
+    "fileTooBig": "文件必须小于 {mb} MB。",
+    "invalidDecoration": "该装饰无效。",
+    "sectionTitle": "个人资料装饰",
+    "note": "用于你的头像、个人资料卡片和成员行的装饰。上传的文件会存入你的主服务器媒体库；使用此插件的人在支持扩展资料的服务器上可以看到它们，你的装饰会同步到你的设备。",
+    "refreshStores": "刷新装饰商店",
+    "refreshStoresTitle": "可在此插件的设置中添加更多商店。",
+    "pickOne": "或选择一个：",
+    "upload": "上传",
+    "remove": "移除",
+    "removing": "正在移除…",
+    "removed": "已移除。",
+    "applying": "正在应用…",
+    "preparing": "正在准备…",
+    "saved": "已保存，对使用此插件的人全部可见。",
+    "uploading": "正在上传…（{kb} KB）",
+    "logIn": "上传装饰前请先登录。",
+    "uploadFailed": "上传失败。",
+    "couldNotApply": "无法应用该装饰。",
+    "somethingWrong": "出了点问题。",
+    "storeLoadFailed": "无法加载 {host} 上的商店：{error}",
+    "unknownError": "未知错误",
+    "thirdParty": "{name} · {host}（第三方商店，未经审核）",
+    "notStoreIndex": "这不是装饰商店索引。",
+    "fileTooLarge": "文件太大。",
+    "httpError": "HTTP {status}",
+    "noWebCrypto": "无法在此检查商店文件（没有 WebCrypto）。",
+    "storeMismatch": "该装饰的文件与其商店列表不符。",
+    "noneYet": "还没有装饰。",
+    "equippedUse": "已佩戴的装饰，由此插件显示。“使用”会将其复制到你自己的装饰中。",
+    "equipped": "已佩戴的装饰，由此插件显示。",
+    "nothingEquipped": "未佩戴任何装饰。请在 设置 → 账户 → 个人资料装饰 中上传。",
+    "equippedBtn": "已佩戴",
+    "use": "使用",
+    "replace": "替换？",
+    "saving": "正在保存…",
+    "failed": "失败",
+    "download.avatarDecoration": "下载此头像装饰",
+    "download.profileEffect": "下载此个人资料特效",
+    "download.frameTop": "下载此个人资料边框（上）",
+    "download.frameBottom": "下载此个人资料边框（下）",
+    "download.nameplate": "下载此名牌",
+    "alreadyYours.avatarDecoration": "已是你的头像装饰",
+    "alreadyYours.profileEffect": "已是你的个人资料特效",
+    "alreadyYours.frameTop": "已是你的个人资料边框（上）",
+    "alreadyYours.frameBottom": "已是你的个人资料边框（下）",
+    "alreadyYours.nameplate": "已是你的名牌",
+    "replaceYours.avatarDecoration": "用此替换你的头像装饰",
+    "replaceYours.profileEffect": "用此替换你的个人资料特效",
+    "replaceYours.frameTop": "用此替换你的个人资料边框（上）",
+    "replaceYours.frameBottom": "用此替换你的个人资料边框（下）",
+    "replaceYours.nameplate": "用此替换你的名牌",
+    "useAs.avatarDecoration": "用作你的头像装饰",
+    "useAs.profileEffect": "用作你的个人资料特效",
+    "useAs.frameTop": "用作你的个人资料边框（上）",
+    "useAs.frameBottom": "用作你的个人资料边框（下）",
+    "useAs.nameplate": "用作你的名牌"
+  }
+};
+
+// The translator of src/plugin-i18n/index.ts, as plain JS.
+function pluralLanguage(language) {
+  return language === "aii" ? "en" : language;
+}
+function translator(catalogues, tag = globalThis.document?.documentElement.lang ?? "") {
+  const base = tag.toLowerCase().split("-")[0];
+  const language = Object.hasOwn(catalogues, base) ? base : "en";
+  const plurals = new Intl.PluralRules(pluralLanguage(language));
+  return (key, params = {}) => {
+    const message = catalogues[language][key] ?? catalogues.en[key];
+    const text = typeof message === "string" ? message : (message[plurals.select(Number(params.count))] ?? message.other ?? "");
+    return text.replace(/\{(\w+)\}/g, (whole, name) => name in params ? String(params[name]) : whole);
+  };
+}
+var t = translator(MESSAGES);
+
 // src/profile-decorations/decorations.ts
 // A transparent poster for every <video> we create: Android WebView otherwise
 // paints its own gray play-button placeholder until the first frame decodes,
@@ -31,6 +763,8 @@ var SVG_MIME = "image/svg+xml";
 function isSvgMime(mime) {
   return typeof mime === "string" && mime.toLowerCase() === SVG_MIME;
 }
+// The name a decoration is saved under (see uploadFile), which other users read:
+// kept in English. The screen text is t("label.<slot>").
 var SLOT_LABELS = {
   avatarDecoration: "Avatar decoration",
   profileEffect: "Profile effect",
@@ -38,18 +772,11 @@ var SLOT_LABELS = {
   frameBottom: "Profile frame (bottom)",
   nameplate: "Nameplate"
 };
-var SLOT_HINTS = {
-  avatarDecoration: "Overlays your avatar in member lists, timelines, and profiles. Square transparent PNG, GIF, WebP, AVIF, JPEG XL, or SVG.",
-  profileEffect: "Animated overlay across your profile card. Transparent PNG, GIF, WebP, AVIF, JPEG XL, or SVG.",
-  frameTop: "Art above your profile card.",
-  frameBottom: "Art below your profile card.",
-  nameplate: "Background for your rows in member lists and DMs. Image or looping WebM."
-};
 function slotLabel(slot) {
-  return SLOT_LABELS[slot];
+  return t(`label.${slot}`);
 }
 function slotHint(slot) {
-  return SLOT_HINTS[slot];
+  return t(`hint.${slot}`);
 }
 function slotAccept(slot) {
   const images = "image/png,image/jpeg,image/gif,image/webp,image/avif,image/jxl,image/svg+xml,.avif,.jxl,.svg";
@@ -97,11 +824,11 @@ function mxcToHttpUrl(baseUrl, mxc, width = 0, height, method = "crop") {
 function fileProblem(slot, mime, size) {
   const allowed = slot === "nameplate" ? /* @__PURE__ */ new Set([...IMAGE_MIMES, ...VIDEO_MIMES]) : IMAGE_MIMES;
   if (!allowed.has(mime.toLowerCase())) {
-    return slot === "nameplate" ? "Use a PNG, JPEG, GIF, WebP, AVIF, JPEG XL, SVG, or WebM file." : "Use a PNG, JPEG, GIF, WebP, AVIF, JPEG XL, or SVG file.";
+    return slot === "nameplate" ? t("fileType.nameplate") : t("fileType.image");
   }
-  if (!Number.isFinite(size) || size <= 0) return "That file looks empty.";
+  if (!Number.isFinite(size) || size <= 0) return t("fileEmpty");
   if (size > MAX_FILE_BYTES)
-    return `Files must be under ${MAX_FILE_BYTES / 1024 / 1024} MB.`;
+    return t("fileTooBig", { mb: MAX_FILE_BYTES / 1024 / 1024 });
   return null;
 }
 function sanitizeMime(mime) {
@@ -349,7 +1076,7 @@ var DecorationStore = class {
     if (value) {
       clean = sanitizeDecorationValue(value);
       if (!clean || (slot !== "nameplate" && VIDEO_MIMES.has(clean.mime))) {
-        throw new Error("That decoration is not valid.");
+        throw new Error(t("invalidDecoration"));
       }
     }
     const next = { ...this.own };
@@ -920,12 +1647,8 @@ function dressCardPreview(zam, store, card) {
 function mountForm(zam, store, place, parent) {
   const section = h("section", "zam-pd-section");
   section.append(
-    h("h3", "zam-pd-title", "Profile decorations"),
-    h(
-      "p",
-      "zam-pd-note",
-      "Flair for your avatar, profile card, and member rows. Uploads go to your homeserver's media store; people running this plugin see them on servers with extended profiles, and your own decorations sync to your devices."
-    )
+    h("h3", "zam-pd-title", t("sectionTitle")),
+    h("p", "zam-pd-note", t("note"))
   );
   const objectUrls = [];
   let alive = true;
@@ -945,9 +1668,9 @@ function mountForm(zam, store, place, parent) {
     if (!alive) return;
     for (const picker of pickers) picker.reload();
   };
-  const refreshButton = h("button", "zam-pd-stores-refresh", "Refresh decoration stores");
+  const refreshButton = h("button", "zam-pd-stores-refresh", t("refreshStores"));
   refreshButton.type = "button";
-  refreshButton.title = "Add more stores in this plugin's settings.";
+  refreshButton.title = t("refreshStoresTitle");
   refreshButton.addEventListener("click", () => {
     for (const url of storeUrls(zam)) void loadStore(zam, url, true).catch(() => {
     });
@@ -1034,10 +1757,10 @@ function buildRow(zam, store, slot, hooks) {
   const change = h(
     "button",
     "zam-pd-btn zam-pd-btn--primary",
-    "Upload"
+    t("upload")
   );
   change.type = "button";
-  const remove = h("button", "zam-pd-btn", "Remove");
+  const remove = h("button", "zam-pd-btn", t("remove"));
   remove.type = "button";
   actions.append(change, remove, fileInput);
   row.append(preview, meta, actions);
@@ -1057,8 +1780,8 @@ function buildRow(zam, store, slot, hooks) {
     );
   });
   remove.addEventListener("click", () => {
-    setStatus(status, "busy", "Removing\u2026");
-    void store.saveSlot(slot, null).then(() => setStatus(status, "ok", "Removed.")).catch((error) => setStatus(status, "error", messageOf(error)));
+    setStatus(status, "busy", t("removing"));
+    void store.saveSlot(slot, null).then(() => setStatus(status, "ok", t("removed"))).catch((error) => setStatus(status, "error", messageOf(error)));
   });
   return row;
 }
@@ -1122,11 +1845,11 @@ async function uploadFile(zam, store, slot, file, refs, onPreviewUrl, extra = {}
     return null;
   }
   if (!selfUserId(zam)) {
-    setStatus(refs.status, "error", "Log in before uploading decorations.");
+    setStatus(refs.status, "error", t("logIn"));
     return null;
   }
   const kb = Math.max(1, Math.round(file.size / 1024));
-  setStatus(refs.status, "busy", `Uploading\u2026 (${kb} KB)`);
+  setStatus(refs.status, "busy", t("uploading", { kb }));
   refs.fileName.textContent = file.name || "";
   if (isSvgMime(mime)) {
     // The picked file is unsanitized; the preview appears once it is uploaded
@@ -1149,14 +1872,10 @@ async function uploadFile(zam, store, slot, file, refs, onPreviewUrl, extra = {}
       name: SLOT_LABELS[slot] ?? "decoration",
       ...extra
     });
-    setStatus(
-      refs.status,
-      "ok",
-      "Saved \u2014 showing everywhere for people with this plugin."
-    );
+    setStatus(refs.status, "ok", t("saved"));
     return mxcUrl;
   } catch (error) {
-    setStatus(refs.status, "error", messageOf(error, "Upload failed."));
+    setStatus(refs.status, "error", messageOf(error, t("uploadFailed")));
     return null;
   }
 }
@@ -1210,15 +1929,15 @@ function storeUrls(zam) {
 /** GETs a URL without cookies or referrer, refusing bodies over maxBytes. */
 async function fetchCapped(url, maxBytes) {
   const res = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(t("httpError", { status: res.status }));
   const declared = Number(res.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new Error("File is too large.");
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error(t("fileTooLarge"));
   const buf = await res.arrayBuffer();
-  if (buf.byteLength > maxBytes) throw new Error("File is too large.");
+  if (buf.byteLength > maxBytes) throw new Error(t("fileTooLarge"));
   return buf;
 }
 async function sha256Hex(buf) {
-  if (!globalThis.crypto?.subtle) throw new Error("Can't check store files here (no WebCrypto).");
+  if (!globalThis.crypto?.subtle) throw new Error(t("noWebCrypto"));
   const digest = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -1230,7 +1949,7 @@ function shortHash(text) {
 /** A store index, checked. Items that break a rule are left out. */
 function parseStoreIndex(raw, indexUrl) {
   if (!isRecord(raw) || raw.format !== 1 || !Array.isArray(raw.items)) {
-    throw new Error("Not a decoration store index.");
+    throw new Error(t("notStoreIndex"));
   }
   const official = indexUrl === OFFICIAL_STORE_URL;
   const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 64) : hostOf(indexUrl);
@@ -1342,7 +2061,7 @@ function storeThumb(item) {
 async function storeItemBlob(item) {
   const buf = await fetchCapped(item.fileUrl, MAX_FILE_BYTES);
   if (buf.byteLength !== item.size || await sha256Hex(buf) !== item.sha256) {
-    throw new Error("That decoration's file doesn't match its store listing.");
+    throw new Error(t("storeMismatch"));
   }
   return new Blob([buf], { type: item.mime });
 }
@@ -1414,7 +2133,7 @@ function buildStockPicker(zam, store, refs, onPreviewUrl, slot, showErrors) {
   };
   const reload = () => {
     const gen = ++generation;
-    wrap.replaceChildren(h("span", "zam-pd-stock-label", "Or pick one:"));
+    wrap.replaceChildren(h("span", "zam-pd-stock-label", t("pickOne")));
     buttons.clear();
     show();
     for (const url of storeUrls(zam)) {
@@ -1426,13 +2145,13 @@ function buildStockPicker(zam, store, refs, onPreviewUrl, slot, showErrors) {
           if (gen !== generation) return;
           const items = found.items.filter((item) => item.slot === slot).map(storePickerItem);
           if (items.length === 0) return;
-          const label = found.official ? found.name : `${found.name} · ${hostOf(url)} (third-party store, not reviewed)`;
+          const label = found.official ? found.name : t("thirdParty", { name: found.name, host: hostOf(url) });
           spot.replaceWith(group(label, items));
           show();
         },
         (error) => {
           if (gen !== generation || !showErrors) return;
-          spot.replaceWith(h("p", "zam-pd-stock-error", `Couldn't load the store at ${hostOf(url)}: ${messageOf(error, "unknown error")}`));
+          spot.replaceWith(h("p", "zam-pd-stock-error", t("storeLoadFailed", { host: hostOf(url), error: messageOf(error, t("unknownError")) })));
           show();
         }
       );
@@ -1450,23 +2169,23 @@ async function applyStock(zam, store, item, refs, onPreviewUrl) {
   try {
     const cached = zam.storage.get(key, null);
     if (typeof cached === "string" && isMxcUrl(cached)) {
-      setStatus(refs.status, "busy", "Applying\u2026");
+      setStatus(refs.status, "busy", t("applying"));
       await store.saveSlot(item.slot, {
         mxc: cached,
         mime: item.mime,
         name: item.name,
         ...stockExtra(item)
       });
-      setStatus(refs.status, "ok", "Saved \u2014 showing everywhere for people with this plugin.");
+      setStatus(refs.status, "ok", t("saved"));
       return;
     }
-    setStatus(refs.status, "busy", "Preparing\u2026");
+    setStatus(refs.status, "busy", t("preparing"));
     const blob = await item.blob();
     const file = new File([blob], item.fileName, { type: item.mime });
     const mxcUrl = await uploadFile(zam, store, item.slot, file, refs, onPreviewUrl, stockExtra(item));
     if (mxcUrl) zam.storage.set(key, mxcUrl);
   } catch (error) {
-    setStatus(refs.status, "error", messageOf(error, "Could not apply that decoration."));
+    setStatus(refs.status, "error", messageOf(error, t("couldNotApply")));
   }
 }
 function paintLocalPreview(preview, mime, url) {
@@ -1523,7 +2242,7 @@ function guessExtension(mime) {
       return "";
   }
 }
-function messageOf(error, fallback = "Something went wrong.") {
+function messageOf(error, fallback = t("somethingWrong")) {
   if (error instanceof Error && error.message) {
     return error.message.length > 160 ? `${error.message.slice(0, 160)}\u2026` : error.message;
   }
@@ -2696,7 +3415,7 @@ function installProfileSection(zam, store) {
         "M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"
       );
       chevron.appendChild(chevronPath);
-      const label = h2("span", "zam-pd-droplabel", "Profile decorations");
+      const label = h2("span", "zam-pd-droplabel", t("sectionTitle"));
       const count = h2("span", "zam-pd-dropcount", "");
       header.append(chevron, label, count);
       const body = h2("div", "zam-pd-dropbody");
@@ -2922,7 +3641,7 @@ function paintPreview2(thumbs, note, count, userId, decorations, store) {
     note.textContent = ctxNote(userId, false);
     const empty = document.createElement("span");
     empty.className = "zam-pd-hint";
-    empty.textContent = "No decorations yet.";
+    empty.textContent = t("noneYet");
     thumbs.appendChild(empty);
     return;
   }
@@ -2930,7 +3649,7 @@ function paintPreview2(thumbs, note, count, userId, decorations, store) {
   // (the same mxc:// media, so nothing is re-uploaded).
   const self = selfUserId(store.zam);
   const canTake = !!self && userId !== self;
-  note.textContent = canTake ? "Equipped flair, rendered by this plugin. Use copies one into your own decorations." : ctxNote(userId, true);
+  note.textContent = canTake ? t("equippedUse") : ctxNote(userId, true);
   for (const [slot, value] of slots) {
     const cell = document.createElement("div");
     cell.className = "zam-pd-preview";
@@ -2977,7 +3696,7 @@ function downloadButton(slot, value, store) {
     button.textContent = "\u2193";
   };
   idle();
-  button.title = `Download this ${(slotLabel(slot) ?? slot).toLowerCase()}`;
+  button.title = t(`download.${slot}`);
   button.setAttribute("aria-label", button.title);
   button.addEventListener("click", () => {
     if (button.disabled) return;
@@ -3022,13 +3741,12 @@ function decorationItem(cell, slot, value, store, canTake) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "zam-pd-takebtn";
-  const label = slotLabel(slot) ?? slot;
   const mine = () => store.getOwn()[slot];
   const idle = () => {
     const current = mine();
     button.disabled = current?.mxc === value.mxc;
-    button.textContent = button.disabled ? "Equipped" : "Use";
-    button.title = button.disabled ? `Already your ${label.toLowerCase()}` : current ? `Replace your ${label.toLowerCase()} with this one` : `Use as your ${label.toLowerCase()}`;
+    button.textContent = button.disabled ? t("equippedBtn") : t("use");
+    button.title = button.disabled ? t(`alreadyYours.${slot}`) : current ? t(`replaceYours.${slot}`) : t(`useAs.${slot}`);
     delete button.dataset.confirm;
   };
   idle();
@@ -3038,7 +3756,7 @@ function decorationItem(cell, slot, value, store, canTake) {
     const current = mine();
     if (current && button.dataset.confirm !== "yes") {
       button.dataset.confirm = "yes";
-      button.textContent = "Replace?";
+      button.textContent = t("replace");
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => {
         if (button.isConnected && button.dataset.confirm === "yes") idle();
@@ -3047,7 +3765,7 @@ function decorationItem(cell, slot, value, store, canTake) {
     }
     window.clearTimeout(resetTimer);
     button.disabled = true;
-    button.textContent = "Saving\u2026";
+    button.textContent = t("saving");
     store.saveSlot(slot, value).then(
       () => {
         if (button.isConnected) idle();
@@ -3056,7 +3774,7 @@ function decorationItem(cell, slot, value, store, canTake) {
         console.warn("[profile-decorations] could not copy decoration", error);
         if (!button.isConnected) return;
         button.disabled = false;
-        button.textContent = "Failed";
+        button.textContent = t("failed");
         resetTimer = window.setTimeout(() => {
           if (button.isConnected) idle();
         }, 2500);
@@ -3068,7 +3786,7 @@ function decorationItem(cell, slot, value, store, canTake) {
 }
 function ctxNote(userId, has) {
   void userId;
-  return has ? "Equipped flair, rendered by this plugin." : "Nothing equipped. Upload flair in Settings \u2192 Account \u2192 Profile decorations.";
+  return has ? t("equipped") : t("nothingEquipped");
 }
 function clearDressing(cleanups) {
   cleanups.dressing = null;

@@ -21,6 +21,68 @@ const SETTINGS = [
     },
 ];
 
+// Text the user sees. Zam picks the language from <html lang>.
+export const MESSAGES = {
+    en: {
+        "command.description": "Roll dice, e.g. /roll 2d6+1",
+        "notice.invalid": 'Could not roll "{input}". Try 2d6, d20, or 3d8+1.',
+    },
+    aii: {
+        "command.description": "ܪܡܝ ܙܐܪ̈ܐ، ܐܝܟ /roll 2d6+1",
+        "notice.invalid": "ܪܡܝܐ ܕ \"{input}\" ܠܐ ܦܠܚܠܗ. ܢܣܝ 2d6، d20 ܝܢ 3d8+1.",
+    },
+    de: {
+        "command.description": "Würfeln, z. B. /roll 2d6+1",
+        "notice.invalid": 'Konnte "{input}" nicht würfeln. Probiere 2d6, d20 oder 3d8+1.',
+    },
+    es: {
+        "command.description": "Tira dados, p. ej. /roll 2d6+1",
+        "notice.invalid": 'No se pudo tirar "{input}". Prueba con 2d6, d20 o 3d8+1.',
+    },
+    fr: {
+        "command.description": "Lance des dés, par ex. /roll 2d6+1",
+        "notice.invalid": "Impossible de lancer « {input} ». Essayez 2d6, d20 ou 3d8+1.",
+    },
+    ja: {
+        "command.description": "サイコロを振ります。例: /roll 2d6+1",
+        "notice.invalid": "「{input}」を振れませんでした。2d6、d20、3d8+1 のいずれかを試してください。",
+    },
+    pt: {
+        "command.description": "Rolar dados, ex.: /roll 2d6+1",
+        "notice.invalid": 'Não foi possível rolar "{input}". Tente 2d6, d20 ou 3d8+1.',
+    },
+    ru: {
+        "command.description": "Бросить кубики, например: /roll 2d6+1",
+        "notice.invalid": "Не удалось бросить «{input}». Попробуйте 2d6, d20 или 3d8+1.",
+    },
+    uk: {
+        "command.description": "Кинути кубики, наприклад: /roll 2d6+1",
+        "notice.invalid": "Не вдалося кинути «{input}». Спробуйте 2d6, d20 або 3d8+1.",
+    },
+    zh: {
+        "command.description": "掷骰子，例如 /roll 2d6+1",
+        "notice.invalid": "无法掷出“{input}”。请尝试 2d6、d20 或 3d8+1。",
+    },
+};
+
+// Plain-JS copy of translator() in src/plugin-i18n/index.ts; keep in step.
+function translator(catalogues, tag = globalThis.document?.documentElement.lang ?? "") {
+    const base = tag.toLowerCase().split("-")[0];
+    const language = Object.hasOwn(catalogues, base) ? base : "en";
+    const plurals = new Intl.PluralRules(language === "aii" ? "en" : language);
+    return (key, params = {}) => {
+        const message = catalogues[language][key] ?? catalogues.en[key];
+        const text =
+            typeof message === "string"
+                ? message
+                : (message[plurals.select(Number(params.count))] ?? message.other ?? "");
+        return text.replace(/\{(\w+)\}/g, (whole, name) =>
+            name in params ? String(params[name]) : whole,
+        );
+    };
+}
+const t = translator(MESSAGES);
+
 // Guards so a hostile "9999d9999" can never hang the send path.
 const MAX_DICE = 100;
 const MAX_SIDES = 1000;
@@ -53,14 +115,14 @@ export function onload(zam) {
 
     zam.commands.register({
         name: "roll",
-        description: "Roll dice, e.g. /roll 2d6+1",
+        description: t("command.description"),
         argKind: "text",
         async run({ roomId, arg }) {
             const result = roll(arg);
             if (!result) {
                 // Invalid input: don't spam the room; notify() is a local hint.
                 zam.ui.notify({
-                    body: 'Could not roll "' + arg + '". Try 2d6, d20, or 3d8+1.',
+                    body: t("notice.invalid", { input: arg }),
                 });
                 return;
             }

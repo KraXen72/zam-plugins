@@ -1,3 +1,4 @@
+import { tetoText } from "./strings.js";
 // Plays a .ustx project in a chat message: a play button, a seek bar, the time
 // and a volume, like Zam's own MIDI player.
 const SO_MAX = 50 * 1024 * 1024;
@@ -213,7 +214,7 @@ const soBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, "+").replace(/_/
 // The file `name` of a message, as text. A gallery message holds several files
 // and `getMedia` only knows the message's own; `nth` tells files of one name apart.
 export async function soFetch(api, { roomId, eventId, name, nth }) {
-  const large = "This project is too large to sing.";
+  const large = tetoText("songTooLarge");
   const content = api.matrix.getEvent(roomId, eventId)?.content;
   if (!Array.isArray(content?.itemtypes)) {
     if (content?.info?.size > SO_MAX) throw new Error(large);
@@ -224,7 +225,7 @@ export async function soFetch(api, { roomId, eventId, name, nth }) {
   const files = content.itemtypes.filter((f) => (f?.itemtype === "m.file" || f?.itemtype === "m.audio") && (f.filename || f.body) === name);
   const item = files[nth] ?? files[0];
   const mxc = item?.file?.url ?? item?.url;
-  if (!mxc) throw new Error("This file could not be found in the message.");
+  if (!mxc) throw new Error(tetoText("noFileInMessage"));
   if (item.info?.size > SO_MAX) throw new Error(large);
   // Despite its name this fetches any file, exactly as the server has it.
   const got = await (await fetch(await api.matrix.getImageUrl(mxc))).arrayBuffer();
@@ -233,7 +234,7 @@ export async function soFetch(api, { roomId, eventId, name, nth }) {
   const { key, iv, hashes } = item.file;
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", got));
   const want = soBytes(hashes?.sha256 ?? "");
-  if (want.length !== hash.length || want.some((b, i) => b !== hash[i])) throw new Error("This file was damaged on its way here.");
+  if (want.length !== hash.length || want.some((b, i) => b !== hash[i])) throw new Error(tetoText("damagedFile"));
   const aes = await crypto.subtle.importKey("jwk", { kty: "oct", k: key.k, alg: "A256CTR", ext: true }, "AES-CTR", false, ["decrypt"]);
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-CTR", counter: soBytes(iv), length: 64 }, aes, got));
 }
@@ -276,7 +277,7 @@ async function soBank(api, language) {
     const got = await IE(api, choice), b = pbBank(got);
     if (b.profile && (b.profile.language === "ja") === (language === "ja")) return { bank: got, b };
   }
-  throw new Error("No voicebank here can sing this project's lyrics.");
+  throw new Error(tetoText("noVoicebankSing"));
 }
 
 // Draws the player into `el`; returns its cleanup.
@@ -286,7 +287,7 @@ export function soMount(api, el, where) {
   const box = make("div", "flex items-center gap-2 w-full min-w-0");
   box.style.minHeight = "28px";
   const seek = make("input", "flex-1 min-w-0 h-1 accent-zam-accent cursor-pointer", { type: "range", min: "0", max: "1", step: "100", value: "0", disabled: true });
-  seek.setAttribute("aria-label", "Seek");
+  seek.setAttribute("aria-label", tetoText("seek"));
   const button = make("button", "w-7 h-7 rounded-full bg-zam-accent flex-shrink-0 flex items-center justify-center", { type: "button" });
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   icon.setAttribute("viewBox", "0 0 24 24");
@@ -295,11 +296,11 @@ export function soMount(api, el, where) {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   icon.append(path);
   button.append(icon);
-  const label = make("span", "text-zam-textMuted text-xs tabular-nums min-w-0", { textContent: "Sing with Teto" });
+  const label = make("span", "text-zam-textMuted text-xs tabular-nums min-w-0", { textContent: tetoText("singWithTeto") });
   const loud = make("input", "w-16 flex-shrink-0 h-1 accent-zam-accent cursor-pointer", { type: "range", min: "0", max: "1", step: "0.01", value: String(soVolume()) });
-  loud.setAttribute("aria-label", "Volume");
-  const save = make("button", "ml-auto flex-shrink-0 text-xs font-semibold text-zam-textMuted hover:text-zam-textPrimary", { type: "button", title: "Save as MP3", textContent: "MP3" });
-  save.setAttribute("aria-label", "Save as MP3");
+  loud.setAttribute("aria-label", tetoText("volume"));
+  const save = make("button", "ml-auto flex-shrink-0 text-xs font-semibold text-zam-textMuted hover:text-zam-textPrimary", { type: "button", title: tetoText("saveMp3"), textContent: "MP3" });
+  save.setAttribute("aria-label", tetoText("saveMp3"));
   // How far a file is, or why there is none.
   const note = make("div", "text-zam-textMuted text-xs");
   note.setAttribute("role", "status");
@@ -316,7 +317,7 @@ export function soMount(api, el, where) {
     more = null;
     if (!missing.size) return;
     const names = [...missing].map((n) => n.split(" - ").pop()).join(", ");
-    more = make("button", "block text-zam-textMuted text-xs underline text-left", { type: "button", textContent: `Get voice colors (${names})\u2026`, title: `Downloads ${Math.round(TF_FILES.colors.size / 1e6)} MB from Teto's official site and keeps about 26 MB on this device.` });
+    more = make("button", "block text-zam-textMuted text-xs underline text-left", { type: "button", textContent: tetoText("getColors", { names }), title: tetoText("getColorsTitle", { size: Math.round(TF_FILES.colors.size / 1e6) }) });
     more.onclick = async () => {
       more.disabled = true;
       try {
@@ -329,7 +330,7 @@ export function soMount(api, el, where) {
         ctx = null;
         parsed = null;
         sliders(false);
-        label.textContent = "Voice colors added";
+        label.textContent = tetoText("colorsAdded");
       } catch (e) {
         if (!(e instanceof TfCancelled)) console.warn("[teto-tts] voice colors:", e);
         if (more) more.disabled = false;
@@ -341,18 +342,18 @@ export function soMount(api, el, where) {
   let player = null, ctx = null, loading = null, closed = false, dragging = false, total = 0;
   const draw = (on) => {
     path.setAttribute("d", on ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M8 5v14l11-7z");
-    button.setAttribute("aria-label", on ? "Pause" : "Play");
+    button.setAttribute("aria-label", on ? tetoText("pause") : tetoText("play"));
   };
   draw(false);
   // The song as jobs and a way to sing them, for playing and for saving.
   let parsed = null;
   const prepare = (say) => (parsed ??= read(say).catch((e) => { parsed = null; throw e; }));
   const read = async (say) => {
-    say("Loading\u2026");
+    say(tetoText("loading"));
     const song = uxSong(await soFetch(api, where()));
     const languages = new Set(soParts(song).map((p) => sgLanguage(song, p)));
-    if (!languages.size) throw new Error("There is nothing to sing in this project.");
-    say("Loading voicebank\u2026");
+    if (!languages.size) throw new Error(tetoText("nothingToSing"));
+    say(tetoText("loadingVoicebank"));
     const banks = {}, singers = {};
     for (const language of languages) {
       const { bank, b } = await soBank(api, language);
@@ -361,9 +362,9 @@ export function soMount(api, el, where) {
     }
     const skipped = new Set();
     const jobs = await soJobs(song, banks, (w) => oA(w, "hand-first"), skipped);
-    if (!jobs.length) throw new Error("There is nothing to sing in this project.");
+    if (!jobs.length) throw new Error(tetoText("nothingToSing"));
     if (singers.ja && !closed) offer(soMissing(song, singers.ja.b));
-    if (skipped.size) box.title = `Not in the dictionary: ${[...skipped].slice(0, 12).join(", ")}`;
+    if (skipped.size) box.title = tetoText("notInDictionary", { words: [...skipped].slice(0, 12).join(", ") });
     const sing = async (j, by = pbSing) => {
       const { bank, b, hz } = singers[j.language];
       return soDynamics(await by(api, bank, j.job, hz, b.many), j);
@@ -403,17 +404,17 @@ export function soMount(api, el, where) {
       player.play();
     } catch (e) {
       console.warn("[teto-tts] song:", e);
-      label.textContent = e.message || "This project could not be read.";
+      label.textContent = e.message || tetoText("couldNotRead");
     } finally { loading = null; }
   };
   // Pressed again while it works, it stops.
   let saving = null;
   save.onclick = async () => {
-    if (saving) { saving.stop = true; note.textContent = "Stopping\u2026"; return; }
+    if (saving) { saving.stop = true; note.textContent = tetoText("stopping"); return; }
     const mine = (saving = { stop: false });
     const say = (t) => { if (!mine.stop && !closed) note.textContent = t; };
-    save.title = save.textContent = "Stop";
-    save.setAttribute("aria-label", "Stop saving");
+    save.title = save.textContent = tetoText("stop");
+    save.setAttribute("aria-label", tetoText("stopSaving"));
     el.append(note);
     let team = null, release = null;
     try {
@@ -423,21 +424,21 @@ export function soMount(api, el, where) {
       team = await pbTeam(api);
       if (!team) release = pbHold();
       const parts = await m3Song(song.jobs, team ? (j) => song.sing(j, team.sing) : song.sing, song.total, wasm, (share) => {
-        say(`Making the MP3: ${Math.floor(share * 100)}%`);
+        say(tetoText("makingMp3", { percent: Math.floor(share * 100) }));
         return !mine.stop && !closed;
       }, team ? team.size * 2 : 1);
       if (parts) await exSave(api, new Blob(parts, { type: "audio/mpeg" }), name.replace(/\.ustx$/i, "") + ".mp3");
       note.remove();
     } catch (e) {
       console.warn("[teto-tts] mp3:", e);
-      note.textContent = e.message || "The MP3 could not be made.";
+      note.textContent = e.message || tetoText("mp3Made");
     } finally {
       team?.close();
       release?.();
       saving = null;
-      save.title = "Save as MP3";
+      save.title = tetoText("saveMp3");
       save.textContent = "MP3";
-      save.setAttribute("aria-label", "Save as MP3");
+      save.setAttribute("aria-label", tetoText("saveMp3"));
     }
   };
   seek.onpointerdown = () => { dragging = true; };

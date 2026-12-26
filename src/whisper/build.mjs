@@ -38,7 +38,7 @@ const minAppVersion = argMin > 0 ? process.argv[argMin + 1] : MIN_APP_VERSION;
 const PLUGIN = {
     id: PLUGIN_ID,
     name: "Voice message transcription",
-    version: "1.0.0",
+    version: "1.1.0",
     description:
         'Turn voice messages into text on your device (OpenAI Whisper, base model). Adds "Transcribe" to a voice message\'s menu; downloads about 105 MB the first time.',
     author: "az4521",
