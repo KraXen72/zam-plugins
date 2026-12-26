@@ -51,6 +51,8 @@ const HELD_FOR = 30;
 const NET_FLIGHT = 0.45;
 const NET_DROP = 0.28;
 export const NET_LANDS = NET_FLIGHT + NET_DROP;
+/** How long a roar takes, in seconds, until the dragon is down on its wrists again. */
+export const ROAR_OVER = ROAR_STOMPS.R + 0.1;
 const NET_BURST = 0.5;
 const NET_GONE = 0.7;
 /** At most how far from the dragon a dwarf on the next hex stands (its centre is √3 away, the hex after that twice as far). */
@@ -813,7 +815,7 @@ export const dragonMethods = {
             },
         };
         this.dragonActs("roar", [outcry, ...this.stompDust(ROAR_STOMPS)]);
-        return { fades: ROAR_END, over: ROAR_STOMPS.R + 0.1 };
+        return { fades: ROAR_END, over: ROAR_OVER };
     },
 
     /** Moves the dragon to hex `to` ([q, r]), flying or on foot. Returns how many seconds that takes at most, until a landing has settled. */

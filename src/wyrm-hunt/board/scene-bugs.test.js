@@ -299,6 +299,44 @@ describe("a dwarf does one thing at a time", () => {
     });
 });
 
+/* ---- the end of a game --------------------------------------------------------------------------- */
+
+describe("a netted dragon", () => {
+    const lastBite = [...bite(1, 2), { t: "dead", target: 1 }];
+    const roars = (game) => game.cues.filter(({ name }) => name === "roar").length;
+
+    /** Has the dragon bite the last dwarf dead, and returns the seconds until the result comes. */
+    async function win(netted) {
+        const game = await openBoard({ netted, health: [0, 2, 0] });
+        const { dragon, scenes } = game.board;
+        const from = game.time;
+        game.make(lastBite);
+        game.until(() => roars(game) === 1, 5);
+        if (netted) {
+            // it breaks the net with a roar, and celebrates with another once the net is gone
+            expect(dragon.netted).toBe(false);
+            game.until(() => roars(game) === 2, 5);
+            expect(dragon.net.visible).toBe(false);
+        }
+        game.until(() => scenes.state === "result", 9);
+        expect(roars(game)).toBe(netted ? 2 : 1);
+        return game.time - from;
+    }
+
+    it("that wins tears itself free before it celebrates, and the result waits for both", async () => {
+        // a whole roar longer: 2.9 s
+        expect((await win(true)) - (await win(false))).toBeCloseTo(2.9, 1);
+    });
+
+    it("that dies stays in its net", async () => {
+        const game = await openBoard({ netted: true, wounds: [4, 2, 2, 2] });
+        game.make(strike(1, 3));
+        game.step(8);
+        expect(roars(game)).toBe(0);
+        expect(game.board.dragon.net.visible).toBe(true);
+    });
+});
+
 /* ---- fire ---------------------------------------------------------------------------------------- */
 
 /** Which way the dragon breathes here, and hexes off that line for whoever does not stand in it. */

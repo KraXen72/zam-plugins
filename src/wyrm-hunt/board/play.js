@@ -6,7 +6,7 @@ import { ANSWER_AFTER, DRAGON, isSameHex } from "../ui/scenes.js";
 import { FALL_IMPACT } from "../anim/dragon-clips.js";
 import { GUARD_COVERED, strikeReach } from "../anim/strikes.js";
 import { DRAGON_BLOWS, DWARF_BLOWS } from "../anim/reaction.js";
-import { CROSSFADE, NET_LANDS } from "./dragon.js";
+import { CROSSFADE, NET_LANDS, ROAR_OVER } from "./dragon.js";
 import { BOLT_FLIGHT } from "./dwarves.js";
 import { DRAGON_SIDE, DWARVES_SIDE, angleBetween, yawTowards } from "./geometry.js";
 import { woundWords } from "./labels.js";
@@ -30,12 +30,14 @@ const WARDEN = 1;
 const NETTER = 2;
 
 export const playMethods = {
+    breakFreeTime: ROAR_OVER,
+
     /**
      * Starts the scene of a move (see ui/scenes.js): its effects `fx`, with the figures as they are in the cast
      * `before` it and `after`; `attack` is the one it makes or answers. Returns how many seconds it
      * needs each figure, by its number.
      */
-    perform({ fx, winner, reason, attack, before, after }) {
+    perform({ fx, winner, reason, attack, before, after, breaksFree }) {
         const needed = new Map();
         const need = (who, seconds) => needed.set(who, Math.max(needed.get(who) || 0, seconds));
 
@@ -48,8 +50,8 @@ export const playMethods = {
                     if (!isSameHex(pos, before.dwarves[i].pos)) need(i, this.moveDwarf(i, pos));
                 });
             else if (f.t === "net") this.netDragon(need);
-            else if (f.t === "free" || f.t === "fury") {
-                this.dragon.netted = after.dragon.netted;
+            else if (f.t === "free") need(DRAGON, this.breakFree().over);
+            else if (f.t === "fury") {
                 this.showHurt(WARDEN, after.dwarves[WARDEN].hp);
                 need(DRAGON, this.dragonRoar().over);
             }
@@ -69,17 +71,30 @@ export const playMethods = {
         // the dwarves cheer once the dragon lies still
         if (winner === DWARVES_SIDE) this.later(delay + FALL_IMPACT + 0.8, () => this.celebrate());
         if (winner === DRAGON_SIDE) {
-            const roars = () => {
-                // its own way to another hex can be the move that ends the game
-                if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
+            const celebrates = () => {
                 const { fades } = this.dragonRoar();
                 // with every card spent, the hunt is over: the dragon leaves the valley once its roar dies away
                 if (reason === "time") this.later(fades, () => this.dragonLeave());
             };
-            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame)
-            this.later(Math.max(1.0, delay + 0.5), roars);
+            const roars = () => {
+                // its own way to another hex can be the move that ends the game
+                if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
+                if (!breaksFree) return celebrates();
+                this.breakFree();
+                this.later(this.breakFreeTime, celebrates);
+            };
+            // the dragon roars once its last attack has played out (a bite's throw, the fire's last flame); one that
+            // is to break free waits too for a net that the dwarves' last card throws
+            const netLands = breaksFree && fx.some((f) => f.t === "net") ? NET_RELEASE + NET_LANDS : 0;
+            this.later(Math.max(1.0, delay + 0.5, netLands), roars);
         }
         return needed;
+    },
+
+    /** The dragon rears up and roars, and tears the net off as it does (see animateNet). Returns what dragonRoar does. */
+    breakFree() {
+        this.dragon.netted = false;
+        return this.dragonRoar();
     },
 
     /** The attackers of `attack` get ready, and hold it while the other side decides whether to block. */

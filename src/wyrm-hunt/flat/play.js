@@ -31,12 +31,14 @@ const GUARD = [["guard", 0.9]];
 const HURT = [["hurt", HURT_TIME]];
 
 export const playMethods = {
+    breakFreeTime: lengthOf(ROAR),
+
     /**
      * Starts the scene of a move (see ../ui/scenes.js, and the 3D board's perform): its effects `fx`, with the
      * figures as they are in the cast `before` it and `after`; `attack` is the one it makes or answers.
      * Returns how many seconds it needs each figure, by its number.
      */
-    perform({ fx, winner, reason, attack, before, after }) {
+    perform({ fx, winner, reason, attack, before, after, breaksFree }) {
         const needed = new Map();
         const need = (who, seconds) => needed.set(who, Math.max(needed.get(who) || 0, seconds));
 
@@ -57,8 +59,10 @@ export const playMethods = {
                     need(DRAGON, NET_TIME);
                     break;
                 case "free":
+                    this.breakFree();
+                    need(DRAGON, this.breakFreeTime);
+                    break;
                 case "fury":
-                    this.netted = after.dragon.netted;
                     this.act(this.dragon, ROAR);
                     need(DRAGON, lengthOf(ROAR));
             }
@@ -74,8 +78,14 @@ export const playMethods = {
             for (const who of [DRAGON, ...attack.by, ...attack.targets]) need(who, ANSWER_AFTER);
         }
         this.playOutcomes(outcomes, after, delay, need);
-        this.playEnding(winner, reason, delay);
+        this.playEnding(winner, reason, delay, breaksFree);
         return needed;
+    },
+
+    /** The dragon rears up and roars, out of its net. */
+    breakFree() {
+        this.netted = false;
+        this.act(this.dragon, ROAR);
     },
 
     /** Shows what an attack did to those it was meant for, as its blow lands in `delay` seconds. */
@@ -111,16 +121,21 @@ export const playMethods = {
         this.addEffect("net", NET_TIME, { from: { ...netter.at } });
     },
 
-    /** The closing scene: the dwarves cheer, or the dragon roars once its last attack has landed. */
-    playEnding(winner, reason, delay) {
+    /** The closing scene: the dwarves cheer, or the dragon roars once its last attack has landed; out of its net first, if it `breaksFree`. */
+    playEnding(winner, reason, delay, breaksFree) {
         if (winner === DWARVES_SIDE) this.later(1.6, () => this.dwarves.forEach((dwarf) => (dwarf.cheerAt = this.time + dwarf.number * 0.12)));
         if (winner !== DRAGON_SIDE) return;
-        const roars = () => {
-            // its own way to another hex can be the move that ends the game
-            if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
+        const celebrates = () => {
             this.act(this.dragon, ROAR);
             // with every card spent the hunt is over: the dragon flies out of the valley
             if (reason === "time") this.later(1.1, () => this.leave());
+        };
+        const roars = () => {
+            // its own way to another hex can be the move that ends the game
+            if (this.isMoving(DRAGON)) return this.later(A_MOMENT, roars);
+            if (!breaksFree) return celebrates();
+            this.breakFree();
+            this.later(this.breakFreeTime, celebrates);
         };
         this.later(delay + 1, roars);
     },

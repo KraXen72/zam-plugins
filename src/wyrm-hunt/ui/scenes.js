@@ -7,7 +7,7 @@
 //   still    everyone stands where the game has them
 //   playing  scenes play, or wait for their figures
 //   held     an attack waits for its answer: the attackers have drawn back, and everyone else is still
-//   closing  the game is won, and its last scene plays
+//   closing  the game is won, and its last scene plays; a netted dragon that wins breaks free in it first
 //   result   the game is over, and nothing is left to wait for
 //
 //   move     a move was made: its scene waits or starts
@@ -30,8 +30,9 @@
 //   mark(view)         shows the hexes, rings and tags of `view`
 //   perform(scene)     starts a scene; returns a map of how many seconds it needs each figure
 //   isMoving(who)      whether a figure is still on its way to where it belongs
+//   breakFreeTime      how many seconds a netted dragon takes to break free, before it celebrates its victory
 import { createMachine, guard, interpret, reduce, state, transition } from "robot3";
-import { DIRS, WOUNDS, totalWounds } from "../rules.js";
+import { DIRS, SIDE_DRAGON, WOUNDS, totalWounds } from "../rules.js";
 
 /** The dragon's number among the figures; the dwarves are 0 to 2. */
 export const DRAGON = -1;
@@ -91,8 +92,11 @@ export const isSameHex = (a, b) => a === b || (!!a && !!b && a[0] === b[0] && a[
 /** What a board's view has of the state `st` of the rules: the figures, and the attack that waits for an answer. */
 export function figuresOf(st) {
     const { pos, netted, w } = st.dragon;
+    // A dragon whose game has been won on the board has torn its net off to celebrate (see breakFree). One whom
+    // the dwarves have given the game, by resigning or leaving, stays as it was: nothing plays for that.
+    const hasCelebrated = st.winner === SIDE_DRAGON && (st.reason === "time" || st.dwarves.every(({ alive }) => !alive));
     return {
-        dragon: { pos, netted, left: WOUNDS - totalWounds(st), wounds: w },
+        dragon: { pos, netted: netted && !hasCelebrated, left: WOUNDS - totalWounds(st), wounds: w },
         dwarves: st.dwarves.map(({ pos, hp, alive }) => ({ pos, hp, alive })),
         attack: st.pending && waitingAttack(st),
     };
@@ -146,6 +150,16 @@ export function castAfter(cast, fx) {
         else if (isOutcome(f)) attack = null;
     }
     return { ...cast, dragon, dwarves, attack };
+}
+
+/**
+ * A netted dragon that wins the game with a move breaks free after it, and then celebrates: takes the net off
+ * `cast`, the figures after the move, and returns whether there was one.
+ */
+function breakFree(cast, winner) {
+    if (winner !== SIDE_DRAGON || !cast.dragon.netted) return false;
+    cast.dragon.netted = false;
+    return true;
 }
 
 /** Whether an effect is what becomes of an attack. */
@@ -268,8 +282,9 @@ export function createScenes(stage, onResult = () => {}) {
         for (const { fx, ...rest } of moves) {
             if (!isPossible(before, fx)) return null;
             const played = castAfter(before, fx);
+            const breaksFree = breakFree(played, rest.winner);
             const after = fx.some((f) => f.t === "dwarves" || f.t === "setup") ? withPlacesOf(played, next) : played;
-            const scene = { fx, ...rest, before, after, attack: attackIn(fx) || before.attack, waited: 0 };
+            const scene = { fx, ...rest, before, after, breaksFree, attack: attackIn(fx) || before.attack, waited: 0 };
             scenes.push({ ...scene, figures: figuresIn(scene) });
             before = after;
         }
@@ -308,7 +323,7 @@ export function createScenes(stage, onResult = () => {}) {
         scene.onStart?.(true);
         const needed = stage.perform(scene);
         for (const who of scene.figures) if (needed.has(who)) freeAt.set(who, stage.time + needed.get(who) + A_LITTLE_LATE);
-        if (isWon) later(CLOSING_TIME[scene.winner], () => send("closed"));
+        if (isWon) later(CLOSING_TIME[scene.winner] + (scene.breaksFree ? stage.breakFreeTime : 0), () => send("closed"));
     }
 
     /** How many seconds of the board's time pass in the next `dt` real ones: as many more as the scenes that wait need to start in time. */
@@ -416,7 +431,12 @@ export function createScenes(stage, onResult = () => {}) {
         /** Runs what is due, once the board's clock has moved on. */
         run() {
             // a move without a view: a tool plays effects only
-            if (made.length && cast) follow({ ...made.reduce((before, { fx }) => castAfter(before, fx), cast), over: made.some((move) => move.winner !== undefined) }, false);
+            if (made.length && cast) {
+                const moved = made.reduce((before, { fx }) => castAfter(before, fx), cast);
+                const winner = made.find((move) => move.winner !== undefined)?.winner;
+                breakFree(moved, winner);
+                follow({ ...moved, over: winner !== undefined }, false);
+            }
             while (timers.length && timers[0].at <= stage.time) timers.shift().fn();
             startFree();
             restIfDone();

@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { vi } from "vitest";
 import { recordClip } from "../anim/recording.js";
+import { figuresOf } from "../ui/scenes.js";
 import { dwarfModelPath } from "../model-source.mjs";
 import { readGlb } from "../models/pack-model.mjs";
 import { AREAS, WOUNDS, checkWin, hk, initialState, onBoard, sha256, totalWounds } from "../rules.js";
@@ -286,7 +287,7 @@ function viewOf(st) {
     const { dragon, dwarves } = structuredClone(st);
     return {
         snap: false,
-        dragon: { pos: dragon.pos, netted: dragon.netted, left: WOUNDS - totalWounds(st), wounds: dragon.w },
+        dragon: { pos: dragon.pos, netted: figuresOf(st).dragon.netted, left: WOUNDS - totalWounds(st), wounds: dragon.w },
         dwarves: dwarves.map(({ pos, hp, alive }) => ({ pos, ghost: false, preview: null, hp, alive })),
         targetHexes: [],
         targetDwarves: [],

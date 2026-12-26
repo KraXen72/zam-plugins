@@ -21,6 +21,7 @@ function accountant(lengthOf = () => 1, late = () => 0) {
         scenes: [], // every scene that has started, as { scene, at }
         blows: [], // every blow a scene has, as { state }: "due", "landed" or "dropped"
         jumps: 0,
+        breakFreeTime: 1.5,
         marked: null,
         held: null,
         results: 0,
@@ -257,6 +258,35 @@ describe("the end of a game", () => {
         expect(board.results).toBe(0);
         board.wait(1);
         expect([board.director.state, board.results]).toEqual(["result", 1]);
+    });
+
+    it("has a netted dragon that wins break free first, and its result that much later", () => {
+        const board = standing(() => 2);
+        board.breakFreeTime = 3;
+        board.make([{ t: "net" }]);
+        board.wait(3);
+        // the dwarves' last card moves one of them; the view of the won game has the net off
+        board.director.play({ fx: [{ t: "dwarves" }], winner: 0 });
+        board.setCast((cast) => ({ ...cast, dragon: { ...cast.dragon, netted: false }, dwarves: cast.dwarves.map((d, i) => (i === 1 ? { ...d, pos: [0, 2] } : d)), over: true }));
+
+        const { scene } = board.scenes.at(-1);
+        expect([board.jumps, scene.breaksFree, scene.before.dragon.netted, scene.after.dragon.netted]).toEqual([1, true, true, false]);
+        board.wait(5 + 3 - 0.1);
+        expect(board.results).toBe(0);
+        board.wait(0.2);
+        expect(board.results).toBe(1);
+    });
+
+    it("shows the net off a dragon that has won on the board, and on one that was given the game", () => {
+        const st = initialState("0".repeat(64));
+        st.dwarves.forEach((d, i) => Object.assign(d, { pos: [i, 1] }));
+        st.dragon.netted = true;
+        const netted = (change) => figuresOf({ ...st, ...change }).dragon.netted;
+        const dead = st.dwarves.map((d) => ({ ...d, alive: false }));
+
+        expect([netted({ winner: 0, dwarves: dead }), netted({ winner: 0, reason: "time" })]).toEqual([false, false]);
+        // resigned, claimed, and won by the dwarves
+        expect([netted({ winner: 0 }), netted({ winner: 0, reason: "claim" }), netted({ winner: 1 })]).toEqual([true, true, true]);
     });
 
     it("comes at once when a player resigns, or once what plays is over", () => {

@@ -4,6 +4,7 @@ import { LoopRepeat, Vector3 } from "three";
 import { clipOf } from "../anim/dragon-states.js";
 import { DWARF_STRIKES } from "../anim/strikes.js";
 import { IDLES } from "../flat/camera.js";
+import { figuresOf } from "../ui/scenes.js";
 import { hexCentre } from "./geometry.js";
 import { hurtOf } from "./wounds.js";
 
@@ -123,9 +124,12 @@ export const BOARDS = {
             dragon: { at: [D.at.x, D.at.y, D.at.z], netted, pose: D.act?.poses[0][0] ?? null, isDead: D.down },
             dwarves: dwarves.map((d) => ({ at: [d.at.x, d.at.y, d.at.z], isDead: d.down })),
         }),
-        expected: ({ dragon, dwarves, winner, pending, reason }) => ({
-            dragon: { at: hexCentre(...dragon.pos).toArray(), netted: dragon.netted, pose: winner === -1 ? ({ bite: "rear", fire: "inhale" }[pending?.k] ?? null) : null, isDead: winner === 1 && reason === null },
-            dwarves: dwarves.map(({ pos, alive }) => ({ at: hexCentre(...pos).toArray(), isDead: !alive })),
-        }),
+        expected: (st) => {
+            const { dragon, dwarves, winner, pending, reason } = st;
+            return {
+                dragon: { at: hexCentre(...dragon.pos).toArray(), netted: figuresOf(st).dragon.netted, pose: winner === -1 ? ({ bite: "rear", fire: "inhale" }[pending?.k] ?? null) : null, isDead: winner === 1 && reason === null },
+                dwarves: dwarves.map(({ pos, alive }) => ({ at: hexCentre(...pos).toArray(), isDead: !alive })),
+            };
+        },
     },
 };

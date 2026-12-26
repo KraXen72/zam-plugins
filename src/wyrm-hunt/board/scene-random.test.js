@@ -43,6 +43,49 @@ describe("the flat board's dragon, whose own way ends the game", () => {
     });
 });
 
+describe("a netted dragon on the flat board", () => {
+    const view = { dragon: { pos: [0, 0], netted: true, left: 1, wounds: [4, 2, 2, 0] }, dwarves: [[-1, 0], [0, 1], [2, -2]].map((pos, i) => ({ pos, hp: i === 1 ? 2 : 0, alive: i === 1 })), attack: null, targetHexes: [], targetDwarves: [], hover: null };
+
+    /** Plays the move that wins the game for `winner` and leads to `after`, and returns what the dragon shows from then on, each change once, and the second at which the result comes. */
+    async function end(fx, winner, after) {
+        const board = await openFlat();
+        board.update({ ...view, snap: true });
+        board.play(fx, winner);
+        board.update({ ...after, over: true });
+        const shown = [];
+        let resultAt = null;
+        let clock = board.lastTick;
+        for (let t = 0; t < 9; t += FRAME) {
+            board.loop((clock += 1000 * FRAME));
+            const now = board.poseOf(board.dragon) + (board.netted ? " in the net" : "");
+            if (now !== shown.at(-1)) shown.push(now);
+            if (board.scenes.state === "result") resultAt ??= t;
+        }
+        return { shown, resultAt };
+    }
+
+    const bite = [{ t: "attack", k: "bite", by: [], targets: [1] }, { t: "hit", target: 1, dmg: 2 }, { t: "dead", target: 1 }];
+
+    it("tears itself free once its last bite has played, then celebrates, and the result waits for both", async () => {
+        const netted = await end(bite, 0, { ...view, dragon: { ...view.dragon, netted: false }, dwarves: view.dwarves.map((d) => ({ ...d, hp: 0, alive: false })) });
+        const roars = netted.shown.filter((pose) => pose.startsWith("roar"));
+
+        expect(roars).toEqual(["roar", "roar"]);
+        expect(netted.shown.indexOf("bite in the net")).toBeGreaterThan(-1);
+        expect(netted.shown.indexOf("bite in the net")).toBeLessThan(netted.shown.indexOf("roar"));
+        expect(netted.shown.at(-1)).toBe("idle");
+        // the roar that breaks the net: its inhale and its cry
+        expect(netted.resultAt).toBeCloseTo(5 + 1.1, 1);
+    });
+
+    it("stays in its net when the dwarves win", async () => {
+        const { shown } = await end([{ t: "attack", k: "strike", by: [1], targets: [-1] }, { t: "wound", area: 3 }], 1, { ...view, dragon: { ...view.dragon, left: 0, wounds: [4, 2, 2, 1] } });
+
+        expect(shown.filter((pose) => pose.startsWith("roar") || pose === "idle")).toEqual([]);
+        expect(shown.at(-1)).toBe("fallen in the net");
+    });
+});
+
 describe.each(Object.entries(BOARDS))("random games on the %s board", (kind, { watch, standing, expected }) => {
     async function play(seed, steps, seen) {
         const random = rng(sha256(seed).slice(0, 32));
