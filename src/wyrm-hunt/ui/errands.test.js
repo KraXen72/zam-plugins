@@ -10,7 +10,7 @@ import { revealDue, sendAct } from "./moves.js";
 import { opened } from "./open-game.js";
 import { sendWaiting } from "./outbox.js";
 import { ingestRedaction } from "./redact.js";
-import { canJoin, ingest, isDone, seatOf } from "./room.js";
+import { canJoin, ingest, isDone, seatOf, takeDirectMove } from "./room.js";
 import { closeGame, curGame, openGame, refresh } from "./screens.js";
 import { deleted, EVENT_TYPE, gameEvents, games, me, mySeeds, newEventGame, seenEvents } from "./state.js";
 import { turnState } from "./turn.js";
@@ -285,6 +285,123 @@ describe("a message the room does not take at once", () => {
         await seconds(64);
         expect(sentence().text).toBe("Your move wasn't sent. Check your connection and try again.");
         expect(turnState()).toBe("hands");
+    });
+
+    describe("when the widget closes before a move is sent", () => {
+        const KEEP = { t: "keep" };
+        /** What a new visit has: nothing but what the room and the device kept. The old one's tries stop with it. */
+        async function reopen() {
+            // the try under way fails first, so that its next one has a timer to stop
+            await seconds(0.1);
+            closeGame();
+            vi.clearAllTimers();
+            games.clear();
+            seenEvents.clear();
+            refuse(0);
+        }
+        /** Makes moves that the room does not take, and closes the widget. */
+        async function closeWithUnsent(...acts) {
+            dealt(GID);
+            openGame(GID);
+            refuse(Infinity);
+            acts.forEach(sendAct);
+            await reopen();
+        }
+        const moveEvents = () => ZamWidget.sendEvent.mock.calls.map(([, content]) => content).filter(({ kind }) => kind === "move");
+
+        it("makes the move again in the next visit and sends it, once", async () => {
+            await closeWithUnsent(KEEP);
+            const g = dealt(GID);
+            await seconds(1);
+            expect(moveEvents().map(({ n, act }) => [n, act])).toEqual([[1, KEEP]]);
+            expect([g.n, g.last.act, g.outbox.length]).toEqual([1, KEEP, 0]);
+
+            await reopen();
+            dealt(GID);
+            await seconds(120);
+            expect(moveEvents()).toEqual([]);
+        });
+
+        it("keeps the move through a second visit that can't send it either", async () => {
+            await closeWithUnsent(KEEP);
+            refuse(Infinity);
+            dealt(GID);
+            await reopen();
+            dealt(GID);
+            await seconds(1);
+            expect(moveEvents().length).toBe(1);
+        });
+
+        it("sends nothing when the room has the move after all", async () => {
+            await closeWithUnsent(KEEP);
+            // the events come together, so nothing is sent before all are read
+            const events = [
+                [me, { kind: "new", side: 0, seed_hash: sha256(MY_SEED) }],
+                [FOE, { kind: "join", seed: FOE_SEED }],
+                [me, { kind: "start", seed: MY_SEED }],
+                [me, { kind: "move", n: 1, act: KEEP }],
+            ];
+            events.forEach(([sender, content], i) => ingest({ type: EVENT_TYPE, sender, event_id: "r" + i, origin_server_ts: i, content: { v: 1, game: GID, ...content } }, false));
+            sendWaiting(games.get(GID));
+            await seconds(120);
+            expect([games.get(GID).n, moveEvents()]).toEqual([1, []]);
+        });
+
+        it("sends moves on both sides of one by the other player, each when its turn comes", async () => {
+            const g = dealt(GID);
+            openGame(GID);
+            refuse(Infinity);
+            sendAct(KEEP);
+            const place = legalActions(g.state).find((act) => act.t === "place");
+            takeDirectMove(g, FOE, { n: 2, act: place });
+            refresh();
+            sendAct({ t: "draw" });
+            expect(g.outbox.map(({ n }) => n)).toEqual([1, 3]);
+            await reopen();
+
+            const again = dealt(GID);
+            await seconds(1);
+            expect(moveEvents().map(({ n }) => n)).toEqual([1]);
+            receive(FOE, GID, { kind: "move", n: 2, act: place });
+            await seconds(1);
+            expect(moveEvents().map(({ n }) => n)).toEqual([1, 3]);
+            expect(again.n).toBe(3);
+        });
+
+        it("tells the player instead of making the move on another board", async () => {
+            const g = dealt(GID);
+            openGame(GID);
+            refuse(Infinity);
+            sendAct(KEEP);
+            const [place, otherPlace] = legalActions(g.state).filter((act) => act.t === "place");
+            takeDirectMove(g, FOE, { n: 2, act: place });
+            refresh();
+            sendAct({ t: "draw" });
+            await reopen();
+
+            dealt(GID);
+            await seconds(1);
+            receive(FOE, GID, { kind: "move", n: 2, act: otherPlace });
+            await seconds(1);
+            expect(moveEvents().map(({ n }) => n)).toEqual([1]);
+            expect(lobbyNote().text).toMatch(/Your last move wasn't sent, and the game has changed since/);
+        });
+
+        it("forgets the move when every try has failed or the game is deleted", async () => {
+            for (const end of [() => seconds(64), async () => deleteByFoe(GID)]) {
+                startOver();
+                dealt(GID);
+                openGame(GID);
+                refuse(Infinity);
+                sendAct(KEEP);
+                await end();
+                await reopen();
+                deleted.clear();
+                dealt(GID);
+                await seconds(1);
+                expect(moveEvents()).toEqual([]);
+            }
+        });
     });
 
     it("takes the lobby's line about an unsent move back once the player has moved again", async () => {

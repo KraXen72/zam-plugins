@@ -27,6 +27,7 @@ import {
     SIDE_NAME,
 } from "./state.js";
 import { reloadRoom } from "./sync.js";
+import { keepUnsent } from "./unsent.js";
 
 const NETTER = 2;
 
@@ -226,6 +227,9 @@ export function dropErrands(g) {
     g.takeBackNews?.();
     for (const errand of [join, start, resign]) errand?.drop();
     for (const move of g.outbox) move.errand.drop();
+    g.outbox = [];
+    g.unsent = [];
+    keepUnsent(g);
 }
 /** Whether the room has this player's join of the game. */
 export function hasJoined(g) {
@@ -291,6 +295,7 @@ export function ingest(ev, live) {
             buffer: new Map(),
             early: [],
             outbox: [],
+            unsent: null,
             errands: {},
             direct: new Map(),
             wasCorrected: false,

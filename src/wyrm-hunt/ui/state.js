@@ -54,9 +54,9 @@ export const HOSTED = window.parent !== window && !!ZamWidget.userId;
 //          (the id the start names), joinSeed, invited (the opponent was named), state (rules state or null), n, last, cancelled, log,
 //          buffer (move number -> events claiming it), resigns, dealTs, resignedBy, rematchOf, merged, ts,
 //          early (moves shown before the room has them, see early.js), outbox (the player's moves still
-//          to be sent, see outbox.js), errands (the player's other messages about the game, see
-//          room-errand.js), direct (move number -> act that arrived from the other player's
-//          device), wasCorrected (the room had another move than an early one), takeBackNews (takes back the line
+//          to be sent, see outbox.js), unsent (those of an earlier visit, see unsent.js; null until
+//          read), errands (the player's other messages about the game, see room-errand.js), direct
+//          (move number -> act that arrived from the other player's device), wasCorrected (the room had another move than an early one), takeBackNews (takes back the line
 //          about the player's last move that could not be sent, see outbox.js) }
 export const games = new Map();
 export const seenEvents = new Set();
