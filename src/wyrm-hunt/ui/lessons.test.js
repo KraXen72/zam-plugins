@@ -344,7 +344,7 @@ describe("a first game", () => {
     const TAUGHT = { [DRAGON]: ["fire", "full-row", ...FOR_BOTH], [DWARVES]: ["new-hand", "line-of-fire", "fury", ...FOR_BOTH] };
 
     // in these games everything comes up
-    it.each([["dragon", DRAGON, "first4"], ["dwarves", DWARVES, "first8"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
+    it.each([["dragon", DRAGON, "first4"], ["dwarves", DWARVES, "deck28"]])("teaches the %s everything, one thing at a time and none twice", (_, slot, seed) => {
         open(initialState(sha256(seed)), slot);
         repeatLessons();
         closeGame();

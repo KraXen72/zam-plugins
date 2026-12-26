@@ -52,7 +52,7 @@ const SCENES = {
     "phone-lobby": { device: PHONE, lobby: true, show: "page" },
     // a finger held on a card opens its details
     "phone-hold": { device: PHONE, side: DRAGON, hand: DRAGON_HAND, hold: "bite 2/move 2", show: "page" },
-    "phone-hold-dwarf": { device: PHONE, side: DWARVES, hand: DWARF_HAND, hold: "net/step 1", show: "page" },
+    "phone-hold-dwarf": { device: PHONE, side: DWARVES, hand: DWARF_HAND, hold: "march 1/net", show: "page" },
     art: { device: DESKTOP, side: DRAGON, hand: DRAGON_HAND, show: "art" },
 };
 

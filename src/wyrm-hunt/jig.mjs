@@ -22,7 +22,7 @@ export const PHONE = devices["Pixel 7"];
 
 // The two hands used by the scenes, as card specs ("bite 2/move 2": a card with Bite 2 or Move 2).
 export const DRAGON_HAND = ["bite 2/move 2", "fire 2", "flight", "move 1/guard", "bite 3", "guard"];
-export const DWARF_HAND = ["strike 1/step 1", "crossbow 1/march 1", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
+export const DWARF_HAND = ["strike 1/step 1", "crossbow 1/march 1", "step 1/shield", "rally 1", "march 1/net", "strike 2"];
 // The dragon in the middle with the Warden next to it, so Bite and Strike can be played.
 export const PIECES = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [2, -2]] };
 export const LOG = [
@@ -45,8 +45,8 @@ export function deviceOf(size) {
     return { viewport: { width, height }, deviceScaleFactor: isPhone ? 2 : 1, isMobile: isPhone, hasTouch: isPhone };
 }
 
-const DWARF_CARDS = ["strike 1/step 1", "march 1", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
-const DWARF_CARDS_BLOCKING = ["strike 1/step 1", "march 1/shield", "step 1/shield", "rally 1", "net/step 1", "strike 2"];
+const DWARF_CARDS = ["strike 1/step 1", "march 1", "step 1/shield", "rally 1", "march 1/net", "strike 2"];
+const DWARF_CARDS_BLOCKING = ["strike 1/step 1", "march 1/shield", "step 1/shield", "rally 1", "march 1/net", "strike 2"];
 /** The Warden and the Netter next to the dragon. */
 const TWO_NEAR = { dragon: [0, 0], dwarves: [[-2, 2], [0, 1], [1, -1]] };
 

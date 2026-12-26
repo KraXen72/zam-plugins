@@ -53,7 +53,7 @@ const MOVES = {
         "strike with an answer": { hand: ["strike 1/step 1"], option: 0, taps: [[0, 1]], foeHand: ["guard", "flight"] },
         rally: { hand: ["rally 1"], pieces: FLANKED, taps: [[0, 1], [1, 0]] },
         crossbow: { hand: ["crossbow 1"], taps: [[0, 0]] },
-        net: { hand: ["net/step 1"], option: 0, taps: [] },
+        net: { hand: ["march 1/net"], option: 1, taps: [] },
         shield: { hand: ["shield"], pending: biteOnWarden, press: [".hit", ".hit"], act: { t: "respond", block: [0] } },
         "shield by taps on the Warden": { hand: ["shield"], pending: biteOnWarden, press: [[0, 1], [0, 1]], act: { t: "respond", block: [0] } },
         fury: { hand: ["shield"], press: [".btn.fury", 500, ".btn.fury"], act: { t: "fury" } },

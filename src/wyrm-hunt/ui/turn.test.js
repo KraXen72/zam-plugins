@@ -172,9 +172,9 @@ describe("turn machine", () => {
         });
 
         it("does not ask for a wound while the option is open", () => {
-            // the armour is full, and the crossbow's way is clear
+            // the armour is full, the crossbow's way is clear, and the hex is too far for a Step
             choosing(1, "crossbow,step", [[2, 0], [0, 2], [-2, 0]], [4, 0, 0, 0]);
-            expect(whyNot({ type: "tap", q: 0, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
+            expect(whyNot({ type: "tap", q: 1, r: -2 })).toEqual({ tag: "No use there", text: "Neither use of this card works there." });
         });
 
         it("plays the one option that has a use for the target", () => {

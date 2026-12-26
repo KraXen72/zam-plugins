@@ -578,7 +578,7 @@
                 ["dragon", [["move", 1], ["guard", 0]]],
                 ["dwarves", [["strike", 2]]],
                 ["dwarves", [["rally", 1]]],
-                ["dwarves", [["net", 0], ["step", 1]]],
+                ["dwarves", [["march", 1], ["net", 0]]],
                 ["dwarves", [["march", 1], ["shield", 0]]],
             ].map(([s, o]) => card(s, o)),
         "cards-states": () => [
