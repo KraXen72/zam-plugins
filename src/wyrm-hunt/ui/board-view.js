@@ -22,6 +22,7 @@ import { figuresOf } from "./scenes.js";
 import { shakeEnabled } from "./shake.js";
 import { DWARF_COLOUR, DWARF_LETTER, ui } from "./state.js";
 import { cardReach, fireOver, pickableHexes, picks, targetsNow, turnState } from "./turn.js";
+import { dwarfAt } from "./turn-plays.js";
 
 /**
  * The 3D board, or the flat one where the 3D one cannot run or would crawl. `?board=flat` or
@@ -205,6 +206,12 @@ function showCursor(isTarget) {
     // a style write, even of the same value, can restyle the page, and the board is drawn anew for every hex the pointer crosses
     if (style.cursor !== cursor) style.cursor = cursor;
 }
+/** Those who strike in a Rally, the one who is up and waits for his hex, or the one a card waits on for its option. */
+function pickedDwarves(st, { cur, picks, aim }) {
+    if (cur !== -1) return [cur];
+    const aimedAt = aim ? dwarfAt(st, ...aim) : -1;
+    return aimedAt === -1 ? picks : [aimedAt];
+}
 export function draw() {
     if (!ui.board3d) return;
     const g = curGame();
@@ -266,8 +273,7 @@ export function draw() {
         // a fire burns along its whole line, whichever hex of it is picked
         aimedHexes: aimed ? fireOver(aimed[0], aimed[1]) : [],
         dragonRing: T.dragon && (T.hexes.has(dragonKey) || pickable.has(dragonKey)) ? "target" : T.dragon || reach?.dragon ? "still" : null,
-        // those who strike in a Rally, or the one who is up and waits for his hex
-        pickedDwarves: sel.cur === -1 ? sel.picks : [sel.cur],
+        pickedDwarves: pickedDwarves(st, sel),
         threats: threatsOf(st, sel),
         hover: ALL_HEXES.find(([q, r]) => hk(q, r) === hover) || null,
         ...tideOf(st),

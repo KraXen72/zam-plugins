@@ -51,7 +51,7 @@ describe("letting a card go", () => {
     it("asks for the option when both fit the target, or none does", () => {
         holding(1, "strike,step", besideDragon);
         // the dwarf beside the dragon can strike and step
-        expect(drop([1, 0])).toEqual([]);
+        expect(drop([1, 0])).toEqual([{ type: "aim", q: 1, r: 0 }]);
         expect(turnState()).toBe("option");
         expect(drop([-1, -1])).toEqual([]);
         expect(turnState()).toBe("option");
@@ -75,7 +75,7 @@ describe("letting a card go", () => {
             st.dwarves[1].alive = st.dwarves[2].alive = false;
         };
         holding(1, "strike,step", alone);
-        expect(drop([1, 0])).toEqual([]);
+        expect(drop([1, 0])).toEqual([{ type: "aim", q: 1, r: 0 }]);
         expect(turnState()).toBe("option");
 
         holding(1, "step,shield", alone);

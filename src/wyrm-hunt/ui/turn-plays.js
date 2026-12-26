@@ -8,6 +8,7 @@ import { ALL_HEXES, AREAS, DIRS, fitAlloc, hasDefence, hk, onBoard, playOptions,
 export const NO_PLAY = {
     card: -1,
     all: [], // every play of the picked card
+    aim: null, // the hex [q, r] the player means with the card, while both its options have a use for it
     opt: -1, // option picked on that card
     cands: [], // plays with that option
     picks: [], // rally: dwarves picked so far
@@ -90,6 +91,12 @@ export function pickOption(ctx, { oi }) {
     if (!cands[0].moves) return next;
     const movers = moversOf(next);
     return movers.size === 1 ? { ...next, cur: movers.values().next().value } : next;
+}
+
+/** Picks option `oi` as the player does: a hex they have aimed the card at already is its target, if it can be. */
+export function pickOptionAtAim(ctx, { oi }) {
+    const next = pickOption(ctx, { oi });
+    return ctx.aim ? pickOnWay({ state: stateAfterCard(next), ctx: next }, ...ctx.aim) : next;
 }
 
 /** Picks card `id` with its one usable option, or puts it back when it is the picked one. */
@@ -359,11 +366,12 @@ function clearTargets(ctx) {
         dragon: dragon && clear.has(keyAt(st.dragon.pos)),
     };
 }
-/**
- * Picks the one option that has a use for hex (q, r), and what the tap there says beyond that: its target, unless
- * the option alone was enough or leaves a question open.
- */
+/** The picks of a way with hex (q, r) as its target, unless the option alone was enough or leaves a question open. */
+function pickOnWay({ state, ctx }, q, r) {
+    return PICKS_TARGETS.has(state) && pickableIn(state, ctx).has(hk(q, r)) ? pickTarget(ctx, { q, r }) : ctx;
+}
+/** Picks the one option that has a use for hex (q, r), and what the tap there says beyond that. */
 export function pickThrough(ctx, { q, r }) {
     const [way] = waysTo("option", ctx, q, r);
-    return PICKS_TARGETS.has(way.state) && pickableIn(way.state, way.ctx).has(hk(q, r)) ? pickTarget(way.ctx, { q, r }) : way.ctx;
+    return pickOnWay(way, q, r);
 }

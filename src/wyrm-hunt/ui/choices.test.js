@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CARDS, applyAct, initialState, sha256 } from "../rules.js";
 import { ZamWidget } from "../widget-api.js";
 import { reportFailure, say } from "../view/store.js";
-import { boardPick, cardClick, clickDeck, dropCard, isFuryAsked, press, pressFury, tapHex, tapHit } from "./choices.js";
+import { boardPick, cardClick, clickDeck, dropCard, isFuryAsked, press, pressFury, setOpt, tapHex, tapHit } from "./choices.js";
 import { closeGame, openGame } from "./screens.js";
 import { games, me, ui } from "./state.js";
 import { picks, turnState } from "./turn.js";
@@ -276,6 +276,47 @@ describe("a tap that is refused", () => {
         // both fit the dwarf beside the dragon: that is no mistake
         dropCard([1, 0]);
         expect([turnState(), shown]).toEqual(["option", null]);
+    });
+
+    it("does not ask again which dwarf is meant when the card went to him before its option was picked", () => {
+        const either = cardWith(1, "strike", "step");
+        const [strike, step] = [0, 1];
+        const ways = { drop: dropCard, tap: ([q, r]) => tapHex(q, r) };
+        for (const [way, goTo] of Object.entries(ways)) {
+            const open = () => {
+                const g = openDwarves((st) => {
+                    // two could strike, and all three could step
+                    st.dwarves[0].pos = [1, 0];
+                    st.dwarves[1].pos = [0, 1];
+                    st.hands[1] = [either];
+                });
+                cardClick(either);
+                goTo([0, 1]);
+                expect(turnState(), way).toBe("option");
+                return g;
+            };
+
+            const g = open();
+            setOpt(strike);
+            expect(g.last.act, way).toMatchObject({ t: "play", opt: strike, dwarves: [1] });
+            closeGame();
+
+            open();
+            setOpt(step);
+            expect([turnState(), picks().cur], way).toEqual(["target", 1]);
+            closeGame();
+
+            // the last figure counts, and a card that is put back and picked again starts over
+            open();
+            goTo([1, 0]);
+            setOpt(step);
+            expect(picks().cur, way).toBe(0);
+            press("cancel");
+            cardClick(either);
+            setOpt(step);
+            expect(picks().cur, way).toBe(-1);
+            closeGame();
+        }
     });
 
     it("does not tell a player to tap something for a card that is back in the hand", () => {

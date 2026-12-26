@@ -165,7 +165,12 @@ export function tapHex(q, r) {
     }
     const isPlacing = picks().st?.phase === "setup";
     const placedBefore = placedCount();
-    if (!pick({ type: "tap", q, r }) || !isPlacing) return;
+    if (!pick({ type: "tap", q, r })) {
+        // the game asks which use of the card is meant, and then need not ask for the hex again
+        if (turnSend({ type: "aim", q, r })) refresh();
+        return;
+    }
+    if (!isPlacing) return;
     // a figure set down on the table, or picked up again
     if (placedCount() > placedBefore) sound("stamp", { v: 0.8 });
     else sound("stamp", { v: 0.4, rate: 1.2 });

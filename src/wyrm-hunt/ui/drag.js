@@ -17,7 +17,8 @@ export function takesDrop(state, ctx, hex) {
 /**
  * The picks that letting the picked card go on `hex` ([q, r], or null beside the board) makes, as
  * events for the turn machine. An empty list leaves the card picked, so the game asks for its
- * option, its hex or its wounds. Null puts it back.
+ * option, its hex or its wounds. Null puts it back. Where both options have a use for the hex,
+ * the one picked next goes there.
  */
 export function picksOfDrop(state, ctx, hex) {
     if (!hex) return null;
@@ -29,7 +30,7 @@ export function picksOfDrop(state, ctx, hex) {
         return state === "wounds" || isHisAlready ? [] : [{ type: "tap", q: hex[0], r: hex[1] }];
     }
     // two options, and none is picked yet
-    if (ctx.opt === -1) return [];
+    if (ctx.opt === -1) return ways.length ? [{ type: "aim", q: hex[0], r: hex[1] }] : [];
     // like the second tap on it
     return goesAnywhere(state, ctx) ? [{ type: "card", id: ctx.card }] : null;
 }

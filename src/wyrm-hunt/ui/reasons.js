@@ -441,6 +441,8 @@ function eventRefusal(state, ctx, event) {
             return cardRefusal(state, ctx, event.id);
         case "tap":
             return tapRefusal(state, ctx, event.q, event.r);
+        case "aim":
+            return state === "option" && waysTo(state, ctx, event.q, event.r).length > 1 ? null : because("No use there", "The card does not wait for its use there.");
         case "option":
             return optionRefusal(state, ctx, event.oi);
         case "block":
